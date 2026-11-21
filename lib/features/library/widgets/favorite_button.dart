@@ -34,7 +34,7 @@ class FavoritePill extends ConsumerWidget {
         icon: Icon(
           saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
           size: 18,
-          color: saved ? MarqueeColors.bulb : null,
+          color: saved ? context.palette.bulb : null,
         ),
         label: Text(saved ? l10n.inFavorites : l10n.favorite),
       ),
@@ -58,15 +58,16 @@ class FavoriteIconButton extends ConsumerWidget {
       isSelected: saved,
       onPressed: () => _toggle(ref, item, saved: saved),
       style: marqueeIconButtonStyle(
-        fill: MarqueeColors.booth,
-        border: MarqueeColors.velvet,
+        fill: context.palette.booth,
+        border: context.palette.velvet,
+        palette: context.palette,
         fixedSize: const Size.square(44),
       ),
       icon: const Icon(Icons.bookmark_border_rounded, size: 20),
-      selectedIcon: const Icon(
+      selectedIcon: Icon(
         Icons.bookmark_rounded,
         size: 20,
-        color: MarqueeColors.bulb,
+        color: context.palette.bulb,
       ),
     );
   }

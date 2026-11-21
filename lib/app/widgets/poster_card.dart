@@ -48,12 +48,13 @@ class _PosterCardState extends ConsumerState<PosterCard> {
       builder: (context, s) {
         // The keyboard's ring wins; the mouse's never looks like it
         // (docs/DESKTOP.md §4).
+        final palette = context.palette;
         final ring = s.focused
-            ? MarqueeColors.bulb
+            ? palette.bulb
             : s.pressed
-            ? MarqueeColors.dust
+            ? palette.dust
             : s.hovered
-            ? MarqueeColors.velvetStrong
+            ? palette.velvetStrong
             : null;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,7 +67,7 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                 foregroundDecoration: BoxDecoration(
                   borderRadius: _radius,
                   border: Border.all(
-                    color: ring ?? MarqueeColors.velvetStrong.withAlpha(0),
+                    color: ring ?? palette.velvetStrong.withAlpha(0),
                     width: 2,
                   ),
                 ),
@@ -78,7 +79,7 @@ class _PosterCardState extends ConsumerState<PosterCard> {
               duration: duration,
               curve: Curves.easeOut,
               style: s.hovered
-                  ? text.label.copyWith(color: MarqueeColors.bulb)
+                  ? text.label.copyWith(color: palette.bulb)
                   : text.label,
               child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),

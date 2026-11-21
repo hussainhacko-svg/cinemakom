@@ -98,11 +98,11 @@ class _Person extends StatelessWidget {
               name: credit.name,
               imageUrl: credit.imageUrl,
               ring: s.focused
-                  ? MarqueeColors.bulb
+                  ? context.palette.bulb
                   : s.pressed
-                  ? MarqueeColors.dust
+                  ? context.palette.dust
                   : s.hovered
-                  ? MarqueeColors.velvetStrong
+                  ? context.palette.velvetStrong
                   : null,
             ),
             const SizedBox(height: 6),
@@ -111,7 +111,9 @@ class _Person extends StatelessWidget {
               curve: Curves.easeOut,
               style: text.caption
                   .copyWith(
-                    color: s.hovered ? MarqueeColors.bulb : MarqueeColors.cream,
+                    color: s.hovered
+                        ? context.palette.bulb
+                        : context.palette.cream,
                   )
                   .withWeight(FontWeight.w600),
               child: Text(

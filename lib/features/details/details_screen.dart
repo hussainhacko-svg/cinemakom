@@ -406,7 +406,9 @@ class _GenreChips extends ConsumerWidget {
               borderRadius: pillRadius,
               surface: (context, s, child) => Material(
                 color: Colors.transparent,
-                shape: StadiumBorder(side: chipBorder(s, MarqueeColors.velvet)),
+                shape: StadiumBorder(
+                  side: chipBorder(s, context.palette.velvet),
+                ),
                 clipBehavior: Clip.antiAlias,
                 animationDuration: stateDuration(context),
                 child: child,
@@ -414,8 +416,8 @@ class _GenreChips extends ConsumerWidget {
               builder: (context, s) => StateLayer(
                 states: s,
                 borderRadius: pillRadius,
-                hoverColor: MarqueeColors.booth,
-                pressColor: MarqueeColors.boothRaised,
+                hoverColor: context.palette.booth,
+                pressColor: context.palette.boothRaised,
                 focusRing: false,
                 child: Padding(
                   padding: const EdgeInsetsDirectional.symmetric(

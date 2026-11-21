@@ -52,8 +52,8 @@ class UpNextCard extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 380),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: MarqueeColors.booth,
-                border: Border.all(color: MarqueeColors.velvet),
+                color: context.palette.booth,
+                border: Border.all(color: context.palette.velvet),
                 borderRadius: const BorderRadius.all(MarqueeRadius.card),
               ),
               child: Padding(
@@ -84,7 +84,7 @@ class UpNextCard extends StatelessWidget {
                             style: asking
                                 ? text.label
                                 : text.caption.copyWith(
-                                    color: MarqueeColors.dust,
+                                    color: context.palette.dust,
                                   ),
                           ),
                           Text(
@@ -108,16 +108,18 @@ class UpNextCard extends StatelessWidget {
                                     minimumSize: const Size(44, 40),
                                   ),
                                   PlayerButtonLook.primary,
+                                  palette: context.palette,
                                 ),
                               ),
                               TextButton(
                                 onPressed: onHide,
                                 style: playerButtonStyle(
                                   TextButton.styleFrom(
-                                    foregroundColor: MarqueeColors.cream,
+                                    foregroundColor: context.palette.cream,
                                     minimumSize: const Size(44, 40),
                                   ),
                                   PlayerButtonLook.bare,
+                                  palette: context.palette,
                                 ),
                                 child: Text(l10n.playerHide),
                               ),
@@ -161,7 +163,7 @@ class _CountdownRingState extends State<_CountdownRing>
 
   @override
   Widget build(BuildContext context) {
-    final color = IconTheme.of(context).color ?? MarqueeColors.onBulb;
+    final color = IconTheme.of(context).color ?? context.palette.onBulb;
     return SizedBox.square(
       dimension: 22,
       child: CustomPaint(

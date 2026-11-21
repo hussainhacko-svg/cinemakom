@@ -354,9 +354,9 @@ class _Carousel extends ConsumerWidget {
         padding: EdgeInsetsDirectional.only(end: gap),
         child: SizedBox(
           height: height,
-          child: const DecoratedBox(
+          child: DecoratedBox(
             decoration: BoxDecoration(
-              color: MarqueeColors.boothRaised,
+              color: context.palette.boothRaised,
               borderRadius: _radius,
             ),
           ),
@@ -427,12 +427,12 @@ class _Carousel extends ConsumerWidget {
                             borderRadius: _radius,
                             border: Border.all(
                               color: s.focused
-                                  ? MarqueeColors.bulb
+                                  ? context.palette.bulb
                                   : s.pressed
-                                  ? MarqueeColors.dust
+                                  ? context.palette.dust
                                   : s.hovered
-                                  ? MarqueeColors.velvetStrong
-                                  : MarqueeColors.velvetStrong.withAlpha(0),
+                                  ? context.palette.velvetStrong
+                                  : context.palette.velvetStrong.withAlpha(0),
                               width: 2,
                             ),
                           ),
@@ -507,12 +507,12 @@ class _BulbPager extends StatelessWidget {
                         height: size,
                         decoration: BoxDecoration(
                           color: i == index
-                              ? MarqueeColors.bulb
+                              ? context.palette.bulb
                               : s.pressed
-                              ? MarqueeColors.bulbBright
+                              ? context.palette.bulbBright
                               : s.hovered
-                              ? MarqueeColors.creamSoft
-                              : MarqueeColors.velvetStrong,
+                              ? context.palette.creamSoft
+                              : context.palette.velvetStrong,
                           shape: BoxShape.circle,
                         ),
                       ),

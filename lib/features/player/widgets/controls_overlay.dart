@@ -93,10 +93,11 @@ class ControlsOverlay extends StatelessWidget {
           icon: const Icon(Icons.arrow_back, size: 24),
           style: playerButtonStyle(
             IconButton.styleFrom(
-              foregroundColor: MarqueeColors.cream,
+              foregroundColor: context.palette.cream,
               fixedSize: const Size.square(44),
             ),
             PlayerButtonLook.bare,
+            palette: context.palette,
           ),
         ),
         const SizedBox(width: MarqueeSpace.m),
@@ -171,12 +172,13 @@ class ControlsOverlay extends StatelessWidget {
                     onPressed: controller.togglePlay,
                     style: playerButtonStyle(
                       IconButton.styleFrom(
-                        backgroundColor: MarqueeColors.bulb,
-                        foregroundColor: MarqueeColors.onBulb,
-                        hoverColor: MarqueeColors.bulbBright,
+                        backgroundColor: context.palette.bulbFill,
+                        foregroundColor: context.palette.onBulb,
+                        hoverColor: context.palette.bulbBright,
                         fixedSize: const Size.square(76),
                       ),
                       PlayerButtonLook.primary,
+                      palette: context.palette,
                     ),
                     icon: Icon(
                       ended
@@ -198,7 +200,7 @@ class ControlsOverlay extends StatelessWidget {
       ),
     );
 
-    final clockStyle = text.label.copyWith(color: MarqueeColors.cream);
+    final clockStyle = text.label.copyWith(color: context.palette.cream);
     final bottomBar = Row(
       children: [
         Expanded(
@@ -229,7 +231,7 @@ class ControlsOverlay extends StatelessWidget {
                   position: controller.position,
                   duration: state.duration,
                   remaining: true,
-                  style: clockStyle.copyWith(color: MarqueeColors.dust),
+                  style: clockStyle.copyWith(color: context.palette.dust),
                 ),
               ],
             ),
@@ -243,10 +245,11 @@ class ControlsOverlay extends StatelessWidget {
             label: Text(l10n.episodesHeading),
             style: playerButtonStyle(
               TextButton.styleFrom(
-                foregroundColor: MarqueeColors.cream,
+                foregroundColor: context.palette.cream,
                 minimumSize: const Size(44, 44),
               ),
               PlayerButtonLook.bare,
+              palette: context.palette,
             ),
           ),
         ],
@@ -259,10 +262,11 @@ class ControlsOverlay extends StatelessWidget {
             label: Text(l10n.nextEpisode),
             style: playerButtonStyle(
               TextButton.styleFrom(
-                foregroundColor: MarqueeColors.cream,
+                foregroundColor: context.palette.cream,
                 minimumSize: const Size(44, 44),
               ),
               PlayerButtonLook.bare,
+              palette: context.palette,
             ),
           ),
         ],
@@ -270,7 +274,7 @@ class ControlsOverlay extends StatelessWidget {
     );
 
     return ColoredBox(
-      color: MarqueeColors.night.withValues(alpha: 0.6),
+      color: context.palette.night.withValues(alpha: 0.6),
       child: SafeArea(
         child: Padding(
           padding: EdgeInsetsDirectional.fromSTEB(
@@ -305,10 +309,10 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = playerButtonStyle(
       TextButton.styleFrom(
-        backgroundColor: MarqueeColors.booth,
-        foregroundColor: MarqueeColors.cream,
-        disabledForegroundColor: MarqueeColors.dust,
-        side: const BorderSide(color: MarqueeColors.velvet),
+        backgroundColor: context.palette.booth,
+        foregroundColor: context.palette.cream,
+        disabledForegroundColor: context.palette.dust,
+        side: BorderSide(color: context.palette.velvet),
         shape: const StadiumBorder(),
         minimumSize: const Size(44, 44),
         padding: EdgeInsetsDirectional.symmetric(
@@ -317,6 +321,7 @@ class _Chip extends StatelessWidget {
         textStyle: MarqueeText.of(context).label.copyWith(fontSize: 15),
       ),
       PlayerButtonLook.chip,
+      palette: context.palette,
     );
     final text = label;
     final glyph = icon;
@@ -373,10 +378,11 @@ class _SeekButton extends StatelessWidget {
     icon: Icon(icon, size: 36),
     style: playerButtonStyle(
       IconButton.styleFrom(
-        foregroundColor: MarqueeColors.cream,
+        foregroundColor: context.palette.cream,
         fixedSize: const Size.square(56),
       ),
       PlayerButtonLook.bare,
+      palette: context.palette,
     ),
   );
 }
@@ -411,50 +417,57 @@ enum PlayerButtonLook {
 ButtonStyle playerButtonStyle(
   ButtonStyle style,
   PlayerButtonLook look, {
+  MarqueePalette palette = MarqueePalette.marquee,
   bool? desktop,
 }) {
-  if (!(desktop ?? isDesktop)) return withFocusRing(style);
-  const velvet = BorderSide(color: MarqueeColors.velvet);
-  const cream = BorderSide(color: MarqueeColors.cream);
+  if (!(desktop ?? isDesktop)) {
+    return withFocusRing(style, palette: palette);
+  }
+  final velvet = BorderSide(color: palette.velvet);
+  final cream = BorderSide(color: palette.cream);
   return switch (look) {
     PlayerButtonLook.bare => withMarqueeStates(
       style,
-      hovered: MarqueeColors.boothRaised,
-      pressed: MarqueeColors.velvet,
+      hovered: palette.boothRaised,
+      pressed: palette.velvet,
+      ring: palette.bulb,
       desktop: true,
     ),
     PlayerButtonLook.chip => withMarqueeStates(
       style,
-      normal: MarqueeColors.booth,
-      hovered: MarqueeColors.booth,
-      pressed: MarqueeColors.boothRaised,
+      normal: palette.booth,
+      hovered: palette.booth,
+      pressed: palette.boothRaised,
       side: velvet,
       hoveredSide: cream,
+      ring: palette.bulb,
       desktop: true,
     ),
     PlayerButtonLook.raised => withMarqueeStates(
       style,
-      normal: MarqueeColors.boothRaised,
-      hovered: MarqueeColors.boothRaised,
-      pressed: MarqueeColors.velvet,
+      normal: palette.boothRaised,
+      hovered: palette.boothRaised,
+      pressed: palette.velvet,
       side: velvet,
       hoveredSide: cream,
+      ring: palette.bulb,
       desktop: true,
     ),
     PlayerButtonLook.outlined => withMarqueeStates(
       style,
-      normal: MarqueeColors.booth,
-      hovered: MarqueeColors.boothRaised,
-      pressed: MarqueeColors.velvet,
+      normal: palette.booth,
+      hovered: palette.boothRaised,
+      pressed: palette.velvet,
       side: cream,
+      ring: palette.bulb,
       desktop: true,
     ),
     PlayerButtonLook.primary => withMarqueeStates(
       style,
-      normal: MarqueeColors.bulb,
-      hovered: MarqueeColors.bulbBright,
-      pressed: MarqueeColors.bulbDeep,
-      ring: MarqueeColors.cream,
+      normal: palette.bulbFill,
+      hovered: palette.bulbBright,
+      pressed: palette.bulbDeep,
+      ring: palette.cream,
       desktop: true,
     ),
     // The theme's text button: `bulbBright` and underlined on hover.
@@ -464,12 +477,16 @@ ButtonStyle playerButtonStyle(
 
 /// A 2 px `bulb` ring while the button has keyboard focus (DESIGN.md §5),
 /// over the button's own border otherwise.
-ButtonStyle withFocusRing(ButtonStyle style) {
+ButtonStyle withFocusRing(
+  ButtonStyle style, {
+  MarqueePalette palette = MarqueePalette.marquee,
+}) {
+  final focusColor = palette.bulb;
   final rest = style.side;
   return style.copyWith(
     side: WidgetStateProperty.resolveWith(
       (states) => states.contains(WidgetState.focused)
-          ? const BorderSide(color: MarqueeColors.bulb, width: 2)
+          ? BorderSide(color: focusColor, width: 2)
           : rest?.resolve(states),
     ),
   );

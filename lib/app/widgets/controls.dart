@@ -24,8 +24,8 @@ class Segmented<T> extends StatelessWidget {
     return Container(
       height: 40,
       padding: const EdgeInsets.all(4),
-      decoration: const ShapeDecoration(
-        color: MarqueeColors.booth,
+      decoration: ShapeDecoration(
+        color: context.palette.booth,
         shape: StadiumBorder(),
       ),
       child: Row(
@@ -38,7 +38,7 @@ class Segmented<T> extends StatelessWidget {
               button: true,
               child: Material(
                 color: value == selected
-                    ? MarqueeColors.boothRaised
+                    ? context.palette.boothRaised
                     : Colors.transparent,
                 shape: const StadiumBorder(),
                 clipBehavior: Clip.antiAlias,
@@ -53,8 +53,8 @@ class Segmented<T> extends StatelessWidget {
                     borderRadius: pillRadius,
                     hoverColor: Colors.transparent,
                     pressColor: value == selected
-                        ? MarqueeColors.velvet
-                        : MarqueeColors.boothRaised,
+                        ? context.palette.velvet
+                        : context.palette.boothRaised,
                     child: Padding(
                       padding: const EdgeInsetsDirectional.symmetric(
                         horizontal: 14,
@@ -69,8 +69,8 @@ class Segmented<T> extends StatelessWidget {
                                     .copyWith(
                                       fontSize: 13,
                                       color: s.hovered
-                                          ? MarqueeColors.cream
-                                          : MarqueeColors.dust,
+                                          ? context.palette.cream
+                                          : context.palette.dust,
                                     )
                                     .withWeight(FontWeight.w500),
                         ),
@@ -111,11 +111,13 @@ class FilterPill extends StatelessWidget {
         onTap: onTap,
         borderRadius: pillRadius,
         surface: (context, s, child) => Material(
-          color: selected ? MarqueeColors.boothRaised : Colors.transparent,
+          color: selected ? context.palette.boothRaised : Colors.transparent,
           shape: StadiumBorder(
             side: chipBorder(
               s,
-              selected ? MarqueeColors.velvetStrong : MarqueeColors.velvet,
+              selected
+                  ? context.palette.velvetStrong
+                  : context.palette.velvet,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -126,11 +128,11 @@ class FilterPill extends StatelessWidget {
           states: s,
           borderRadius: pillRadius,
           hoverColor: selected
-              ? MarqueeColors.boothRaised
-              : MarqueeColors.booth,
+              ? context.palette.boothRaised
+              : context.palette.booth,
           pressColor: selected
-              ? MarqueeColors.velvet
-              : MarqueeColors.boothRaised,
+              ? context.palette.velvet
+              : context.palette.boothRaised,
           focusRing: false,
           // Sized to its label, also inside a stretching Column or Wrap.
           child: Container(
@@ -143,7 +145,7 @@ class FilterPill extends StatelessWidget {
                 style: selected
                     ? text.label.copyWith(fontSize: 13)
                     : text.label
-                          .copyWith(fontSize: 13, color: MarqueeColors.dust)
+                          .copyWith(fontSize: 13, color: context.palette.dust)
                           .withWeight(FontWeight.w500),
               ),
             ),
