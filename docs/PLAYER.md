@@ -16,7 +16,7 @@ These are the targets. Every milestone below is checked against them.
 | **Never lose progress** | At most 10 s of progress is lost, whatever happens: app killed, crash, unplugged laptop |
 | **Smooth controls** | The controls run at 60 fps on a mid-range Android phone while 1080p plays. Position updates repaint only the seek bar and the clock |
 | **Switching keeps your place** | Changing quality, subtitles or episode keeps the position (quality), the subtitle and speed choices (episode), and the play/pause state |
-| **Works everywhere** | Touch on Android (remote on Android TV), keyboard and mouse on Linux and Windows, in English (LTR) and Arabic (RTL) |
+| **Works everywhere** | Touch on Android and iOS, keyboard and mouse on Linux and Windows, in English (LTR) and Arabic (RTL) |
 
 ## 2. Decisions
 
@@ -27,7 +27,7 @@ These are the targets. Every milestone below is checked against them.
 4. **Extras in Phase 4:** subtitle size and delay, seek-bar previews (moved up from Phase 7), and a controls lock on mobile.
 5. **Not in Phase 4:** picture-in-picture, casting, background audio, lock-screen media controls (§12).
 6. Already decided (PLAN.md §4.1): 2160p is a normal quality, with an always-visible quality chip. "Arabic (styled)" is an extra subtitle choice for ASS tracks. Stream URLs are fetched right before playing and again on a 403. When the API fails, ask the status page once.
-7. **Android plays with ExoPlayer, not mpv** (*2026-11-19, after real-phone tests*). media_kit copies each decoded frame back to memory and draws it into a Flutter texture; 4K stuttered visibly on the owner's phone, even after `framedrop=no` cut the dropped frames to 0. `ExoPlayerEngine` (video_player 2.14) decodes in hardware into a Flutter texture with no copy back to memory. *Not* the SurfaceView platform view: Flutter draws that above every widget, so the controls only showed on the letterbox bars. **Confirmed on the owner's phone (2026-11-19): 4K is smooth and the controls work.** **Cost:** no styled (ASS) subtitles on Android; plain tracks are downloaded with the shared headers, parsed in Dart (SRT/VTT) and drawn by the Flutter layer as before. Desktop keeps media_kit. Where the two engines behave differently, this file says so with **Android (ExoPlayer)**; the mpv-on-Android findings in §13 stay for reference.
+7. **Android plays with ExoPlayer, not mpv** (*2026-11-19, after real-phone tests*). media_kit copies each decoded frame back to memory and draws it into a Flutter texture; 4K stuttered visibly on the owner's phone, even after `framedrop=no` cut the dropped frames to 0. `ExoPlayerEngine` (video_player 2.14) decodes in hardware into a Flutter texture with no copy back to memory. *Not* the SurfaceView platform view: Flutter draws that above every widget, so the controls only showed on the letterbox bars. **Confirmed on the owner's phone (2026-11-19): 4K is smooth and the controls work.** **Cost:** no styled (ASS) subtitles on Android; plain tracks are downloaded with the shared headers, parsed in Dart (SRT/VTT) and drawn by the Flutter layer as before. Desktop and iOS keep media_kit. Where the two engines behave differently, this file says so with **Android (ExoPlayer)**; the mpv-on-Android findings in §13 stay for reference.
 
 ## 3. What already exists
 
@@ -41,7 +41,7 @@ These are the targets. Every milestone below is checked against them.
 | Default quality and subtitles | `settingsProvider` (`PreferredQuality.height` = `VideoSource.height`) | |
 | Shared headers | `ApiClient.defaultHeaders` | Passed to `Media(httpHeaders:)`. Never copied |
 | Status page | `StatusRepository.cinemanaHealth()`, `ErrorView` / `errorMessage` | |
-| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_video (desktop), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness, volume_controller, window_manager 0.6.0 | `MediaKit.ensureInitialized()` already runs in `main.dart` |
+| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_video (desktop, iOS), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness, volume_controller, window_manager 0.6.0 | `MediaKit.ensureInitialized()` already runs in `main.dart` |
 | Where Play plugs in | `details_screen.dart`, `home_hero.dart`, `episode_list.dart` | Wired in M2 through `openPlayer` |
 
 **media_kit facts this plan relies on** (read from the package source):
@@ -60,9 +60,9 @@ lib/
   core/
     player/
       player_engine.dart        # PlayerEngine interface: open, play/pause, seek, rate, volume, subtitle, streams of state
-      media_kit_engine.dart     # desktop: the only file that imports media_kit (mpv options, headers, error mapping)
+      media_kit_engine.dart     # desktop and iOS: the only file that imports media_kit (mpv options, headers, error mapping)
       exo_player_engine.dart    # Android: the only file that imports video_player (texture view, SRT/VTT parsing)
-      subtitle_fonts.dart       # copies the bundled Arabic font to disk for libass (desktop)
+      subtitle_fonts.dart       # copies the bundled Arabic font to disk for libass (desktop and iOS)
     storage/
       database.dart             # drift DB (watch_history now; favorites and downloads later)
   data/
@@ -104,7 +104,7 @@ lib/
 
 **Android (ExoPlayer):** `ExoPlayerEngine` uses ExoPlayer's defaults: hardware decoding, its own buffer, and its own retries of a failed read (then it stops with an error, §6). The only settings are the texture view (decision 7) and the shared headers. The table below is mpv only.
 
-**mpv (desktop)** is set in `media_kit_engine.dart`, once per player. The "mobile" values below were measured on Android before decision 7 and no longer run anywhere (Apple platforms were dropped on 2026-11-22).
+**mpv (desktop and iOS)** is set in `media_kit_engine.dart`, once per player. "Mobile" below now means iOS. Those values were measured on Android before decision 7; check them when iOS starts (PLAN.md Phase 6).
 
 | Option | Value | Why |
 |---|---|---|
@@ -245,7 +245,7 @@ Every error message goes in the ARB files.
 
 ## 9. Platform specifics
 
-### 9.1 Mobile (Android)
+### 9.1 Mobile (Android, iOS)
 - **On enter:** landscape only, immersive mode (`SystemUiMode.immersiveSticky`), wakelock while playing. **On exit:** restore the browsing orientation (auto-rotate by default, or portrait if locked in Settings: `setBrowseOrientation`), system UI, wakelock and brightness.
 - **Gestures** (`gesture_layer.dart`, physical sides):
 
@@ -259,7 +259,7 @@ Every error message goes in the ARB files.
   - Drags start 24 dp from the screen edges, so the system back gesture and notification shade still work.
   - The brightness and volume levels show as a slim vertical bar (`bulb` on `velvet`) with an icon.
 - **Controls lock:** a lock button in the top bar. While locked, touches are ignored except a small unlock button that appears on tap and hides after 3 s.
-- **Audio interruptions:** pause on headphone unplug, incoming calls and other apps taking audio focus. This needs **`audio_session`** (new dependency): it is the standard package for this and doesn't add background playback.
+- **Audio interruptions:** pause on headphone unplug, incoming calls and other apps taking audio focus. iOS plays sound even with the silent switch on. This needs **`audio_session`** (new dependency): it is the standard package for this and doesn't add background playback.
   - *Built (M7):* `lib/core/player/audio_focus.dart` is the only file that imports it. **audio_session owns audio focus on every platform, and ExoPlayer is told not to take focus itself** (`VideoPlayerOptions(mixWithOthers: true)`): two focus requests from one app take focus from each other (ExoPlayer would pause itself), and audio_session only reports unplugged headphones while it holds focus. A short interruption (a call) resumes afterwards; another app taking the sound for good doesn't; a notification "duck" doesn't pause.
 - **Back:** the system back button or gesture leaves the player (saving progress), or unlocks first when locked, or closes an open menu first.
 - *Built (M7):* `gesture_layer.dart` (the only place that touches brightness and volume). Choices made while building:
@@ -341,7 +341,7 @@ Each milestone ends with something that runs, and is checked on **Android and Li
 - **Manual before release:** a 2-hour movie in 4K on desktop, a full anime season on a phone (plain subtitles; styled on desktop), airplane mode mid-play, and a 403 forced by editing a URL's signature in a debug build, on Linux and on the Android phone.
 
 ## 12. Not in this phase
-- **Picture-in-picture:** not chosen for now. Android could add it later with a small native change (ExoPlayer makes it easier than mpv did).
+- **Picture-in-picture:** not chosen for now. Android could add it later with a small native change (ExoPlayer makes it easier than mpv did). iOS PiP isn't possible with media_kit's mpv backend.
 - **Casting, background audio, lock-screen controls:** later, if wanted. `audio_session` is a first step toward them.
 - **Audio track switching:** every file has one audio track (API.md §3).
 - **Offline playback (built in Phase 6, 2026-11-19):** `PlayerController._load` asks `DownloadsRepository.playable` first. A finished download plays `file://…` with its saved subtitles and no stream request; ExoPlayer opens it with `VideoPlayerController.file`, and its subtitle loader reads `file:` URLs from disk. Details, previews and episodes wait at most 3 s (`offlineWait`), so a dead connection never holds up playback, and without a connection Next episode uses the downloaded episodes. Recovery reopens the file instead of fetching URLs. Checked live on Linux (`integration_test/downloads_test.dart`).
@@ -395,6 +395,7 @@ Measured with the `mpv` 0.42 command line (the same libmpv media_kit uses on Lin
 | **Linux: the UI over a playing video ran at ~25 fps** *(measured 2026-11-26; fixed 2026-11-27)* | media_kit_video's Linux texture calls `mpv_render_context_render` on Flutter's raster thread, and libmpv blocks it until each frame's display time: the raster thread took ~35 ms once per video frame (p90 36 ms, half the frames over 16 ms, at 4K and 1080p alike; the render itself is 0.3 ms), so the controls, seek bar and menus ran at ~25 fps. **Why no design keeps both on every screen:** Flutter's Linux embedder draws on a fixed 60 Hz clock (16.667 ms between frames, measured on this PC's 200 Hz VRR screen). Blocking makes the swap happen at the frame's exact time, which a VRR screen shows exactly (41.7 ms apart); not blocking shows each frame at the next 60 Hz tick (33/50 ms apart), the same as any 60 Hz screen shows anyway. The rejected experiments of 2026-11-26 (`BLOCK_FOR_TARGET_TIME=0`, `video-timing-offset=0`, a pacing thread: frames 31–52 ms apart) were that 60 Hz cadence, with 0 dropped or late frames. A render thread of its own would put every frame on the ticks too, for a much bigger change. **The fix:** block only while the video is alone on screen. `PlayerScreen` tells the engine (`PlayerEngine.setVideoAlone`) whether anything is over the video (controls, menus, scrubbing, notes, Up next, a pinned Skip intro, loading); going alone waits for the controls' fade. Our copy of media_kit_video (`third_party/`) passes it to mpv. With the controls up, Flutter's raster thread is now p90 1.0 / p99 1.5 ms (was 34.8 / 36.2) and no frame misses its budget (was 95 of 436); fading and scrubbing the same (`build/memory/alone-pc-player_perf.json`). With them hidden it blocks as before: raster p90 36 ms, 0 dropped, late or stalled, start and seeks unchanged (`*-perf-local-alone`). The cost: on a VRR or high-refresh screen the video shows at the 60 Hz cadence while the controls are up. On a plain 60 Hz screen (the laptop) nothing changes for the video. Re-check when Flutter's Linux embedder gets real vsync: then a render thread could keep both |
 | **TV: slow 4K start and far seeks** *(measured 2026-11-29, the TCL, docs/MEMORY.md M2's baseline)* | Even with the stream served on the LAN (no internet): start 4.7–7.2 s, seeks −10 s 1.4–1.7 s, −30 s 3.4–3.9 s, +10 s 0.3–2.4 s, +5 min 4.1–4.8 s, so −30 s and +5 min miss §1's 2 s. Over the CDN it's no slower, so it's the device. Likely the MediaTek decoder opening 4K, and ExoPlayer's exact seeks decoding from the keyframe before the target. **A separate player task (owner, 2026-11-29), not the memory plan's.** Levers to try, each with and without in one install on the local stream (`MEMORY_STREAM` through `adb reverse`), and with `tool/tv_cadence.sh`: seeking to the nearest keyframe (`SeekParameters.CLOSEST_SYNC`/`PREVIOUS_SYNC`: faster, but it lands a few seconds off), and ExoPlayer's start buffer (`bufferForPlaybackMs`) |
 | Possible 4K micro-stutter on weaker Windows 11 PCs *(unproven, 2026-11-26)* | Not reproduced on RTX 5070 (`d3d11va`, 0 dropped frames, `raster p95 = 0.56 ms`). Measure `hwdec-current` and drop counts on weaker hardware before changing defaults; see `docs/PACKAGING.md` §4 (Windows ANGLE double-4K `CopyResource` + `glFinish()` and `video-timing-offset=0` are Windows-only; `hwdec=auto` fallback and `framedrop=vo` are shared with Linux; Android uses ExoPlayer and is unaffected) |
+| `volume_controller` and `screen_brightness` differ between Android and iOS | Wrap them in the gesture layer only, and test both platforms when iOS starts (PLAN.md Phase 6) |
 
 ## 15. M9 results (2026-11-19)
 
@@ -419,12 +420,13 @@ No frame came near 16.7 ms, the §1 target (60 fps); the controls nearly hold 12
 | Never lose progress | Saved every 10 s, on pause, seek, episode change, exit and when the app goes to the background (M4, checked with a force-stop) |
 | Smooth controls | Above |
 | Switching keeps your place | Unit and widget tests; checked on the phone (M3, M5) |
-| Works everywhere | Android and Linux, touch and keyboard/mouse, English and Arabic (RTL pass on Linux screenshots). **Windows not run yet** (no machine) |
+| Works everywhere | Android and Linux, touch and keyboard/mouse, English and Arabic (RTL pass on Linux screenshots). **Windows not run yet** (no machine); iOS comes with Phase 6 |
 
 **Tests:** `integration_test/player_test.dart` (the player end to end on the live API: a movie and an episode) passes on Linux. The M0 spike and the mpv 4K test were removed.
 
 **Still open after M9** (none of them block Phase 6):
 - **Windows:** never run (no machine). Check every shortcut in §9.2, the mouse, full screen and playback.
+- **iOS:** comes with Phase 6. The mpv "mobile" values in §5 were measured on Android before decision 7; check them there, along with audio_session (silent switch, interruptions) and the gestures (`volume_controller`, `screen_brightness`, §14).
 - **§13 checks 1 and 3 on the phone:** a few seconds of airplane mode mid-play, and a forged URL signature (debug build). The code paths are covered by unit tests.
 - **The manual checks before release (§11)** that are left: a 2-hour 4K movie on desktop, and a full anime season playing through by itself on the phone (plain subtitles; styled ones are desktop only).
 - **Later, outside this plan (§12):** picture-in-picture, casting, background audio, lock-screen controls, long-press for 2×.
