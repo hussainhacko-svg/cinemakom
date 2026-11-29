@@ -48,12 +48,17 @@ abstract final class TvArtwork {
 
   /// How long a card that appeared while an arrow was held waits before it
   /// loads anyway, so a slow hold still shows posters (docs/MEMORY.md M2,
-  /// item 7). Zero turns the wait off. Measured on the TCL (2026-11-29, a
-  /// first visit to a genre held Down): 300 ms changed nothing, as a held
-  /// grid keeps a card built longer than that; 1 s cut its loads 739–796 →
-  /// 102 and the peak RSS ~700 → ~620 MB, and the posters on screen came
-  /// sooner after the key came up (5.6–7.4 s against over 10).
-  static Duration holdWait = const Duration(seconds: 1);
+  /// items 7 and 8). Zero turns the wait off. Measured on the TCL (a first
+  /// visit to a genre held Down): 300 ms saved nothing, as a held grid keeps
+  /// a card built longer than that; 1 s cut its loads 739–796 → 102 and the
+  /// peak RSS ~700 → ~620 MB; 600 ms (with [offScreenWait] and 20 downloads
+  /// at once) kept that saving and showed the posters sooner.
+  static Duration holdWait = const Duration(milliseconds: 600);
+
+  /// When a held arrow comes up, the waiting cards on screen load at once
+  /// and the ones built just off screen this much later, so what the user
+  /// sees comes first (docs/MEMORY.md M2, item 8). Zero: all at once.
+  static Duration offScreenWait = const Duration(milliseconds: 250);
 }
 
 /// A TV poster, cover or photo, sharp on a 4K panel (docs/TV.md §9.1):
@@ -111,7 +116,23 @@ class _TvImageState extends ConsumerState<TvImage> {
   }
 
   void _released() {
-    if (!TvReveal.held.value) _start();
+    if (TvReveal.held.value) return;
+    TvReveal.held.removeListener(_released);
+    if (TvArtwork.offScreenWait == Duration.zero || _onScreen()) {
+      _start();
+    } else {
+      _wait?.cancel();
+      _wait = Timer(TvArtwork.offScreenWait, _start);
+    }
+  }
+
+  /// Whether any of this card is inside the screen (not just built in the
+  /// list's margin around it).
+  bool _onScreen() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return true;
+    final rect = box.localToGlobal(Offset.zero) & box.size;
+    return rect.overlaps(Offset.zero & MediaQuery.sizeOf(context));
   }
 
   void _start() {
