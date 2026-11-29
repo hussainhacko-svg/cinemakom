@@ -250,7 +250,9 @@ String _imagesTable(List<Map<String, dynamic>> rounds) {
   ];
   return _roundsTable(
     'Image cache caps: sizes in MB after the round; per stretch, loads = '
-    'images decoded again, wait = ms some were still loading, >budget = % '
+    'images decoded again, peak rss / live = the most resident memory and '
+    'images loading or shown during it, after = ms from its end until '
+    'nothing was loading, wait = ms some were still loading, >budget = % '
     'of frames over the frame budget, p90 = raster p90 ms:\n',
     rounds,
     [
@@ -260,6 +262,9 @@ String _imagesTable(List<Map<String, dynamic>> rounds) {
       ('pss', 'pss_mb'),
       for (final p in phases) ...[
         ('$p loads', '${p}_loads'),
+        ('peak rss', '${p}_rss_peak_mb'),
+        ('live', '${p}_live_peak'),
+        ('after', '${p}_settle_ms'),
         ('wait', '${p}_pending_ms'),
         ('>budget', '${p}_over_budget'),
         ('p90', '${p}_raster_p90_ms'),

@@ -68,6 +68,7 @@ import 'package:cinemakom/core/platform/app_dirs.dart';
 import 'package:cinemakom/core/platform/app_info.dart';
 import 'package:cinemakom/core/platform/freed_memory.dart';
 import 'package:cinemakom/core/platform/platform_info.dart';
+import 'package:cinemakom/core/storage/image_cache.dart';
 import 'package:cinemakom/core/player/media_kit_engine.dart';
 import 'package:cinemakom/core/storage/database.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
@@ -116,6 +117,21 @@ const appDirs = bool.fromEnvironment('MEMORY_APP_DIRS', defaultValue: true);
 const ab = String.fromEnvironment('MEMORY_AB');
 const perfRounds = int.fromEnvironment('PERF_ROUNDS', defaultValue: 3);
 const startRounds = int.fromEnvironment('STARTS', defaultValue: 10);
+
+/// `hold_wait` in the images scenario: odd rounds without the TV's wait
+/// for a held key (`TvArtwork.holdWait` zero), even ones with it
+/// (HOLD_WAIT_MS, default the app's own).
+const holdWaitMs = int.fromEnvironment('HOLD_WAIT_MS', defaultValue: -1);
+
+/// The images scenario: one hold wait per round, in ms (as many as
+/// IMAGE_CACHES), for comparing several in one install. Overrides
+/// MEMORY_AB=hold_wait.
+const holdWaits = String.fromEnvironment('HOLD_WAITS');
+
+/// The images scenario: every round starts with no artwork decoded or on
+/// disk, as a first visit does, so its posters come over the network (the
+/// TV's pile-up of loads, docs/MEMORY.md finding 20, needs that).
+const imagesCold = bool.fromEnvironment('IMAGES_COLD');
 
 /// The images scenario's caps, in MB, one round each in this order.
 const imageCaches = String.fromEnvironment(
@@ -579,22 +595,38 @@ void main() {
         ) async {
           final loads = cache.loads;
           var pendingTicks = 0;
+          var ticks = 0;
+          var rssPeak = 0;
+          var livePeak = 0;
           final ticker = Timer.periodic(const Duration(milliseconds: 16), (_) {
             if (cache.pendingImageCount > 0) pendingTicks++;
+            if (cache.liveImageCount > livePeak) {
+              livePeak = cache.liveImageCount;
+            }
+            // Resident memory every ~100 ms: the peak a hold drives it to.
+            if (ticks++ % 6 == 0 && ProcessInfo.currentRss > rssPeak) {
+              rssPeak = ProcessInfo.currentRss;
+            }
           });
           final timings = _FrameTimes(budgetMicros: budget)..start();
           final started = DateTime.now();
           await body();
-          // Until what it started has loaded.
+          // Until what it started has loaded: after a hold, how long the
+          // cards on screen still wait for their posters.
+          final released = DateTime.now();
           final end = DateTime.now().add(const Duration(seconds: 10));
           while (cache.pendingImageCount > 0 && DateTime.now().isBefore(end)) {
             await wait(const Duration(milliseconds: 16));
           }
           final ms = DateTime.now().difference(started).inMilliseconds;
+          final settleMs = DateTime.now().difference(released).inMilliseconds;
           ticker.cancel();
           final t = timings.stop();
           return {
             '${name}_ms': ms,
+            '${name}_settle_ms': settleMs,
+            '${name}_rss_peak_mb': (rssPeak / (1 << 20)).round(),
+            '${name}_live_peak': livePeak,
             '${name}_loads': cache.loads - loads,
             '${name}_pending_ms': pendingTicks * 16,
             '${name}_ui_p90_ms': t['ui_p90_ms'],
@@ -658,7 +690,42 @@ void main() {
           cache.maximumSizeBytes = mb << 20;
         }
 
-        addTearDown(() => TvArtwork.debugCacheBytes = null);
+        final appHoldWait = TvArtwork.holdWait;
+        addTearDown(() {
+          TvArtwork.debugCacheBytes = null;
+          TvArtwork.holdWait = appHoldWait;
+        });
+        final holdWait = holdWaitMs < 0
+            ? appHoldWait
+            : Duration(milliseconds: holdWaitMs);
+        final waits = [
+          for (final w in holdWaits.split(','))
+            if (w.trim().isNotEmpty) int.parse(w),
+        ];
+        void setHoldWait(int round) {
+          if (waits.isNotEmpty) {
+            TvArtwork.holdWait = Duration(
+              milliseconds: waits[(round - 1) % waits.length],
+            );
+          } else if (ab == 'hold_wait') {
+            TvArtwork.holdWait = round.isEven ? holdWait : Duration.zero;
+          }
+        }
+
+        /// No artwork decoded or on disk, and time for what was loading to
+        /// finish (it can't be cancelled).
+        Future<void> coldStart() async {
+          final end = DateTime.now().add(const Duration(seconds: 60));
+          while (cache.pendingImageCount > 0 && DateTime.now().isBefore(end)) {
+            await wait(const Duration(milliseconds: 200));
+          }
+          await tester.runAsync(appImageCache.emptyCache);
+          cache
+            ..clear()
+            ..clearLiveImages();
+          await wait(const Duration(seconds: 5));
+        }
+
         final caps = [for (final c in imageCaches.split(',')) int.parse(c)];
         // Every image of the route on the disk, so the rounds compare
         // decoding, not the network.
@@ -668,6 +735,8 @@ void main() {
         await sample('warm-up (${caps.first} MB)', gc: true);
         for (final (i, mb) in caps.indexed) {
           setCap(mb);
+          setHoldWait(i + 1);
+          if (imagesCold) await coldStart();
           await wait(const Duration(seconds: 5));
           await sample('#${i + 1} cap $mb MB: set', gc: true);
           final row = await route();
@@ -677,7 +746,9 @@ void main() {
           final android = s['android_mb'] as Map?;
           perf.add({
             'round': i + 1,
-            'ab': '$mb MB',
+            'ab': ab == 'hold_wait' || waits.isNotEmpty
+                ? 'wait ${TvArtwork.holdWait.inMilliseconds} ms'
+                : '$mb MB',
             'rss_mb': s['rss_mb'],
             'images_mb': s['images_mb'],
             'gfx_mb': ?android?['graphics'],
