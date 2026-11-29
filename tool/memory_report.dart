@@ -262,6 +262,7 @@ String _imagesTable(List<Map<String, dynamic>> rounds) {
       ('pss', 'pss_mb'),
       for (final p in phases) ...[
         ('$p loads', '${p}_loads'),
+        ('dl', '${p}_downloads'),
         ('peak rss', '${p}_rss_peak_mb'),
         ('live', '${p}_live_peak'),
         ('after', '${p}_settle_ms'),

@@ -133,6 +133,14 @@ const holdWaits = String.fromEnvironment('HOLD_WAITS');
 /// TV's pile-up of loads, docs/MEMORY.md finding 20, needs that).
 const imagesCold = bool.fromEnvironment('IMAGES_COLD');
 
+/// The images scenario's rounds, each its own settings, `;` between rounds:
+/// `cap=100,files=200,fetch=10,wait=1000,first=0` (the image cache in MB,
+/// the disk cache's files, downloads at once, the TV's hold wait and
+/// off-screen wait in ms, `cold=1` to start it from empty caches; what a
+/// round leaves out keeps the app's own).
+/// Overrides IMAGE_CACHES and HOLD_WAITS.
+const imageRounds = String.fromEnvironment('IMAGE_ROUNDS');
+
 /// The images scenario's caps, in MB, one round each in this order.
 const imageCaches = String.fromEnvironment(
   'IMAGE_CACHES',
@@ -594,6 +602,7 @@ void main() {
           Future<void> Function() body,
         ) async {
           final loads = cache.loads;
+          final downloads = imageDownloads;
           var pendingTicks = 0;
           var ticks = 0;
           var rssPeak = 0;
@@ -628,6 +637,7 @@ void main() {
             '${name}_rss_peak_mb': (rssPeak / (1 << 20)).round(),
             '${name}_live_peak': livePeak,
             '${name}_loads': cache.loads - loads,
+            '${name}_downloads': imageDownloads - downloads,
             '${name}_pending_ms': pendingTicks * 16,
             '${name}_ui_p90_ms': t['ui_p90_ms'],
             '${name}_raster_p90_ms': t['raster_p90_ms'],
@@ -733,10 +743,46 @@ void main() {
         await route();
         await wait(const Duration(seconds: 10));
         await sample('warm-up (${caps.first} MB)', gc: true);
-        for (final (i, mb) in caps.indexed) {
+        final appOffScreenWait = TvArtwork.offScreenWait;
+        addTearDown(() async {
+          TvArtwork.offScreenWait = appOffScreenWait;
+          debugImageCacheFiles = null;
+          debugImageFetches = null;
+          await debugResetImageCache();
+        });
+        final configs = [
+          for (final r in imageRounds.split(';'))
+            if (r.trim().isNotEmpty)
+              {
+                for (final kv in r.split(','))
+                  kv.split('=')[0].trim(): int.parse(kv.split('=')[1]),
+              },
+        ];
+        Duration ms(int v) => Duration(milliseconds: v);
+        final rounds = configs.isEmpty
+            ? [
+                for (final mb in caps) {'cap': mb},
+              ]
+            : configs;
+        for (final (i, config) in rounds.indexed) {
+          final mb = config['cap'] ?? 100;
           setCap(mb);
           setHoldWait(i + 1);
-          if (imagesCold) await coldStart();
+          if (configs.isNotEmpty) {
+            TvArtwork.holdWait = ms(
+              config['wait'] ?? appHoldWait.inMilliseconds,
+            );
+            TvArtwork.offScreenWait = ms(
+              config['first'] ?? appOffScreenWait.inMilliseconds,
+            );
+            if (config['files'] != debugImageCacheFiles ||
+                config['fetch'] != debugImageFetches) {
+              debugImageCacheFiles = config['files'];
+              debugImageFetches = config['fetch'];
+              await tester.runAsync(debugResetImageCache);
+            }
+          }
+          if (imagesCold || config['cold'] == 1) await coldStart();
           await wait(const Duration(seconds: 5));
           await sample('#${i + 1} cap $mb MB: set', gc: true);
           final row = await route();
@@ -746,7 +792,10 @@ void main() {
           final android = s['android_mb'] as Map?;
           perf.add({
             'round': i + 1,
-            'ab': ab == 'hold_wait' || waits.isNotEmpty
+            'ab': configs.isNotEmpty
+                ? [for (final e in config.entries) '${e.key}=${e.value}']
+                      .join(',')
+                : ab == 'hold_wait' || waits.isNotEmpty
                 ? 'wait ${TvArtwork.holdWait.inMilliseconds} ms'
                 : '$mb MB',
             'rss_mb': s['rss_mb'],
@@ -773,7 +822,8 @@ void main() {
         'ui': tv ? 'tv' : (isDesktop ? 'desktop' : 'phone'),
         'version': info.version,
         'quality': quality,
-        if (scenario == 'images') 'image_caches': imageCaches,
+        if (scenario == 'images')
+          'image_caches': imageRounds.isEmpty ? imageCaches : imageRounds,
         if (localStream.isNotEmpty) 'stream': 'local',
         // Linux: glibc's arena limit, the runner's 2 unless the environment
         // set one (docs/MEMORY.md M2, fix 4).
