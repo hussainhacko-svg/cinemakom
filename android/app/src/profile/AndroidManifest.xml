@@ -4,4 +4,9 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Profile builds only (the perf and memory tests): plain http, so a
+         phone or TV can play the test stream from a machine on the LAN
+         (tool/serve_video.py, docs/MEMORY.md §4.4a). Release builds keep
+         Android's default, https only. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

@@ -16,6 +16,12 @@
 //           time to the first frame and the return to the page, with
 //           enough rounds to tell a change in start from the network's
 //           noise (perf has 3).
+//   images  the image cache's cap (fix 5): a warm-up pass, then one round
+//           per cap in IMAGE_CACHES (MB, in turn, so with and without come
+//           from one install): Home down and back up, a genre grid down and
+//           back up, a title and back. Each round: the memory the cap
+//           leaves, the images decoded again (neither cached nor on
+//           screen), how long some were loading, and the frame times.
 //   download  a 1080p download (into build/memory on desktop, an in-memory
 //           database), sampled for DOWNLOAD_MINUTES (it finishes in a few
 //           on a fast connection, and the rest shows what it keeps), then
@@ -78,6 +84,7 @@ import 'package:cinemakom/features/player/player_state.dart';
 import 'package:cinemakom/main.dart' show noRetry;
 import 'package:cinemakom/tv/tv_app.dart';
 import 'package:cinemakom/tv/tv_router.dart';
+import 'package:cinemakom/tv/widgets/tv_image.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -110,6 +117,12 @@ const ab = String.fromEnvironment('MEMORY_AB');
 const perfRounds = int.fromEnvironment('PERF_ROUNDS', defaultValue: 3);
 const startRounds = int.fromEnvironment('STARTS', defaultValue: 10);
 
+/// The images scenario's caps, in MB, one round each in this order.
+const imageCaches = String.fromEnvironment(
+  'IMAGE_CACHES',
+  defaultValue: '100,50,100,50',
+);
+
 /// A URL to play instead of the CDN's stream: the same file served from
 /// this machine (`tool/serve_video.py`), so start and seek times show the
 /// player and not the internet. The player's other lookups (details,
@@ -135,6 +148,8 @@ const request = PlaybackRequest(
 );
 
 void main() {
+  // Before anything else makes the binding: its image cache counts loads.
+  _Binding();
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   // As the app starts it: an AppImage-style bundle uses its own libmpv.
@@ -145,6 +160,8 @@ void main() {
   testWidgets('memory: $scenario', timeout: const Timeout(Duration(hours: 3)), (
     tester,
   ) async {
+    // As `main` does: on Android, ask whether this is a TV (its own UI).
+    await initPlatformInfo();
     final tv = useTvUi;
     if (tv && !isAndroid) {
       // A desktop dry run of the TV UI gets the TV's 960 × 540 dp canvas.
@@ -549,10 +566,130 @@ void main() {
           await wait(const Duration(seconds: 12));
         }
         await sample('closed', gc: true);
+      case 'images':
+        final cache = PaintingBinding.instance.imageCache as _CountingCache;
+        final budget = tv ? 16667 : 8333;
+
+        /// One stretch of a round: the images it had to decode again, how
+        /// long some were still loading (pop-in, roughly: some are just off
+        /// screen), how long it took, and the frame times.
+        Future<Map<String, Object?>> phase(
+          String name,
+          Future<void> Function() body,
+        ) async {
+          final loads = cache.loads;
+          var pendingTicks = 0;
+          final ticker = Timer.periodic(const Duration(milliseconds: 16), (_) {
+            if (cache.pendingImageCount > 0) pendingTicks++;
+          });
+          final timings = _FrameTimes(budgetMicros: budget)..start();
+          final started = DateTime.now();
+          await body();
+          // Until what it started has loaded.
+          final end = DateTime.now().add(const Duration(seconds: 10));
+          while (cache.pendingImageCount > 0 && DateTime.now().isBefore(end)) {
+            await wait(const Duration(milliseconds: 16));
+          }
+          final ms = DateTime.now().difference(started).inMilliseconds;
+          ticker.cancel();
+          final t = timings.stop();
+          return {
+            '${name}_ms': ms,
+            '${name}_loads': cache.loads - loads,
+            '${name}_pending_ms': pendingTicks * 16,
+            '${name}_ui_p90_ms': t['ui_p90_ms'],
+            '${name}_raster_p90_ms': t['raster_p90_ms'],
+            '${name}_over_budget': t['over_budget'],
+          };
+        }
+
+        final genre = (await container.read(genresProvider.future)).first;
+        Future<Map<String, Object?>> route() async {
+          final out = <String, Object?>{};
+          if (tv) {
+            out.addAll(await phase('home', keys.browseTvHome));
+          } else {
+            out.addAll(
+              await phase('home_down', () => _scrollDown(tester, wait)),
+            );
+            out.addAll(
+              await phase('home_back', () => _scrollBack(tester, wait)),
+            );
+          }
+          router.push('${AppRoutes.home}/genre/${genre.id}', extra: genre);
+          await wait(const Duration(seconds: 4));
+          if (tv) {
+            out.addAll(
+              await phase('genre', () async {
+                await keys.hold(LogicalKeyboardKey.arrowDown, repeats: 120);
+                await keys.hold(LogicalKeyboardKey.arrowUp, repeats: 120);
+              }),
+            );
+          } else {
+            out.addAll(
+              await phase(
+                'genre_down',
+                () => _scrollDown(tester, wait, steps: 40),
+              ),
+            );
+            out.addAll(
+              await phase(
+                'genre_back',
+                () => _scrollBack(tester, wait, steps: 40),
+              ),
+            );
+          }
+          // A title and back: the grid's posters are still there (P5).
+          tv ? await keys.press(keys.ok) : await _openPoster(tester, 0);
+          await wait(const Duration(seconds: 4));
+          out.addAll(
+            await phase('return', () async {
+              tv ? await keys.press(LogicalKeyboardKey.escape) : router.pop();
+              await wait(const Duration(milliseconds: 100));
+            }),
+          );
+          router.pop();
+          await wait(const Duration(seconds: 2));
+          return out;
+        }
+
+        void setCap(int mb) {
+          TvArtwork.debugCacheBytes = mb << 20;
+          cache.maximumSizeBytes = mb << 20;
+        }
+
+        addTearDown(() => TvArtwork.debugCacheBytes = null);
+        final caps = [for (final c in imageCaches.split(',')) int.parse(c)];
+        // Every image of the route on the disk, so the rounds compare
+        // decoding, not the network.
+        setCap(caps.first);
+        await route();
+        await wait(const Duration(seconds: 10));
+        await sample('warm-up (${caps.first} MB)', gc: true);
+        for (final (i, mb) in caps.indexed) {
+          setCap(mb);
+          await wait(const Duration(seconds: 5));
+          await sample('#${i + 1} cap $mb MB: set', gc: true);
+          final row = await route();
+          await wait(const Duration(seconds: 10));
+          await sample('#${i + 1} cap $mb MB: browsed', gc: true);
+          final s = samples.last;
+          final android = s['android_mb'] as Map?;
+          perf.add({
+            'round': i + 1,
+            'ab': '$mb MB',
+            'rss_mb': s['rss_mb'],
+            'images_mb': s['images_mb'],
+            'gfx_mb': ?android?['graphics'],
+            'pss_mb': ?android?['total-pss'],
+            ...row,
+          });
+          debugPrint('images #${i + 1}: ${perf.last}');
+        }
       default:
         fail(
           'unknown MEMORY_SCENARIO "$scenario" '
-          '(cycle, browse, long, perf, starts, download)',
+          '(cycle, browse, long, perf, starts, images, download)',
         );
     }
 
@@ -565,6 +702,7 @@ void main() {
         'ui': tv ? 'tv' : (isDesktop ? 'desktop' : 'phone'),
         'version': info.version,
         'quality': quality,
+        if (scenario == 'images') 'image_caches': imageCaches,
         if (localStream.isNotEmpty) 'stream': 'local',
         // Linux: glibc's arena limit, the runner's 2 unless the environment
         // set one (docs/MEMORY.md M2, fix 4).
@@ -607,11 +745,27 @@ Future<void> _scrollAll(
   int steps = 15,
   bool back = true,
 }) async {
+  await _scrollDown(tester, wait, steps: steps);
+  if (back) await _scrollBack(tester, wait, steps: steps);
+}
+
+Future<void> _scrollDown(
+  WidgetTester tester,
+  Future<void> Function(Duration) wait, {
+  int steps = 15,
+}) async {
   for (var i = 0; i < steps; i++) {
     await tester.drag(_vertical, const Offset(0, -600));
     await wait(const Duration(milliseconds: 700));
   }
-  if (!back) return;
+}
+
+/// Back up as many drags, quicker: over what has already loaded.
+Future<void> _scrollBack(
+  WidgetTester tester,
+  Future<void> Function(Duration) wait, {
+  int steps = 15,
+}) async {
   for (var i = 0; i < steps; i++) {
     await tester.drag(_vertical, const Offset(0, 600));
     await wait(const Duration(milliseconds: 300));
@@ -773,9 +927,13 @@ List<Map<String, Object>> _grown(
 }
 
 /// Flutter's frame timings while they're collected ([start] to [stop]):
-/// the UI and raster threads' time per frame, in ms, as percentiles, and
-/// the frames over 16.7 ms (60 Hz) on the raster thread.
+/// the UI and raster threads' time per frame, in ms, as percentiles, the
+/// frames over 16.7 ms (60 Hz) on the raster thread, and the share of
+/// frames over [budgetMicros] on either thread (%).
 class _FrameTimes {
+  _FrameTimes({this.budgetMicros = 16667});
+
+  final int budgetMicros;
   final _build = <int>[];
   final _raster = <int>[];
 
@@ -802,8 +960,40 @@ class _FrameTimes {
       'raster_p90_ms': at(raster, .9),
       'raster_p99_ms': at(raster, .99),
       'raster_over_16ms': raster.where((us) => us > 16667).length,
+      'over_budget':
+          (1000 *
+                  [
+                    for (var i = 0; i < _raster.length; i++)
+                      if (_build[i] > budgetMicros || _raster[i] > budgetMicros)
+                        i,
+                  ].length /
+                  _raster.length)
+              .round() /
+          10,
     };
   }
+}
+
+/// The test's binding, with an image cache that counts its loads.
+class _Binding extends IntegrationTestWidgetsFlutterBinding {
+  @override
+  ImageCache createImageCache() => _CountingCache();
+}
+
+/// Flutter's image cache, counting every image it had to load: one it held
+/// no copy of, neither cached nor on screen.
+class _CountingCache extends ImageCache {
+  int loads = 0;
+
+  @override
+  ImageStreamCompleter? putIfAbsent(
+    Object key,
+    ImageStreamCompleter Function() loader, {
+    ImageErrorListener? onError,
+  }) => super.putIfAbsent(key, () {
+    loads++;
+    return loader();
+  }, onError: onError);
 }
 
 /// glibc's allocator (Linux), through FFI: `null` elsewhere (Android has

@@ -104,9 +104,19 @@ String report(Map<String, dynamic> run) {
       'objects hold; m.used/m.free = what glibc has handed out, and the '
       'freed memory it keeps for reuse; images = the decoded image cache.',
     )
-    ..write(_verdict(run['scenario'] as String?, samples));
+    ..write(
+      _verdict(
+        run['scenario'] as String?,
+        samples,
+        desktop: run['ui'] == 'desktop',
+      ),
+    );
   final perf = (run['perf'] as List?)?.cast<Map<String, dynamic>>();
-  if (perf != null && perf.isNotEmpty) out.write(_perfTable(perf));
+  if (perf != null && perf.isNotEmpty) {
+    out.write(
+      run['scenario'] == 'images' ? _imagesTable(perf) : _perfTable(perf),
+    );
+  }
   final classes = run['classes'] as List?;
   if (classes != null && classes.isNotEmpty) {
     out.writeln('Dart classes that grew most, start to end (after a GC):');
@@ -133,7 +143,14 @@ Object? _android(Map<String, Object?> s, String key) =>
 
 int? _rss(Map<String, Object?>? s) => s?['rss_mb'] as int?;
 
-String _verdict(String? scenario, List<Map<String, Object?>> samples) {
+/// [desktop]: T1 is judged on anonymous memory there, without the library
+/// code mpv and FFmpeg load once on the first video (file-backed, shared;
+/// docs/MEMORY.md §2, the owner's call of 2026-11-29). RSS is shown too.
+String _verdict(
+  String? scenario,
+  List<Map<String, Object?>> samples, {
+  bool desktop = false,
+}) {
   if (samples.isEmpty) return 'No samples.';
   Map<String, Object?>? first(String prefix) =>
       samples.where((s) => '${s['label']}'.startsWith(prefix)).firstOrNull;
@@ -153,11 +170,22 @@ String _verdict(String? scenario, List<Map<String, Object?>> samples) {
       if (closed.isEmpty || start == null) break;
       final firstClose = _rss(closed.first)!;
       final lastClose = _rss(closed.last)!;
-      line(
-        'T1 after the first close: +${firstClose - start} MB over start '
-        '(target ≤ +$t1GiveBack)',
-        pass: firstClose - start <= t1GiveBack,
-      );
+      final anonStart = first('start')?['anon_mb'] as int?;
+      final anonClose = closed.first['anon_mb'] as int?;
+      if (desktop && anonStart != null && anonClose != null) {
+        line(
+          'T1 after the first close: ${_signed(anonClose - anonStart)} MB '
+          'anonymous over start (target ≤ +$t1GiveBack; RSS '
+          '${_signed(firstClose - start)}, with the libraries loaded once)',
+          pass: anonClose - anonStart <= t1GiveBack,
+        );
+      } else {
+        line(
+          'T1 after the first close: +${firstClose - start} MB over start '
+          '(target ≤ +$t1GiveBack)',
+          pass: firstClose - start <= t1GiveBack,
+        );
+      }
       if (closed.length > 1) {
         final growth = lastClose - firstClose;
         line(
@@ -204,10 +232,52 @@ String _verdict(String? scenario, List<Map<String, Object?>> samples) {
 
 String _signed(int mb) => mb >= 0 ? '+$mb' : '$mb';
 
+/// The images scenario's rounds (fix 5), one per cap: the memory it left,
+/// and per stretch the images decoded again, the ms some were loading, and
+/// the share of frames over budget.
+String _imagesTable(List<Map<String, dynamic>> rounds) {
+  final phases = [
+    for (final p in [
+      'home',
+      'home_down',
+      'home_back',
+      'genre',
+      'genre_down',
+      'genre_back',
+      'return',
+    ])
+      if (rounds.any((r) => r.containsKey('${p}_loads'))) p,
+  ];
+  return _roundsTable(
+    'Image cache caps: sizes in MB after the round; per stretch, loads = '
+    'images decoded again, wait = ms some were still loading, >budget = % '
+    'of frames over the frame budget, p90 = raster p90 ms:\n',
+    rounds,
+    [
+      ('rss', 'rss_mb'),
+      ('images', 'images_mb'),
+      ('gfx', 'gfx_mb'),
+      ('pss', 'pss_mb'),
+      for (final p in phases) ...[
+        ('$p loads', '${p}_loads'),
+        ('wait', '${p}_pending_ms'),
+        ('>budget', '${p}_over_budget'),
+        ('p90', '${p}_raster_p90_ms'),
+      ],
+      ('return ms', 'return_ms'),
+    ],
+  );
+}
+
 /// The perf scenario's rounds (docs/MEMORY.md §2.1, the baseline): times in
 /// ms, frame counters since the file opened, stalls counted over the run.
-String _perfTable(List<Map<String, dynamic>> rounds) {
-  const columns = [
+String _perfTable(List<Map<String, dynamic>> rounds) => _roundsTable(
+  'Performance (P1-P5): times in ms (start: to the first frame; seeks: '
+  'until it plays from there; return: the page\'s images back), frames '
+  'since the file opened; raster: Flutter\'s raster thread per frame over '
+  'the minute of playback, in ms:\n',
+  rounds,
+  const [
     ('start', 'start_ms'),
     ('−10s', 'seek_back_10s_ms'),
     ('−30s', 'seek_back_30s_ms'),
@@ -223,7 +293,16 @@ String _perfTable(List<Map<String, dynamic>> rounds) {
     ('p99', 'raster_p99_ms'),
     ('>16ms', 'raster_over_16ms'),
     ('frames', 'frames'),
-  ];
+  ],
+);
+
+/// [rounds] as a table of [columns] (header, key), with the median of all
+/// and of each side of a with-and-without run (`ab`).
+String _roundsTable(
+  String title,
+  List<Map<String, dynamic>> rounds,
+  List<(String, String)> columns,
+) {
   String cell(Object? v) => v?.toString() ?? '–';
   num? median(String key) {
     final v = [for (final r in rounds) ?(r[key] as num?)]..sort();
@@ -255,12 +334,7 @@ String _perfTable(List<Map<String, dynamic>> rounds) {
     for (var i = 0; i < rows.first.length; i++)
       rows.map((r) => r[i].length).reduce((a, b) => a > b ? a : b),
   ];
-  final out = StringBuffer(
-    'Performance (P1-P5): times in ms (start: to the first frame; seeks: '
-    'until it plays from there; return: the page\'s images back), frames '
-    'since the file opened; raster: Flutter\'s raster thread per frame over '
-    'the minute of playback, in ms:\n',
-  );
+  final out = StringBuffer(title);
   for (final r in rows) {
     out.writeln(
       [
