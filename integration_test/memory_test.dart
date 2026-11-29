@@ -67,6 +67,7 @@ import 'package:cinemakom/core/network/api_providers.dart';
 import 'package:cinemakom/core/platform/app_dirs.dart';
 import 'package:cinemakom/core/platform/app_info.dart';
 import 'package:cinemakom/core/platform/freed_memory.dart';
+import 'package:cinemakom/core/platform/image_memory.dart';
 import 'package:cinemakom/core/platform/platform_info.dart';
 import 'package:cinemakom/core/storage/image_cache.dart';
 import 'package:cinemakom/core/player/media_kit_engine.dart';
@@ -186,6 +187,7 @@ void main() {
   ) async {
     // As `main` does: on Android, ask whether this is a TV (its own UI).
     await initPlatformInfo();
+    sizeImageCache();
     final tv = useTvUi;
     if (tv && !isAndroid) {
       // A desktop dry run of the TV UI gets the TV's 960 × 540 dp canvas.

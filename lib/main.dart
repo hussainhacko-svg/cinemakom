@@ -11,6 +11,7 @@ import 'app/widgets/broken_part.dart';
 import 'core/diagnostics/diagnostics.dart';
 import 'core/platform/app_dirs.dart';
 import 'core/platform/full_screen.dart';
+import 'core/platform/image_memory.dart';
 import 'core/platform/platform_info.dart';
 import 'core/player/media_kit_engine.dart';
 import 'core/storage/legacy_files.dart';
@@ -20,6 +21,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   initMediaKit();
   await initPlatformInfo();
+  sizeImageCache();
   // Desktop: the XDG folders on Linux, Local AppData on Windows
   // (docs/PACKAGING.md §2). The old log moves before the log opens it.
   await initAppDirs();
