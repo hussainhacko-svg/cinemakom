@@ -348,7 +348,7 @@ The first TV test showed soft, blurry posters. There are three causes, and each 
 
 **Loading:** show the 293 px thumbnail at once (it's small and loads fast), then swap in the original for the cards on screen once scrolling stops (about 250 ms), with no fade and no layout shift. Originals can be 1.5–2.5 MB each, so fetching them for every card in every row would make Home crawl on TV Wi-Fi. Only cards that are actually on screen get the big image, and the image cache keeps them on disk. The focused card gets its original first.
 
-**Memory:** a focused poster decoded at a 2× ratio is about 280 × 420 px (≈ 0.5 MB). At 4× it's about 560 × 840 px (≈ 1.9 MB). Size `imageCache.maximumSizeBytes` from the measured ratio and the TV's RAM: start at 150 MB at 2× and 250 MB at 4×. Then check memory while scrolling all of Home (TV-6).
+**Memory:** a focused poster decoded at a 2× ratio is about 280 × 420 px (≈ 0.5 MB). At 4× it's about 560 × 840 px (≈ 1.9 MB). Size `imageCache.maximumSizeBytes` from the measured ratio and the TV's RAM: started at 150 MB at 2× and 250 MB at 4×. **Now 100 MB at 2×** (2026-11-29, docs/MEMORY.md finding 19): on the TCL each MB of cache costs ~3–4 MB of RSS (the decoded image and its GPU copy), and 100 MB held ~150–190 MB less after browsing than 150, with the same images decoded again on Home, the same frame times, and the return to a grid still instant. 4× stays at 250 MB, unmeasured. Then check memory while scrolling all of Home (TV-6).
 
 **Measure first (TV-0):** on the TCL, record `adb shell wm size`, `adb shell wm density` and the app's `MediaQuery.devicePixelRatio` and `MediaQuery.sizeOf`. That shows whether the app draws at 1080p or at 4K, and settles the numbers above.
 

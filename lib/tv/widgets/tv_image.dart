@@ -32,11 +32,18 @@ abstract final class TvArtwork {
   }
 
   /// The image cache for TV artwork, sized from the measured pixel ratio
-  /// (§9.1, Memory): 150 MB at 2×, 250 MB at 4×.
+  /// (§9.1, Memory): 100 MB at 2×, 250 MB at 4×. At 2× each MB of cache
+  /// costs the TCL ~3–4 MB of RSS, and 100 holds ~150–190 MB less than
+  /// 150 did with no cost measured (docs/MEMORY.md, finding 19); 4× is
+  /// unmeasured.
   static void sizeCache(double devicePixelRatio) {
     PaintingBinding.instance.imageCache.maximumSizeBytes =
-        (devicePixelRatio >= 3 ? 250 : 150) << 20;
+        debugCacheBytes ?? (devicePixelRatio >= 3 ? 250 : 100) << 20;
   }
+
+  /// Another size for [sizeCache], for the memory test's images scenario,
+  /// which compares caps in one install (docs/MEMORY.md M2, fix 5).
+  static int? debugCacheBytes;
 }
 
 /// A TV poster, cover or photo, sharp on a 4K panel (docs/TV.md §9.1):
