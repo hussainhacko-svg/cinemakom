@@ -8,6 +8,7 @@ import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/media_image.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/image_cache.dart';
+import '../focus/tv_reveal.dart';
 import '../theme/tv_space.dart';
 
 /// When scrolling has stopped, so cards on screen can swap their thumbnail
@@ -44,6 +45,15 @@ abstract final class TvArtwork {
   /// Another size for [sizeCache], for the memory test's images scenario,
   /// which compares caps in one install (docs/MEMORY.md M2, fix 5).
   static int? debugCacheBytes;
+
+  /// How long a card that appeared while an arrow was held waits before it
+  /// loads anyway, so a slow hold still shows posters (docs/MEMORY.md M2,
+  /// item 7). Zero turns the wait off. Measured on the TCL (2026-11-29, a
+  /// first visit to a genre held Down): 300 ms changed nothing, as a held
+  /// grid keeps a card built longer than that; 1 s cut its loads 739–796 →
+  /// 102 and the peak RSS ~700 → ~620 MB, and the posters on screen came
+  /// sooner after the key came up (5.6–7.4 s against over 10).
+  static Duration holdWait = const Duration(seconds: 1);
 }
 
 /// A TV poster, cover or photo, sharp on a 4K panel (docs/TV.md §9.1):
@@ -81,10 +91,33 @@ class TvImage extends ConsumerStatefulWidget {
 class _TvImageState extends ConsumerState<TvImage> {
   bool _hd = TvArtwork.settled.value;
 
+  /// False while this card waits to load: it appeared while an arrow was
+  /// held, so the key may only be passing over it. Holding Down through a
+  /// grid otherwise starts a load for every card passed, and nothing cancels
+  /// them: 1,252 at once on the TCL, RSS 1 GB (docs/MEMORY.md finding 20).
+  /// It loads when the key comes up or after [TvArtwork.holdWait]; what is
+  /// already decoded shows at once.
+  bool _load = !TvReveal.held.value || TvArtwork.holdWait == Duration.zero;
+  Timer? _wait;
+
   @override
   void initState() {
     super.initState();
     if (!_hd) TvArtwork.settled.addListener(_settled);
+    if (!_load) {
+      TvReveal.held.addListener(_released);
+      _wait = Timer(TvArtwork.holdWait, _start);
+    }
+  }
+
+  void _released() {
+    if (!TvReveal.held.value) _start();
+  }
+
+  void _start() {
+    TvReveal.held.removeListener(_released);
+    _wait?.cancel();
+    if (mounted && !_load) setState(() => _load = true);
   }
 
   void _settled() {
@@ -96,6 +129,8 @@ class _TvImageState extends ConsumerState<TvImage> {
   @override
   void dispose() {
     TvArtwork.settled.removeListener(_settled);
+    TvReveal.held.removeListener(_released);
+    _wait?.cancel();
     super.dispose();
   }
 
@@ -137,6 +172,7 @@ class _TvImageState extends ConsumerState<TvImage> {
               placeholder: (_, _) => waiting(),
               errorWidget: (_, _, _) => waiting(),
             );
+        if (!_load && !_decoded(thumb, width)) return placeholder;
         final low = image(thumb, () => placeholder);
         final hd = widget.hdUrl;
         final shown = _hd && hd != null && hd != thumb
@@ -146,4 +182,20 @@ class _TvImageState extends ConsumerState<TvImage> {
       },
     );
   }
+}
+
+/// Whether [url] at [width] is already decoded, or loading, in Flutter's
+/// image cache, under the key `CachedNetworkImage` gives it (a
+/// `ResizeImage` of its provider, whose keys come synchronously).
+bool _decoded(String url, int? width) {
+  final provider = ResizeImage.resizeIfNeeded(
+    width,
+    null,
+    CachedNetworkImageProvider(url, cacheManager: appImageCache),
+  );
+  Object? key;
+  provider.obtainKey(ImageConfiguration.empty).then((k) => key = k);
+  final found = key;
+  return found != null &&
+      PaintingBinding.instance.imageCache.statusForKey(found).tracked;
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/tv_space.dart';
@@ -10,6 +12,26 @@ abstract final class TvReveal {
   /// of animating, so holding Right through 100 posters doesn't queue 100
   /// animations.
   static bool jump = false;
+
+  /// True while an arrow is held (from its first repeat until it comes up),
+  /// so artwork can wait instead of loading every card the key passes over
+  /// (`TvImage`, docs/MEMORY.md finding 20). A repeat that stops without a
+  /// key up (focus left for something else) ends it after [_heldFor].
+  static final held = ValueNotifier<bool>(false);
+  static Timer? _heldTimer;
+  static const _heldFor = Duration(milliseconds: 300);
+
+  static void holding() {
+    held.value = true;
+    _heldTimer?.cancel();
+    _heldTimer = Timer(_heldFor, released);
+  }
+
+  static void released() {
+    _heldTimer?.cancel();
+    _heldTimer = null;
+    held.value = false;
+  }
 }
 
 /// How near the end of a page a scroll goes all the way to the end.

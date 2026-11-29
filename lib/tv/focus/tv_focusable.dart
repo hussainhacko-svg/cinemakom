@@ -174,7 +174,10 @@ class _TvFocusableState extends State<TvFocusable> implements TvItem {
     if (direction != null) {
       if (event is! KeyUpEvent) {
         TvReveal.jump = event is KeyRepeatEvent;
+        if (event is KeyRepeatEvent) TvReveal.holding();
         _zone?.move(widget.index, direction);
+      } else {
+        TvReveal.released();
       }
       // Always used: an arrow that can't move does nothing (R3), and never
       // falls through to Flutter's geometric traversal (R1).
