@@ -117,6 +117,44 @@ void main() {
       expect(taps, 2);
     });
 
+    _desktopTest('hovering a poster in a row of 20 rebuilds only that card '
+        '(rule 4)', (tester) async {
+      await _pump(
+        tester,
+        SizedBox(
+          height: PosterCard.heightFor(120),
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              for (var i = 0; i < 20; i++)
+                SizedBox(
+                  width: 120,
+                  child: PosterCard(item: _item, onTap: () {}),
+                ),
+            ],
+          ),
+        ),
+      );
+      final third = find.byType(PosterCard).at(2);
+      final size = tester.getSize(third);
+      final mouse = await _mouse(tester);
+      await mouse.moveTo(tester.getCenter(find.byType(PosterCard).first));
+      await tester.pumpAndSettle();
+
+      final rebuilt = <Element>[];
+      debugOnRebuildDirtyWidget = (e, _) => rebuilt.add(e);
+      addTearDown(() => debugOnRebuildDirtyWidget = null);
+      await mouse.moveTo(tester.getCenter(third));
+      await tester.pumpAndSettle();
+      debugOnRebuildDirtyWidget = null;
+
+      // The card it left and the card it entered, nothing else.
+      expect(rebuilt.where((e) => e.widget is Pressable).length, 2);
+      expect(rebuilt.where((e) => e.widget is PosterCard), isEmpty);
+      expect(rebuilt.where((e) => e.widget is ListView), isEmpty);
+      expect(tester.getSize(third), size);
+    });
+
     _desktopTest('Pressable without onTap keeps the arrow', (tester) async {
       await _pump(
         tester,
