@@ -4,6 +4,7 @@
 import 'package:cinemakom/app/shell/desktop_rail.dart';
 import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
+import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -104,6 +105,46 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(DesktopRail), findsNothing);
   });
+
+  testWidgets('a mouse drag turns the hero\'s page and opens nothing; a '
+      'click that wobbles a little opens the banner', (tester) async {
+    await pumpApp(tester, width: 1280, height: 800, devicePixelRatio: 1);
+    final start = _heroPage(tester);
+    final banner = tester.getCenter(
+      find
+          .descendant(
+            of: find.byType(PageView).first,
+            matching: find.byType(MediaImage),
+          )
+          .first,
+    );
+    final mouse = await _mouse(tester);
+    await mouse.moveTo(banner);
+    await mouse.down(banner);
+    for (var i = 0; i < 12; i++) {
+      await mouse.moveBy(const Offset(-30, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(_heroPage(tester), start + 1);
+    expect(find.byType(DetailsScreen), findsNothing);
+
+    final at = tester.getCenter(
+      find
+          .descendant(
+            of: find.byType(PageView).first,
+            matching: find.byType(MediaImage),
+          )
+          .first,
+    );
+    await mouse.moveTo(at);
+    await mouse.down(at);
+    await mouse.moveBy(const Offset(-3, 1));
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsScreen), findsOneWidget);
+  }, variant: _desktop);
 
   testWidgets('the hero holds while the mouse is over it', (tester) async {
     await pumpApp(tester, width: 1280, height: 800, devicePixelRatio: 1);
