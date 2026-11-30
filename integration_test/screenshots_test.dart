@@ -273,7 +273,8 @@ void main() {
 
     await tester.tap(find.text('Default quality'));
     await _shot(tester, '06-phone-quality-sheet');
-    await tester.tap(find.text('2160p · 4K'));
+    // The sheet's choice, not the row's value behind it.
+    await tester.tap(find.text('2160p · 4K').last);
     await _wait(tester, 500);
 
     await tester.tap(find.text('Language'));
