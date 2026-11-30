@@ -135,7 +135,7 @@ New constants in `MarqueeSpace`: `measure` (about 640 dp, ~70 characters of `bod
 ### K2: Rolled out everywhere
 - [x] Every card and row on `Pressable`; ripples off on desktop; the theme's state colours on every button, chip and the nav rail; the hero banner and bulbs with a cursor and hover. (2026-12-01, `2d67b70`; §8.2)
 - [x] The cursor test and the state tests pass; the phone screenshots haven't changed except where intended. (2026-12-01: `test/desktop/` and the full suite pass; every screenshot compared with the run before: only live data changed, and the rail is pixel for pixel Material's)
-- [ ] Tried on Windows by hand; a new AppImage on the laptop for the owner.
+- [ ] Tried on Windows by hand; a new AppImage on the laptop for the owner. (2026-12-01: the AppImage `v2.0.0-66-g386f410` is installed on the laptop and this PC; Windows waits for the owner)
 
 ### K3: Mouse and wide windows
 - [ ] Row arrows and mouse drag (`DesktopRowScroller`) on every horizontal list.
