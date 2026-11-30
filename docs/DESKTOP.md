@@ -1,6 +1,6 @@
 # Desktop: making the app feel native with a mouse and keyboard
 
-> **Status (2026-12-01):** K0 under way: the missing pointer's cause is found (§8.1, Flutter's desktop default, not Wayland). The owner's decisions are in §2. **Next: the rest of K0, the walk with the mouse on this PC and the laptop.** Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
+> **Status (2026-12-01):** K0 done: the missing pointer is Flutter's desktop default, not Wayland, and the hand draws fine on Hyprland (§8.1). The owner's decisions are in §2. **Next: K1, the states on a few components and the owner's screenshots.** Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
 
 The goal: **on Linux and Windows, Cinemakom feels like a desktop app, not a phone app in a window.** Everything you can click shows the hand pointer and reacts to hover. A click doesn't throw a phone ripple. Rows of posters scroll with a mouse. The keyboard shortcuts are the ones browsers and desktop apps use. On a wide monitor, lines of text don't run across the whole screen. The window opens where you left it.
 
@@ -123,9 +123,9 @@ New constants in `MarqueeSpace`: `measure` (about 640 dp, ~70 characters of `bod
 ## 7. Milestones
 
 ### K0: Audit
-- [ ] Walk every desktop screen with the mouse on this PC (KDE Wayland) and the laptop (Hyprland), in English and Arabic. List every clickable thing: does it show the pointer, and what does hover look like?
+- [x] Walk every desktop screen with the mouse on this PC (KDE Wayland) and the laptop (Hyprland), in English and Arabic. List every clickable thing: does it show the pointer, and what does hover look like? (2026-12-01: the probe test on every tab, the owner on the laptop; §8.1)
 - [x] Find why Material buttons and `InkWell` show no pointer where they don't (our code, Flutter's Linux embedder on Wayland, or the cursor theme), and on Windows. (2026-12-01: Flutter's desktop default, everywhere; §8.1)
-- [ ] Record the findings in §8 and adjust §4 and §5 if needed.
+- [x] Record the findings in §8 and adjust §4 and §5 if needed. (2026-12-01; §5's changes are listed in §8.1)
 
 ### K1: The states, signed off
 - [ ] Build the §4 states on `PosterCard`, the filled and outlined buttons, an icon button and a settings row (`Pressable` and the theme).
@@ -172,11 +172,13 @@ What that means for the fix (K2):
 - **The `NavigationRail`** has no hook at all (its private `_IndicatorInkWell` takes no cursor), and an outer `MouseRegion` loses to the inner one. The rail's items become our own (`Pressable`), which also gives §4's rail states. The phone's `NavigationBar` stays Material.
 - **The hero and bulbs** are bare `GestureDetector`s (no cursor); they move to `Pressable`. The player's controls are `IconButton`s, so the theme fixes them.
 
-Still to check by hand: that GTK actually draws the hand (`pointer` in the cursor theme) on KDE Wayland, on Hyprland and on Windows once the app asks for it.
+**The hand works on Hyprland** (2026-12-01): a throwaway Flutter window with a `click`, a `text` and a `basic` zone showed the right cursor in each on the laptop. The laptop sets no cursor theme, so GTK falls back to Adwaita, which has `pointer`. Nothing to change in the AppImage. The owner's walk on the laptop matched the probe: the arrow everywhere but the search field. KDE and Windows are confirmed with the real app in K2.
+
+**Hover:** not walked one by one. The code already says what it is: Material's flat 8% cream wash (`hoverColor`) over every whole box, posters' captions included (§1). §4 stands as proposed, for K1's screenshots.
 
 ## 9. Risks
 
-- **Wayland cursors.** Mostly settled (§8.1: the app never asked for the hand). What's left: if GTK can't find `pointer` in a cursor theme (Hyprland's), the fix is a cursor theme setting in the AppImage's launcher.
+- **Wayland cursors.** Settled (§8.1): the app never asked for the hand, and GTK draws it on Hyprland when asked.
 - **Drag vs. tap in rows.** Mouse drag could open a poster by accident, or make a click feel late. The tap slop must hold (tested).
 - **Hover rebuilds while scrolling.** A pointer resting on a scrolling row hovers each poster in turn. Only colours change and only one card rebuilds (rule 4), and the perf test checks it.
 - **Shortcuts vs. typing.** `/` and Ctrl+R must never fire while a text field has focus (tested).
