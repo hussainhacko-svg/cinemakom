@@ -5,6 +5,7 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/sub_page.dart';
+import '../../app/widgets/reading_width.dart';
 import '../../core/diagnostics/event_log.dart';
 import '../../core/platform/platform_info.dart';
 import 'activity_log_flow.dart';
@@ -27,69 +28,67 @@ class ActivityLogScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            SubPageHeader(title: l10n.settingsActivityLog, gutter: gutter),
-            SliverPadding(
-              padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
-              sliver: SliverList.list(
-                children: [
-                  Text(
-                    l10n.activityLogNote,
-                    style: text.body.copyWith(color: MarqueeColors.creamSoft),
-                  ),
-                  const SizedBox(height: MarqueeSpace.l),
-                  Wrap(
-                    spacing: MarqueeSpace.m,
-                    runSpacing: MarqueeSpace.s,
-                    children: [
-                      if (isDesktop)
-                        FilledButton.icon(
-                          onPressed: () => _save(context, ref),
-                          icon: const Icon(Icons.save_alt, size: 18),
-                          label: Text(l10n.activityLogSave),
-                        )
-                      else
-                        FilledButton.icon(
-                          onPressed: () => _share(context, ref),
-                          icon: const Icon(Icons.share, size: 18),
-                          label: Text(l10n.activityLogShare),
+        child: ReadingWidth(
+          gutter: gutter,
+          builder: (context, insets) => CustomScrollView(
+            slivers: [
+              SubPageHeader(title: l10n.settingsActivityLog, gutter: gutter),
+              SliverPadding(
+                padding: insets,
+                sliver: SliverList.list(
+                  children: [
+                    Text(
+                      l10n.activityLogNote,
+                      style: text.body.copyWith(color: MarqueeColors.creamSoft),
+                    ),
+                    const SizedBox(height: MarqueeSpace.l),
+                    Wrap(
+                      spacing: MarqueeSpace.m,
+                      runSpacing: MarqueeSpace.s,
+                      children: [
+                        if (isDesktop)
+                          FilledButton.icon(
+                            onPressed: () => _save(context, ref),
+                            icon: const Icon(Icons.save_alt, size: 18),
+                            label: Text(l10n.activityLogSave),
+                          )
+                        else
+                          FilledButton.icon(
+                            onPressed: () => _share(context, ref),
+                            icon: const Icon(Icons.share, size: 18),
+                            label: Text(l10n.activityLogShare),
+                          ),
+                        OutlinedButton(
+                          onPressed: () => _clear(context, ref),
+                          child: Text(l10n.activityLogClear),
                         ),
-                      OutlinedButton(
-                        onPressed: () => _clear(context, ref),
-                        child: Text(l10n.activityLogClear),
+                      ],
+                    ),
+                    if (isAndroid && folder != null) ...[
+                      const SizedBox(height: MarqueeSpace.m),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          l10n.activityLogAdb(folder),
+                          style: text.caption,
+                        ),
                       ),
                     ],
-                  ),
-                  if (isAndroid && folder != null) ...[
-                    const SizedBox(height: MarqueeSpace.m),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        l10n.activityLogAdb(folder),
-                        style: text.caption,
-                      ),
-                    ),
+                    const SizedBox(height: MarqueeSpace.xl),
+                    if (entries.isEmpty)
+                      Text(l10n.activityLogEmpty, style: text.caption),
                   ],
-                  const SizedBox(height: MarqueeSpace.xl),
-                  if (entries.isEmpty)
-                    Text(l10n.activityLogEmpty, style: text.caption),
-                ],
+                ),
               ),
-            ),
-            SliverPadding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                gutter,
-                0,
-                gutter,
-                MarqueeSpace.huge,
+              SliverPadding(
+                padding: insets.copyWith(bottom: MarqueeSpace.huge),
+                sliver: SliverList.builder(
+                  itemCount: entries.length,
+                  itemBuilder: (_, i) => LogEntryLine(entries[i]),
+                ),
               ),
-              sliver: SliverList.builder(
-                itemCount: entries.length,
-                itemBuilder: (_, i) => LogEntryLine(entries[i]),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

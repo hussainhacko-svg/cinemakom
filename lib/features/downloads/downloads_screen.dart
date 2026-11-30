@@ -12,6 +12,7 @@ import '../../app/widgets/media_image.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/pressable.dart';
 import '../../app/widgets/progress_line.dart';
+import '../../app/widgets/reading_width.dart';
 import '../../app/widgets/section_header.dart';
 import '../../app/widgets/sub_page.dart';
 import '../../app/widgets/tab_page.dart';
@@ -92,28 +93,26 @@ class _Lists extends ConsumerWidget {
         : used > 0
         ? l10n.downloadsUsed(context.isolate(formatBytes(l10n, used)))
         : null;
-    return ListView(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        gutter,
-        0,
-        gutter,
-        MarqueeSpace.huge,
+    return ReadingWidth(
+      gutter: gutter,
+      builder: (context, insets) => ListView(
+        padding: insets.copyWith(bottom: MarqueeSpace.huge),
+        children: [
+          if (storageLine != null) Text(storageLine, style: text.caption),
+          if (active.isNotEmpty) ...[
+            const SizedBox(height: MarqueeSpace.l),
+            SectionHeader(title: l10n.downloadsDownloading),
+            const SizedBox(height: MarqueeSpace.s),
+            for (final d in active) _ActiveRow(download: d),
+          ],
+          if (titles.isNotEmpty) ...[
+            const SizedBox(height: MarqueeSpace.l),
+            SectionHeader(title: l10n.downloadsOnDevice),
+            const SizedBox(height: MarqueeSpace.s),
+            for (final group in titles.values) _TitleRow(downloads: group),
+          ],
+        ],
       ),
-      children: [
-        if (storageLine != null) Text(storageLine, style: text.caption),
-        if (active.isNotEmpty) ...[
-          const SizedBox(height: MarqueeSpace.l),
-          SectionHeader(title: l10n.downloadsDownloading),
-          const SizedBox(height: MarqueeSpace.s),
-          for (final d in active) _ActiveRow(download: d),
-        ],
-        if (titles.isNotEmpty) ...[
-          const SizedBox(height: MarqueeSpace.l),
-          SectionHeader(title: l10n.downloadsOnDevice),
-          const SizedBox(height: MarqueeSpace.s),
-          for (final group in titles.values) _TitleRow(downloads: group),
-        ],
-      ],
     );
   }
 }
@@ -419,94 +418,100 @@ class SavedSeriesScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            SubPageHeader(title: title, gutter: gutter),
-            if (episodes.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _Empty(l10n.downloadsEmpty),
-              )
-            else ...[
-              SliverPadding(
-                padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
-                sliver: SliverList.list(
-                  children: [
-                    for (final d in episodes)
-                      Builder(
-                        builder: (context) {
-                          final missing = ref.watch(
-                            isDownloadMissingProvider(d.videoId),
-                          );
-                          return _Row(
-                            posterUrl: d.posterUrl,
-                            onTap: () => missing
-                                ? showDownloadMenu(context, ref, d)
-                                : openPlayer(context, d.request),
-                            onMenu: () => showDownloadMenu(context, ref, d),
-                            trailing: [
-                              IconButton(
-                                tooltip: l10n.downloadDelete,
-                                onPressed: () =>
-                                    showDownloadMenu(context, ref, d),
-                                icon: const Icon(Icons.more_horiz_rounded),
-                              ),
-                            ],
-                            children: [
-                              Text(_where(l10n, d), style: text.label),
-                              const SizedBox(height: 2),
-                              Text(
-                                missing
-                                    ? l10n.downloadFileRemoved
-                                    : context.joinMeta([
-                                        d.quality,
-                                        if (d.totalBytes case final b?
-                                            when b > 0)
-                                          formatBytes(l10n, b),
-                                      ]),
-                                style: missing
-                                    ? text.caption.copyWith(
-                                        color: MarqueeColors.ember,
-                                      )
-                                    : text.caption,
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                  ],
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    gutter,
-                    MarqueeSpace.m,
-                    gutter,
-                    MarqueeSpace.huge,
+        child: ReadingWidth(
+          gutter: gutter,
+          builder: (context, insets) => CustomScrollView(
+            slivers: [
+              SubPageHeader(title: title, gutter: gutter),
+              if (episodes.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _Empty(l10n.downloadsEmpty),
+                )
+              else ...[
+                SliverPadding(
+                  padding: insets,
+                  sliver: SliverList.list(
+                    children: [
+                      for (final d in episodes)
+                        Builder(
+                          builder: (context) {
+                            final missing = ref.watch(
+                              isDownloadMissingProvider(d.videoId),
+                            );
+                            return _Row(
+                              posterUrl: d.posterUrl,
+                              onTap: () => missing
+                                  ? showDownloadMenu(context, ref, d)
+                                  : openPlayer(context, d.request),
+                              onMenu: () => showDownloadMenu(context, ref, d),
+                              trailing: [
+                                IconButton(
+                                  tooltip: l10n.downloadDelete,
+                                  onPressed: () =>
+                                      showDownloadMenu(context, ref, d),
+                                  icon: const Icon(Icons.more_horiz_rounded),
+                                ),
+                              ],
+                              children: [
+                                Text(_where(l10n, d), style: text.label),
+                                const SizedBox(height: 2),
+                                Text(
+                                  missing
+                                      ? l10n.downloadFileRemoved
+                                      : context.joinMeta([
+                                          d.quality,
+                                          if (d.totalBytes case final b?
+                                              when b > 0)
+                                            formatBytes(l10n, b),
+                                        ]),
+                                  style: missing
+                                      ? text.caption.copyWith(
+                                          color: MarqueeColors.ember,
+                                        )
+                                      : text.caption,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                    ],
                   ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        if (await confirmDeleteTitle(
-                              context,
-                              ref,
-                              titleId,
-                              title,
-                            ) &&
-                            context.mounted) {
-                          context.pop();
-                        }
-                      },
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      label: Text(l10n.downloadDeleteAll),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.fromSTEB(
+                      gutter,
+                      MarqueeSpace.m,
+                      gutter,
+                      MarqueeSpace.huge,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          if (await confirmDeleteTitle(
+                                context,
+                                ref,
+                                titleId,
+                                title,
+                              ) &&
+                              context.mounted) {
+                            context.pop();
+                          }
+                        },
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                        ),
+                        label: Text(l10n.downloadDeleteAll),
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

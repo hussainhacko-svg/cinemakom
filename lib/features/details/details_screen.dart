@@ -222,7 +222,14 @@ class _Header extends ConsumerWidget {
       actions,
       if (description != null && description.isNotEmpty) ...[
         const SizedBox(height: MarqueeSpace.l),
-        _Synopsis(description),
+        // About 70 characters a line, however wide the window.
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: MarqueeSpace.measure),
+            child: _Synopsis(description),
+          ),
+        ),
       ],
       _GenreChips(item: item),
     ];

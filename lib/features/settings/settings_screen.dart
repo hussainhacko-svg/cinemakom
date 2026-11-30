@@ -12,6 +12,7 @@ import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/choice_picker.dart';
 import '../../app/widgets/media_text.dart';
+import '../../app/widgets/reading_width.dart';
 import '../../app/widgets/tab_page.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/storage/preferences.dart';
@@ -26,6 +27,10 @@ import 'widgets/settings_group.dart';
 /// Changes apply at once and are saved.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  /// How wide the groups get on a wide window, at the start edge
+  /// (DESIGN.md §8): rows stay short enough to read across.
+  static const maxWidth = 640.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -79,166 +84,163 @@ class SettingsScreen extends ConsumerWidget {
 
     return TabPage(
       title: l10n.navSettings,
-      child: Align(
-        alignment: AlignmentDirectional.topStart,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640 + 2 * 48),
-          child: ListView(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              gutter,
-              MarqueeSpace.s,
-              gutter,
-              MarqueeSpace.huge,
+      // The scroll view stays full width, so the wheel works beside it.
+      child: ReadingWidth(
+        gutter: gutter,
+        max: SettingsScreen.maxWidth,
+        builder: (context, insets) => ListView(
+          padding: insets.copyWith(
+            top: MarqueeSpace.s,
+            bottom: MarqueeSpace.huge,
+          ),
+          children: [
+            SettingsGroup(
+              title: l10n.settingsGeneral,
+              rows: [
+                SettingsRow(
+                  label: l10n.settingsLanguage,
+                  value: settings.effectiveLanguage == AppLanguage.arabic
+                      ? l10n.languageArabic
+                      : l10n.languageEnglish,
+                  onTap: () => pick(
+                    l10n.settingsLanguage,
+                    languages,
+                    settings.effectiveLanguage,
+                    notifier.setLanguage,
+                  ),
+                ),
+                if (isTouchMobile)
+                  SettingsRow(
+                    label: l10n.settingsScreenRotation,
+                    value: rotationLabel(l10n, settings.screenRotation),
+                    onTap: () => pick(
+                      l10n.settingsScreenRotation,
+                      rotations,
+                      settings.screenRotation,
+                      notifier.setScreenRotation,
+                    ),
+                  ),
+              ],
             ),
-            children: [
-              SettingsGroup(
-                title: l10n.settingsGeneral,
-                rows: [
-                  SettingsRow(
-                    label: l10n.settingsLanguage,
-                    value: settings.effectiveLanguage == AppLanguage.arabic
-                        ? l10n.languageArabic
-                        : l10n.languageEnglish,
-                    onTap: () => pick(
-                      l10n.settingsLanguage,
-                      languages,
-                      settings.effectiveLanguage,
-                      notifier.setLanguage,
-                    ),
+            const SizedBox(height: MarqueeSpace.xxl),
+            SettingsGroup(
+              title: l10n.settingsPlayback,
+              rows: [
+                SettingsRow(
+                  label: l10n.settingsDefaultQuality,
+                  value: qualityLabel(l10n, settings.defaultQuality),
+                  onTap: () => pick(
+                    l10n.settingsDefaultQuality,
+                    qualities,
+                    settings.defaultQuality,
+                    notifier.setDefaultQuality,
                   ),
-                  if (isTouchMobile)
-                    SettingsRow(
-                      label: l10n.settingsScreenRotation,
-                      value: rotationLabel(l10n, settings.screenRotation),
-                      onTap: () => pick(
-                        l10n.settingsScreenRotation,
-                        rotations,
-                        settings.screenRotation,
-                        notifier.setScreenRotation,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: MarqueeSpace.xxl),
-              SettingsGroup(
-                title: l10n.settingsPlayback,
-                rows: [
-                  SettingsRow(
-                    label: l10n.settingsDefaultQuality,
-                    value: qualityLabel(l10n, settings.defaultQuality),
-                    onTap: () => pick(
-                      l10n.settingsDefaultQuality,
-                      qualities,
-                      settings.defaultQuality,
-                      notifier.setDefaultQuality,
-                    ),
-                  ),
-                  SettingsRow(
-                    label: l10n.settingsDefaultSubtitles,
-                    value: subtitleLabel(l10n, settings.defaultSubtitle),
-                    onTap: () => pick(
-                      l10n.settingsDefaultSubtitles,
-                      subtitles,
-                      settings.defaultSubtitle,
-                      notifier.setDefaultSubtitle,
-                    ),
-                  ),
-                  SettingsRow(
-                    label: l10n.settingsSubtitleSize,
-                    value: subtitleSizeLabel(l10n, settings.subtitleSize),
-                    onTap: () => pick(
-                      l10n.settingsSubtitleSize,
-                      sizes,
-                      settings.subtitleSize,
-                      notifier.setSubtitleSize,
-                    ),
-                  ),
-                ],
-              ),
-              if (isDesktop) ...[
-                const SizedBox(height: MarqueeSpace.xxl),
-                SettingsGroup(
-                  title: l10n.settingsDownloads,
-                  rows: [
-                    SettingsRow(
-                      label: l10n.settingsDownloadFolder,
-                      value: settings.downloadFolder ?? defaultDesktopFolder(),
-                      onTap: () async {
-                        final folder = await getDirectoryPath(
-                          initialDirectory:
-                              settings.downloadFolder ?? defaultDesktopFolder(),
-                          confirmButtonText: l10n.settingsDownloadFolder,
-                        );
-                        if (folder != null) {
-                          await notifier.setDownloadFolder(folder);
-                        }
-                      },
-                    ),
-                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                    top: MarqueeSpace.s,
-                    start: MarqueeSpace.xs,
+                SettingsRow(
+                  label: l10n.settingsDefaultSubtitles,
+                  value: subtitleLabel(l10n, settings.defaultSubtitle),
+                  onTap: () => pick(
+                    l10n.settingsDefaultSubtitles,
+                    subtitles,
+                    settings.defaultSubtitle,
+                    notifier.setDefaultSubtitle,
                   ),
-                  child: Text(
-                    l10n.settingsDownloadFolderNote,
-                    style: text.caption,
+                ),
+                SettingsRow(
+                  label: l10n.settingsSubtitleSize,
+                  value: subtitleSizeLabel(l10n, settings.subtitleSize),
+                  onTap: () => pick(
+                    l10n.settingsSubtitleSize,
+                    sizes,
+                    settings.subtitleSize,
+                    notifier.setSubtitleSize,
                   ),
                 ),
               ],
+            ),
+            if (isDesktop) ...[
               const SizedBox(height: MarqueeSpace.xxl),
               SettingsGroup(
-                title: l10n.settingsHelp,
+                title: l10n.settingsDownloads,
                 rows: [
                   SettingsRow(
-                    label: l10n.settingsReportBug,
-                    onTap: () => _reportBug(context, ref),
-                  ),
-                  SettingsRow(
-                    label: l10n.settingsActivityLog,
-                    onTap: () => context.go(AppRoutes.activityLog),
-                  ),
-                  SettingsRow(
-                    label: l10n.settingsGithub,
-                    onTap: () => _open(context, Uri.parse(projectUrl)),
-                  ),
-                  SettingsRow(
-                    label: l10n.settingsAbout,
-                    onTap: () => showLicensePage(
-                      context: context,
-                      applicationName: l10n.appTitle,
-                      applicationIcon: const Padding(
-                        padding: EdgeInsets.all(MarqueeSpace.l),
-                        child: CinemakomMark(size: 64),
-                      ),
-                    ),
+                    label: l10n.settingsDownloadFolder,
+                    value: settings.downloadFolder ?? defaultDesktopFolder(),
+                    onTap: () async {
+                      final folder = await getDirectoryPath(
+                        initialDirectory:
+                            settings.downloadFolder ?? defaultDesktopFolder(),
+                        confirmButtonText: l10n.settingsDownloadFolder,
+                      );
+                      if (folder != null) {
+                        await notifier.setDownloadFolder(folder);
+                      }
+                    },
                   ),
                 ],
               ),
-              if (kDebugMode) ...[
-                const SizedBox(height: MarqueeSpace.xxl),
-                // Developer tools: debug builds only, so not localized.
-                SettingsGroup(
-                  title: 'Developer',
-                  rows: [
-                    SettingsRow(
-                      label: 'API check',
-                      onTap: () => context.go(AppRoutes.debug),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  top: MarqueeSpace.s,
+                  start: MarqueeSpace.xs,
+                ),
+                child: Text(
+                  l10n.settingsDownloadFolderNote,
+                  style: text.caption,
+                ),
+              ),
+            ],
+            const SizedBox(height: MarqueeSpace.xxl),
+            SettingsGroup(
+              title: l10n.settingsHelp,
+              rows: [
+                SettingsRow(
+                  label: l10n.settingsReportBug,
+                  onTap: () => _reportBug(context, ref),
+                ),
+                SettingsRow(
+                  label: l10n.settingsActivityLog,
+                  onTap: () => context.go(AppRoutes.activityLog),
+                ),
+                SettingsRow(
+                  label: l10n.settingsGithub,
+                  onTap: () => _open(context, Uri.parse(projectUrl)),
+                ),
+                SettingsRow(
+                  label: l10n.settingsAbout,
+                  onTap: () => showLicensePage(
+                    context: context,
+                    applicationName: l10n.appTitle,
+                    applicationIcon: const Padding(
+                      padding: EdgeInsets.all(MarqueeSpace.l),
+                      child: CinemakomMark(size: 64),
                     ),
-                  ],
+                  ),
                 ),
               ],
-              const SizedBox(height: MarqueeSpace.huge),
-              Column(
-                children: [
-                  const CinemakomMark(size: 40, semanticLabel: null),
-                  const SizedBox(height: MarqueeSpace.s),
-                  Text(l10n.appTitle, style: text.caption),
+            ),
+            if (kDebugMode) ...[
+              const SizedBox(height: MarqueeSpace.xxl),
+              // Developer tools: debug builds only, so not localized.
+              SettingsGroup(
+                title: 'Developer',
+                rows: [
+                  SettingsRow(
+                    label: 'API check',
+                    onTap: () => context.go(AppRoutes.debug),
+                  ),
                 ],
               ),
             ],
-          ),
+            const SizedBox(height: MarqueeSpace.huge),
+            Column(
+              children: [
+                const CinemakomMark(size: 40, semanticLabel: null),
+                const SizedBox(height: MarqueeSpace.s),
+                Text(l10n.appTitle, style: text.caption),
+              ],
+            ),
+          ],
         ),
       ),
     );

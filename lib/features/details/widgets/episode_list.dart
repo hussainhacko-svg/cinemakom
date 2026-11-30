@@ -10,6 +10,7 @@ import '../../../app/widgets/bulb_loader.dart';
 import '../../../app/widgets/controls.dart';
 import '../../../app/widgets/error_view.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../app/widgets/row_scroller.dart';
 import '../../../app/widgets/section_header.dart';
 import '../../../data/models/playback_models.dart';
 import '../details_providers.dart';
@@ -18,6 +19,7 @@ import '../episode_view.dart';
 export '../episode_view.dart' show episodeBlockSize;
 import '../../../app/widgets/progress_line.dart';
 import '../../../app/widgets/pressable.dart';
+import '../../../app/widgets/reading_width.dart';
 import '../../../data/models/watch_progress.dart';
 import '../../../data/repositories/library_repository.dart';
 
@@ -130,11 +132,16 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
 
       Widget chips(int count, Widget Function(int i) chip) => SizedBox(
         height: 36,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: count,
-          separatorBuilder: (_, _) => const SizedBox(width: MarqueeSpace.s),
-          itemBuilder: (_, i) => chip(i),
+        child: DesktopRowScroller(
+          arrowInset: 0,
+          backdrop: MarqueeColors.night,
+          builder: (context, controller) => ListView.separated(
+            controller: controller,
+            scrollDirection: Axis.horizontal,
+            itemCount: count,
+            separatorBuilder: (_, _) => const SizedBox(width: MarqueeSpace.s),
+            itemBuilder: (_, i) => chip(i),
+          ),
         ),
       );
 
@@ -183,20 +190,19 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
         ],
       );
     }
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        gutter,
-        MarqueeSpace.xxl,
-        gutter,
-        0,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionHeader(title: l10n.episodesHeading),
-          const SizedBox(height: MarqueeSpace.s),
-          body,
-        ],
+    // At most readingWidth wide on a wide window (docs/DESKTOP.md §5.5).
+    return ReadingWidth(
+      gutter: gutter,
+      builder: (context, insets) => Padding(
+        padding: insets.copyWith(top: MarqueeSpace.xxl),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionHeader(title: l10n.episodesHeading),
+            const SizedBox(height: MarqueeSpace.s),
+            body,
+          ],
+        ),
       ),
     );
   }
@@ -251,20 +257,28 @@ class _BlockChipsState extends State<_BlockChips> {
       });
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    child: Row(
-      children: [
-        for (var i = 0; i < widget.count; i++) ...[
-          if (i > 0) const SizedBox(width: MarqueeSpace.s),
-          FilterPill(
-            key: i == widget.selected ? _selected : null,
-            label: widget.label(i),
-            selected: i == widget.selected,
-            onTap: () => widget.onSelect(i),
-          ),
-        ],
-      ],
+  Widget build(BuildContext context) => SizedBox(
+    height: 36,
+    child: DesktopRowScroller(
+      arrowInset: 0,
+      backdrop: MarqueeColors.night,
+      builder: (context, controller) => SingleChildScrollView(
+        controller: controller,
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var i = 0; i < widget.count; i++) ...[
+              if (i > 0) const SizedBox(width: MarqueeSpace.s),
+              FilterPill(
+                key: i == widget.selected ? _selected : null,
+                label: widget.label(i),
+                selected: i == widget.selected,
+                onTap: () => widget.onSelect(i),
+              ),
+            ],
+          ],
+        ),
+      ),
     ),
   );
 }

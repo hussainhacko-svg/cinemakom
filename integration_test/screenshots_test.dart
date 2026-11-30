@@ -16,9 +16,11 @@ import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/app/widgets/controls.dart';
 import 'package:cinemakom/app/widgets/poster_card.dart';
+import 'package:cinemakom/app/widgets/row_scroller.dart';
 import 'package:cinemakom/app/widgets/pressable.dart';
 import 'package:cinemakom/features/library/widgets/favorite_button.dart';
 import 'package:cinemakom/features/settings/widgets/settings_group.dart';
+import 'package:cinemakom/features/staff/widgets/person_photo.dart';
 import 'package:flutter/gestures.dart'
     show
         PointerDeviceKind,
@@ -260,6 +262,84 @@ Future<void> _desktopStates(WidgetTester tester, String language) async {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
   }
   await _shot(tester, '86-desktop-keyboard-focus$tag', wait: 500);
+  await mouse.removePointer();
+}
+
+/// Clicks [target] with the mouse that is already over the page.
+Future<void> _click(
+  WidgetTester tester,
+  TestGesture mouse,
+  Finder target,
+) async {
+  final at = tester.getCenter(target);
+  await mouse.moveTo(at);
+  await _wait(tester, 300);
+  await mouse.down(at);
+  await mouse.up();
+  await _wait(tester, 800);
+}
+
+/// The rows' arrows with a mouse over them (docs/DESKTOP.md K3), at
+/// 1280 × 800 in [language].
+Future<void> _desktopRows(WidgetTester tester, String language) async {
+  final tag = language == 'ar' ? '-ar' : '';
+  await _pump(
+    tester,
+    MemoryPreferenceStore({PreferenceKeys.language: language}),
+    const Size(1280, 800),
+  );
+  await _wait(tester, 6000);
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: const Offset(1, 799));
+  // The first row past the hero, with the mouse on its third poster.
+  final row = find.byType(DesktopRowScroller).first;
+  await mouse.moveTo(
+    tester.getCenter(
+      find.descendant(of: row, matching: find.byType(PosterCard)).at(2),
+    ),
+  );
+  await _shot(tester, '90-desktop-row-arrows$tag', wait: 800);
+  await _click(
+    tester,
+    mouse,
+    find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
+  );
+  await _shot(tester, '91-desktop-row-next-page$tag', wait: 500);
+  await mouse.moveTo(const Offset(1, 799));
+
+  // A series: its season chips (on a band of the page's colour) and cast.
+  await _push(tester, '/home/title/4328');
+  await _wait(tester, 4000);
+  await tester.drag(find.byType(Scrollable).first, const Offset(0, -330));
+  await _wait(tester, 1500);
+  final season = find.text(language == 'ar' ? 'الموسم 1' : 'Season 1');
+  await mouse.moveTo(tester.getCenter(season) + const Offset(0, 0));
+  await _shot(tester, '92-desktop-season-chips$tag', wait: 800);
+  final chips = find.ancestor(
+    of: season,
+    matching: find.byType(DesktopRowScroller),
+  );
+  await _click(
+    tester,
+    mouse,
+    find.descendant(of: chips, matching: find.byIcon(Icons.chevron_right)),
+  );
+  await _shot(tester, '93-desktop-season-chips-next$tag', wait: 500);
+  await mouse.moveTo(const Offset(1, 799));
+  final cast = find.text(language == 'ar' ? 'طاقم العمل' : 'CAST AND CREW');
+  await tester.scrollUntilVisible(
+    cast,
+    300,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+  await _wait(tester, 1500);
+  final credits = find.ancestor(
+    of: find.byType(PersonPhoto).first,
+    matching: find.byType(DesktopRowScroller),
+  );
+  await mouse.moveTo(tester.getCenter(credits));
+  await _shot(tester, '94-desktop-credits-arrows$tag', wait: 800);
   await mouse.removePointer();
 }
 
@@ -650,6 +730,40 @@ void main() {
     await tester.tap(find.byTooltip('Quality'));
     await _shot(tester, '53-desktop-quality-menu', wait: 800);
   });
+
+  testWidgets('desktop: row arrows', (tester) async {
+    await _desktopRows(tester, 'en');
+  });
+
+  testWidgets('desktop: row arrows in Arabic', (tester) async {
+    await _desktopRows(tester, 'ar');
+  });
+
+  for (final language in ['en', 'ar']) {
+    testWidgets('desktop 1920: reading width ($language)', (tester) async {
+      final tag = language == 'ar' ? '-ar' : '';
+      final (store, downloader) = savedDownloads();
+      await _pump(
+        tester,
+        MemoryPreferenceStore({PreferenceKeys.language: language}),
+        const Size(1920, 1080),
+        downloads: store,
+        downloader: downloader,
+      );
+      await _wait(tester, 4000);
+      downloader.send(beastProgress);
+      await _push(tester, '/home/title/4328');
+      await _shot(tester, '95-wide-details-series$tag', wait: 5000);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await _shot(tester, '96-wide-details-episodes$tag', wait: 2000);
+      await _push(tester, '/home/title/191463');
+      await _shot(tester, '97-wide-details-movie$tag', wait: 5000);
+      await tester.tap(find.byIcon(Icons.download_outlined).first);
+      await _shot(tester, '98-wide-downloads$tag', wait: 3000);
+      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await _shot(tester, '99-wide-settings$tag', wait: 1000);
+    });
+  }
 
   testWidgets('desktop: hover and press', (tester) async {
     await _desktopStates(tester, 'en');

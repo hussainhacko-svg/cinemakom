@@ -66,6 +66,15 @@ abstract final class MarqueeSpace {
   static const double xxxl = 32;
   static const double huge = 40;
 
+  /// The widest a paragraph gets: about 70 characters of `body` (6.7 dp
+  /// each on average in English), the synopsis (docs/DESKTOP.md §5.5).
+  static const double measure = 500;
+
+  /// The widest a list you read gets, at the start edge, on a wide window:
+  /// episodes, Downloads, the Activity log (docs/DESKTOP.md §5.5). Poster
+  /// rows and grids keep the whole width.
+  static const double readingWidth = 900;
+
   /// Horizontal screen padding for a given window width.
   static double gutter(double width) => width >= 1200
       ? 48
