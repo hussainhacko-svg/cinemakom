@@ -10,6 +10,7 @@ import '../../app/widgets/choice_picker.dart';
 import '../../app/widgets/controls.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/paged_grid.dart';
+import '../../app/widgets/row_scroller.dart';
 import '../../app/widgets/sub_page.dart';
 import '../../core/network/api_endpoints.dart';
 import '../../data/models/catalog_models.dart';
@@ -126,24 +127,28 @@ class _GenreScreenState extends ConsumerState<GenreScreen> {
               SliverToBoxAdapter(
                 child: SizedBox(
                   height: 36,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: EdgeInsetsDirectional.symmetric(
-                      horizontal: gutter,
-                    ),
-                    children: [
-                      for (final l in [null, ...shown]) ...[
-                        FilterPill(
-                          label: l == null
-                              ? l10n.allLanguages
-                              : l.name.resolve(arabic: arabic) ?? '',
-                          selected: l?.languageId == languageId,
-                          onTap: () =>
-                              setState(() => _languageId = l?.languageId),
-                        ),
-                        const SizedBox(width: MarqueeSpace.s),
+                  child: DesktopRowScroller(
+                    padding: gutter,
+                    builder: (context, controller) => ListView(
+                      controller: controller,
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsetsDirectional.symmetric(
+                        horizontal: gutter,
+                      ),
+                      children: [
+                        for (final l in [null, ...shown]) ...[
+                          FilterPill(
+                            label: l == null
+                                ? l10n.allLanguages
+                                : l.name.resolve(arabic: arabic) ?? '',
+                            selected: l?.languageId == languageId,
+                            onTap: () =>
+                                setState(() => _languageId = l?.languageId),
+                          ),
+                          const SizedBox(width: MarqueeSpace.s),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),

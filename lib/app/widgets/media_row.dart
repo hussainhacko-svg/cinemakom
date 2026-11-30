@@ -9,6 +9,7 @@ import '../shell/app_shell.dart';
 import '../theme/marquee_colors.dart';
 import 'error_view.dart';
 import 'poster_card.dart';
+import 'row_scroller.dart';
 import 'section_header.dart';
 
 /// Poster width in horizontal rows.
@@ -63,19 +64,27 @@ class MediaRow extends StatelessWidget {
       final placeholders = items.isEmpty;
       body = SizedBox(
         height: height,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
-          itemCount: placeholders ? 6 : items.length,
-          separatorBuilder: (_, _) => const SizedBox(width: MarqueeSpace.m),
-          itemBuilder: (context, i) => SizedBox(
-            width: width,
-            child: placeholders
-                ? const _PosterPlaceholder()
-                : PosterCard(
-                    item: items[i],
-                    onTap: () => openTitle(context, items[i]),
-                  ),
+        child: DesktopRowScroller(
+          itemExtent: width,
+          spacing: MarqueeSpace.m,
+          padding: gutter,
+          // On the posters, not their titles.
+          arrowCenter: width * 1.5 / 2,
+          builder: (context, controller) => ListView.separated(
+            controller: controller,
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
+            itemCount: placeholders ? 6 : items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: MarqueeSpace.m),
+            itemBuilder: (context, i) => SizedBox(
+              width: width,
+              child: placeholders
+                  ? const _PosterPlaceholder()
+                  : PosterCard(
+                      item: items[i],
+                      onTap: () => openTitle(context, items[i]),
+                    ),
+            ),
           ),
         ),
       );

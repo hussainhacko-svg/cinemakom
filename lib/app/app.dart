@@ -13,6 +13,7 @@ import '../data/repositories/downloads_repository.dart';
 import '../features/downloads/download_flow.dart' show buildDownloadNotices;
 import 'l10n/app_localizations.dart';
 import 'router.dart';
+import 'shell/mouse_back.dart';
 import 'splash_screen.dart';
 import 'theme/marquee_theme.dart';
 
@@ -63,7 +64,14 @@ class CinemakomApp extends ConsumerWidget {
         // The one and only theme (docs/DESIGN.md). Arabic only drops tracking.
         theme: buildMarqueeTheme(arabic: language == AppLanguage.arabic),
         routerConfig: ref.watch(routerProvider),
-        builder: (context, child) => _Downloads(child: child!),
+        builder: (context, child) => _Downloads(
+          child: MouseBackButton(
+            // The router's own Back, as Android's: a dialog first, then the
+            // tab's page. Not the binding's, which quits at the first page.
+            onBack: () => ref.read(routerProvider).routerDelegate.popRoute(),
+            child: child!,
+          ),
+        ),
       ),
     );
   }

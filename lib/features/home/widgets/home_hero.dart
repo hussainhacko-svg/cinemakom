@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +11,7 @@ import '../../../app/widgets/error_view.dart';
 import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../app/widgets/pressable.dart';
+import '../../../app/widgets/row_scroller.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
 import '../../../data/repositories/library_repository.dart';
@@ -358,9 +358,8 @@ class _Carousel extends StatelessWidget {
           onPointerUp: (_) => onHold(false),
           onPointerCancel: (_) => onHold(false),
           // Mouse drag too, so the carousel works on desktop.
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context)
-                .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+          child: MouseDragScroll(
+            controller: controller,
             child: PageView.builder(
               controller: controller,
               padEnds: false,

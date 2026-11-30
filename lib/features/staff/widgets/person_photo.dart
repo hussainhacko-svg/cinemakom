@@ -13,7 +13,7 @@ class PersonPhoto extends StatelessWidget {
     super.key,
     required this.name,
     required this.imageUrl,
-    this.size = 64,
+    this.size = defaultSize,
     this.ring,
   });
 
@@ -21,6 +21,8 @@ class PersonPhoto extends StatelessWidget {
   final String? imageUrl;
   final double size;
   final Color? ring;
+
+  static const defaultSize = 64.0;
 
   @override
   Widget build(BuildContext context) {

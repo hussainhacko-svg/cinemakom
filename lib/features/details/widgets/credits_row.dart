@@ -5,6 +5,7 @@ import '../../../app/navigation.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/pressable.dart';
+import '../../../app/widgets/row_scroller.dart';
 import '../../../app/widgets/section_header.dart';
 import '../../../data/models/media_details.dart';
 import '../../staff/widgets/person_photo.dart';
@@ -18,6 +19,7 @@ class CreditsRow extends StatelessWidget {
   final double gutter;
 
   static const _maxPeople = 16;
+  static const _gap = 14.0;
 
   @override
   Widget build(BuildContext context) {
@@ -44,12 +46,20 @@ class CreditsRow extends StatelessWidget {
           const SizedBox(height: MarqueeSpace.m),
           SizedBox(
             height: 144,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
-              itemCount: people.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 14),
-              itemBuilder: (_, i) => _Person(credit: people[i]),
+            child: DesktopRowScroller(
+              itemExtent: _Person.width,
+              spacing: _gap,
+              padding: gutter,
+              // On the photos.
+              arrowCenter: PersonPhoto.defaultSize / 2,
+              builder: (context, controller) => ListView.separated(
+                controller: controller,
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
+                itemCount: people.length,
+                separatorBuilder: (_, _) => const SizedBox(width: _gap),
+                itemBuilder: (_, i) => _Person(credit: people[i]),
+              ),
             ),
           ),
         ],
@@ -62,6 +72,8 @@ class _Person extends StatelessWidget {
   const _Person({required this.credit});
 
   final StaffCredit credit;
+
+  static const width = 76.0;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +90,7 @@ class _Person extends StatelessWidget {
       label: role.isEmpty ? credit.name : '${credit.name}, $role',
       borderRadius: const BorderRadius.all(MarqueeRadius.card),
       builder: (context, s) => SizedBox(
-        width: 76,
+        width: width,
         child: Column(
           children: [
             // Like a poster (docs/DESKTOP.md §4): the keyboard's ring wins.
