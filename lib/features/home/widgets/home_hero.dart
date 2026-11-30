@@ -13,6 +13,7 @@ import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
+import '../../../data/repositories/library_repository.dart';
 import '../../library/widgets/favorite_button.dart';
 import '../home_providers.dart';
 import 'hero_title.dart';
@@ -156,6 +157,11 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
   Widget build(BuildContext context) {
     final banners = ref.watch(bannersProvider);
     final gutter = widget.gutter;
+    // Every banner's saved state stays loaded, so Favorite shows the right
+    // bookmark the moment its banner comes in.
+    for (final item in banners.value ?? const <MediaItem>[]) {
+      ref.listen(isFavoriteProvider(item.seriesId), (_, _) {});
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final items = banners.value ?? const <MediaItem>[];
@@ -180,29 +186,35 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
         // Every banner's text is laid out at once and only the current one
         // shows, so the hero is always as tall as its tallest text and the
         // page below never shifts when the banner changes.
-        // Bottom-aligned: the meta line and Play stay in one place, and a
-        // longer title only lifts the eyebrow. The swap is sequential, the
-        // old text fading out before the new one fades in, so two titles
-        // are never drawn over each other.
-        final info = Stack(
+        // Bottom-aligned: the meta line stays in one place, and a longer
+        // title only lifts the eyebrow. The swap is sequential, the old
+        // text fading out before the new one fades in, so two titles are
+        // never drawn over each other.
+        final text = Stack(
           alignment: AlignmentDirectional.bottomStart,
           children: [
             for (var i = 0; i < items.length; i++)
-              // Hidden banners take no taps and no keyboard focus.
-              ExcludeFocus(
-                excluding: i != index,
-                child: IgnorePointer(
-                  ignoring: i != index,
-                  child: AnimatedOpacity(
-                    opacity: i == index ? 1 : 0,
-                    duration: _still
-                        ? Duration.zero
-                        : const Duration(milliseconds: 300),
-                    curve: i == index ? _fadeIn : _fadeOut,
-                    child: _HeroInfo(item: items[i]),
-                  ),
-                ),
+              AnimatedOpacity(
+                opacity: i == index ? 1 : 0,
+                duration: _still
+                    ? Duration.zero
+                    : const Duration(milliseconds: 300),
+                curve: i == index ? _fadeIn : _fadeOut,
+                child: _HeroText(item: items[i]),
               ),
+          ],
+        );
+        // Play and Favorite stay put and don't fade: they just act on the
+        // current banner.
+        final info = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            text,
+            if (items.isNotEmpty) ...[
+              const SizedBox(height: MarqueeSpace.l),
+              _HeroActions(item: items[index]),
+            ],
           ],
         );
 
@@ -444,8 +456,8 @@ class _BulbPager extends StatelessWidget {
   }
 }
 
-class _HeroInfo extends StatelessWidget {
-  const _HeroInfo({required this.item});
+class _HeroText extends StatelessWidget {
+  const _HeroText({required this.item});
 
   final MediaItem item;
 
@@ -477,24 +489,35 @@ class _HeroInfo extends StatelessWidget {
           const SizedBox(height: 6),
           Text(meta, style: text.caption),
         ],
-        const SizedBox(height: MarqueeSpace.l),
-        // A series banner plays the episode it links to (usually the newest).
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FilledButton.icon(
-              onPressed: () => openPlayer(
-                context,
-                PlaybackRequest(item: item, episodeId: item.linkedEpisodeId),
-              ),
-              icon: const Icon(Icons.play_arrow_rounded, size: 20),
-              label: Text(l10n.play),
-              style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
-            ),
-            const SizedBox(width: MarqueeSpace.m),
-            FavoriteIconButton(item: item),
-          ],
+      ],
+    );
+  }
+}
+
+/// The hero's Play and Favorite for the current banner.
+class _HeroActions extends StatelessWidget {
+  const _HeroActions({required this.item});
+
+  final MediaItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    // A series banner plays the episode it links to (usually the newest).
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FilledButton.icon(
+          onPressed: () => openPlayer(
+            context,
+            PlaybackRequest(item: item, episodeId: item.linkedEpisodeId),
+          ),
+          icon: const Icon(Icons.play_arrow_rounded, size: 20),
+          label: Text(l10n.play),
+          style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
         ),
+        const SizedBox(width: MarqueeSpace.m),
+        FavoriteIconButton(item: item),
       ],
     );
   }

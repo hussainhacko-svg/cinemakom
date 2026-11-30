@@ -96,6 +96,28 @@ void main() {
       expect(tester.getSize(hero).height, height);
     });
 
+    testWidgets('only the hero text fades; Play and Favorite stay', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      final play = find.text('Play');
+      final playAt = tester.getTopLeft(play);
+      bool fades(Finder f) => find
+          .ancestor(of: f, matching: find.byType(AnimatedOpacity))
+          .evaluate()
+          .isNotEmpty;
+      expect(play, findsOneWidget);
+      expect(fades(play), isFalse);
+      expect(fades(find.byTooltip('Add to favorites')), isFalse);
+      expect(fades(find.text('TENET')), isTrue);
+
+      // Mid-swap the buttons are still there, in the same place.
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(play, findsOneWidget);
+      expect(tester.getTopLeft(play), playAt);
+    });
+
     testWidgets('the hero loops forward from the last banner to the first', (
       tester,
     ) async {
