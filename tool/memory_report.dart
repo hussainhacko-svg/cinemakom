@@ -143,9 +143,10 @@ Object? _android(Map<String, Object?> s, String key) =>
 
 int? _rss(Map<String, Object?>? s) => s?['rss_mb'] as int?;
 
-/// [desktop]: T1 is judged on anonymous memory there, without the library
-/// code mpv and FFmpeg load once on the first video (file-backed, shared;
-/// docs/MEMORY.md §2, the owner's call of 2026-11-29). RSS is shown too.
+/// [desktop]: T1 and T2 are judged on anonymous memory there, without the
+/// library code mpv and FFmpeg load once and other mapped files
+/// (file-backed, shared; docs/MEMORY.md §2, the owner's calls of
+/// 2026-11-29 and -30). RSS is shown too.
 String _verdict(
   String? scenario,
   List<Map<String, Object?>> samples, {
@@ -187,11 +188,17 @@ String _verdict(
         );
       }
       if (closed.length > 1) {
-        final growth = lastClose - firstClose;
+        // Desktop: anonymous memory, as T1 (the owner, 2026-11-30).
+        final anonFirst = closed.first['anon_mb'] as int?;
+        final anonLast = closed.last['anon_mb'] as int?;
+        final onAnon = desktop && anonFirst != null && anonLast != null;
+        final growth = onAnon ? anonLast - anonFirst : lastClose - firstClose;
         line(
-          'T2 close #${closed.length} vs #1: ${_signed(growth)} MB, '
+          'T2 close #${closed.length} vs #1: ${_signed(growth)} MB'
+          '${onAnon ? ' anonymous' : ''}, '
           '${_signed((growth / (closed.length - 1)).round())} MB a video '
-          '(target ≤ +$t2Growth in all)',
+          '(target ≤ +$t2Growth in all'
+          '${onAnon ? '; RSS ${_signed(lastClose - firstClose)}' : ''})',
           pass: growth <= t2Growth,
         );
       }
