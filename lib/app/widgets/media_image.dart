@@ -9,6 +9,9 @@ import '../theme/marquee_colors.dart';
 /// Whether [MediaImage] loads from the network. Widget tests turn it off.
 final networkImagesProvider = Provider<bool>((ref) => true);
 
+/// How many physical pixels a cropped image loses at each edge.
+const _edgeTrim = 2.0;
+
 /// A poster, cover or photo from the image host, with the shared request
 /// headers, decoded at its displayed size (DESIGN.md §6) and cached on disk.
 ///
@@ -43,26 +46,38 @@ class MediaImage extends ConsumerWidget {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return LayoutBuilder(
       builder: (context, box) {
-        // Decode at the size on screen, never at the source size: a detail
-        // poster can be 2000×3000.
-        final width = box.hasBoundedWidth ? (box.maxWidth * dpr).round() : null;
-        final image = CachedNetworkImage(
+        final bounded = box.hasBoundedWidth && box.hasBoundedHeight;
+        // Some of the host's covers have a white column at each edge
+        // (Tenet's, 1 px of 3881). Shrunk to the screen it blends into a
+        // grey line, so a cropped image is drawn [_edgeTrim] physical
+        // pixels bigger on every side and clipped: no one can see the
+        // sliver it loses.
+        final trim = fit == BoxFit.cover && bounded ? _edgeTrim / dpr : 0.0;
+        final width = box.hasBoundedWidth ? box.maxWidth + 2 * trim : null;
+        final height = box.hasBoundedHeight ? box.maxHeight + 2 * trim : null;
+        Widget image = CachedNetworkImage(
           imageUrl: url,
           httpHeaders: ApiClient.defaultHeaders,
           cacheManager: appImageCache,
-          memCacheWidth: width,
+          // Decode at the size on screen, never at the source size: a
+          // detail poster can be 2000×3000.
+          memCacheWidth: width == null ? null : (width * dpr).round(),
           fit: fit,
           alignment: alignment,
-          width: box.hasBoundedWidth ? box.maxWidth : null,
-          height: box.hasBoundedHeight ? box.maxHeight : null,
+          width: width,
+          height: height,
           fadeInDuration: Duration.zero,
           fadeOutDuration: Duration.zero,
           placeholder: (_, _) => placeholder,
           errorWidget: (_, _, _) => placeholder,
         );
-        return borderRadius == BorderRadius.zero
-            ? image
-            : ClipRRect(borderRadius: borderRadius, child: image);
+        if (trim > 0) {
+          image = OverflowBox(maxWidth: width, maxHeight: height, child: image);
+        }
+        if (borderRadius != BorderRadius.zero) {
+          return ClipRRect(borderRadius: borderRadius, child: image);
+        }
+        return trim > 0 ? ClipRect(child: image) : image;
       },
     );
   }
