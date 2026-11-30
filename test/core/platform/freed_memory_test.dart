@@ -53,6 +53,28 @@ void main() {
     });
   });
 
+  test('Linux trims once more a while after the first', () {
+    fakeAsync((async) {
+      FreedMemory.engineOpened();
+      FreedMemory.engineClosed(played: true);
+      async.elapse(FreedMemory.delay);
+      expect(FreedMemory.debugGiveBacks, gives);
+      async.elapse(FreedMemory.again);
+      expect(FreedMemory.debugGiveBacks, gives * 2);
+    });
+  });
+
+  test('a player made between the two cancels the second', () {
+    fakeAsync((async) {
+      FreedMemory.engineOpened();
+      FreedMemory.engineClosed(played: true);
+      async.elapse(FreedMemory.delay);
+      FreedMemory.engineOpened();
+      async.elapse(FreedMemory.again * 2);
+      expect(FreedMemory.debugGiveBacks, gives);
+    });
+  });
+
   test('giving back runs off the main isolate and logs what it gave '
       'back', () async {
     await FreedMemory.giveBack();

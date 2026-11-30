@@ -28,6 +28,17 @@ abstract final class FreedMemory {
   /// their memory as they end, so any sooner misses most of it.
   static const delay = Duration(seconds: 10);
 
+  /// Linux: trim once more this long after the first. Some of what closing
+  /// frees comes after the first trim, and glibc then keeps it resident
+  /// until the next video: on the laptop over 10 videos glibc's in-use count
+  /// stayed flat while its two heaps' RSS wandered up by ~56 MB
+  /// (docs/MEMORY.md M3, 2026-11-30). Android needs one collection.
+  static const again = Duration(seconds: 15);
+
+  /// How many give-backs have started (for the tests).
+  @visibleForTesting
+  static int debugGiveBacks = 0;
+
   static Timer? _pending;
 
   /// Player engines made and not yet disposed. One is made as the player
@@ -71,7 +82,13 @@ abstract final class FreedMemory {
     _pending?.cancel();
     _pending = Timer(delay, () {
       _pending = null;
-      if (_engines == 0) unawaited(giveBack());
+      if (_engines != 0) return;
+      unawaited(giveBack());
+      if (!Platform.isLinux) return;
+      _pending = Timer(again, () {
+        _pending = null;
+        if (_engines == 0) unawaited(giveBack(again: true));
+      });
     });
   }
 
@@ -81,13 +98,15 @@ abstract final class FreedMemory {
     _pending = null;
     _engines = 0;
     debugEnabled = true;
+    debugGiveBacks = 0;
   }
 
   /// Now, with the RSS before and after in the flight recorder. Never
   /// throws.
   @visibleForTesting
-  static Future<void> giveBack() async {
+  static Future<void> giveBack({bool again = false}) async {
     if (!supported) return;
+    debugGiveBacks++;
     try {
       final before = ProcessInfo.currentRss;
       final watch = Stopwatch()..start();
@@ -99,7 +118,8 @@ abstract final class FreedMemory {
       final after = ProcessInfo.currentRss;
       logEvent(
         'memory',
-        'gave back ${_mb(before - after)} MB after the player closed '
+        'gave back ${_mb(before - after)} MB${again ? ' more' : ''} after '
+            'the player closed '
             '(rss ${_mb(before)} → ${_mb(after)} MB, '
             '${watch.elapsedMilliseconds} ms)',
       );
