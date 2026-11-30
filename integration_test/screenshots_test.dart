@@ -14,7 +14,9 @@ import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
+import 'package:cinemakom/app/widgets/controls.dart';
 import 'package:cinemakom/app/widgets/poster_card.dart';
+import 'package:cinemakom/app/widgets/pressable.dart';
 import 'package:cinemakom/features/library/widgets/favorite_button.dart';
 import 'package:cinemakom/features/settings/widgets/settings_group.dart';
 import 'package:flutter/gestures.dart'
@@ -39,7 +41,8 @@ import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/main.dart' show noRetry;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:material_ui/material_ui.dart' show Icons, Scrollable, TextField;
+import 'package:material_ui/material_ui.dart'
+    show Icons, Scrollable, SliverGrid, TextField;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -217,6 +220,31 @@ Future<void> _desktopStates(WidgetTester tester, String language) async {
     mouse,
     find.byType(FavoritePill),
     '84-desktop-outlined$tag',
+  );
+  // A genre chip under the synopsis (a chip's StateLayer leaves the focus
+  // ring to the chip's border).
+  await _hoverAndPress(
+    tester,
+    mouse,
+    find.byWidgetPredicate((w) => w is StateLayer && !w.focusRing),
+    '87-desktop-genre-chip$tag',
+  );
+  await tester.tap(find.byIcon(Icons.search).first);
+  await _wait(tester, 3000);
+  await _hoverAndPress(
+    tester,
+    mouse,
+    find.descendant(
+      of: find.byType(SliverGrid),
+      matching: find.byType(StateLayer),
+    ),
+    '88-desktop-genre-tile$tag',
+  );
+  await _hoverAndPress(
+    tester,
+    mouse,
+    find.byType(FilterPill).at(1),
+    '89-desktop-filter-chip$tag',
   );
   await tester.tap(find.byIcon(Icons.settings_outlined).first);
   await _wait(tester, 800);

@@ -3,6 +3,7 @@
 
 import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/app/theme/marquee_theme.dart';
+import 'package:cinemakom/app/widgets/controls.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/app/widgets/poster_card.dart';
 import 'package:cinemakom/app/widgets/pressable.dart';
@@ -253,6 +254,47 @@ void main() {
       await tester.pump();
       expect(fill(), MarqueeColors.velvet);
       await mouse.up();
+    });
+
+    _desktopTest('chip: one border, cream hovered, bulb for the keyboard', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        FilterPill(label: 'Movies', selected: false, onTap: () {}),
+      );
+      final pill = find.byType(FilterPill);
+      BorderSide side() => _side(_buttonMaterial(tester, pill))!;
+      // The StateLayer draws no border of its own: a second outline over
+      // the chip's made it look broken.
+      BoxBorder? layerBorder() =>
+          (tester
+                      .widget<AnimatedContainer>(
+                        find.descendant(
+                          of: pill,
+                          matching: find.byType(AnimatedContainer),
+                        ),
+                      )
+                      .decoration!
+                  as BoxDecoration)
+              .border;
+
+      expect(side().color, MarqueeColors.velvet);
+      final mouse = await _mouse(tester);
+      await mouse.moveTo(tester.getCenter(pill));
+      await tester.pumpAndSettle();
+      expect(side().color, MarqueeColors.cream);
+      expect(side().width, 1);
+      expect(layerBorder(), isNull);
+      expect(_cursor(), SystemMouseCursors.click);
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(side().color, MarqueeColors.velvet);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(side().color, MarqueeColors.bulb);
+      expect(side().width, 2);
     });
 
     _desktopTest('filled button: bulbBright hovered, bulbDeep pressed, '

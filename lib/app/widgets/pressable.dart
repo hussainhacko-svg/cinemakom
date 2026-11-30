@@ -28,6 +28,7 @@ class Pressable extends StatefulWidget {
     super.key,
     required this.onTap,
     required this.builder,
+    this.surface,
     this.onLongPress,
     this.onSecondaryTap,
     this.label,
@@ -43,6 +44,12 @@ class Pressable extends StatefulWidget {
   /// A right-click (docs/DESKTOP.md §5.7).
   final VoidCallback? onSecondaryTap;
   final Widget Function(BuildContext context, PressStates states) builder;
+
+  /// What the ink well sits on, built with the states too: a chip's
+  /// [Material], whose one border changes colour ([chipBorder]). Drawing a
+  /// second border over the chip's own makes a broken, dashed outline.
+  final Widget Function(BuildContext context, PressStates states, Widget child)?
+  surface;
 
   /// The button's semantic label, in place of the child's. Null reads the
   /// child's text instead.
@@ -96,7 +103,7 @@ class _PressableState extends State<Pressable> {
           _hasFocus &&
           FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
     );
-    final ink = InkWell(
+    final inkWell = InkWell(
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
       onSecondaryTap: widget.onSecondaryTap,
@@ -118,6 +125,8 @@ class _PressableState extends State<Pressable> {
       highlightColor: Colors.transparent,
       child: widget.builder(context, states),
     );
+    final surface = widget.surface;
+    final ink = surface == null ? inkWell : surface(context, states, inkWell);
     final label = widget.label;
     if (label == null) {
       if (!widget.ownNode) return ink;
@@ -138,8 +147,8 @@ class _PressableState extends State<Pressable> {
 
 /// The look of a row, tile or chip in a [Pressable] (docs/DESKTOP.md §4):
 /// [hoverColor] while hovered, [pressColor] while held down, and a 2 px
-/// `bulb` ring for the keyboard. [hoverBorder] repaints a 1 px border
-/// while hovered or held (a chip's).
+/// `bulb` ring for the keyboard ([focusRing]: false when the [Pressable]'s
+/// surface draws it, a chip's border).
 ///
 /// It paints nothing in the normal state: the row's own colour stays on
 /// the [Material] under the [Pressable], where phones draw their ripple.
@@ -151,7 +160,7 @@ class StateLayer extends StatelessWidget {
     this.borderRadius = const BorderRadius.all(MarqueeRadius.card),
     this.hoverColor = MarqueeColors.boothRaised,
     this.pressColor = MarqueeColors.velvet,
-    this.hoverBorder,
+    this.focusRing = true,
     this.constraints,
   });
 
@@ -160,14 +169,12 @@ class StateLayer extends StatelessWidget {
   final BorderRadius borderRadius;
   final Color hoverColor;
   final Color pressColor;
-  final Color? hoverBorder;
+  final bool focusRing;
   final BoxConstraints? constraints;
 
   @override
   Widget build(BuildContext context) {
     final s = states;
-    final active = s.pressed || s.hovered;
-    final hoverBorder = this.hoverBorder;
     return AnimatedContainer(
       duration: stateDuration(context),
       curve: Curves.easeOut,
@@ -179,16 +186,11 @@ class StateLayer extends StatelessWidget {
             ? hoverColor
             : hoverColor.withAlpha(0),
         borderRadius: borderRadius,
-        border: hoverBorder == null
-            ? null
-            : Border.all(
-                color: active ? hoverBorder : hoverBorder.withAlpha(0),
-              ),
       ),
       foregroundDecoration: BoxDecoration(
         borderRadius: borderRadius,
         border: Border.all(
-          color: s.focused
+          color: s.focused && focusRing
               ? MarqueeColors.bulb
               : MarqueeColors.bulb.withAlpha(0),
           width: 2,
@@ -198,3 +200,11 @@ class StateLayer extends StatelessWidget {
     );
   }
 }
+
+/// A chip's one border (docs/DESKTOP.md §4): `cream` while hovered or held,
+/// a 2 px `bulb` ring for the keyboard, else [normal].
+BorderSide chipBorder(PressStates s, Color normal) => s.focused
+    ? const BorderSide(color: MarqueeColors.bulb, width: 2)
+    : s.hovered || s.pressed
+    ? const BorderSide(color: MarqueeColors.cream)
+    : BorderSide(color: normal);

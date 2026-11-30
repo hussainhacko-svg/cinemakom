@@ -107,41 +107,44 @@ class FilterPill extends StatelessWidget {
       button: true,
       excludeSemantics: true,
       label: label,
-      child: Material(
-        color: selected ? MarqueeColors.boothRaised : Colors.transparent,
-        shape: StadiumBorder(
-          side: BorderSide(
-            color: selected ? MarqueeColors.velvetStrong : MarqueeColors.velvet,
+      child: Pressable(
+        onTap: onTap,
+        borderRadius: pillRadius,
+        surface: (context, s, child) => Material(
+          color: selected ? MarqueeColors.boothRaised : Colors.transparent,
+          shape: StadiumBorder(
+            side: chipBorder(
+              s,
+              selected ? MarqueeColors.velvetStrong : MarqueeColors.velvet,
+            ),
           ),
+          clipBehavior: Clip.antiAlias,
+          animationDuration: stateDuration(context),
+          child: child,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Pressable(
-          onTap: onTap,
+        builder: (context, s) => StateLayer(
+          states: s,
           borderRadius: pillRadius,
-          builder: (context, s) => StateLayer(
-            states: s,
-            borderRadius: pillRadius,
-            hoverColor: selected
-                ? MarqueeColors.boothRaised
-                : MarqueeColors.booth,
-            pressColor: selected
-                ? MarqueeColors.velvet
-                : MarqueeColors.boothRaised,
-            hoverBorder: MarqueeColors.cream,
-            // Sized to its label, also inside a stretching Column or Wrap.
-            child: Container(
-              height: 36,
-              padding: const EdgeInsetsDirectional.symmetric(horizontal: 14),
-              child: Center(
-                widthFactor: 1,
-                child: Text(
-                  label,
-                  style: selected
-                      ? text.label.copyWith(fontSize: 13)
-                      : text.label
-                            .copyWith(fontSize: 13, color: MarqueeColors.dust)
-                            .withWeight(FontWeight.w500),
-                ),
+          hoverColor: selected
+              ? MarqueeColors.boothRaised
+              : MarqueeColors.booth,
+          pressColor: selected
+              ? MarqueeColors.velvet
+              : MarqueeColors.boothRaised,
+          focusRing: false,
+          // Sized to its label, also inside a stretching Column or Wrap.
+          child: Container(
+            height: 36,
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 14),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: selected
+                    ? text.label.copyWith(fontSize: 13)
+                    : text.label
+                          .copyWith(fontSize: 13, color: MarqueeColors.dust)
+                          .withWeight(FontWeight.w500),
               ),
             ),
           ),

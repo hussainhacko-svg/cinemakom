@@ -383,32 +383,32 @@ class _GenreChips extends ConsumerWidget {
         runSpacing: MarqueeSpace.s,
         children: [
           for (final (name, genre) in chips)
-            Material(
-              color: Colors.transparent,
-              shape: const StadiumBorder(
-                side: BorderSide(color: MarqueeColors.velvet),
+            Pressable(
+              onTap: genre == null ? null : () => openGenre(context, genre),
+              borderRadius: pillRadius,
+              surface: (context, s, child) => Material(
+                color: Colors.transparent,
+                shape: StadiumBorder(side: chipBorder(s, MarqueeColors.velvet)),
+                clipBehavior: Clip.antiAlias,
+                animationDuration: stateDuration(context),
+                child: child,
               ),
-              clipBehavior: Clip.antiAlias,
-              child: Pressable(
-                onTap: genre == null ? null : () => openGenre(context, genre),
+              builder: (context, s) => StateLayer(
+                states: s,
                 borderRadius: pillRadius,
-                builder: (context, s) => StateLayer(
-                  states: s,
-                  borderRadius: pillRadius,
-                  hoverColor: MarqueeColors.booth,
-                  pressColor: MarqueeColors.boothRaised,
-                  hoverBorder: MarqueeColors.cream,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: 14,
-                      vertical: 7,
-                    ),
-                    child: Text(
-                      name,
-                      style: text.label
-                          .copyWith(fontSize: 13)
-                          .withWeight(FontWeight.w500),
-                    ),
+                hoverColor: MarqueeColors.booth,
+                pressColor: MarqueeColors.boothRaised,
+                focusRing: false,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  child: Text(
+                    name,
+                    style: text.label
+                        .copyWith(fontSize: 13)
+                        .withWeight(FontWeight.w500),
                   ),
                 ),
               ),
