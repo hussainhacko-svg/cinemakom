@@ -166,9 +166,14 @@ class _DesktopRowScrollerState extends State<DesktopRowScroller> {
       onExit: (_) => _hover(false),
       child: LayoutBuilder(
         builder: (context, box) {
-          final size = math.min(widget.arrowSize, box.maxHeight);
-          final center = widget.arrowCenter ?? box.maxHeight / 2;
-          final top = (center - size / 2).clamp(0.0, box.maxHeight - size);
+          // A row is a fixed height; without one, the arrows sit at the top.
+          final height = box.hasBoundedHeight
+              ? box.maxHeight
+              : widget.arrowSize;
+          final size = math.min(widget.arrowSize, height);
+          final center = widget.arrowCenter ?? height / 2;
+          final lowest = height > size ? height - size : 0.0;
+          final top = (center - size / 2).clamp(0.0, lowest);
           Widget arrow({required bool back}) {
             Widget child = _Arrow(
               back: back,
