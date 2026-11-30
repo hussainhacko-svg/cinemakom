@@ -284,6 +284,9 @@ ThemeData buildMarqueeTheme({
     iconButtonTheme: IconButtonThemeData(
       style: marqueeIconButtonStyle(desktop: mouse),
     ),
+    listTileTheme: ListTileThemeData(
+      mouseCursor: mouse ? WidgetStateMouseCursor.clickable : null,
+    ),
     iconTheme: const IconThemeData(color: MarqueeColors.cream, size: 22),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: MarqueeColors.bulb,
@@ -374,7 +377,9 @@ ThemeData buildMarqueeTheme({
       textStyle: text.caption.copyWith(color: MarqueeColors.cream),
     ),
     focusColor: const Color(0x33F4B740),
-    hoverColor: const Color(0x14F4EAD7),
+    // Each clickable thing draws its own hover (Pressable, the button
+    // themes), not Material's flat cream wash (docs/DESKTOP.md §5.2).
+    hoverColor: mouse ? Colors.transparent : const Color(0x14F4EAD7),
     highlightColor: Colors.transparent,
   );
 }

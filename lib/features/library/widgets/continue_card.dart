@@ -9,6 +9,7 @@ import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/choice_picker.dart';
 import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../app/widgets/pressable.dart';
 import '../../../app/widgets/progress_line.dart';
 import '../../../data/repositories/library_repository.dart';
 import '../library_providers.dart';
@@ -109,52 +110,55 @@ class ContinueCard extends ConsumerWidget {
       child: Material(
         color: MarqueeColors.booth,
         borderRadius: const BorderRadius.all(MarqueeRadius.card),
-        child: InkWell(
+        child: Pressable(
           borderRadius: const BorderRadius.all(MarqueeRadius.card),
           onTap: onTap ?? () => playContinue(context, entry),
           onLongPress: offerRemove,
           onSecondaryTap: offerRemove,
-          child: Padding(
-            padding: const EdgeInsets.all(MarqueeSpace.s),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 56,
-                  height: 84,
-                  child: MediaImage(
-                    url: item.posterUrl,
-                    borderRadius: const BorderRadius.all(MarqueeRadius.thumb),
+          builder: (context, s) => StateLayer(
+            states: s,
+            child: Padding(
+              padding: const EdgeInsets.all(MarqueeSpace.s),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 56,
+                    height: 84,
+                    child: MediaImage(
+                      url: item.posterUrl,
+                      borderRadius: const BorderRadius.all(MarqueeRadius.thumb),
+                    ),
                   ),
-                ),
-                const SizedBox(width: MarqueeSpace.m),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.label,
-                      ),
-                      where,
-                      if (progress != null) ...[
-                        const SizedBox(height: MarqueeSpace.s),
-                        ProgressLine(value: progress),
-                      ],
-                      if (left != null) ...[
-                        const SizedBox(height: MarqueeSpace.xs),
-                        Text(left, style: text.caption),
-                      ],
-                    ],
-                  ),
-                ),
-                if (trailing case final trailing?) ...[
                   const SizedBox(width: MarqueeSpace.m),
-                  trailing,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.label,
+                        ),
+                        where,
+                        if (progress != null) ...[
+                          const SizedBox(height: MarqueeSpace.s),
+                          ProgressLine(value: progress),
+                        ],
+                        if (left != null) ...[
+                          const SizedBox(height: MarqueeSpace.xs),
+                          Text(left, style: text.caption),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (trailing case final trailing?) ...[
+                    const SizedBox(width: MarqueeSpace.m),
+                    trailing,
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

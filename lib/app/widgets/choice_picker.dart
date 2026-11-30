@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../shell/app_shell.dart';
 import '../theme/marquee_colors.dart';
 import '../theme/marquee_text.dart';
+import 'pressable.dart';
 
 /// One option in [showChoicePicker].
 class Choice<T> {
@@ -108,9 +109,11 @@ class _ChoiceRow<T> extends StatelessWidget {
       button: true,
       excludeSemantics: true,
       label: choice.label,
-      child: InkWell(
+      child: Pressable(
         onTap: () => Navigator.of(context).pop(choice.value),
-        child: ConstrainedBox(
+        builder: (context, s) => StateLayer(
+          states: s,
+          borderRadius: BorderRadius.zero,
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
             padding: const EdgeInsetsDirectional.symmetric(

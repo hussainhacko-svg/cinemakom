@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/platform_info.dart';
+import '../theme/marquee_colors.dart';
+
+/// A [StateLayer]'s radius for a pill (a chip, a segment).
+const pillRadius = BorderRadius.all(Radius.circular(999));
 
 /// What a [Pressable] is doing now (docs/DESKTOP.md §4).
 typedef PressStates = ({bool hovered, bool pressed, bool focused});
@@ -24,20 +28,38 @@ class Pressable extends StatefulWidget {
     super.key,
     required this.onTap,
     required this.builder,
+    this.onLongPress,
+    this.onSecondaryTap,
     this.label,
     this.borderRadius,
     this.focusable = true,
+    this.ripple = true,
+    this.ownNode = true,
   });
 
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  /// A right-click (docs/DESKTOP.md §5.7).
+  final VoidCallback? onSecondaryTap;
   final Widget Function(BuildContext context, PressStates states) builder;
 
-  /// The button's semantic label. Null keeps the child's own semantics.
+  /// The button's semantic label, in place of the child's. Null reads the
+  /// child's text instead.
   final String? label;
+
+  /// Whether it is a button node of its own. Without one, a row's tap
+  /// merges into its parent's node, with the section header above it
+  /// ("GENERAL Language English"). False when the caller's own
+  /// [Semantics] already describes it (a segment).
+  final bool ownNode;
   final BorderRadius? borderRadius;
 
   /// False for things Tab should skip (the hero's bulbs).
   final bool focusable;
+
+  /// False for things that never had a ripple on phones (the hero).
+  final bool ripple;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -76,6 +98,8 @@ class _PressableState extends State<Pressable> {
     );
     final ink = InkWell(
       onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
+      onSecondaryTap: widget.onSecondaryTap,
       onHover: (h) {
         if (h != _hovered) setState(() => _hovered = h);
       },
@@ -88,18 +112,89 @@ class _PressableState extends State<Pressable> {
           ? SystemMouseCursors.basic
           : SystemMouseCursors.click,
       borderRadius: widget.borderRadius,
+      splashFactory: widget.ripple ? null : NoSplash.splashFactory,
       hoverColor: Colors.transparent,
       focusColor: Colors.transparent,
       highlightColor: Colors.transparent,
       child: widget.builder(context, states),
     );
     final label = widget.label;
-    if (label == null) return ink;
+    if (label == null) {
+      if (!widget.ownNode) return ink;
+      return Semantics(
+        container: true,
+        button: widget.onTap != null,
+        child: ink,
+      );
+    }
     return Semantics(
-      button: true,
+      button: widget.onTap != null,
       label: label,
       excludeSemantics: true,
       child: ink,
+    );
+  }
+}
+
+/// The look of a row, tile or chip in a [Pressable] (docs/DESKTOP.md §4):
+/// [hoverColor] while hovered, [pressColor] while held down, and a 2 px
+/// `bulb` ring for the keyboard. [hoverBorder] repaints a 1 px border
+/// while hovered or held (a chip's).
+///
+/// It paints nothing in the normal state: the row's own colour stays on
+/// the [Material] under the [Pressable], where phones draw their ripple.
+class StateLayer extends StatelessWidget {
+  const StateLayer({
+    super.key,
+    required this.states,
+    required this.child,
+    this.borderRadius = const BorderRadius.all(MarqueeRadius.card),
+    this.hoverColor = MarqueeColors.boothRaised,
+    this.pressColor = MarqueeColors.velvet,
+    this.hoverBorder,
+    this.constraints,
+  });
+
+  final PressStates states;
+  final Widget child;
+  final BorderRadius borderRadius;
+  final Color hoverColor;
+  final Color pressColor;
+  final Color? hoverBorder;
+  final BoxConstraints? constraints;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = states;
+    final active = s.pressed || s.hovered;
+    final hoverBorder = this.hoverBorder;
+    return AnimatedContainer(
+      duration: stateDuration(context),
+      curve: Curves.easeOut,
+      constraints: constraints,
+      decoration: BoxDecoration(
+        color: s.pressed
+            ? pressColor
+            : s.hovered
+            ? hoverColor
+            : hoverColor.withAlpha(0),
+        borderRadius: borderRadius,
+        border: hoverBorder == null
+            ? null
+            : Border.all(
+                color: active ? hoverBorder : hoverBorder.withAlpha(0),
+              ),
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: borderRadius,
+        border: Border.all(
+          color: s.focused
+              ? MarqueeColors.bulb
+              : MarqueeColors.bulb.withAlpha(0),
+          width: 2,
+        ),
+      ),
+      child: child,
     );
   }
 }

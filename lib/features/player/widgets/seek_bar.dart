@@ -89,6 +89,7 @@ class _SeekBarState extends State<SeekBar> {
           final width = constraints.maxWidth;
           final at = _drag ?? _hover;
           final bar = MouseRegion(
+            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
             onHover: enabled
                 ? (e) =>
                       setState(() => _hover = _fraction(e.localPosition, width))

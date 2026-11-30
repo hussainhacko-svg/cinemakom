@@ -10,6 +10,7 @@ import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/bulb_loader.dart';
 import '../../app/widgets/controls.dart';
+import '../../app/widgets/pressable.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/paged_grid.dart';
 import '../../app/widgets/section_header.dart';
@@ -215,37 +216,42 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ],
             ),
             for (final query in history)
-              InkWell(
+              Pressable(
                 onTap: () => _searchAgain(query),
                 borderRadius: const BorderRadius.all(MarqueeRadius.card),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 4),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.history,
-                        size: 20,
-                        color: MarqueeColors.dust,
-                      ),
-                      const SizedBox(width: MarqueeSpace.m),
-                      Expanded(
-                        child: Text(
-                          query,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.body.copyWith(color: MarqueeColors.cream),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: l10n.removeSearch(query),
-                        onPressed: () => notifier.remove(query),
-                        icon: const Icon(
-                          Icons.close,
-                          size: 18,
+                builder: (context, s) => StateLayer(
+                  states: s,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 4),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.history,
+                          size: 20,
                           color: MarqueeColors.dust,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: MarqueeSpace.m),
+                        Expanded(
+                          child: Text(
+                            query,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.body.copyWith(
+                              color: MarqueeColors.cream,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: l10n.removeSearch(query),
+                          onPressed: () => notifier.remove(query),
+                          icon: const Icon(
+                            Icons.close,
+                            size: 18,
+                            color: MarqueeColors.dust,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -302,31 +308,34 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 borderRadius: BorderRadius.all(MarqueeRadius.card),
               ),
               clipBehavior: Clip.antiAlias,
-              child: InkWell(
+              child: Pressable(
                 onTap: () => openGenre(context, list[i]),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 14,
-                  ),
-                  child: Row(
-                    children: [
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: MarqueeColors.velvetStrong,
-                          shape: BoxShape.circle,
+                builder: (context, s) => StateLayer(
+                  states: s,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: MarqueeColors.velvetStrong,
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox.square(dimension: 6),
                         ),
-                        child: SizedBox.square(dimension: 6),
-                      ),
-                      const SizedBox(width: MarqueeSpace.m),
-                      Expanded(
-                        child: Text(
-                          list[i].name.resolve(arabic: arabic) ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.label.copyWith(fontSize: 15),
+                        const SizedBox(width: MarqueeSpace.m),
+                        Expanded(
+                          child: Text(
+                            list[i].name.resolve(arabic: arabic) ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.label.copyWith(fontSize: 15),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

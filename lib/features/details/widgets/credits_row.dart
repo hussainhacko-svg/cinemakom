@@ -4,6 +4,7 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/navigation.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
+import '../../../app/widgets/pressable.dart';
 import '../../../app/widgets/section_header.dart';
 import '../../../data/models/media_details.dart';
 import '../../staff/widgets/person_photo.dart';
@@ -72,32 +73,45 @@ class _Person extends StatelessWidget {
       StaffRole.writer => l10n.roleWriter,
       StaffRole.other => '',
     };
-    return Semantics(
-      button: true,
+    return Pressable(
+      onTap: () => openPerson(context, credit),
       label: role.isEmpty ? credit.name : '${credit.name}, $role',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: () => openPerson(context, credit),
-        borderRadius: const BorderRadius.all(MarqueeRadius.card),
-        child: SizedBox(
-          width: 76,
-          child: Column(
-            children: [
-              PersonPhoto(name: credit.name, imageUrl: credit.imageUrl),
-              const SizedBox(height: 6),
-              Text(
+      borderRadius: const BorderRadius.all(MarqueeRadius.card),
+      builder: (context, s) => SizedBox(
+        width: 76,
+        child: Column(
+          children: [
+            // Like a poster (docs/DESKTOP.md §4): the keyboard's ring wins.
+            PersonPhoto(
+              name: credit.name,
+              imageUrl: credit.imageUrl,
+              ring: s.focused
+                  ? MarqueeColors.bulb
+                  : s.pressed
+                  ? MarqueeColors.dust
+                  : s.hovered
+                  ? MarqueeColors.velvetStrong
+                  : null,
+            ),
+            const SizedBox(height: 6),
+            AnimatedDefaultTextStyle(
+              duration: stateDuration(context),
+              curve: Curves.easeOut,
+              style: text.caption
+                  .copyWith(
+                    color: s.hovered ? MarqueeColors.bulb : MarqueeColors.cream,
+                  )
+                  .withWeight(FontWeight.w600),
+              child: Text(
                 credit.name,
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
-                style: text.caption
-                    .copyWith(color: MarqueeColors.cream)
-                    .withWeight(FontWeight.w600),
               ),
-              if (role.isNotEmpty)
-                Text(role, style: text.caption.copyWith(fontSize: 11)),
-            ],
-          ),
+            ),
+            if (role.isNotEmpty)
+              Text(role, style: text.caption.copyWith(fontSize: 11)),
+          ],
         ),
       ),
     );

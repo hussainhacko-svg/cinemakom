@@ -12,6 +12,7 @@ import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_image.dart';
 import '../../app/widgets/media_row.dart';
 import '../../app/widgets/media_text.dart';
+import '../../app/widgets/pressable.dart';
 import '../../app/widgets/word_fit_title.dart';
 import '../../app/widgets/sub_page.dart';
 import '../../data/models/catalog_models.dart';
@@ -388,18 +389,26 @@ class _GenreChips extends ConsumerWidget {
                 side: BorderSide(color: MarqueeColors.velvet),
               ),
               clipBehavior: Clip.antiAlias,
-              child: InkWell(
+              child: Pressable(
                 onTap: genre == null ? null : () => openGenre(context, genre),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(
-                    horizontal: 14,
-                    vertical: 7,
-                  ),
-                  child: Text(
-                    name,
-                    style: text.label
-                        .copyWith(fontSize: 13)
-                        .withWeight(FontWeight.w500),
+                borderRadius: pillRadius,
+                builder: (context, s) => StateLayer(
+                  states: s,
+                  borderRadius: pillRadius,
+                  hoverColor: MarqueeColors.booth,
+                  pressColor: MarqueeColors.boothRaised,
+                  hoverBorder: MarqueeColors.cream,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    child: Text(
+                      name,
+                      style: text.label
+                          .copyWith(fontSize: 13)
+                          .withWeight(FontWeight.w500),
+                    ),
                   ),
                 ),
               ),

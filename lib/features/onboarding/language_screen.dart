@@ -8,6 +8,7 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/theme/marquee_theme.dart';
+import '../../app/widgets/pressable.dart';
 import '../../core/storage/preferences.dart';
 
 /// First launch: pick English or Arabic before anything else (DESIGN.md §8).
@@ -155,35 +156,39 @@ class _LanguageOption extends StatelessWidget {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: Pressable(
           onTap: onTap,
-          child: SizedBox(
-            height: 68,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.symmetric(horizontal: 18),
-              child: Row(
-                children: [
-                  Expanded(child: Text(label, style: style)),
-                  // A radio mark: ring, filled when selected.
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: accent, width: 2),
+          builder: (context, s) => StateLayer(
+            states: s,
+            borderRadius: const BorderRadius.all(MarqueeRadius.panel),
+            child: SizedBox(
+              height: 68,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 18),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(label, style: style)),
+                    // A radio mark: ring, filled when selected.
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: accent, width: 2),
+                      ),
+                      alignment: Alignment.center,
+                      child: selected
+                          ? const DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: MarqueeColors.bulb,
+                                shape: BoxShape.circle,
+                              ),
+                              child: SizedBox.square(dimension: 10),
+                            )
+                          : null,
                     ),
-                    alignment: Alignment.center,
-                    child: selected
-                        ? const DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: MarqueeColors.bulb,
-                              shape: BoxShape.circle,
-                            ),
-                            child: SizedBox.square(dimension: 10),
-                          )
-                        : null,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

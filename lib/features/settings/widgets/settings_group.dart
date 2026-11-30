@@ -73,27 +73,9 @@ class SettingsRow extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       borderRadius: const BorderRadius.all(MarqueeRadius.card),
-      builder: (context, s) => AnimatedContainer(
-        duration: stateDuration(context),
-        curve: Curves.easeOut,
+      builder: (context, s) => StateLayer(
+        states: s,
         constraints: const BoxConstraints(minHeight: 56),
-        decoration: BoxDecoration(
-          color: s.pressed
-              ? MarqueeColors.velvet
-              : s.hovered
-              ? MarqueeColors.boothRaised
-              : MarqueeColors.boothRaised.withAlpha(0),
-          borderRadius: const BorderRadius.all(MarqueeRadius.card),
-        ),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: const BorderRadius.all(MarqueeRadius.card),
-          border: Border.all(
-            color: s.focused
-                ? MarqueeColors.bulb
-                : MarqueeColors.bulb.withAlpha(0),
-            width: 2,
-          ),
-        ),
         child: Padding(
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: MarqueeSpace.l,

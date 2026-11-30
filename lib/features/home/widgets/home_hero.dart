@@ -11,6 +11,7 @@ import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/error_view.dart';
 import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../app/widgets/pressable.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
 import '../../../data/repositories/library_repository.dart';
@@ -71,7 +72,11 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
   );
   int _index = 0;
   Timer? _timer;
-  bool _held = false;
+
+  /// A finger (or the mouse button) on the carousel, and the mouse over it.
+  bool _pressHeld = false;
+  bool _hoverHeld = false;
+  bool get _held => _pressHeld || _hoverHeld;
   bool _shown = true;
   bool _still = false;
 
@@ -135,7 +140,14 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
   }
 
   void _hold(bool held) {
-    _held = held;
+    _pressHeld = held;
+    _restartTimer();
+  }
+
+  /// The mouse over the carousel holds it too, so a banner doesn't slide
+  /// away while you aim at it (docs/DESKTOP.md §4).
+  void _hover(bool over) {
+    _hoverHeld = over;
     _restartTimer();
   }
 
@@ -239,6 +251,7 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
                         clip: Clip.hardEdge,
                         onPageChanged: _onPageChanged,
                         onHold: _hold,
+                        onHover: _hover,
                       ),
                     ],
                   ),
@@ -273,6 +286,7 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
                 clip: Clip.none,
                 onPageChanged: _onPageChanged,
                 onHold: _hold,
+                onHover: _hover,
               ),
             ),
             const SizedBox(height: MarqueeSpace.l),
@@ -303,6 +317,7 @@ class _Carousel extends StatelessWidget {
     required this.clip,
     required this.onPageChanged,
     required this.onHold,
+    required this.onHover,
   });
 
   final List<MediaItem> items;
@@ -312,6 +327,7 @@ class _Carousel extends StatelessWidget {
   final Clip clip;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<bool> onHold;
+  final ValueChanged<bool> onHover;
 
   static const _radius = BorderRadius.all(MarqueeRadius.card);
 
@@ -334,53 +350,74 @@ class _Carousel extends StatelessWidget {
     return SizedBox(
       height: height,
       // A finger on the carousel holds it still.
-      child: Listener(
-        onPointerDown: (_) => onHold(true),
-        onPointerUp: (_) => onHold(false),
-        onPointerCancel: (_) => onHold(false),
-        // Mouse drag too, so the carousel works on desktop.
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context)
-              .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-          child: PageView.builder(
-            controller: controller,
-            padEnds: false,
-            clipBehavior: clip,
-            // Endless when there's more than one banner (see _loopBase).
-            itemCount: items.length > 1 ? null : 1,
-            onPageChanged: onPageChanged,
-            // A banner fades as it slides out past the start edge, instead
-            // of being cut off there.
-            itemBuilder: (context, i) {
-              final item =
-                  items[items.length > 1 ? _bannerAt(i, items.length) : 0];
-              return AnimatedBuilder(
-                animation: controller,
-                builder: (context, child) {
-                  final page =
-                      controller.hasClients &&
-                          controller.position.hasContentDimensions
-                      ? controller.page ?? 0
-                      : controller.initialPage.toDouble();
-                  final gone = (page - i).clamp(0.0, 1.0);
-                  return Opacity(opacity: 1 - gone, child: child);
-                },
-                child: Padding(
-                  padding: EdgeInsetsDirectional.only(end: gap),
-                  child: Semantics(
-                    button: true,
-                    label: context.titleOf(item),
-                    child: GestureDetector(
+      child: MouseRegion(
+        onEnter: (_) => onHover(true),
+        onExit: (_) => onHover(false),
+        child: Listener(
+          onPointerDown: (_) => onHold(true),
+          onPointerUp: (_) => onHold(false),
+          onPointerCancel: (_) => onHold(false),
+          // Mouse drag too, so the carousel works on desktop.
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context)
+                .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+            child: PageView.builder(
+              controller: controller,
+              padEnds: false,
+              clipBehavior: clip,
+              // Endless when there's more than one banner (see _loopBase).
+              itemCount: items.length > 1 ? null : 1,
+              onPageChanged: onPageChanged,
+              // A banner fades as it slides out past the start edge, instead
+              // of being cut off there.
+              itemBuilder: (context, i) {
+                final item =
+                    items[items.length > 1 ? _bannerAt(i, items.length) : 0];
+                return AnimatedBuilder(
+                  animation: controller,
+                  builder: (context, child) {
+                    final page =
+                        controller.hasClients &&
+                            controller.position.hasContentDimensions
+                        ? controller.page ?? 0
+                        : controller.initialPage.toDouble();
+                    final gone = (page - i).clamp(0.0, 1.0);
+                    return Opacity(opacity: 1 - gone, child: child);
+                  },
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(end: gap),
+                    child: Pressable(
                       onTap: () => openTitle(context, item),
-                      child: MediaImage(
-                        url: item.backdropUrl,
-                        borderRadius: _radius,
+                      label: context.titleOf(item),
+                      borderRadius: _radius,
+                      ripple: false,
+                      // Like a poster (docs/DESKTOP.md §4).
+                      builder: (context, s) => AnimatedContainer(
+                        duration: stateDuration(context),
+                        curve: Curves.easeOut,
+                        foregroundDecoration: BoxDecoration(
+                          borderRadius: _radius,
+                          border: Border.all(
+                            color: s.focused
+                                ? MarqueeColors.bulb
+                                : s.pressed
+                                ? MarqueeColors.dust
+                                : s.hovered
+                                ? MarqueeColors.velvetStrong
+                                : MarqueeColors.velvetStrong.withAlpha(0),
+                            width: 2,
+                          ),
+                        ),
+                        child: MediaImage(
+                          url: item.backdropUrl,
+                          borderRadius: _radius,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -424,10 +461,11 @@ class _BulbPager extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               for (var i = first; i < last; i++)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                Pressable(
                   onTap: () => onTap(i),
-                  child: SizedBox(
+                  focusable: false,
+                  ripple: false,
+                  builder: (context, s) => SizedBox(
                     width: pitch,
                     height: size + 2 * MarqueeSpace.s,
                     child: Align(
@@ -441,6 +479,10 @@ class _BulbPager extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: i == index
                               ? MarqueeColors.bulb
+                              : s.pressed
+                              ? MarqueeColors.bulbBright
+                              : s.hovered
+                              ? MarqueeColors.creamSoft
                               : MarqueeColors.velvetStrong,
                           shape: BoxShape.circle,
                         ),

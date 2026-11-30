@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/platform_info.dart';
 import '../../data/repositories/downloads_repository.dart';
 import '../brand/cinemakom_mark.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/marquee_colors.dart';
 import '../theme/marquee_text.dart';
+import 'desktop_rail.dart';
 
 /// Window widths where the navigation changes (DESIGN.md §5).
 abstract final class Breakpoints {
@@ -90,6 +92,12 @@ class AppShell extends ConsumerWidget {
     final extended = layout == NavLayout.extendedRail;
     // The extended rail sets labels beside the icons, at button size.
     final sideLabel = MarqueeText.of(context).label;
+    final leading = Padding(
+      padding: const EdgeInsetsDirectional.only(top: 12, bottom: 20),
+      child: extended
+          ? const CinemakomLogo(markSize: 36)
+          : const CinemakomMark(size: 36),
+    );
     return Scaffold(
       body: Row(
         children: [
@@ -99,36 +107,42 @@ class AppShell extends ConsumerWidget {
                 end: BorderSide(color: MarqueeColors.boothRaised),
               ),
             ),
-            child: NavigationRail(
-              selectedIndex: index,
-              onDestinationSelected: (i) => _select(ref, i),
-              extended: extended,
-              minExtendedWidth: 232,
-              labelType: extended
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              selectedLabelTextStyle: extended
-                  ? sideLabel.copyWith(color: MarqueeColors.bulb)
-                  : null,
-              unselectedLabelTextStyle: extended
-                  ? sideLabel
-                        .copyWith(color: MarqueeColors.dust)
-                        .withWeight(FontWeight.w500)
-                  : null,
-              leading: Padding(
-                padding: const EdgeInsetsDirectional.only(top: 12, bottom: 20),
-                child: extended
-                    ? const CinemakomLogo(markSize: 36)
-                    : const CinemakomMark(size: 36),
-              ),
-              destinations: [
-                for (final d in _destinations)
-                  NavigationRailDestination(
-                    icon: Icon(d.icon),
-                    label: Text(d.label(l10n)),
+            child: isDesktop
+                ? DesktopRail(
+                    selectedIndex: index,
+                    onSelected: (i) => _select(ref, i),
+                    extended: extended,
+                    leading: leading,
+                    destinations: [
+                      for (final d in _destinations)
+                        (icon: d.icon, label: d.label(l10n)),
+                    ],
+                  )
+                : NavigationRail(
+                    selectedIndex: index,
+                    onDestinationSelected: (i) => _select(ref, i),
+                    extended: extended,
+                    minExtendedWidth: DesktopRail.extendedWidth,
+                    labelType: extended
+                        ? NavigationRailLabelType.none
+                        : NavigationRailLabelType.all,
+                    selectedLabelTextStyle: extended
+                        ? sideLabel.copyWith(color: MarqueeColors.bulb)
+                        : null,
+                    unselectedLabelTextStyle: extended
+                        ? sideLabel
+                              .copyWith(color: MarqueeColors.dust)
+                              .withWeight(FontWeight.w500)
+                        : null,
+                    leading: leading,
+                    destinations: [
+                      for (final d in _destinations)
+                        NavigationRailDestination(
+                          icon: Icon(d.icon),
+                          label: Text(d.label(l10n)),
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
           Expanded(child: navigationShell),
         ],

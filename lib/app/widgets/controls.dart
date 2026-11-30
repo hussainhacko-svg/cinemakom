@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/marquee_colors.dart';
 import '../theme/marquee_text.dart';
+import 'pressable.dart';
 
 /// A segmented control (DESIGN.md §5): `booth` track, the selected segment
 /// a `boothRaised` pill.
@@ -41,24 +42,38 @@ class Segmented<T> extends StatelessWidget {
                     : Colors.transparent,
                 shape: const StadiumBorder(),
                 clipBehavior: Clip.antiAlias,
-                child: InkWell(
+                child: Pressable(
                   onTap: () => onChanged(value),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.symmetric(
-                      horizontal: 14,
-                    ),
-                    child: Center(
-                      widthFactor: 1,
-                      child: Text(
-                        label,
-                        style: value == selected
-                            ? text.label.copyWith(fontSize: 13)
-                            : text.label
-                                  .copyWith(
-                                    fontSize: 13,
-                                    color: MarqueeColors.dust,
-                                  )
-                                  .withWeight(FontWeight.w500),
+                  borderRadius: pillRadius,
+                  ownNode: false,
+                  // Hover lights the label; a press lifts the pill
+                  // (docs/DESKTOP.md §4).
+                  builder: (context, s) => StateLayer(
+                    states: s,
+                    borderRadius: pillRadius,
+                    hoverColor: Colors.transparent,
+                    pressColor: value == selected
+                        ? MarqueeColors.velvet
+                        : MarqueeColors.boothRaised,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.symmetric(
+                        horizontal: 14,
+                      ),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Text(
+                          label,
+                          style: value == selected
+                              ? text.label.copyWith(fontSize: 13)
+                              : text.label
+                                    .copyWith(
+                                      fontSize: 13,
+                                      color: s.hovered
+                                          ? MarqueeColors.cream
+                                          : MarqueeColors.dust,
+                                    )
+                                    .withWeight(FontWeight.w500),
+                        ),
                       ),
                     ),
                   ),
@@ -100,21 +115,33 @@ class FilterPill extends StatelessWidget {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: Pressable(
           onTap: onTap,
-          // Sized to its label, also inside a stretching Column or Wrap.
-          child: Container(
-            height: 36,
-            padding: const EdgeInsetsDirectional.symmetric(horizontal: 14),
-            child: Center(
-              widthFactor: 1,
-              child: Text(
-                label,
-                style: selected
-                    ? text.label.copyWith(fontSize: 13)
-                    : text.label
-                          .copyWith(fontSize: 13, color: MarqueeColors.dust)
-                          .withWeight(FontWeight.w500),
+          borderRadius: pillRadius,
+          builder: (context, s) => StateLayer(
+            states: s,
+            borderRadius: pillRadius,
+            hoverColor: selected
+                ? MarqueeColors.boothRaised
+                : MarqueeColors.booth,
+            pressColor: selected
+                ? MarqueeColors.velvet
+                : MarqueeColors.boothRaised,
+            hoverBorder: MarqueeColors.cream,
+            // Sized to its label, also inside a stretching Column or Wrap.
+            child: Container(
+              height: 36,
+              padding: const EdgeInsetsDirectional.symmetric(horizontal: 14),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  style: selected
+                      ? text.label.copyWith(fontSize: 13)
+                      : text.label
+                            .copyWith(fontSize: 13, color: MarqueeColors.dust)
+                            .withWeight(FontWeight.w500),
+                ),
               ),
             ),
           ),

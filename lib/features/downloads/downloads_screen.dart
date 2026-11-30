@@ -10,6 +10,7 @@ import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/media_image.dart';
 import '../../app/widgets/media_text.dart';
+import '../../app/widgets/pressable.dart';
 import '../../app/widgets/progress_line.dart';
 import '../../app/widgets/section_header.dart';
 import '../../app/widgets/sub_page.dart';
@@ -139,33 +140,36 @@ class _Row extends StatelessWidget {
     child: Material(
       color: MarqueeColors.booth,
       borderRadius: const BorderRadius.all(MarqueeRadius.card),
-      child: InkWell(
+      child: Pressable(
         borderRadius: const BorderRadius.all(MarqueeRadius.card),
         onTap: onTap,
         onLongPress: onMenu,
         onSecondaryTap: onMenu,
-        child: Padding(
-          padding: const EdgeInsets.all(MarqueeSpace.s),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 48,
-                height: 72,
-                child: MediaImage(
-                  url: posterUrl,
-                  borderRadius: const BorderRadius.all(MarqueeRadius.thumb),
+        builder: (context, s) => StateLayer(
+          states: s,
+          child: Padding(
+            padding: const EdgeInsets.all(MarqueeSpace.s),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 48,
+                  height: 72,
+                  child: MediaImage(
+                    url: posterUrl,
+                    borderRadius: const BorderRadius.all(MarqueeRadius.thumb),
+                  ),
                 ),
-              ),
-              const SizedBox(width: MarqueeSpace.m),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: children,
+                const SizedBox(width: MarqueeSpace.m),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: children,
+                  ),
                 ),
-              ),
-              ...trailing,
-            ],
+                ...trailing,
+              ],
+            ),
           ),
         ),
       ),

@@ -5,6 +5,7 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/shell/app_shell.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
+import '../../../app/widgets/pressable.dart';
 import '../../../core/storage/preferences.dart';
 import '../../../data/models/playback_request.dart';
 import '../../settings/settings_labels.dart' show subtitleSizeLabel;
@@ -234,9 +235,11 @@ class MenuRow extends StatelessWidget {
       button: true,
       excludeSemantics: true,
       label: [label, ?caption, ?trailing].join(', '),
-      child: InkWell(
+      child: Pressable(
         onTap: onTap,
-        child: ConstrainedBox(
+        builder: (context, s) => StateLayer(
+          states: s,
+          borderRadius: BorderRadius.zero,
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
             padding: const EdgeInsetsDirectional.symmetric(

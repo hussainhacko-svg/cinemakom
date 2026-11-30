@@ -17,6 +17,7 @@ import '../episode_view.dart';
 
 export '../episode_view.dart' show episodeBlockSize;
 import '../../../app/widgets/progress_line.dart';
+import '../../../app/widgets/pressable.dart';
 import '../../../data/models/watch_progress.dart';
 import '../../../data/repositories/library_repository.dart';
 
@@ -299,10 +300,11 @@ class _EpisodeRow extends StatelessWidget {
     final started = progress != null && !finished;
     return Padding(
       padding: const EdgeInsetsDirectional.symmetric(vertical: 2),
-      child: InkWell(
+      child: Pressable(
         onTap: onTap,
         borderRadius: const BorderRadius.all(MarqueeRadius.card),
-        child: ConstrainedBox(
+        builder: (context, s) => StateLayer(
+          states: s,
           constraints: const BoxConstraints(minHeight: 64),
           child: Padding(
             padding: const EdgeInsetsDirectional.symmetric(
