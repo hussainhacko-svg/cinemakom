@@ -24,7 +24,8 @@ Visual reference: the [design canvas](https://claude.ai/artifact/XEb3j3VhiknZVEp
 | `dust` | `#B9A88E` | Captions, metadata, inactive nav |
 | `dustDim` | `#6E5C47` | Decorative only: unwatched episode numerals, disabled |
 | `bulb` | `#F4B740` | **The one accent**: primary actions, active nav, progress, focus, 4K badge |
-| `bulbBright` | `#FFD27A` | Pressed or hovered accent |
+| `bulbBright` | `#FFD27A` | Hovered accent |
+| `bulbDeep` | `#DCA53A` | The primary button held down with the mouse (desktop) |
 | `onBulb` | `#1A1208` | Text and icons on `bulb` |
 | `ember` | `#E8735A` | Errors only |
 
@@ -91,16 +92,34 @@ Use it sparingly. It is never a divider between every section.
   - 600–1199 dp: `NavigationRail` (`navBar`, end border `boothRaised`), small mark at the top, labels under the icons.
   - 1200 dp and up: extended rail, 232 wide, with the mark and CINEMAKOM at the top and labels beside the icons.
   - Active item: a `boothRaised` **pill** behind the icon (the built-in indicator, `indicatorColor` + stadium shape), with a `bulb` icon and label at weight 600. Inactive: `dust`, weight 500.
+  - On Linux and Windows the rail is our own `DesktopRail` (`lib/app/shell/desktop_rail.dart`), drawn at the same sizes: Material's rail can't show the hand cursor or our hover (docs/DESKTOP.md §8.1). Tablets keep Material's.
 - **Segmented control** (Library, Genre kind): `booth` track (pill, padding 4), the selected segment is a `boothRaised` pill with a `cream` label at 600; the others are `dust` at 500.
 - **Filter chips** (search kind, seasons, languages): 32–36 tall pills. Selected = `boothRaised` fill, `velvetStrong` border, `cream` label. Unselected = transparent, `velvet` border, `dust` label.
 - **Settings row:** 56 tall inside a `booth` group (radius 12), `velvet` divider between rows, label at the start, value in `dust` and a chevron at the end. Group headings are 12 px, 600, tracked, `dust`.
 - **Icons:** outlined, 1.8 px stroke, 22 px in navigation and 18 px in buttons.
+- **Hover, press and focus** (desktop; docs/DESKTOP.md §4, built in K1–K2): everything clickable shows the hand cursor and has four looks. Hover and press come only from a mouse on Linux and Windows; phones keep their ripple and never show them. The focus ring shows only while the keyboard moves the focus, never after a click, and never looks like hover. Changes take 150 ms ease-out, none with `disableAnimations`. Cards and rows draw it with `Pressable` and `StateLayer` (`lib/app/widgets/pressable.dart`); buttons get it from the theme.
+
+  | Component | Hovered | Pressed | Keyboard focus |
+  |---|---|---|---|
+  | Poster card, hero banner, credit photo | 2 px `velvetStrong` ring on the image, title (credits: name) in `bulb` | ring in `dust` | 2 px `bulb` ring |
+  | Primary button (Play) | `bulbBright` | `bulbDeep` | 2 px `cream` ring outside the pill |
+  | Outlined button | `cream` border, `booth` fill | `boothRaised` fill | 2 px `bulb` ring outside |
+  | Chip (genres on Details, filter chips) | `cream` border, `booth` fill (selected: `boothRaised`) | `boothRaised` (selected: `velvet`) | 2 px `bulb` ring |
+  | Icon button | `boothRaised` fill | `velvet` fill | 2 px `bulb` ring outside |
+  | Text button ("See all") | `bulbBright`, underlined | `bulb` | 2 px `bulb` ring outside |
+  | List row (Settings, Downloads, Continue, episodes, recent searches, genre tiles, pickers, the player's menus) | `boothRaised` fill, radius 12 | `velvet` fill | 2 px `bulb` ring |
+  | Segment | label `cream` | `boothRaised` pill (selected: `velvet`) | 2 px `bulb` ring |
+  | Rail tab (desktop) | icon and label `cream`, `booth` pill | `boothRaised` pill (selected: `velvet`) | 2 px `bulb` ring on the pill |
+  | Hero bulb | `creamSoft` | `bulbBright` | none: Tab skips the bulbs |
+
+  The hero carousel also holds while the mouse is over it.
 
 ## 6. Performance rules
 - **Image sizes:**
   - **Lists** use `imgMediumThumbObjUrl` (293 × 439, ~40 KB). *Android TV is the exception: its cards swap in the original once they're on screen, so posters stay sharp on 4K panels (`docs/TV.md` §9.1).*
   - **Details** use `imgObjUrl` (2000 × 3000, ~1.5 MB) **only** with `memCacheWidth` = displayed width × device pixel ratio.
   - **The hero** uses the banner cover, decoded at screen width × device pixel ratio.
+- **No ripples on desktop:** `splashFactory` is `NoSplash` on Linux and Windows, and hover only changes colours and borders (never a size), rebuilding only the hovered widget (`test/desktop/states_test.dart`). Phones keep `InkRipple`.
 - **No** `BackdropFilter`, shadows, `Opacity` animations over images, or `saveLayer` effects. Round images with `ClipRRect` only where needed, and everything else with `BoxDecoration.borderRadius`.
 - **Lists:** horizontal rows use `ListView.builder` with a fixed `itemExtent` where possible. Use `const` widgets wherever possible.
 - **Refresh rate (Android):** `MainActivity` asks for the display's fastest mode at the current resolution (`preferredDisplayModeId`). Without it, OnePlus/OPPO (ColorOS) and some other vendors hold apps that aren't on their allowlist at 60 Hz on a 120 Hz panel. It is only a preference: battery saver, thermal limits and the user's refresh setting still cap it. The frame budget is therefore **8.3 ms**, not 16.7 ms. TVs are the exception: there a display mode is an HDMI output mode, so `MainActivity` doesn't ask, and the budget is 16.7 ms (`docs/TV.md` §9). Check with `integration_test/scroll_perf_test.dart` (see AGENTS.md).

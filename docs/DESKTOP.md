@@ -1,6 +1,6 @@
 # Desktop: making the app feel native with a mouse and keyboard
 
-> **Status (2026-12-01):** K0 done: the missing pointer is Flutter's desktop default, not Wayland, and the hand draws fine on Hyprland (§8.1). The owner's decisions are in §2. **Next: K1, the states on a few components and the owner's screenshots.** Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
+> **Status (2026-12-01):** K0 done (§8.1). K1 and K2 built and tested: the hand cursor and the §4 looks on every clickable thing, no ripple on desktop, our own desktop rail (§8.2). The owner asked for K1 and K2 together, so K2 was built before the K1 screenshots' OK; changing a look now means editing the theme or `Pressable` only. **Waiting on:** the owner's OK on the K1 screenshots (`build/screenshots/k1-states-en.png`, `-ar.png`), the check by hand on Windows, and the new AppImage on the laptop. **Next after that: K3.** Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
 
 The goal: **on Linux and Windows, Cinemakom feels like a desktop app, not a phone app in a window.** Everything you can click shows the hand pointer and reacts to hover. A click doesn't throw a phone ripple. Rows of posters scroll with a mouse. The keyboard shortcuts are the ones browsers and desktop apps use. On a wide monitor, lines of text don't run across the whole screen. The window opens where you left it.
 
@@ -48,12 +48,12 @@ Asked one by one:
 
 ## 4. The states (to write into DESIGN.md §5 in K1)
 
-A first proposal, to settle with the owner's screenshots in K1. It only uses colours already in DESIGN.md §1.
+A first proposal, to settle with the owner's screenshots in K1. It only uses colours already in DESIGN.md §1, plus `bulbDeep` for a held Play. What was built, with the rows, chips, segments and credits it also covers, is in DESIGN.md §5.
 
 | Component | Hovered | Pressed | Keyboard focus |
 |---|---|---|---|
 | Poster card | 2 px `velvetStrong` ring on the image, title in `bulb` (decision 1) | ring in `dust` | 2 px `bulb` ring (as today) |
-| Filled button (Play) | `bulbBright` | `bulb`, a touch darker | 2 px `cream` ring outside the pill |
+| Filled button (Play) | `bulbBright` | `bulbDeep` (`#DCA53A`, new) | 2 px `cream` ring outside the pill |
 | Outlined button / chip | border `cream`, fill `booth` | fill `boothRaised` | 2 px `bulb` ring |
 | Icon button (Favorite, back) | fill `boothRaised` | fill `velvet` | 2 px `bulb` ring |
 | Text button ("See all") | `bulbBright`, underline | `bulb` | 2 px `bulb` ring |
@@ -128,13 +128,13 @@ New constants in `MarqueeSpace`: `measure` (about 640 dp, ~70 characters of `bod
 - [x] Record the findings in §8 and adjust §4 and §5 if needed. (2026-12-01; §5's changes are listed in §8.1)
 
 ### K1: The states, signed off
-- [ ] Build the §4 states on `PosterCard`, the filled and outlined buttons, an icon button and a settings row (`Pressable` and the theme).
-- [ ] Show the owner the hover and press screenshots (Linux, English and Arabic). Change them until the owner OKs them (decision 9).
-- [ ] Write the final states into DESIGN.md §5 (and rule 3 into §6).
+- [x] Build the §4 states on `PosterCard`, the filled and outlined buttons, an icon button and a settings row (`Pressable` and the theme). (2026-12-01, `7f6f7be`; `test/desktop/states_test.dart`)
+- [ ] Show the owner the hover and press screenshots (Linux, English and Arabic). Change them until the owner OKs them (decision 9). (2026-12-01: shown, `integration_test/screenshots_test.dart` shots 80–86 and the sheets `build/screenshots/k1-states-*.png`; waiting for the OK)
+- [x] Write the final states into DESIGN.md §5 (and rule 3 into §6). (2026-12-01; to change with the owner's OK if needed)
 
 ### K2: Rolled out everywhere
-- [ ] Every card and row on `Pressable`; ripples off on desktop; the theme's state colours on every button, chip and the nav rail; the hero banner and bulbs with a cursor and hover.
-- [ ] The cursor test and the state tests pass; the phone screenshots haven't changed except where intended.
+- [x] Every card and row on `Pressable`; ripples off on desktop; the theme's state colours on every button, chip and the nav rail; the hero banner and bulbs with a cursor and hover. (2026-12-01, `2d67b70`; §8.2)
+- [x] The cursor test and the state tests pass; the phone screenshots haven't changed except where intended. (2026-12-01: `test/desktop/` and the full suite pass; every screenshot compared with the run before: only live data changed, and the rail is pixel for pixel Material's)
 - [ ] Tried on Windows by hand; a new AppImage on the laptop for the owner.
 
 ### K3: Mouse and wide windows
@@ -175,6 +175,16 @@ What that means for the fix (K2):
 **The hand works on Hyprland** (2026-12-01): a throwaway Flutter window with a `click`, a `text` and a `basic` zone showed the right cursor in each on the laptop. The laptop sets no cursor theme, so GTK falls back to Adwaita, which has `pointer`. Nothing to change in the AppImage. The owner's walk on the laptop matched the probe: the arrow everywhere but the search field. KDE and Windows are confirmed with the real app in K2.
 
 **Hover:** not walked one by one. The code already says what it is: Material's flat 8% cream wash (`hoverColor`) over every whole box, posters' captions included (§1). §4 stands as proposed, for K1's screenshots.
+
+### 8.2 K2 (2026-12-01)
+
+- **`Pressable`** is an `InkWell` with its own hover, press and focus states, not a new gesture widget: the ripple, Enter and Space, and tap slop stay Flutter's. Hover and press only show on desktop; the focus ring only in keyboard mode. **`StateLayer`** draws a row's hover and press over it and nothing in the normal state, so the row's own colour stays on the `Material` below, where phones draw the ripple. The hero banner and bulbs pass `ripple: false`: they never had one.
+- **A `Pressable` is its own button node.** Before, a row's tap merged into its parent's node, with the section header above it: a screen reader read "GENERAL Language English" and "EPISODES 01 Episode 1 22m" as one button. The cursor test found it, because that node's centre fell between the header and the row. A `Pressable` without `onTap` (a genre chip with no genre to open) isn't a button.
+- **The desktop rail** (`DesktopRail`) replaces Material's on Linux and Windows only (Material's takes no cursor and paints its hover through the ink well). It copies Material's sizes (56 × 32 pills, 44 dp tabs in the extended rail, 232 dp wide); the screenshots of the rail are unchanged pixel for pixel. Tablets keep Material's rail.
+- **The hero holds while the mouse is over it,** as it does under a finger, so a banner doesn't slide away while you aim at it (DESIGN.md §5). Not in §4 at first; added with the banner's hover.
+- **The cursor test checks tap targets, not only buttons:** Material's rail tabs have a tap action and no button flag, and the first version of the test passed them by.
+- **The screenshot test's first case had been failing** since the default quality became 2160p · 4K (it tapped a text that now shows twice). Fixed in `0761b0a`.
+- **The player:** its icon buttons get the hand from the theme, and the seek bar shows it too. Hidden controls are under `IgnorePointer`, so the cursor still hides with them. A click on the video itself keeps the arrow: it pauses, it isn't a button.
 
 ## 9. Risks
 
