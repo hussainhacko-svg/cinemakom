@@ -10,7 +10,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../helpers/app_harness.dart';
 
-final _linux = TargetPlatformVariant.only(TargetPlatform.linux);
+final _desktop = TargetPlatformVariant({
+  TargetPlatform.linux,
+  TargetPlatform.windows,
+});
 
 Future<TestGesture> _mouse(WidgetTester tester) async {
   final g = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -78,7 +81,7 @@ void main() {
     // The click went to Search.
     expect(_railIcon(tester, Icons.search), MarqueeColors.bulb);
     expect(find.byType(TextField), findsOneWidget);
-  }, variant: _linux);
+  }, variant: _desktop);
 
   testWidgets('the compact rail (600–1200 dp) has labels under the icons', (
     tester,
@@ -94,7 +97,7 @@ void main() {
     );
     expect(label.top, greaterThan(icon.bottom));
     expect(label.center.dx, moreOrLessEquals(icon.center.dx, epsilon: 1));
-  }, variant: _linux);
+  }, variant: _desktop);
 
   testWidgets('tablets keep Material\'s rail', (tester) async {
     await pumpApp(tester, width: 900, height: 700, devicePixelRatio: 1);
@@ -125,5 +128,5 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     await tester.pumpAndSettle();
     expect(_heroPage(tester), start + 1);
-  }, variant: _linux);
+  }, variant: _desktop);
 }

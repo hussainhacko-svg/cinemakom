@@ -1,6 +1,6 @@
 # Desktop: making the app feel native with a mouse and keyboard
 
-> **Status (2026-12-01):** K0 done (§8.1). K1 and K2 built and tested: the hand cursor and the §4 looks on every clickable thing, no ripple on desktop, our own desktop rail (§8.2). The owner asked for K1 and K2 together, so K2 was built before the K1 screenshots' OK; changing a look now means editing the theme or `Pressable` only. **Waiting on:** the owner's OK on the K1 screenshots (`build/screenshots/k1-states-en.png`, `-ar.png`), the check by hand on Windows, and the new AppImage on the laptop. **Next after that: K3.** Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
+> **Status (2026-12-01):** K0, K1 and K2 done on Linux (§8): the hand cursor and the §4 looks on every clickable thing, no ripple on desktop, our own desktop rail. The owner tried the AppImage (`v2.0.0-68-g30a6a0b`, installed on this PC and the laptop) and OK'd the looks; the genre chips' hover was fixed after (§8.2). **Windows is deferred** (§8.3): the owner has no Windows PC at the moment, maybe from 2026-12-02. **Next: K3.** Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
 
 The goal: **on Linux and Windows, Cinemakom feels like a desktop app, not a phone app in a window.** Everything you can click shows the hand pointer and reacts to hover. A click doesn't throw a phone ripple. Rows of posters scroll with a mouse. The keyboard shortcuts are the ones browsers and desktop apps use. On a wide monitor, lines of text don't run across the whole screen. The window opens where you left it.
 
@@ -32,7 +32,7 @@ Asked one by one:
 5. **Keyboard: the standard set.** Ctrl+F and `/` open Search. Esc, Alt+← and the mouse's back button go back. Ctrl+1–5 switch tabs. F5 and Ctrl+R retry a failed page. The player's own keys stay as they are.
 6. **Wide windows: cap the parts you read.** Poster rows and grids keep the full width, so a bigger screen shows more posters. The synopsis is capped at about 70 characters a line. The episode list, Settings, Downloads and the Activity log are capped at about 900 dp, start-aligned.
 7. **The window: remember it, with a minimum size.** It remembers its size, position and maximised state between runs, falling back to a centred default when that monitor is gone. The minimum is about 800 × 560 dp. The system title bar stays.
-8. **Windows: checked after each step.** CI's Windows tests run at the end of each step, and K2, K3 and K5 are also tried by hand on Windows.
+8. **Windows: checked after each step.** CI's Windows tests run at the end of each step, and K2, K3 and K5 are also tried by hand on Windows. *(2026-12-01: deferred until the owner has a Windows PC; the checks wait in §8.3 and are done together.)*
 9. **Sign-off: screenshots first.** K1 styles a few components and shows the owner hover and press screenshots (Linux, English and Arabic). K2 rolls the states out to every screen only after the owner's OK.
 
 ## 3. The rules (what must always be true)
@@ -129,13 +129,13 @@ New constants in `MarqueeSpace`: `measure` (about 640 dp, ~70 characters of `bod
 
 ### K1: The states, signed off
 - [x] Build the §4 states on `PosterCard`, the filled and outlined buttons, an icon button and a settings row (`Pressable` and the theme). (2026-12-01, `7f6f7be`; `test/desktop/states_test.dart`)
-- [ ] Show the owner the hover and press screenshots (Linux, English and Arabic). Change them until the owner OKs them (decision 9). (2026-12-01: shown, `integration_test/screenshots_test.dart` shots 80–86 and the sheets `build/screenshots/k1-states-*.png`; waiting for the OK)
+- [x] Show the owner the hover and press screenshots (Linux, English and Arabic). Change them until the owner OKs them (decision 9). (2026-12-01: shots 80–89 of `integration_test/screenshots_test.dart` and the sheets `build/screenshots/k1-states-*.png`, then the owner tried the AppImage: "everything looks great but the hover state on a movie genres is a little weird"; the chips were fixed, §8.2)
 - [x] Write the final states into DESIGN.md §5 (and rule 3 into §6). (2026-12-01; to change with the owner's OK if needed)
 
 ### K2: Rolled out everywhere
 - [x] Every card and row on `Pressable`; ripples off on desktop; the theme's state colours on every button, chip and the nav rail; the hero banner and bulbs with a cursor and hover. (2026-12-01, `2d67b70`; §8.2)
 - [x] The cursor test and the state tests pass; the phone screenshots haven't changed except where intended. (2026-12-01: `test/desktop/` and the full suite pass; every screenshot compared with the run before: only live data changed, and the rail is pixel for pixel Material's)
-- [ ] Tried on Windows by hand; a new AppImage on the laptop for the owner. (2026-12-01: the AppImage `v2.0.0-66-g386f410` is installed on the laptop and this PC; Windows waits for the owner)
+- [ ] Tried on Windows by hand; a new AppImage on the laptop for the owner. (2026-12-01: the AppImage `v2.0.0-68-g30a6a0b` is on the laptop and this PC, tried by the owner. **Windows deferred**, §8.3)
 
 ### K3: Mouse and wide windows
 - [ ] Row arrows and mouse drag (`DesktopRowScroller`) on every horizontal list.
@@ -172,7 +172,7 @@ What that means for the fix (K2):
 - **The `NavigationRail`** has no hook at all (its private `_IndicatorInkWell` takes no cursor), and an outer `MouseRegion` loses to the inner one. The rail's items become our own (`Pressable`), which also gives §4's rail states. The phone's `NavigationBar` stays Material.
 - **The hero and bulbs** are bare `GestureDetector`s (no cursor); they move to `Pressable`. The player's controls are `IconButton`s, so the theme fixes them.
 
-**The hand works on Hyprland** (2026-12-01): a throwaway Flutter window with a `click`, a `text` and a `basic` zone showed the right cursor in each on the laptop. The laptop sets no cursor theme, so GTK falls back to Adwaita, which has `pointer`. Nothing to change in the AppImage. The owner's walk on the laptop matched the probe: the arrow everywhere but the search field. KDE and Windows are confirmed with the real app in K2.
+**The hand works on Hyprland** (2026-12-01): a throwaway Flutter window with a `click`, a `text` and a `basic` zone showed the right cursor in each on the laptop. The laptop sets no cursor theme, so GTK falls back to Adwaita, which has `pointer`. Nothing to change in the AppImage. The owner's walk on the laptop matched the probe: the arrow everywhere but the search field. With K2's AppImage the hand shows on both Linux machines; Windows is still to see (§8.3).
 
 **Hover:** not walked one by one. The code already says what it is: Material's flat 8% cream wash (`hoverColor`) over every whole box, posters' captions included (§1). §4 stands as proposed, for K1's screenshots.
 
@@ -186,6 +186,15 @@ What that means for the fix (K2):
 - **The cursor test checks tap targets, not only buttons:** Material's rail tabs have a tap action and no button flag, and the first version of the test passed them by.
 - **The screenshot test's first case had been failing** since the default quality became 2160p · 4K (it tapped a text that now shows twice). Fixed in `0761b0a`.
 - **The player:** its icon buttons get the hand from the theme, and the seek bar shows it too. Hidden controls are under `IgnorePointer`, so the cursor still hides with them. A click on the video itself keeps the arrow: it pauses, it isn't a button.
+
+### 8.3 Windows, deferred (2026-12-01)
+
+The owner has no Windows PC at the moment (maybe from 2026-12-02). Nothing Windows-specific was written: the code checks `isDesktop`, which is Linux and Windows alike, and the desktop tests (`test/desktop/`) run once as Linux and once as Windows (`TargetPlatformVariant`). What they can't show is the real Windows embedder drawing the cursor and the window. When a Windows PC is there, in one go:
+
+1. `fvm flutter pub get`, then `fvm flutter analyze` and `fvm flutter test` (the whole suite, `test/desktop/` included).
+2. CI's Windows job: push, then `gh workflow run ci.yml` (it doesn't start on pushes to `main`).
+3. By hand, `fvm flutter run -d windows` (or the installer from `tool/build_windows_installer.ps1`), English and Arabic, at 100% and 150% scaling: the hand on the rail, posters, the hero and its bulbs, rows, chips, buttons and the player's controls; the text cursor in Search; hover and press as DESIGN.md §5; no ripple; Tab shows the ring and a click doesn't; the hero holds under the mouse.
+4. Tick K2's last box, and from then on decision 8 as written (CI on Windows at the end of each step, K3 and K5 by hand too).
 
 ## 9. Risks
 

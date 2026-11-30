@@ -93,40 +93,45 @@ Future<void> _push(WidgetTester tester, String location) async {
 
 void main() {
   for (final language in ['en', 'ar']) {
-    testWidgets('every button shows the click cursor ($language)', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      await pumpApp(
-        tester,
-        store: MemoryPreferenceStore({PreferenceKeys.language: language}),
-        width: _screen.width,
-        height: _screen.height,
-        devicePixelRatio: 1,
-      );
-      await _expectHandEverywhere(tester, 'Home');
+    testWidgets(
+      'every button shows the click cursor ($language)',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await pumpApp(
+          tester,
+          store: MemoryPreferenceStore({PreferenceKeys.language: language}),
+          width: _screen.width,
+          height: _screen.height,
+          devicePixelRatio: 1,
+        );
+        await _expectHandEverywhere(tester, 'Home');
 
-      final tabs = [
-        Icons.search,
-        Icons.video_library_outlined,
-        Icons.download_outlined,
-        Icons.settings_outlined,
-      ];
-      for (final (i, icon) in tabs.indexed) {
-        await tester.tap(find.byIcon(icon).first);
+        final tabs = [
+          Icons.search,
+          Icons.video_library_outlined,
+          Icons.download_outlined,
+          Icons.settings_outlined,
+        ];
+        for (final (i, icon) in tabs.indexed) {
+          await tester.tap(find.byIcon(icon).first);
+          await tester.pumpAndSettle();
+          await _expectHandEverywhere(tester, 'tab ${i + 2}');
+        }
+
+        await tester.tap(find.byIcon(Icons.home_outlined).first);
         await tester.pumpAndSettle();
-        await _expectHandEverywhere(tester, 'tab ${i + 2}');
-      }
-
-      await tester.tap(find.byIcon(Icons.home_outlined).first);
-      await tester.pumpAndSettle();
-      await _push(tester, '/home/title/3119279');
-      await _expectHandEverywhere(tester, 'Details (movie)');
-      await _push(tester, '/home/title/4328');
-      await _expectHandEverywhere(tester, 'Details (series)');
-      await _push(tester, '/home/genre/1');
-      await _expectHandEverywhere(tester, 'Genre');
-      semantics.dispose();
-    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+        await _push(tester, '/home/title/3119279');
+        await _expectHandEverywhere(tester, 'Details (movie)');
+        await _push(tester, '/home/title/4328');
+        await _expectHandEverywhere(tester, 'Details (series)');
+        await _push(tester, '/home/genre/1');
+        await _expectHandEverywhere(tester, 'Genre');
+        semantics.dispose();
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.linux,
+        TargetPlatform.windows,
+      }),
+    );
   }
 }

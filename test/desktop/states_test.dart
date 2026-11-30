@@ -58,11 +58,14 @@ BorderSide? _side(Material m) => switch (m.shape) {
   _ => null,
 };
 
-/// A test on Linux (the variant resets the platform after it).
+/// A test on Linux and on Windows (the variant resets the platform after it).
 void _desktopTest(String name, WidgetTesterCallback body) => testWidgets(
   name,
   body,
-  variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  variant: TargetPlatformVariant({
+    TargetPlatform.linux,
+    TargetPlatform.windows,
+  }),
 );
 
 void main() {
