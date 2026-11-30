@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
+import '../../../app/widgets/pressable.dart';
 
 /// A titled group of [SettingsRow]s on a `booth` panel (DESIGN.md §5).
 class SettingsGroup extends StatelessWidget {
@@ -69,10 +70,30 @@ class SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = MarqueeText.of(context);
     final value = this.value;
-    return InkWell(
+    return Pressable(
       onTap: onTap,
-      child: ConstrainedBox(
+      borderRadius: const BorderRadius.all(MarqueeRadius.card),
+      builder: (context, s) => AnimatedContainer(
+        duration: stateDuration(context),
+        curve: Curves.easeOut,
         constraints: const BoxConstraints(minHeight: 56),
+        decoration: BoxDecoration(
+          color: s.pressed
+              ? MarqueeColors.velvet
+              : s.hovered
+              ? MarqueeColors.boothRaised
+              : MarqueeColors.boothRaised.withAlpha(0),
+          borderRadius: const BorderRadius.all(MarqueeRadius.card),
+        ),
+        foregroundDecoration: BoxDecoration(
+          borderRadius: const BorderRadius.all(MarqueeRadius.card),
+          border: Border.all(
+            color: s.focused
+                ? MarqueeColors.bulb
+                : MarqueeColors.bulb.withAlpha(0),
+            width: 2,
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsetsDirectional.symmetric(
             horizontal: MarqueeSpace.l,

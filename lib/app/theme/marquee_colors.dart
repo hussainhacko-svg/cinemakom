@@ -45,6 +45,9 @@ abstract final class MarqueeColors {
   /// Pressed or hovered accent.
   static const bulbBright = Color(0xFFFFD27A);
 
+  /// A primary button held down with the mouse (docs/DESKTOP.md §4).
+  static const bulbDeep = Color(0xFFDCA53A);
+
   /// Text and icons on [bulb].
   static const onBulb = Color(0xFF1A1208);
 

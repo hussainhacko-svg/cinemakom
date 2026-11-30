@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
+import '../../../app/theme/marquee_theme.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/repositories/library_repository.dart';
 
@@ -56,9 +57,9 @@ class FavoriteIconButton extends ConsumerWidget {
       tooltip: saved ? l10n.removeFromFavorites : l10n.addToFavorites,
       isSelected: saved,
       onPressed: () => _toggle(ref, item, saved: saved),
-      style: IconButton.styleFrom(
-        backgroundColor: MarqueeColors.booth,
-        side: const BorderSide(color: MarqueeColors.velvet),
+      style: marqueeIconButtonStyle(
+        fill: MarqueeColors.booth,
+        border: MarqueeColors.velvet,
         fixedSize: const Size.square(44),
       ),
       icon: const Icon(Icons.bookmark_border_rounded, size: 20),

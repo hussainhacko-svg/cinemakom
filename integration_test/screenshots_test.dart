@@ -14,6 +14,17 @@ import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
+import 'package:cinemakom/app/widgets/poster_card.dart';
+import 'package:cinemakom/features/library/widgets/favorite_button.dart';
+import 'package:cinemakom/features/settings/widgets/settings_group.dart';
+import 'package:flutter/gestures.dart'
+    show
+        PointerDeviceKind,
+        PointerDownEvent,
+        PointerEvent,
+        PointerMoveEvent,
+        PointerUpEvent,
+        kPrimaryButton;
 import 'package:cinemakom/features/home/widgets/home_hero.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart' show VideoKind;
 import 'package:cinemakom/core/storage/preferences.dart';
@@ -108,6 +119,120 @@ Future<void> _push(WidgetTester tester, String location) async {
       .read(routerProvider)
       .push(location);
   await _wait(tester, 500);
+}
+
+/// Sends [event] as if the mouse sent it, so the test binding doesn't draw
+/// its crosshair for a held pointer into the screenshot.
+void _fromDevice(WidgetTester tester, PointerEvent event) {
+  final binding = tester.binding as LiveTestWidgetsFlutterBinding;
+  final was = binding.shouldPropagateDevicePointerEvents;
+  binding.shouldPropagateDevicePointerEvents = true;
+  binding.handlePointerEventForSource(event);
+  binding.shouldPropagateDevicePointerEvents = was;
+}
+
+/// Hovers [target] with the mouse and saves `<name>-hover`, then holds the
+/// button down and saves `<name>-press`. The pointer leaves before it lets
+/// go, so nothing opens (docs/DESKTOP.md §6).
+Future<void> _hoverAndPress(
+  WidgetTester tester,
+  TestGesture mouse,
+  Finder target,
+  String name,
+) async {
+  final at = tester.getCenter(target.first);
+  await mouse.moveTo(at);
+  await _shot(tester, '$name-hover', wait: 500);
+  const away = Offset(1, 799);
+  const pointer = 900;
+  _fromDevice(
+    tester,
+    PointerDownEvent(
+      pointer: pointer,
+      device: 1,
+      kind: PointerDeviceKind.mouse,
+      position: at,
+    ),
+  );
+  await _shot(tester, '$name-press', wait: 500);
+  _fromDevice(
+    tester,
+    PointerMoveEvent(
+      pointer: pointer,
+      device: 1,
+      kind: PointerDeviceKind.mouse,
+      position: away,
+      delta: away - at,
+      buttons: kPrimaryButton,
+    ),
+  );
+  _fromDevice(
+    tester,
+    const PointerUpEvent(
+      pointer: pointer,
+      device: 1,
+      kind: PointerDeviceKind.mouse,
+      position: away,
+    ),
+  );
+  await mouse.moveTo(away);
+  await _wait(tester, 300);
+}
+
+/// The mouse's hover and press looks (docs/DESKTOP.md K1) on Home, Details
+/// and Settings, in [language].
+Future<void> _desktopStates(WidgetTester tester, String language) async {
+  final tag = language == 'ar' ? '-ar' : '';
+  await _pump(
+    tester,
+    MemoryPreferenceStore({PreferenceKeys.language: language}),
+    const Size(1280, 800),
+  );
+  await _wait(tester, 6000);
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: const Offset(1, 799));
+  await _shot(tester, '80-desktop-states-home$tag', wait: 500);
+  await _hoverAndPress(
+    tester,
+    mouse,
+    find.byType(PosterCard),
+    '81-desktop-poster$tag',
+  );
+  await _hoverAndPress(
+    tester,
+    mouse,
+    find.text(language == 'ar' ? 'تشغيل' : 'Play'),
+    '82-desktop-play$tag',
+  );
+  await _hoverAndPress(
+    tester,
+    mouse,
+    find.byType(FavoriteIconButton),
+    '83-desktop-icon-button$tag',
+  );
+  await _push(tester, '/home/title/191463');
+  await _wait(tester, 4000);
+  await _hoverAndPress(
+    tester,
+    mouse,
+    find.byType(FavoritePill),
+    '84-desktop-outlined$tag',
+  );
+  await tester.tap(find.byIcon(Icons.settings_outlined).first);
+  await _wait(tester, 800);
+  await _hoverAndPress(
+    tester,
+    mouse,
+    find.byType(SettingsRow).at(1),
+    '85-desktop-settings-row$tag',
+  );
+  // The keyboard's rings, for comparison: Tab to the first settings row.
+  await mouse.moveTo(const Offset(1, 799));
+  for (var i = 0; i < 7; i++) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+  }
+  await _shot(tester, '86-desktop-keyboard-focus$tag', wait: 500);
+  await mouse.removePointer();
 }
 
 void main() {
@@ -495,6 +620,14 @@ void main() {
     await _wait(tester, 500);
     await tester.tap(find.byTooltip('Quality'));
     await _shot(tester, '53-desktop-quality-menu', wait: 800);
+  });
+
+  testWidgets('desktop: hover and press', (tester) async {
+    await _desktopStates(tester, 'en');
+  });
+
+  testWidgets('desktop: hover and press in Arabic', (tester) async {
+    await _desktopStates(tester, 'ar');
   });
 
   testWidgets('phone landscape: player menus in Arabic', (tester) async {

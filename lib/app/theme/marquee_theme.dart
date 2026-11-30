@@ -1,14 +1,98 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform/platform_info.dart';
 import 'marquee_colors.dart';
 import 'marquee_text.dart';
+
+/// Picks a value by the button's state: disabled, then pressed, hovered,
+/// and [normal] (docs/DESKTOP.md §4).
+WidgetStateProperty<T> _byState<T>({
+  required T normal,
+  T? hovered,
+  T? pressed,
+  T? disabled,
+}) => WidgetStateProperty.resolveWith((states) {
+  if (states.contains(WidgetState.disabled)) return disabled ?? normal;
+  if (states.contains(WidgetState.pressed)) return pressed ?? hovered ?? normal;
+  if (states.contains(WidgetState.hovered)) return hovered ?? normal;
+  return normal;
+});
+
+/// A 2 px ring outside the button's shape while the keyboard focuses it,
+/// else [normal] (docs/DESKTOP.md §4).
+WidgetStateProperty<BorderSide?> _sideByState({
+  required Color ring,
+  BorderSide? normal,
+  BorderSide? hovered,
+}) => WidgetStateProperty.resolveWith((states) {
+  if (states.contains(WidgetState.focused) &&
+      !states.contains(WidgetState.disabled)) {
+    return BorderSide(
+      color: ring,
+      width: 2,
+      strokeAlign: BorderSide.strokeAlignOutside,
+    );
+  }
+  if (states.contains(WidgetState.hovered)) return hovered ?? normal;
+  return normal;
+});
+
+extension on ButtonStyle {
+  /// This style with [top]'s non-null fields over it.
+  ButtonStyle under(ButtonStyle? top) => top?.merge(this) ?? this;
+}
+
+const _noOverlay = WidgetStatePropertyAll<Color?>(Colors.transparent);
+const _stateAnimation = Duration(milliseconds: 150);
+
+/// The style of an icon button with an optional [fill] and [border] (the
+/// hero's Favorite is `booth` with a `velvet` border). On desktop it adds
+/// the hover, press and focus looks from docs/DESKTOP.md §4; elsewhere it
+/// is the plain [fill] and [border].
+ButtonStyle marqueeIconButtonStyle({
+  Color? fill,
+  Color? border,
+  Size? fixedSize,
+  bool? desktop,
+}) {
+  final side = border == null ? null : BorderSide(color: border);
+  final base = IconButton.styleFrom(
+    foregroundColor: MarqueeColors.cream,
+    backgroundColor: fill,
+    side: side,
+    minimumSize: const Size(44, 44),
+    fixedSize: fixedSize,
+    iconSize: 18,
+  );
+  if (!(desktop ?? isDesktop)) return base;
+  return base.copyWith(
+    backgroundColor: _byState<Color?>(
+      normal: fill ?? Colors.transparent,
+      hovered: MarqueeColors.boothRaised,
+      pressed: MarqueeColors.velvet,
+    ),
+    side: _sideByState(ring: MarqueeColors.bulb, normal: side),
+    overlayColor: _noOverlay,
+    mouseCursor: WidgetStateMouseCursor.clickable,
+    animationDuration: _stateAnimation,
+  );
+}
 
 /// The app's single theme (DESIGN.md). [arabic] only changes letter-spacing
 /// (see [MarqueeText]); colours and shapes are identical in both languages.
 /// [text] swaps in another size table of the same type scale (the TV's,
 /// docs/TV.md §6.2); it must match [arabic].
-ThemeData buildMarqueeTheme({required bool arabic, MarqueeText? text}) {
+///
+/// [desktop] (default: [isDesktop]) adds the mouse looks: hover and press
+/// colours, the click cursor and no ripple (docs/DESKTOP.md §4). Phones and
+/// the TV keep Material's ripple and focus overlay.
+ThemeData buildMarqueeTheme({
+  required bool arabic,
+  MarqueeText? text,
+  bool? desktop,
+}) {
   text ??= MarqueeText(arabic: arabic);
+  final mouse = desktop ?? isDesktop;
   const c = MarqueeColors.night;
 
   WidgetStateProperty<T> selected<T>(T on, T off) =>
@@ -57,8 +141,9 @@ ThemeData buildMarqueeTheme({required bool arabic, MarqueeText? text}) {
     scaffoldBackgroundColor: c,
     canvasColor: c,
     textTheme: text.textTheme,
-    // Cheaper than the default sparkle effect.
-    splashFactory: InkRipple.splashFactory,
+    // Cheaper than the default sparkle effect. Desktop has no ripple at all
+    // (docs/DESKTOP.md rule 3).
+    splashFactory: mouse ? NoSplash.splashFactory : InkRipple.splashFactory,
     appBarTheme: AppBarTheme(
       backgroundColor: c,
       foregroundColor: MarqueeColors.cream,
@@ -108,40 +193,96 @@ ThemeData buildMarqueeTheme({required bool arabic, MarqueeText? text}) {
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        backgroundColor: MarqueeColors.bulb,
-        foregroundColor: MarqueeColors.onBulb,
-        disabledBackgroundColor: MarqueeColors.velvet,
-        disabledForegroundColor: MarqueeColors.dustDim,
-        minimumSize: const Size(64, 48),
-        padding: const EdgeInsetsDirectional.symmetric(horizontal: 20),
-        shape: pill,
-        textStyle: text.label,
-      ),
+      style:
+          FilledButton.styleFrom(
+            backgroundColor: MarqueeColors.bulb,
+            foregroundColor: MarqueeColors.onBulb,
+            disabledBackgroundColor: MarqueeColors.velvet,
+            disabledForegroundColor: MarqueeColors.dustDim,
+            minimumSize: const Size(64, 48),
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 20),
+            shape: pill,
+            textStyle: text.label,
+          ).under(
+            mouse
+                ? ButtonStyle(
+                    backgroundColor: _byState<Color?>(
+                      normal: MarqueeColors.bulb,
+                      hovered: MarqueeColors.bulbBright,
+                      pressed: MarqueeColors.bulbDeep,
+                      disabled: MarqueeColors.velvet,
+                    ),
+                    side: _sideByState(ring: MarqueeColors.cream),
+                    overlayColor: _noOverlay,
+                    mouseCursor: WidgetStateMouseCursor.clickable,
+                    animationDuration: _stateAnimation,
+                  )
+                : null,
+          ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: MarqueeColors.cream,
-        side: const BorderSide(color: MarqueeColors.velvetStrong),
-        minimumSize: const Size(64, 44),
-        padding: const EdgeInsetsDirectional.symmetric(horizontal: 18),
-        shape: pill,
-        textStyle: text.label.withWeight(FontWeight.w500),
-      ),
+      style:
+          OutlinedButton.styleFrom(
+            foregroundColor: MarqueeColors.cream,
+            side: const BorderSide(color: MarqueeColors.velvetStrong),
+            minimumSize: const Size(64, 44),
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 18),
+            shape: pill,
+            textStyle: text.label.withWeight(FontWeight.w500),
+          ).under(
+            mouse
+                ? ButtonStyle(
+                    backgroundColor: _byState<Color?>(
+                      normal: Colors.transparent,
+                      hovered: MarqueeColors.booth,
+                      pressed: MarqueeColors.boothRaised,
+                    ),
+                    side: _sideByState(
+                      ring: MarqueeColors.bulb,
+                      normal: const BorderSide(
+                        color: MarqueeColors.velvetStrong,
+                      ),
+                      hovered: const BorderSide(color: MarqueeColors.cream),
+                    ),
+                    overlayColor: _noOverlay,
+                    mouseCursor: WidgetStateMouseCursor.clickable,
+                    animationDuration: _stateAnimation,
+                  )
+                : null,
+          ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: MarqueeColors.bulb,
-        minimumSize: const Size(44, 44),
-        textStyle: text.label.withWeight(FontWeight.w500),
-      ),
+      style:
+          TextButton.styleFrom(
+            foregroundColor: MarqueeColors.bulb,
+            minimumSize: const Size(44, 44),
+            textStyle: text.label.withWeight(FontWeight.w500),
+          ).under(
+            mouse
+                ? ButtonStyle(
+                    foregroundColor: _byState<Color?>(
+                      normal: MarqueeColors.bulb,
+                      hovered: MarqueeColors.bulbBright,
+                      pressed: MarqueeColors.bulb,
+                      disabled: MarqueeColors.dustDim,
+                    ),
+                    textStyle: WidgetStateProperty.resolveWith((states) {
+                      final style = text!.label.withWeight(FontWeight.w500);
+                      return states.contains(WidgetState.hovered) &&
+                              !states.contains(WidgetState.pressed)
+                          ? style.copyWith(decoration: TextDecoration.underline)
+                          : style;
+                    }),
+                    side: _sideByState(ring: MarqueeColors.bulb),
+                    overlayColor: _noOverlay,
+                    mouseCursor: WidgetStateMouseCursor.clickable,
+                    animationDuration: _stateAnimation,
+                  )
+                : null,
+          ),
     ),
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(
-        foregroundColor: MarqueeColors.cream,
-        minimumSize: const Size(44, 44),
-        iconSize: 18,
-      ),
+      style: marqueeIconButtonStyle(desktop: mouse),
     ),
     iconTheme: const IconThemeData(color: MarqueeColors.cream, size: 22),
     progressIndicatorTheme: const ProgressIndicatorThemeData(

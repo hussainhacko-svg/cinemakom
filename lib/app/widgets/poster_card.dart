@@ -5,13 +5,15 @@ import '../theme/marquee_colors.dart';
 import '../theme/marquee_text.dart';
 import 'media_image.dart';
 import 'media_text.dart';
+import 'pressable.dart';
 
 /// Height of the two text lines under a poster.
 const double posterTextHeight = 44;
 
 /// A 2:3 poster with the title (one line) and "year · genre" under it
 /// (DESIGN.md §5). It is a single focusable button; the focus ring is
-/// `bulb` so keyboard users on desktop can see where they are.
+/// `bulb` so keyboard users on desktop can see where they are, and a mouse
+/// hover draws a `velvetStrong` ring and a `bulb` title (docs/DESKTOP.md §4).
 class PosterCard extends StatefulWidget {
   const PosterCard({super.key, required this.item, required this.onTap});
 
@@ -26,8 +28,6 @@ class PosterCard extends StatefulWidget {
 }
 
 class _PosterCardState extends State<PosterCard> {
-  bool _focused = false;
-
   static const _radius = BorderRadius.all(MarqueeRadius.poster);
 
   @override
@@ -36,37 +36,47 @@ class _PosterCardState extends State<PosterCard> {
     final item = widget.item;
     final title = context.titleOf(item);
     final meta = context.cardMeta(item);
-    return Semantics(
-      button: true,
+    final duration = stateDuration(context);
+    return Pressable(
+      onTap: widget.onTap,
       label: meta.isEmpty ? title : '$title, $meta',
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: widget.onTap,
-        onFocusChange: (f) => setState(() => _focused = f),
-        borderRadius: _radius,
-        focusColor: Colors.transparent,
-        child: Column(
+      borderRadius: _radius,
+      builder: (context, s) {
+        // The keyboard's ring wins; the mouse's never looks like it
+        // (docs/DESKTOP.md §4).
+        final ring = s.focused
+            ? MarqueeColors.bulb
+            : s.pressed
+            ? MarqueeColors.dust
+            : s.hovered
+            ? MarqueeColors.velvetStrong
+            : null;
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AspectRatio(
               aspectRatio: 2 / 3,
-              child: DecoratedBox(
-                position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
+              child: AnimatedContainer(
+                duration: duration,
+                curve: Curves.easeOut,
+                foregroundDecoration: BoxDecoration(
                   borderRadius: _radius,
-                  border: _focused
-                      ? Border.all(color: MarqueeColors.bulb, width: 2)
-                      : null,
+                  border: Border.all(
+                    color: ring ?? MarqueeColors.velvetStrong.withAlpha(0),
+                    width: 2,
+                  ),
                 ),
                 child: MediaImage(url: item.posterUrl, borderRadius: _radius),
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: text.label,
+            AnimatedDefaultTextStyle(
+              duration: duration,
+              curve: Curves.easeOut,
+              style: s.hovered
+                  ? text.label.copyWith(color: MarqueeColors.bulb)
+                  : text.label,
+              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
             Text(
               meta,
@@ -75,8 +85,8 @@ class _PosterCardState extends State<PosterCard> {
               style: text.caption.copyWith(fontSize: 11),
             ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
