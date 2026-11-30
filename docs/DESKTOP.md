@@ -1,6 +1,6 @@
 # Desktop: making the app feel native with a mouse and keyboard
 
-> **Status (2026-11-30):** planned, nothing built yet. The owner's decisions are in §2. **Next: K0, the audit.** Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
+> **Status (2026-12-01):** K0 under way: the missing pointer's cause is found (§8.1, Flutter's desktop default, not Wayland). The owner's decisions are in §2. **Next: the rest of K0, the walk with the mouse on this PC and the laptop.** Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
 
 The goal: **on Linux and Windows, Cinemakom feels like a desktop app, not a phone app in a window.** Everything you can click shows the hand pointer and reacts to hover. A click doesn't throw a phone ripple. Rows of posters scroll with a mouse. The keyboard shortcuts are the ones browsers and desktop apps use. On a wide monitor, lines of text don't run across the whole screen. The window opens where you left it.
 
@@ -124,7 +124,7 @@ New constants in `MarqueeSpace`: `measure` (about 640 dp, ~70 characters of `bod
 
 ### K0: Audit
 - [ ] Walk every desktop screen with the mouse on this PC (KDE Wayland) and the laptop (Hyprland), in English and Arabic. List every clickable thing: does it show the pointer, and what does hover look like?
-- [ ] Find why Material buttons and `InkWell` show no pointer where they don't (our code, Flutter's Linux embedder on Wayland, or the cursor theme), and on Windows.
+- [x] Find why Material buttons and `InkWell` show no pointer where they don't (our code, Flutter's Linux embedder on Wayland, or the cursor theme), and on Windows. (2026-12-01: Flutter's desktop default, everywhere; §8.1)
 - [ ] Record the findings in §8 and adjust §4 and §5 if needed.
 
 ### K1: The states, signed off
@@ -159,11 +159,24 @@ New constants in `MarqueeSpace`: `measure` (about 640 dp, ~70 characters of `bod
 
 ## 8. Findings
 
-*(K0 fills this in.)*
+### 8.1 The missing pointer is Flutter's default, not Wayland (2026-12-01)
+
+A probe test (the start of §6's cursor test) moved a mouse over every button on Home, Search, Library, Downloads and Settings at 1280 × 800 on Linux. **Not one of them asked for the click cursor**: the rail, posters, "See all", the hero's Play, genre tiles, filter chips, Library's tabs and every settings row all gave `basic` (the arrow). The search field gave `text`, as it should.
+
+The cause is Flutter itself. Since 3.47 (and `material_ui` 1.11.1, which we import), `InkWell`, every Material button, `IconButton`, chips, menus and dropdowns default to `WidgetStateMouseCursor.adaptiveClickable`, which is the hand on the web and **the arrow on every desktop platform** ("native conventions"). So it is the same on KDE, Hyprland and Windows, and the AppImage isn't involved (it takes GTK from the system).
+
+What that means for the fix (K2):
+- **Buttons:** `mouseCursor: WidgetStateMouseCursor.clickable` in the filled, outlined, text and icon-button themes (`ButtonStyle.mouseCursor`), and `ListTileThemeData.mouseCursor`.
+- **`InkWell`** has no theme hook: `Pressable` sets the cursor itself (§5.1), which K2 does anyway.
+- **Chips** have no theme hook either (`ChipThemeData` has no cursor): each chip passes `mouseCursor`, or the app gets one small chip wrapper.
+- **The `NavigationRail`** has no hook at all (its private `_IndicatorInkWell` takes no cursor), and an outer `MouseRegion` loses to the inner one. The rail's items become our own (`Pressable`), which also gives §4's rail states. The phone's `NavigationBar` stays Material.
+- **The hero and bulbs** are bare `GestureDetector`s (no cursor); they move to `Pressable`. The player's controls are `IconButton`s, so the theme fixes them.
+
+Still to check by hand: that GTK actually draws the hand (`pointer` in the cursor theme) on KDE Wayland, on Hyprland and on Windows once the app asks for it.
 
 ## 9. Risks
 
-- **Wayland cursors.** If the missing pointer is in Flutter's Linux embedder (GTK on Wayland) rather than our widgets, the fix may be a cursor theme setting in the AppImage's launcher, or an upstream bug to work around. K0 finds out first.
+- **Wayland cursors.** Mostly settled (§8.1: the app never asked for the hand). What's left: if GTK can't find `pointer` in a cursor theme (Hyprland's), the fix is a cursor theme setting in the AppImage's launcher.
 - **Drag vs. tap in rows.** Mouse drag could open a poster by accident, or make a click feel late. The tap slop must hold (tested).
 - **Hover rebuilds while scrolling.** A pointer resting on a scrolling row hovers each poster in turn. Only colours change and only one card rebuilds (rule 4), and the perf test checks it.
 - **Shortcuts vs. typing.** `/` and Ctrl+R must never fire while a text field has focus (tested).
