@@ -1,6 +1,6 @@
 # Desktop: making the app feel native with a mouse and keyboard
 
-> **Status (2026-12-01):** K0, K1 and K2 done on Linux (§8): the hand cursor and the §4 looks on every clickable thing, no ripple on desktop, our own desktop rail. The owner tried the AppImage (`v2.0.0-68-g30a6a0b`, installed on this PC and the laptop) and OK'd the looks; the genre chips' hover was fixed after (§8.2). **Windows is deferred** (§8.3): the owner has no Windows PC at the moment, maybe from 2026-12-02. **Next: K3.** Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
+> **Status (2026-12-01):** K0–K2 done on Linux (§8): the hand cursor and the §4 looks on every clickable thing, no ripple on desktop, our own desktop rail; the owner OK'd them on the AppImage. **K3 built** (§8.4): row arrows and mouse drag, the mouse's back button, reading widths on wide windows; waiting for the owner's check on the laptop. **Windows is deferred** (§8.3): the owner has no Windows PC at the moment, maybe from 2026-12-02. **Next: K4** (keyboard). Tick each box as it's done, with the date. **Read this before changing hover, cursors, clicks, scrolling, shortcuts or the window on Linux and Windows.**
 
 The goal: **on Linux and Windows, Cinemakom feels like a desktop app, not a phone app in a window.** Everything you can click shows the hand pointer and reacts to hover. A click doesn't throw a phone ripple. Rows of posters scroll with a mouse. The keyboard shortcuts are the ones browsers and desktop apps use. On a wide monitor, lines of text don't run across the whole screen. The window opens where you left it.
 
@@ -85,19 +85,19 @@ Its users: `PosterCard`, `ContinueCard`, the hero banner, episode rows, credits,
 ### 5.3 Rows (`MediaRow` and the other horizontal lists)
 
 - **Arrows** (decision 3): a `MouseRegion` around the row. On hover, round 40 dp ‹ › buttons (icon-button style, `booth` fill, `velvet` border) fade in at the start and end edges, over the gutter, centred on the posters. Each moves the row by its visible width minus one poster, 250 ms ease-out. An arrow hides at its end of the list. Desktop only. A paged row loads its next page when the arrow reaches the end, as a scroll would.
-- **Drag:** the row's `ScrollConfiguration` lets the mouse drag too (as the hero carousel does). A drag beyond the tap slop never opens a poster.
+- **Drag:** the mouse drags the row once it has moved 8 dp, and a click that moves less stays a click. *As built (K3):* not through `ScrollConfiguration.dragDevices`, as first planned and as the hero did: Flutter's drag slop for a mouse is 1 px, so a click that wobbled a pixel scrolled instead of opening the poster. `MouseDragScroll` has its own mouse-only drag with the 8 dp slop (GTK's drag threshold), driving the same `ScrollPosition.drag` a finger does, and shows the grabbing cursor while it drags. The hero uses it too.
 - **The wheel** keeps scrolling the page (decision 3).
-- Shared by `MediaRow`, the Continue row, credits and the season chips: a `DesktopRowScroller` wrapper in `lib/app/widgets`.
+- Shared by `MediaRow`, the Continue row, credits, the season and range chips and Genre's language chips: `DesktopRowScroller` in `lib/app/widgets/row_scroller.dart`. *As built (K3):* the arrows are 4 dp from the edge (over the gutter), 36 dp on chip rows; rows of same-width items move by the items fully in view, so the next one lines up with the gutter; chip rows that stop at the gutter put each arrow on a band of the page's colour. The rows only show their first page (`SourceRow`), so there is no next page to load. Tab and screen readers skip the arrows.
 
 ### 5.4 Keyboard and mouse back (`lib/app/shell`)
 
 - `Shortcuts` and `Actions` above the shell (desktop only): Ctrl+F and `/` → the Search tab with its field focused; Ctrl+1–5 → that tab; Esc and Alt+← → Back (the same pop as the back button and Android's Back); F5 and Ctrl+R → a `RetryIntent` that the `ErrorView` on screen handles, if there is one.
 - `/` and the letter keys never fire while a text field has focus. Esc in a dialog, a menu or a text field does what they do first. The player keeps its own keys (it's above the shell).
-- **The mouse's back button** (`kBackMouseButton`): a `Listener` at the root goes back. The forward button does nothing.
+- **The mouse's back button** (`kBackMouseButton`): a `Listener` at the root goes back. The forward button does nothing. *As built (K3):* `MouseBackButton` (`lib/app/shell/mouse_back.dart`) calls the router's own Back (`routerDelegate.popRoute`): a dialog first, then the tab's page, the player. Not the binding's `handlePopRoute`, which ends in `SystemNavigator.pop` and quits the app at a tab's first page. Desktop only: Android turns the button into its own Back.
 
 ### 5.5 Wide windows
 
-New constants in `MarqueeSpace`: `measure` (about 640 dp, ~70 characters of `body`) and `readingWidth` (900 dp). Details' synopsis is capped at `measure`. The episode list, Settings, Downloads and the Activity log sit in a start-aligned `ConstrainedBox(maxWidth: readingWidth)`. Rows, grids and the hero are untouched (decision 6). DESIGN.md §8 records each screen's cap.
+New constants in `MarqueeSpace`: `measure` (~70 characters of `body`) and `readingWidth` (900 dp). *As built (K3):* `measure` is **500 dp**, not 640: at 640 the synopsis ran 90 characters a line (6.7 dp each in English, measured on the 1920 shot). Settings keeps the 640 it already had. The cap is padding inside a full-width scroll view (`ReadingWidth`), not a narrower scroll view, so the wheel scrolls beside the content too (Settings' old `ConstrainedBox` didn't). Details' synopsis is capped at `measure`. The episode list, Settings, Downloads and the Activity log sit in a start-aligned `ConstrainedBox(maxWidth: readingWidth)`. Rows, grids and the hero are untouched (decision 6). DESIGN.md §8 records each screen's cap.
 
 ### 5.6 The window (K5)
 
@@ -138,10 +138,10 @@ New constants in `MarqueeSpace`: `measure` (about 640 dp, ~70 characters of `bod
 - [ ] Tried on Windows by hand; a new AppImage on the laptop for the owner. (2026-12-01: the AppImage `v2.0.0-68-g30a6a0b` is on the laptop and this PC, tried by the owner. **Windows deferred**, §8.3)
 
 ### K3: Mouse and wide windows
-- [ ] Row arrows and mouse drag (`DesktopRowScroller`) on every horizontal list.
-- [ ] The mouse's back button.
-- [ ] The reading caps (§5.5) on Details, episodes, Settings, Downloads and the Activity log; DESIGN.md §8 updated.
-- [ ] Tests pass; tried on Windows by hand; the owner checks on the laptop.
+- [x] Row arrows and mouse drag (`DesktopRowScroller`) on every horizontal list. (2026-12-01, `b828562`, `486b0da`, `7650070`; §8.4)
+- [x] The mouse's back button. (2026-12-01, `b828562`; §8.4)
+- [x] The reading caps (§5.5) on Details, episodes, Settings, Downloads and the Activity log; DESIGN.md §8 updated. (2026-12-01, `486b0da`)
+- [ ] Tests pass; tried on Windows by hand; the owner checks on the laptop. (2026-12-01: `test/desktop/rows_test.dart` and `mouse_test.dart`, the full suite passes; checked on the laptop with a virtual mouse, §8.4; the AppImage `v2.0.0-73-gc6ced1e` is on the laptop and this PC for the owner. **Windows deferred**, §8.3)
 
 ### K4: Keyboard
 - [ ] The §5.4 shortcuts; the focus ring only in keyboard mode; a sensible Tab order on every screen (the rail, then the page, top to bottom).
@@ -193,8 +193,18 @@ The owner has no Windows PC at the moment (maybe from 2026-12-02). Nothing Windo
 
 1. `fvm flutter pub get`, then `fvm flutter analyze` and `fvm flutter test` (the whole suite, `test/desktop/` included).
 2. CI's Windows job: push, then `gh workflow run ci.yml` (it doesn't start on pushes to `main`).
-3. By hand, `fvm flutter run -d windows` (or the installer from `tool/build_windows_installer.ps1`), English and Arabic, at 100% and 150% scaling: the hand on the rail, posters, the hero and its bulbs, rows, chips, buttons and the player's controls; the text cursor in Search; hover and press as DESIGN.md §5; no ripple; Tab shows the ring and a click doesn't; the hero holds under the mouse.
+3. By hand, `fvm flutter run -d windows` (or the installer from `tool/build_windows_installer.ps1`), English and Arabic, at 100% and 150% scaling: the hand on the rail, posters, the hero and its bulbs, rows, chips, buttons and the player's controls; the text cursor in Search; hover and press as DESIGN.md §5; no ripple; Tab shows the ring and a click doesn't; the hero holds under the mouse. K3: the row arrows (and their mirror in Arabic), a mouse drag in a row and on the hero, the mouse's back button (Windows sends it as `XBUTTON1`), the wheel over a row scrolling the page, and the reading widths on a wide window.
 4. Tick K2's last box, and from then on decision 8 as written (CI on Windows at the end of each step, K3 and K5 by hand too).
+
+### 8.4 K3 (2026-12-01)
+
+- **Flutter's mouse drag slop is 1 px** (`computeHitSlop`: `kPrecisePointerHitSlop` for a mouse, whatever `DeviceGestureSettings` says). With the plan's `dragDevices` a click that moved one pixel scrolled the row instead of opening the poster. The hero had exactly that: a click that wobbled 3 px turned the page (`test/desktop/shell_test.dart` fails on the old hero). `MouseDragScroll` fixes both with an 8 dp slop (§5.3).
+- **The binding's Back quits the app on desktop:** `WidgetsBinding.handlePopRoute` falls back to `SystemNavigator.pop` when nothing pops, and Linux and Windows quit on it. The mouse's back button goes through the router instead, which says "nothing to pop" and stops (§5.4; tested: no `SystemNavigator.pop` at a tab's first page).
+- **Rule 4 for rows:** the first version rebuilt the whole row when the mouse came onto it (its `setState`), so every visible poster built again. The arrows now listen to a `ValueNotifier`; a test counts the rebuilds (only the arrows and the item under the mouse).
+- **The plain wheel** already scrolled the page over a row: a horizontal list takes only Shift+wheel (Flutter's `pointerAxisModifiers`). Tested, so it stays that way.
+- **`measure` is 500 dp** (§5.5): 640 gave 90 characters a line.
+- **On the laptop (Hyprland 0.56, AppImage `v2.0.0-73-gc6ced1e`), with a virtual mouse** (`tool/virtual_mouse.py`: real button, motion and wheel events through libinput, Hyprland and GTK): hovering a row shows › and the poster's hover; › moves the row to its end with the last poster at the gutter; a drag scrolls the row back without opening anything; a click that moves 3 px still opens the poster; the side (back) button goes from Details back to Home with the row where it was, and at Home it, and the forward button, do nothing (the app stays open); the plain wheel over a row scrolls the page. So GTK's button 8 reaches Flutter as `kBackMouseButton`. With the pointer within about 24 dp of the window's edge, the page's scrollbar shows: Flutter's own desktop scrollbar, not the arrows.
+- **Tests:** `test/desktop/rows_test.dart` (the arrows: hover, paging by whole items, the end, a second click while it moves, Reduce motion, RTL, a list that grows, not in Tab or semantics; the drag, the slop, RTL drag, the grabbing cursor; the wheel; the band; phones), `test/desktop/mouse_test.dart` (every horizontal list in the app scrolls with a mouse, in English and Arabic; a Home row pages by whole posters; the back button over pages, a dialog and the player, never quitting, the forward button, Android; the caps and the wheel beside them). Each check was seen failing against a broken version of the code. Screenshots 90–99 (`screenshots_test.dart`): the arrows at 1280, the caps at 1920, in English and Arabic.
 
 ## 9. Risks
 
