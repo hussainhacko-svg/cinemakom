@@ -42,6 +42,10 @@ tool/tv_cadence.sh <tv-ip:port>          # how evenly the real app shows video f
 fvm flutter drive --profile -d linux --driver=test_driver/memory_driver.dart --target=integration_test/memory_test.dart --dart-define=MEMORY_SCENARIO=cycle  # memory over 10 open/play/close cycles of 4K (docs/MEMORY.md §4); browse and long are the other scenarios. On a phone or TV add --no-dds -d <device>; it reinstalls the app, wiping its data
 fvm dart run tool/memory_report.dart     # the memory test's runs in build/memory/ as tables, against the targets
 tool/serve_video.py build/memory/local/endgame-4k.mp4  # the 4K stream from this machine; add --dart-define=MEMORY_STREAM=http://127.0.0.1:8765/endgame-4k.mp4 to time start and seeks without the internet (docs/MEMORY.md §4.4a)
+fvm flutter build linux --release -t integration_test/memory_test.dart --dart-define=MEMORY_SCENARIO=cycle  # desktop T1/T2 are judged on a release build: run build/linux/x64/release/bundle/cinemakom by itself, save its MEMORY_JSON line, then stop it (docs/MEMORY.md §4.1)
+# --dart-define=MEMORY_SCENARIO=images with IMAGE_CACHES=100,80,... or IMAGE_ROUNDS='cap=100,files=200;...' compares image cache settings in one install (docs/MEMORY.md M2, fix 5, items 7 and 8)
+tool/smaps_watch.sh <test log> <out dir> 'bundle/cinemakom'  # smaps snapshots at each memory-test sample; tool/smaps_group.py <before> <after> compares them by kind (glibc heaps, Dart heap, GPU, libraries)
+tool/tv_keep_awake.sh on|watch|off <tv-ip:port>  # keep a TV awake for unattended runs (no sleep or screensaver; watch reconnects adb and wakes it), then put its settings back
 fvm flutter build apk --release --split-per-abi  # APKs in build/app/outputs/flutter-apk/ (phones: app-arm64-v8a-release.apk)
 tool/build_appimage.sh --install         # the Linux AppImage into dist/<git describe>/ (in Docker, Ubuntu 22.04; the first run builds FFmpeg and mpv, ~15 min), installed for this user to try
 tool/build_all.sh                        # every release this machine can build (Android APKs, the Linux AppImage) into dist/<git describe>/
