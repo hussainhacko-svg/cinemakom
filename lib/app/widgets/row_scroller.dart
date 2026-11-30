@@ -75,8 +75,10 @@ class DesktopRowScroller extends StatefulWidget {
 class _DesktopRowScrollerState extends State<DesktopRowScroller> {
   final _controller = ScrollController();
   bool _hovered = false;
-  bool _canBack = false;
-  bool _canForward = false;
+
+  /// Which arrows show. A notifier, not state: the mouse coming and going
+  /// rebuilds the two arrows, never the row (docs/DESKTOP.md rule 4).
+  final _shown = ValueNotifier((back: false, forward: false));
 
   /// Where a running arrow move ends, so a second click goes a page further.
   double? _target;
@@ -90,29 +92,29 @@ class _DesktopRowScrollerState extends State<DesktopRowScroller> {
   @override
   void dispose() {
     _controller.dispose();
+    _shown.dispose();
     super.dispose();
   }
 
-  /// Shows or hides each arrow when the row reaches or leaves that end, or
-  /// its contents change. Rebuilds only when one flips.
+  /// Shows the arrows while the mouse is over the row, each one only while
+  /// there's more of the row its way. Runs as the row scrolls or its
+  /// contents change; the arrows rebuild only when one flips.
   void _check() {
-    if (!_controller.hasClients) return;
-    final p = _controller.position;
-    if (!p.hasContentDimensions || !p.hasPixels) return;
-    final back = p.pixels > p.minScrollExtent + 0.5;
-    final forward = p.pixels < p.maxScrollExtent - 0.5;
-    if (back != _canBack || forward != _canForward) {
-      setState(() {
-        _canBack = back;
-        _canForward = forward;
-      });
+    var back = false;
+    var forward = false;
+    if (_hovered && _controller.hasClients) {
+      final p = _controller.position;
+      if (p.hasContentDimensions && p.hasPixels) {
+        back = p.pixels > p.minScrollExtent + 0.5;
+        forward = p.pixels < p.maxScrollExtent - 0.5;
+      }
     }
+    _shown.value = (back: back, forward: forward);
   }
 
   void _hover(bool on) {
-    if (on == _hovered) return;
-    setState(() => _hovered = on);
-    if (on) _check();
+    _hovered = on;
+    _check();
   }
 
   /// Moves a page towards the end (+1) or the start (-1).
@@ -168,7 +170,6 @@ class _DesktopRowScrollerState extends State<DesktopRowScroller> {
           final center = widget.arrowCenter ?? box.maxHeight / 2;
           final top = (center - size / 2).clamp(0.0, box.maxHeight - size);
           Widget arrow({required bool back}) {
-            final shown = _hovered && (back ? _canBack : _canForward);
             Widget child = _Arrow(
               back: back,
               size: size,
@@ -188,14 +189,21 @@ class _DesktopRowScrollerState extends State<DesktopRowScroller> {
             }
             // A hidden arrow takes no clicks and no hover: the poster
             // under it does.
-            child = IgnorePointer(
-              ignoring: !shown,
-              child: AnimatedOpacity(
-                opacity: shown ? 1 : 0,
-                duration: stateDuration(context),
-                curve: Curves.easeOut,
-                child: child,
-              ),
+            child = ValueListenableBuilder(
+              valueListenable: _shown,
+              builder: (context, shown, child) {
+                final on = back ? shown.back : shown.forward;
+                return IgnorePointer(
+                  ignoring: !on,
+                  child: AnimatedOpacity(
+                    opacity: on ? 1 : 0,
+                    duration: stateDuration(context),
+                    curve: Curves.easeOut,
+                    child: child,
+                  ),
+                );
+              },
+              child: child,
             );
             final band = widget.backdrop != null;
             return PositionedDirectional(

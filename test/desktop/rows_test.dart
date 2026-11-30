@@ -327,6 +327,25 @@ void main() {
     semantics.dispose();
   }, variant: _desktop);
 
+  testWidgets('the mouse coming onto a row rebuilds the arrows and the item '
+      'under it, not the row (rule 4)', (tester) async {
+    await _pump(tester);
+    final mouse = await _mouse(tester);
+    final rebuilt = <Element>[];
+    debugOnRebuildDirtyWidget = (e, _) => rebuilt.add(e);
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+    await mouse.moveTo(tester.getCenter(find.text('item 2')));
+    await tester.pumpAndSettle();
+    expect(_shown(tester, Icons.chevron_right), isTrue);
+    await mouse.moveTo(const Offset(400, 550));
+    await tester.pumpAndSettle();
+    debugOnRebuildDirtyWidget = null;
+    expect(rebuilt.where((e) => e.widget is ListView), isEmpty);
+    expect(rebuilt.where((e) => e.widget is DesktopRowScroller), isEmpty);
+    // In and out of item 2.
+    expect(rebuilt.where((e) => e.widget is Pressable).length, 2);
+  }, variant: _desktop);
+
   testWidgets('a mouse drag scrolls the row and opens nothing', (tester) async {
     final h = await _pump(tester);
     final mouse = await _mouse(tester);
