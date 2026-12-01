@@ -293,6 +293,21 @@ The owner's PC (Windows 11 Pro 25H2, Ryzen 5 9600X, RTX 5070, 1920 × 1080 at 10
 - **Settings on a big window** (the owner, 2026-12-01: "the settings page looks bad on big screens", and the values sat "in the middle of the buttons"): the 640 dp column sat at the start of a 2000 px page, and each value with its chevron sat in the middle of its row, the rest of the row empty. The second was `49e5b4b`'s fix for a long download folder: label and value each got half the row, and a short value sat at the start of its half. Now the value sits against the chevron at the row's end and takes at most 55 % of the row before it wraps; and Settings is centred, its title over it (decision 6, the owner's choice). Tested in `mouse_test.dart` (both languages; each check seen failing on the old code), and seen on the 2560 × 1440 monitor in English and Arabic.
 - **Still to do on Windows:** nothing but the owner's own check.
 
+### 8.9 The hero title beside the banner (2026-12-01)
+
+On a wide window the hero's text sits beside the banner. Three tries at sizing its title each made it worse: the text grew with the banner (`a1d781d`), a title that needed two lines kept its full size (`32fc5e0`), then a two-line title grew to fill its column (`ab9f57f`). The owner: "short text is spanning 2 lines and looking very big while other titles that are longer are spanning two lines yet are smaller in size, text rendering feels very random".
+
+**The cause was the approach, not the numbers:** every title got its own size, the biggest that filled the space, so the size followed the title's length. A short title that just missed one line came out huge on two, and a long one small. Each new rule moved the randomness around.
+
+**The rule now:** beside the banner, the size belongs to the layout, not to the title.
+- Every title is one size: 22 % of the banner's height, in whole pixels (`heroTitleSizeBeside`, `heroTitleSizeFor`). With the extended rail: 45 px at 1280, 54 at 1440, 77 at 1920, 84 at 2560 at 125 %, 109 at 2560.
+- A longer title takes more lines: one if it fits, otherwise two, otherwise three, balanced so the lines are about the same length (`fitHeroTitleBeside`).
+- Only a title that won't fit three lines is set smaller, just enough to fit, down to 70 %, then "…". Measured with the app's fonts on every width above, that is only "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb" (about 75 %) and a lone 34-letter word.
+- The text block (eyebrow, three lines, meta, buttons) stays within the banner's height (2 px over at 1280).
+- Under the banner (phones, tablets) the stepped fitter stays as it was.
+
+Tests: `test/features/home/hero_title_test.dart` (every title on its list at five desktop widths: one size, one to three lines; longer titles take more lines, never a smaller size; the size grows with the window), `test/desktop/hero_scale_test.dart` (the app sets every hero title beside the banner at that size; a phone doesn't).
+
 ## 9. Risks
 
 - **Wayland cursors.** Settled (§8.1): the app never asked for the hand, and GTK draws it on Hyprland when asked.

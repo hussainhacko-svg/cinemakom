@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/app/theme/marquee_text.dart';
 import 'package:cinemakom/app/theme/marquee_theme.dart';
 import 'package:cinemakom/features/home/widgets/hero_title.dart';
+import 'package:cinemakom/features/home/widgets/home_hero.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -290,80 +292,80 @@ void main() {
     });
   });
 
-  group('beside the banner (a 2560 monitor at 125 %: 656 wide, ×1.6)', () {
-    final style = const MarqueeText(arabic: false)
-        .heroTitleFor('A')
-        .copyWith(fontSize: base * 1.6);
-    HeroTitleFit fit(String title, List<(double, int)> steps) => fitHeroTitle(
-      title: title,
-      style: style,
-      maxWidth: 656,
-      textScaler: TextScaler.noScaling,
-      textDirection: TextDirection.ltr,
-      steps: steps,
-    );
+  // Beside the banner (a wide window) a title's size came from its length,
+  // so short titles looked huge and long ones small, at random (the owner,
+  // 2026-12-01). Now every title is one size and only the lines vary.
+  group('beside the banner: one size, the lines vary', () {
+    // Titles too long for three lines at any sensible size: only these may
+    // be set smaller.
+    const extremes = {
+      'Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb',
+      'Supercalifragilisticexpialidocious',
+    };
+    // Content widths: 1280, 1440, 1920 and 2560 windows with the extended
+    // rail, and a 2560 monitor at 125 %.
+    for (final content in [952.0, 1112.0, 1592.0, 1720.0, 2232.0]) {
+      final column = content * 0.4 - MarqueeSpace.xxxl;
+      final size = heroTitleSizeFor(content);
+      HeroTitleFit fit(String title) {
+        final shown = _shown(title);
+        return fitHeroTitleBeside(
+          title: shown,
+          style: const MarqueeText(arabic: false)
+              .heroTitleFor(shown)
+              .copyWith(fontSize: size),
+          maxWidth: column,
+          textScaler: TextScaler.noScaling,
+          textDirection: TextDirection.ltr,
+        );
+      }
 
-    test('a title that needs two lines keeps its full size', () {
-      // The owner's example: 67 px before, in a half-empty column.
-      const t = 'BEST PANCAKES IN THE COUNTY';
-      expect(fit(t, heroTitleSteps).style.fontSize, base * 1.6 * 0.72);
-      final beside = fit(t, heroTitleStepsBeside);
-      expect(beside.style.fontSize, base * 1.6);
-      expect(beside.maxLines, 2);
-    });
+      test('at ${content.round()} wide every title is $size px', () {
+        for (final t in _titles) {
+          final f = fit(t);
+          expect(f.maxLines, inInclusiveRange(1, heroTitleLinesBeside));
+          if (extremes.contains(t)) {
+            expect(
+              f.style.fontSize,
+              greaterThanOrEqualTo(
+                (size * heroTitleSmallestBeside).floorToDouble(),
+              ),
+              reason: t,
+            );
+          } else {
+            expect(f.style.fontSize, size, reason: t);
+            expect(f.fits, isTrue, reason: t);
+          }
+        }
+      });
 
-    test('a two-line title grows to fill the column, up to 1.4×', () {
-      // At full size its balanced lines used part of the column and it
-      // looked small next to one-line titles (the owner, 2026-12-01).
-      const t = 'BEST PANCAKES IN THE COUNTY';
-      final grown = fitHeroTitle(
-        title: t,
-        style: style,
-        maxWidth: 656,
-        textScaler: TextScaler.noScaling,
-        textDirection: TextDirection.ltr,
-        steps: heroTitleStepsBeside,
-        growTwoLines: heroTwoLineGrowth,
-      );
-      expect(grown.maxLines, 2);
-      expect(grown.style.fontSize, greaterThan(base * 1.6));
-      expect(
-        grown.style.fontSize,
-        lessThanOrEqualTo(base * 1.6 * heroTwoLineGrowth),
-      );
-      // Its lines now fill the column (within a few pixels).
-      expect(grown.width, greaterThan(656 - 16));
-      // A wide column: the growth stops at 1.4×.
-      final capped = fitHeroTitle(
-        title: t,
-        style: style,
-        maxWidth: 2000,
-        textScaler: TextScaler.noScaling,
-        textDirection: TextDirection.ltr,
-        steps: const [(1, 2)],
-        growTwoLines: heroTwoLineGrowth,
-      );
-      expect(
-        capped.style.fontSize,
-        (base * 1.6 * heroTwoLineGrowth).floorToDouble(),
-      );
-    });
+      test('at ${content.round()} wide a longer title takes more lines, '
+          'never a smaller size', () {
+        final short = fit('Tenet');
+        final two = fit('Best Pancakes in the County');
+        final long = fit('Detective Conan Movie 29: Highway no Datenshi');
+        expect(short.maxLines, 1);
+        expect(two.maxLines, greaterThanOrEqualTo(short.maxLines));
+        expect(long.maxLines, greaterThanOrEqualTo(two.maxLines));
+        expect(
+          {short.style.fontSize, two.style.fontSize, long.style.fontSize},
+          {size},
+        );
+      });
+    }
 
-    test('a title that fits one line at 85 % stays on one line', () {
-      const t = 'DUNE: PART TWO';
-      final f = fit(t, heroTitleStepsBeside);
-      expect(f.maxLines, 1);
-      expect(f.style.fontSize, fit(t, heroTitleSteps).style.fontSize);
-    });
-
-    test('a long title still shrinks to fit two lines', () {
-      final f = fit(
-        'DETECTIVE CONAN MOVIE 29: HIGHWAY NO DATENSHI',
-        heroTitleStepsBeside,
-      );
-      expect(f.fits, isTrue);
-      expect(f.maxLines, 2);
-      expect(f.style.fontSize, lessThan(base * 1.6));
+    test('the size follows the banner: bigger windows, bigger titles', () {
+      final sizes = [
+        for (final c in [952.0, 1112.0, 1592.0, 1720.0, 2232.0])
+          heroTitleSizeFor(c),
+      ];
+      for (var i = 1; i < sizes.length; i++) {
+        expect(sizes[i], greaterThan(sizes[i - 1]));
+      }
+      // Whole pixels.
+      for (final s in sizes) {
+        expect(s, s.roundToDouble());
+      }
     });
   });
 }

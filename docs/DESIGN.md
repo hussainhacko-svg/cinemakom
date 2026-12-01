@@ -45,7 +45,7 @@ Each role is one family plus a fallback (`fontFamilyFallback`), so mixed-script 
 
 | Style | Size / line height | Weight | Notes |
 |---|---|---|---|
-| `heroTitle` | 58 / 0.9 | Display 900 | Latin titles uppercased. On the Home hero, `HeroTitle` steps it down to fit (§8); beside the banner on a wide window it first grows with the banner, up to 1.6× (`heroTextScale`: from a 1280 window, in proportion to the content width; the eyebrow and meta grow by half as much, the buttons not at all), and a title that needs two lines keeps its full size before it shrinks (`heroTitleStepsBeside`: one line at 100 % or 85 %, then two lines at 100 %, 85 %, 72 %…); a title set on two lines at full size grows until its lines fill the column, up to 1.4× (`heroTwoLineGrowth`), so it doesn't look smaller than a one-line title |
+| `heroTitle` | 58 / 0.9 | Display 900 | Latin titles uppercased. On the Home hero under the banner (phones, tablets), `HeroTitle` steps it down to fit (§8). **Beside the banner** (a wide window) every title is one size, 22 % of the banner's height in whole pixels (`heroTitleSizeFor`: 45 px at 1280, 77 at 1920, 109 at 2560); a longer title takes more lines, one to three, balanced, and only a title that won't fit three lines is set smaller, down to 70 % (docs/DESKTOP.md §8.9). The eyebrow and meta grow by half the content's growth, up to 1.3× (`heroTextScale`); the buttons don't |
 | `displayLarge` | 40 / 1.0 | Display 800 | Details title |
 | `sectionTitle` | 22 / 1.1 | Display 800 | Latin: uppercase, tracking 0.04 em |
 | `numeral` | 34 / 1.0 | Display 900 | Episode numbers ("04") |
