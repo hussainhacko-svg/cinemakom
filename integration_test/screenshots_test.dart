@@ -28,7 +28,8 @@ import 'package:flutter/gestures.dart'
         PointerEvent,
         PointerMoveEvent,
         PointerUpEvent,
-        kPrimaryButton;
+        kPrimaryButton,
+        kSecondaryButton;
 import 'package:cinemakom/features/home/widgets/home_hero.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart' show VideoKind;
 import 'package:cinemakom/core/storage/preferences.dart';
@@ -44,7 +45,13 @@ import 'package:cinemakom/main.dart' show noRetry;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart'
-    show FocusManager, Icons, Scrollable, SliverGrid, TextField;
+    show
+        CustomSingleChildLayout,
+        FocusManager,
+        Icons,
+        Scrollable,
+        SliverGrid,
+        TextField;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -722,6 +729,17 @@ void main() {
     }
     await _shot(tester, '51-desktop-player-paused', wait: 1500);
 
+    // K5: the controls hover like the app's buttons (DESIGN.md §5).
+    final hover = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await hover.addPointer(location: const Offset(640, 300));
+    await hover.moveTo(tester.getCenter(find.byTooltip('Back').last));
+    await _shot(tester, '56-desktop-player-hover-back', wait: 500);
+    await hover.moveTo(tester.getCenter(find.byTooltip('Quality')));
+    await _shot(tester, '57-desktop-player-hover-chip', wait: 500);
+    await hover.moveTo(tester.getCenter(find.byTooltip('Play')));
+    await _shot(tester, '58-desktop-player-hover-play', wait: 500);
+    await hover.removePointer();
+
     // The chip menus are popovers on wide screens (PLAYER.md §8).
     await tester.tap(find.byIcon(Icons.subtitles_outlined));
     await _wait(tester, 500);
@@ -766,6 +784,86 @@ void main() {
       await _shot(tester, '98-wide-downloads$tag', wait: 3000);
       await tester.tap(find.byIcon(Icons.settings_outlined).first);
       await _shot(tester, '99-wide-settings$tag', wait: 1000);
+    });
+  }
+
+  // K5: right-click menus at the pointer (docs/DESKTOP.md §5.7).
+  for (final language in ['en', 'ar']) {
+    testWidgets('desktop: right-click menus ($language)', (tester) async {
+      final tag = language == 'ar' ? '-ar' : '';
+      final (store, downloader) = savedDownloads();
+      await _pump(
+        tester,
+        MemoryPreferenceStore({PreferenceKeys.language: language}),
+        const Size(1280, 800),
+        downloads: store,
+        downloader: downloader,
+      );
+      await _wait(tester, 6000);
+      Future<void> rightClick(Offset at) async {
+        final right = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryButton,
+        );
+        await right.addPointer(location: at);
+        await right.down(at);
+        await right.up();
+        await right.removePointer();
+        await _wait(tester, 400);
+      }
+
+      Future<TestGesture> hoverRow(int i) async {
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        final rows = find.descendant(
+          of: find.byWidgetPredicate((w) => w is CustomSingleChildLayout).last,
+          matching: find.byType(StateLayer),
+        );
+        await mouse.addPointer(location: tester.getCenter(rows.at(i)));
+        await _wait(tester, 400);
+        return mouse;
+      }
+
+      Future<void> close() async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _wait(tester, 400);
+      }
+
+      final row = find.byType(DesktopRowScroller).first;
+      final poster = find
+          .descendant(of: row, matching: find.byType(PosterCard))
+          .at(2);
+      await rightClick(tester.getCenter(poster));
+      final hovering = await hoverRow(1);
+      await _shot(tester, '100-desktop-menu-poster$tag', wait: 300);
+      await hovering.removePointer();
+      await close();
+
+      await _push(tester, '/home/title/4328');
+      await _wait(tester, 4000);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await _wait(tester, 1500);
+      final episode = find.text(language == 'ar' ? 'الحلقة 2' : 'Episode 2');
+      await rightClick(tester.getCenter(episode));
+      await _shot(tester, '101-desktop-menu-episode$tag', wait: 300);
+      await close();
+
+      await tester.tap(find.byIcon(Icons.download_outlined).first);
+      await _wait(tester, 2000);
+      final download = find
+          .descendant(
+            of: find.byType(Scrollable).first,
+            matching: find.byType(StateLayer),
+          )
+          .first;
+      // Near the window's end edge: it opens towards the other side.
+      await rightClick(
+        Offset(
+          tester.getRect(download).right - 60,
+          tester.getCenter(download).dy,
+        ),
+      );
+      await _shot(tester, '102-desktop-menu-download$tag', wait: 300);
+      await close();
     });
   }
 
