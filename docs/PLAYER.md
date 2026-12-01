@@ -316,7 +316,7 @@ Each milestone ends with something that runs, and is checked on **Android and Li
 | **M6** ✅ | Skip intro and seek-bar previews | Both work on a title that has them, and nothing shows on one that doesn't. *Checked on the owner's phone and on Linux (live API) 2026-11-19* |
 | **M7** ✅ | Mobile: orientation (done early, 2026-11-19: `setPlayerOrientation` and restoring the browsing choice, see AGENTS.md), immersive mode, wakelock, gestures, the lock, `audio_session` interruptions | Checked by hand on a real Android phone (the emulator shows no video), including the ExoPlayer failure checks in §13. *Checked on the owner's phone 2026-11-19* |
 | **M8** ✅ (Linux) | Desktop: shortcuts, mouse, cursor hiding, fullscreen, saved volume. First Windows run | Every shortcut in §9.2 works on Linux and Windows. *Linux ✅ (owner, 2026-11-19); Windows ✅ (2026-12-02, §9.2)* |
-| **M9** ✅ | Hardening: profile mode on a mid-range phone (60 fps controls, memory with 4K), Arabic/RTL pass, every error state, the integration test | Every target in §1 is met, and PLAN.md §4.1 Player is ticked. *Done 2026-11-19: results in §15. Windows: §9.2's keys and mouse (2026-12-02) and memory with 4K (MEMORY.md M3, 2026-12-02); the integration test not run there* |
+| **M9** ✅ | Hardening: profile mode on a mid-range phone (60 fps controls, memory with 4K), Arabic/RTL pass, every error state, the integration test | Every target in §1 is met, and PLAN.md §4.1 Player is ticked. *Done 2026-11-19: results in §15. Windows (2026-12-02): §9.2's keys and mouse, memory with 4K (MEMORY.md M3), and the integration tests pass there* |
 
 ## 11. Testing
 - **Unit:**
@@ -421,10 +421,10 @@ No frame came near 16.7 ms, the §1 target (60 fps); the controls nearly hold 12
 | Switching keeps your place | Unit and widget tests; checked on the phone (M3, M5) |
 | Works everywhere | Android, Linux and Windows (2026-12-02, §9.2), touch and keyboard/mouse, English and Arabic (RTL pass on Linux screenshots) |
 
-**Tests:** `integration_test/player_test.dart` (the player end to end on the live API: a movie and an episode) passes on Linux. The M0 spike and the mpv 4K test were removed.
+**Tests:** `integration_test/player_test.dart` (the player end to end on the live API: a movie and an episode) passes on Linux, and on Windows with `player_engine_test.dart` (2026-12-02, mpv decoding with d3d11va; `player_engine_test` expected 1080p from before 4K became the default, #7, and now expects 2160p). The M0 spike and the mpv 4K test were removed.
 
 **Still open after M9** (none of them block Phase 6):
-- ~~**Windows:** never run (no machine). Check every shortcut in §9.2, the mouse, full screen and playback.~~ Done 2026-12-02 (§9.2). `player_test.dart` hasn't run on Windows.
+- ~~**Windows:** never run (no machine). Check every shortcut in §9.2, the mouse, full screen and playback.~~ Done 2026-12-02 (§9.2), and the integration tests pass there.
 - **§13 checks 1 and 3 on the phone:** a few seconds of airplane mode mid-play, and a forged URL signature (debug build). The code paths are covered by unit tests.
 - **The manual checks before release (§11)** that are left: a 2-hour 4K movie on desktop, and a full anime season playing through by itself on the phone (plain subtitles; styled ones are desktop only).
 - **Later, outside this plan (§12):** picture-in-picture, casting, background audio, lock-screen controls, long-press for 2×.
