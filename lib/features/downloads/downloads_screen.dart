@@ -8,6 +8,7 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/navigation.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
+import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/media_image.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/pressable.dart';
@@ -124,13 +125,19 @@ class _Row extends StatelessWidget {
     required this.children,
     this.onTap,
     this.onMenu,
+    this.menu,
     this.trailing = const [],
   });
 
   final String? posterUrl;
   final List<Widget> children;
   final VoidCallback? onTap;
+
+  /// A long press (and a phone's right-click): the picker.
   final VoidCallback? onMenu;
+
+  /// Desktop: the same choices at the pointer (decision 12).
+  final List<ContextMenuItem> Function()? menu;
   final List<Widget> trailing;
 
   @override
@@ -144,6 +151,7 @@ class _Row extends StatelessWidget {
         onTap: onTap,
         onLongPress: onMenu,
         onSecondaryTap: onMenu,
+        menu: menu,
         builder: (context, s) => StateLayer(
           states: s,
           child: Padding(
@@ -231,6 +239,7 @@ class _ActiveRow extends ConsumerWidget {
     return _Row(
       posterUrl: d.posterUrl,
       onMenu: () => showDownloadMenu(context, ref, d),
+      menu: () => downloadContextMenu(context, ref, d),
       trailing: [
         IconButton(
           tooltip: running
@@ -341,6 +350,22 @@ class _TitleRow extends ConsumerWidget {
               context.titleOf(first.item),
             )
           : () => showDownloadMenu(context, ref, first),
+      menu: series
+          ? () => [
+              ContextMenuItem(
+                AppLocalizations.of(context).downloadDeleteAll,
+                () {
+                  if (!context.mounted) return;
+                  confirmDeleteTitle(
+                    context,
+                    ref,
+                    first.titleId,
+                    context.titleOf(first.item),
+                  );
+                },
+              ),
+            ]
+          : () => downloadContextMenu(context, ref, first),
       trailing: [
         if (series)
           const Padding(
@@ -445,6 +470,7 @@ class SavedSeriesScreen extends ConsumerWidget {
                                   ? showDownloadMenu(context, ref, d)
                                   : openPlayer(context, d.request),
                               onMenu: () => showDownloadMenu(context, ref, d),
+                              menu: () => downloadContextMenu(context, ref, d),
                               trailing: [
                                 IconButton(
                                   tooltip: l10n.downloadDelete,

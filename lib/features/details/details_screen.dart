@@ -25,6 +25,7 @@ import '../downloads/download_actions.dart';
 import '../library/widgets/favorite_button.dart';
 import 'details_providers.dart';
 import 'play_target.dart';
+import 'title_menu.dart';
 import 'widgets/credits_row.dart';
 import 'widgets/episode_list.dart';
 
@@ -121,6 +122,16 @@ class DetailsScreen extends ConsumerWidget {
               onPlay: (episode) => openPlayer(
                 context,
                 PlaybackRequest(item: item, episode: episode),
+              ),
+              menu: (episode) => episodeMenu(
+                context,
+                ref,
+                series: item,
+                episode: episode,
+                onPlay: () => openPlayer(
+                  context,
+                  PlaybackRequest(item: item, episode: episode),
+                ),
               ),
               initialSeason: args?.item.rootSeriesId != null
                   ? args?.item.season

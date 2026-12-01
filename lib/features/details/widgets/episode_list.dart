@@ -18,6 +18,7 @@ import '../episode_view.dart';
 
 export '../episode_view.dart' show episodeBlockSize;
 import '../../../app/widgets/progress_line.dart';
+import '../../../app/widgets/context_menu.dart';
 import '../../../app/widgets/pressable.dart';
 import '../../../app/widgets/reading_width.dart';
 import '../../../data/models/watch_progress.dart';
@@ -39,6 +40,7 @@ class EpisodeList extends ConsumerStatefulWidget {
     this.currentId,
     this.trailing,
     this.seasonAction,
+    this.menu,
   });
 
   final String seriesId;
@@ -55,6 +57,10 @@ class EpisodeList extends ConsumerStatefulWidget {
 
   /// Shown at the end of each row (Details: the download button).
   final Widget Function(Episode episode)? trailing;
+
+  /// A row's right-click menu on desktop (Details: Play and Download,
+  /// docs/DESKTOP.md §5.7).
+  final List<ContextMenuItem> Function(Episode episode)? menu;
 
   /// Shown above the rows, for the season on screen (Details: Download
   /// season).
@@ -185,6 +191,10 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
               current: e.id == widget.currentId,
               numeralWidth: numeralWidth,
               onTap: () => widget.onPlay(e),
+              menu: switch (widget.menu) {
+                final menu? => () => menu(e),
+                null => null,
+              },
               trailing: widget.trailing?.call(e),
             ),
         ],
@@ -291,11 +301,13 @@ class _EpisodeRow extends StatelessWidget {
     required this.episode,
     required this.numeralWidth,
     required this.onTap,
+    this.menu,
     this.progress,
     this.current = false,
     this.trailing,
   });
 
+  final List<ContextMenuItem> Function()? menu;
   final Episode episode;
   final Widget? trailing;
   final WatchProgress? progress;
@@ -316,6 +328,7 @@ class _EpisodeRow extends StatelessWidget {
       padding: const EdgeInsetsDirectional.symmetric(vertical: 2),
       child: Pressable(
         onTap: onTap,
+        menu: menu,
         borderRadius: const BorderRadius.all(MarqueeRadius.card),
         builder: (context, s) => StateLayer(
           states: s,

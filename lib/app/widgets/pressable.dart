@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/platform_info.dart';
 import '../theme/marquee_colors.dart';
+import 'context_menu.dart';
 
 /// A [StateLayer]'s radius for a pill (a chip, a segment).
 const pillRadius = BorderRadius.all(Radius.circular(999));
@@ -31,18 +35,29 @@ class Pressable extends StatefulWidget {
     this.surface,
     this.onLongPress,
     this.onSecondaryTap,
+    this.menu,
     this.label,
     this.borderRadius,
     this.focusable = true,
     this.ripple = true,
     this.ownNode = true,
+    this.autofocus = false,
   });
 
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
-  /// A right-click (docs/DESKTOP.md §5.7).
+  /// A right-click where there's no [menu] (a phone's mouse, or a
+  /// [Pressable] without one).
   final VoidCallback? onSecondaryTap;
+
+  /// Desktop: what a right-click shows at the pointer (docs/DESKTOP.md
+  /// §5.7); the Menu key and Shift+F10 show it too, with its first row
+  /// focused. Asked for when it opens, so the labels are current (Add to
+  /// or Remove from favorites).
+  final FutureOr<List<ContextMenuItem>> Function()? menu;
+
+  final bool autofocus;
   final Widget Function(BuildContext context, PressStates states) builder;
 
   /// What the ink well sits on, built with the states too: a chip's
@@ -93,6 +108,28 @@ class _PressableState extends State<Pressable> {
     if (_hasFocus) setState(() {});
   }
 
+  Future<void> _openMenu(Offset? at) async {
+    final menu = widget.menu;
+    if (menu == null) return;
+    final byKey = at == null;
+    final Offset position;
+    if (at != null) {
+      position = at;
+    } else {
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return;
+      position = box.localToGlobal(box.size.center(Offset.zero));
+    }
+    final items = await menu();
+    if (!mounted) return;
+    await showContextMenu(
+      context,
+      position: position,
+      items: items,
+      focusFirst: byKey,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final desktop = isDesktop;
@@ -103,10 +140,13 @@ class _PressableState extends State<Pressable> {
           _hasFocus &&
           FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
     );
-    final inkWell = InkWell(
+    final menu = desktop && widget.menu != null;
+    Widget inkWell = InkWell(
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
-      onSecondaryTap: widget.onSecondaryTap,
+      onSecondaryTap: menu ? null : widget.onSecondaryTap,
+      onSecondaryTapUp: menu ? (d) => _openMenu(d.globalPosition) : null,
+      autofocus: widget.autofocus,
       onHover: (h) {
         if (h != _hovered) setState(() => _hovered = h);
       },
@@ -125,6 +165,17 @@ class _PressableState extends State<Pressable> {
       highlightColor: Colors.transparent,
       child: widget.builder(context, states),
     );
+    if (menu) {
+      inkWell = CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.contextMenu): () =>
+              _openMenu(null),
+          const SingleActivator(LogicalKeyboardKey.f10, shift: true): () =>
+              _openMenu(null),
+        },
+        child: inkWell,
+      );
+    }
     final surface = widget.surface;
     final ink = surface == null ? inkWell : surface(context, states, inkWell);
     final label = widget.label;

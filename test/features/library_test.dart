@@ -153,7 +153,9 @@ void main() {
     expect(find.text('Friends'), findsOneWidget);
   });
 
-  testWidgets('a right click offers the same removal on desktop', (
+  // On Linux and Windows a right-click shows the pointer menu instead
+  // (test/desktop/menus_test.dart).
+  testWidgets('a right click on a phone or tablet offers the same removal', (
     tester,
   ) async {
     final library = MemoryLibraryRepository([_movie()]);

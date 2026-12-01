@@ -7,6 +7,7 @@ import '../../../app/navigation.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/choice_picker.dart';
+import '../../../app/widgets/context_menu.dart';
 import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../app/widgets/pressable.dart';
@@ -24,9 +25,10 @@ void playContinue(BuildContext context, ContinueEntry entry) =>
 /// "14 min left". A finished episode shows the next one instead: "Up next"
 /// in `bulb`, its number and its length, without a bar.
 ///
-/// A tap runs [onTap] (default: [playContinue]). A long press, or a right
-/// click, offers "Remove from Continue watching", which hides the title
-/// until it is watched again.
+/// A tap runs [onTap] (default: [playContinue]). A long press offers
+/// "Remove from Continue watching", which hides the title until it is
+/// watched again; on desktop a right-click offers Play, Open and Remove
+/// (docs/DESKTOP.md §5.7).
 class ContinueCard extends ConsumerWidget {
   const ContinueCard({
     super.key,
@@ -115,6 +117,21 @@ class ContinueCard extends ConsumerWidget {
           onTap: onTap ?? () => playContinue(context, entry),
           onLongPress: offerRemove,
           onSecondaryTap: offerRemove,
+          // Desktop: Play, Open, Remove at the pointer (decision 13).
+          menu: () => [
+            ContextMenuItem(l10n.play, () {
+              if (context.mounted) playContinue(context, entry);
+            }),
+            ContextMenuItem(l10n.menuOpen, () {
+              if (context.mounted) openTitle(context, item);
+            }),
+            ContextMenuItem(
+              l10n.removeFromContinue,
+              () => ref
+                  .read(libraryRepositoryProvider)
+                  .hideFromContinue(p.titleId),
+            ),
+          ],
           builder: (context, s) => StateLayer(
             states: s,
             child: Padding(

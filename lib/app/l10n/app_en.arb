@@ -381,6 +381,10 @@
   "@removeFromFavorites": {
     "description": "Tooltip of the Favorite icon button once saved"
   },
+  "menuOpen": "Open",
+  "@menuOpen": {
+    "description": "Desktop right-click menu on a poster or card: opens the title's page"
+  },
   "removeFromContinue": "Remove from Continue watching",
   "@removeFromContinue": {
     "description": "Continue card menu: hides the title until it is watched again"

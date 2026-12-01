@@ -1,6 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/models/media_item.dart';
+import '../../features/details/title_menu.dart';
 import '../theme/marquee_colors.dart';
 import '../theme/marquee_text.dart';
 import 'media_image.dart';
@@ -14,7 +16,8 @@ const double posterTextHeight = 44;
 /// (DESIGN.md §5). It is a single focusable button; the focus ring is
 /// `bulb` so keyboard users on desktop can see where they are, and a mouse
 /// hover draws a `velvetStrong` ring and a `bulb` title (docs/DESKTOP.md §4).
-class PosterCard extends StatefulWidget {
+/// On desktop a right-click offers [titleMenu] (§5.7).
+class PosterCard extends ConsumerStatefulWidget {
   const PosterCard({super.key, required this.item, required this.onTap});
 
   final MediaItem item;
@@ -24,10 +27,10 @@ class PosterCard extends StatefulWidget {
   static double heightFor(double width) => width * 1.5 + posterTextHeight;
 
   @override
-  State<PosterCard> createState() => _PosterCardState();
+  ConsumerState<PosterCard> createState() => _PosterCardState();
 }
 
-class _PosterCardState extends State<PosterCard> {
+class _PosterCardState extends ConsumerState<PosterCard> {
   static const _radius = BorderRadius.all(MarqueeRadius.poster);
 
   @override
@@ -39,6 +42,7 @@ class _PosterCardState extends State<PosterCard> {
     final duration = stateDuration(context);
     return Pressable(
       onTap: widget.onTap,
+      menu: () => titleMenu(context, ref, item, onOpen: widget.onTap),
       label: meta.isEmpty ? title : '$title, $meta',
       borderRadius: _radius,
       builder: (context, s) {

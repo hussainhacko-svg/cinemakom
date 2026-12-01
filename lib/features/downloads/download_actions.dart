@@ -8,6 +8,7 @@ import '../../app/navigation.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/choice_picker.dart';
+import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
 import '../../core/platform/platform_info.dart';
@@ -158,14 +159,46 @@ Future<void> showInFolder(String filePath) async {
 /// delete a finished one; Download again or Remove when its file was removed
 /// outside the app; pause, resume or try again, details, and cancel an
 /// unfinished one.
+List<Choice<_Action>> _downloadChoices(
+  BuildContext context,
+  WidgetRef ref,
+  Download d,
+) {
+  final l10n = AppLocalizations.of(context);
+  final missing = ref.read(isDownloadMissingProvider(d.videoId));
+  return [
+    if (d.status == DownloadStatus.complete && missing) ...[
+      Choice(_Action.redownload, l10n.downloadAgain),
+      Choice(_Action.details, l10n.downloadDetails),
+      Choice(_Action.remove, l10n.downloadRemove),
+    ] else if (d.status == DownloadStatus.complete) ...[
+      Choice(_Action.play, l10n.play),
+      if (isDesktop) Choice(_Action.showInFolder, l10n.downloadShowInFolder),
+      Choice(_Action.details, l10n.downloadDetails),
+      Choice(_Action.delete, l10n.downloadDelete),
+    ] else ...[
+      if (d.status == DownloadStatus.running ||
+          d.status == DownloadStatus.queued)
+        Choice(_Action.pause, l10n.downloadPause)
+      else
+        Choice(
+          _Action.resume,
+          d.status == DownloadStatus.failed ? l10n.retry : l10n.downloadResume,
+        ),
+      Choice(_Action.details, l10n.downloadDetails),
+      Choice(_Action.cancel, l10n.downloadCancel),
+    ],
+  ];
+}
+
+/// [_downloadChoices] in a picker (a long press, the "…" button, a tap on
+/// a started download).
 Future<void> showDownloadMenu(
   BuildContext context,
   WidgetRef ref,
   Download d,
 ) async {
   final l10n = AppLocalizations.of(context);
-  final repo = ref.read(downloadsRepositoryProvider);
-  final missing = ref.read(isDownloadMissingProvider(d.videoId));
   final action = await showChoicePicker<_Action?>(
     context,
     title: d.isEpisode
@@ -175,33 +208,33 @@ Future<void> showDownloadMenu(
           ])
         : context.titleOf(d.item),
     selected: null,
-    choices: [
-      if (d.status == DownloadStatus.complete && missing) ...[
-        Choice(_Action.redownload, l10n.downloadAgain),
-        Choice(_Action.details, l10n.downloadDetails),
-        Choice(_Action.remove, l10n.downloadRemove),
-      ] else if (d.status == DownloadStatus.complete) ...[
-        Choice(_Action.play, l10n.play),
-        if (isDesktop) Choice(_Action.showInFolder, l10n.downloadShowInFolder),
-        Choice(_Action.details, l10n.downloadDetails),
-        Choice(_Action.delete, l10n.downloadDelete),
-      ] else ...[
-        if (d.status == DownloadStatus.running ||
-            d.status == DownloadStatus.queued)
-          Choice(_Action.pause, l10n.downloadPause)
-        else
-          Choice(
-            _Action.resume,
-            d.status == DownloadStatus.failed
-                ? l10n.retry
-                : l10n.downloadResume,
-          ),
-        Choice(_Action.details, l10n.downloadDetails),
-        Choice(_Action.cancel, l10n.downloadCancel),
-      ],
-    ],
+    choices: _downloadChoices(context, ref, d),
   );
-  if (!context.mounted) return;
+  if (!context.mounted || action == null) return;
+  await _runDownloadAction(context, ref, d, action);
+}
+
+/// The same choices as [showDownloadMenu], for a right-click on desktop
+/// (docs/DESKTOP.md §5.7, decision 12).
+List<ContextMenuItem> downloadContextMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Download d,
+) => [
+  for (final c in _downloadChoices(context, ref, d))
+    ContextMenuItem(c.label, () {
+      if (context.mounted) _runDownloadAction(context, ref, d, c.value);
+    }),
+];
+
+Future<void> _runDownloadAction(
+  BuildContext context,
+  WidgetRef ref,
+  Download d,
+  _Action action,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final repo = ref.read(downloadsRepositoryProvider);
   switch (action) {
     case _Action.play:
       openPlayer(context, d.request);
@@ -226,8 +259,6 @@ Future<void> showDownloadMenu(
         choices: [Choice(true, l10n.downloadDelete)],
       );
       if (sure == true) await repo.delete(d.videoId);
-    case null:
-      break;
   }
 }
 
@@ -466,36 +497,46 @@ class DownloadPill extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
     final d = ref.watch(downloadOfProvider(item.id));
     final progress = ref.watch(progressOfProvider(item.id));
     final missing = ref.watch(isDownloadMissingProvider(item.id));
-    final label = switch (d?.status) {
-      null => l10n.download,
-      DownloadStatus.complete when missing => l10n.downloadFileRemoved,
-      DownloadStatus.complete => l10n.downloaded,
-      DownloadStatus.paused =>
-        d!.isWaitingForConnection
-            ? l10n.downloadWaitingConnection
-            : l10n.downloadPaused,
-      DownloadStatus.failed => problemText(l10n, d!.problem),
-      DownloadStatus.queued => l10n.downloadQueued,
-      DownloadStatus.running =>
-        progress == null && d!.downloadedBytes == 0
-            ? l10n.downloadingStatus
-            : context.joinMeta([
-                l10n.downloadingStatus,
-                '${(downloadFraction(d!, progress) * 100).floor()}%',
-              ]),
-    };
     return OutlinedButton.icon(
       onPressed: () => d == null
           ? startDownload(context, ref, item)
           : showDownloadMenu(context, ref, d),
       icon: downloadIcon(d, progress, size: 18, missing: missing),
-      label: Text(label),
+      label: Text(downloadStateLabel(context, d, progress, missing: missing)),
     );
   }
+}
+
+/// What a movie's download is doing, in a few words: "Download", then its
+/// progress, then "Downloaded" (Details' pill and the right-click menu).
+String downloadStateLabel(
+  BuildContext context,
+  Download? d,
+  DownloadProgress? progress, {
+  bool missing = false,
+}) {
+  final l10n = AppLocalizations.of(context);
+  return switch (d?.status) {
+    null => l10n.download,
+    DownloadStatus.complete when missing => l10n.downloadFileRemoved,
+    DownloadStatus.complete => l10n.downloaded,
+    DownloadStatus.paused =>
+      d!.isWaitingForConnection
+          ? l10n.downloadWaitingConnection
+          : l10n.downloadPaused,
+    DownloadStatus.failed => problemText(l10n, d!.problem),
+    DownloadStatus.queued => l10n.downloadQueued,
+    DownloadStatus.running =>
+      progress == null && d!.downloadedBytes == 0
+          ? l10n.downloadingStatus
+          : context.joinMeta([
+              l10n.downloadingStatus,
+              '${(downloadFraction(d!, progress) * 100).floor()}%',
+            ]),
+  };
 }
 
 /// An episode row's download button (40 px): the state's icon; a tap

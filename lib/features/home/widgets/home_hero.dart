@@ -15,6 +15,7 @@ import '../../../app/widgets/row_scroller.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
 import '../../../data/repositories/library_repository.dart';
+import '../../details/title_menu.dart';
 import '../../library/widgets/favorite_button.dart';
 import '../home_providers.dart';
 import 'hero_title.dart';
@@ -308,7 +309,7 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
   }
 }
 
-class _Carousel extends StatelessWidget {
+class _Carousel extends ConsumerWidget {
   const _Carousel({
     required this.items,
     required this.controller,
@@ -332,7 +333,9 @@ class _Carousel extends StatelessWidget {
   static const _radius = BorderRadius.all(MarqueeRadius.card);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The menu's actions run after it closes, maybe with the banner gone.
+    final carousel = context;
     if (items.isEmpty) {
       return Padding(
         padding: EdgeInsetsDirectional.only(end: gap),
@@ -387,6 +390,14 @@ class _Carousel extends StatelessWidget {
                     padding: EdgeInsetsDirectional.only(end: gap),
                     child: Pressable(
                       onTap: () => openTitle(context, item),
+                      // A poster's menu; Play as the banner's own button
+                      // (decision 14).
+                      menu: () => titleMenu(
+                        carousel,
+                        ref,
+                        item,
+                        play: heroPlayRequest(item),
+                      ),
                       label: context.titleOf(item),
                       borderRadius: _radius,
                       ripple: false,
@@ -535,6 +546,11 @@ class _HeroText extends StatelessWidget {
   }
 }
 
+/// What the hero's Play plays: a series banner, the episode it links to
+/// (usually the newest).
+PlaybackRequest heroPlayRequest(MediaItem item) =>
+    PlaybackRequest(item: item, episodeId: item.linkedEpisodeId);
+
 /// The hero's Play and Favorite for the current banner.
 class _HeroActions extends StatelessWidget {
   const _HeroActions({required this.item});
@@ -544,15 +560,11 @@ class _HeroActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    // A series banner plays the episode it links to (usually the newest).
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         FilledButton.icon(
-          onPressed: () => openPlayer(
-            context,
-            PlaybackRequest(item: item, episodeId: item.linkedEpisodeId),
-          ),
+          onPressed: () => openPlayer(context, heroPlayRequest(item)),
           icon: const Icon(Icons.play_arrow_rounded, size: 20),
           label: Text(l10n.play),
           style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),
