@@ -159,7 +159,6 @@ These are deliberate choices:
 - **No censorship.** Nothing is filtered, blurred or skipped, and there are no parental controls.
 - **No account features.** Anything that needs a Shabakaty login (server-side history, likes, comments) is out of scope. Your library lives on your device.
 - **No tracking.** The app never calls Cinemana's telemetry, ad or IP-check hosts. The only outside request it makes is to the public status page, and only after the API fails, so it can tell you when Cinemana itself is down.
-- **No import from the old Cinematy app.** It's a new app with a new database.
 
 ---
 
