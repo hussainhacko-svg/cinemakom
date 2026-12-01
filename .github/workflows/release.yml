@@ -288,6 +288,10 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+          # Put before GitHub's generated notes: most people want the website,
+          # which picks the right file for their device.
+          body: |
+            **Download:** pick your device at https://cinemakom.sharon-xa.com/en/ (بالعربية: https://cinemakom.sharon-xa.com/). On a TV, type `cinemakom.sharon-xa.com/tv`.
           prerelease: ${{ contains(github.ref_name, '-') }}
       - name: Update the website
         # The site shows the latest release's install steps, so it rebuilds

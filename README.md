@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="https://cinemakom.sharon-xa.com/en/"><b>Website and downloads</b></a> · <a href="https://cinemakom.sharon-xa.com/">الموقع بالعربية</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/sharon-xa/cinemakom/releases/latest"><img src="https://img.shields.io/github/v/release/sharon-xa/cinemakom?label=download" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/sharon-xa/cinemakom" alt="MIT licence"></a>
 </p>
@@ -97,7 +101,9 @@
 
 ## Install
 
-Download the file for your device from the [latest release](https://github.com/sharon-xa/cinemakom/releases/latest). `SHA256SUMS.txt` holds the checksums.
+The easiest way is the website, [cinemakom.sharon-xa.com](https://cinemakom.sharon-xa.com/en/): pick your device and it gives you the right file and the steps. On a TV, open `cinemakom.sharon-xa.com/tv` in its browser or in *Downloader*.
+
+Or download the file for your device from the [latest release](https://github.com/sharon-xa/cinemakom/releases/latest). `SHA256SUMS.txt` holds the checksums.
 
 ### Android phone or tablet
 Install `cinemakom-<version>-android-arm64-v8a.apk`. Use `armeabi-v7a` on an old 32-bit phone. Android will ask you to allow installing apps from your browser or file manager.
