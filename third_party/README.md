@@ -7,8 +7,8 @@ it is and what we changed, so it can be compared and updated.
 ## media_kit_video 2.0.1
 
 From pub.dev ([media-kit/media-kit](https://github.com/media-kit/media-kit),
-MIT, `LICENSE`), without its example app and its iOS and macOS code (Apple
-platforms aren't supported, AGENTS.md).
+MIT, `LICENSE`), without its example app (`common/`, `ios/`, and `macos/`
+kept on the `apple` branch for iOS and macOS playback).
 
 **Changed: Linux only** (`linux/`). Windows, Android and the Dart code are
 upstream's. Nothing else changed:

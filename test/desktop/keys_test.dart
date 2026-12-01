@@ -509,7 +509,7 @@ void main() {
       expect(_focusShows('Language'), isTrue);
       // And Tab goes on from there.
       await _key(tester, LogicalKeyboardKey.tab);
-      expect(_focusShows('Default quality'), isTrue);
+      expect(_focusShows('Theme'), isTrue);
     }, variant: _desktop);
 
     testWidgets('the arrow keys move along a row and between rows', (

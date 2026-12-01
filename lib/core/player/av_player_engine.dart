@@ -374,6 +374,14 @@ class AvPlayerEngine implements PlayerEngine {
     _ => 'contain',
   };
 
+  /// AVPlayer doesn't report frame drop counters through this channel.
+  @override
+  Future<Map<String, int>> frameStats() async => const {};
+
+  /// AVPlayerLayer composites on its own native layer: nothing to change.
+  @override
+  Future<void> setVideoAlone(bool alone) async {}
+
   @override
   Future<void> dispose() async {
     if (_disposed) return;
