@@ -29,6 +29,7 @@ Usage: windows_input.ps1 STEP...   (or -StepsFile FILE, one step a line)
   window:NAME     print the main window of process NAME: its rectangle,
                   maximised or not
   front:NAME      bring that window to the front (restored if minimised)
+  screens         print each monitor's bounds and work area (physical px)
 #>
 param(
   [string]$StepsFile,
@@ -188,6 +189,13 @@ foreach ($step in $Steps) {
       }
       if (-not ($ci.flags -band 1)) { $shape = 'hidden' }
       "cursor $shape at $($ci.pt.X),$($ci.pt.Y)"
+    }
+    'screens' {
+      Add-Type -AssemblyName System.Windows.Forms
+      foreach ($m in [System.Windows.Forms.Screen]::AllScreens) {
+        $b = $m.Bounds; $w = $m.WorkingArea
+        "screen $($m.DeviceName) primary $($m.Primary) at $($b.X),$($b.Y) size $($b.Width)x$($b.Height) work $($w.X),$($w.Y) $($w.Width)x$($w.Height)"
+      }
     }
     'front' {
       $p = Get-MainWindow $arg
