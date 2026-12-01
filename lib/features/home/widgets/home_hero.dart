@@ -26,6 +26,16 @@ const _coverRatio = 2.7;
 /// From this content width the hero puts its text beside the banner.
 const _sideBySide = 900.0;
 
+/// Beside the banner, the text grows with it (the owner's choice,
+/// 2026-12-01): its size at this content width (a 1280 window with the
+/// extended rail), in proportion beyond it, up to [_maxTextGrowth].
+const _textGrowsFrom = 952.0;
+const _maxTextGrowth = 1.6;
+
+/// How much the hero's text grows for [contentWidth] (side by side only).
+double heroTextScale(double contentWidth) =>
+    (contentWidth / _textGrowsFrom).clamp(1.0, _maxTextGrowth);
+
 /// On narrow screens each banner takes this share of the carousel, so the
 /// next one peeks in at the end edge.
 const _peekFraction = 0.9;
@@ -202,6 +212,7 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
         }
         final index = items.isEmpty ? 0 : _index.clamp(0, items.length - 1);
         final wide = box.maxWidth - 2 * gutter >= _sideBySide;
+        final scale = wide ? heroTextScale(box.maxWidth - 2 * gutter) : 1.0;
         final pager = items.length > 1
             ? _BulbPager(count: items.length, index: index, onTap: _goTo)
             : const SizedBox.shrink();
@@ -222,7 +233,7 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
                     ? Duration.zero
                     : const Duration(milliseconds: 300),
                 curve: i == index ? _fadeIn : _fadeOut,
-                child: _HeroText(item: items[i]),
+                child: _HeroText(item: items[i], scale: scale),
               ),
           ],
         );
@@ -528,9 +539,13 @@ class _BulbPager extends StatelessWidget {
 }
 
 class _HeroText extends StatelessWidget {
-  const _HeroText({required this.item});
+  const _HeroText({required this.item, this.scale = 1});
 
   final MediaItem item;
+
+  /// How much the text grows beside a big banner ([heroTextScale]): the
+  /// title by all of it, the eyebrow, meta and gaps by half.
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
@@ -543,22 +558,31 @@ class _HeroText extends StatelessWidget {
       if (item.duration case final d? when !item.isSeries)
         formatDuration(l10n, d),
     ].where((s) => s.isNotEmpty).join(' · ');
+    final small = 1 + (scale - 1) / 2;
+    TextStyle grown(TextStyle s, double by) => by == 1
+        ? s
+        : s.copyWith(
+            fontSize: s.fontSize! * by,
+            letterSpacing: s.letterSpacing == null
+                ? null
+                : s.letterSpacing! * by,
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           text.arabic ? l10n.nowShowing : l10n.nowShowing.toUpperCase(),
-          style: text.eyebrow,
+          style: grown(text.eyebrow, small),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: 6 * small),
         HeroTitle(
           title: arabicTitle ? title : title.toUpperCase(),
-          style: text.heroTitleFor(title),
+          style: grown(text.heroTitleFor(title), scale),
         ),
         if (meta.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(meta, style: text.caption),
+          SizedBox(height: 6 * small),
+          Text(meta, style: grown(text.caption, small)),
         ],
       ],
     );
