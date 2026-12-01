@@ -252,7 +252,7 @@ There is one Linux package (the owner's decision), so there's one thing to keep 
 - **Build:** `tool/build_appimage.sh` (Docker), locally and in the release
   workflow:
   1. The image `linux/appimage/Dockerfile` (Ubuntu 22.04) builds the
-     libraries into `/opt/deps`, and holds Flutter 3.47.9.
+     libraries into `/opt/deps`, and holds the Flutter version in `.fvmrc`.
   2. `linux/appimage/build.sh` copies the source into the container, runs
      `flutter build linux --release` and assembles the AppDir. The
      source's own `build/` isn't touched.

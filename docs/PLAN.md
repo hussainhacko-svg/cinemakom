@@ -13,7 +13,7 @@
 
 | Item | Notes |
 |---|---|
-| Flutter SDK | ✅ The project is pinned to **Flutter 3.47.9** (Dart 3.13) in `.fvmrc`, so use `fvm flutter …`. The global `stable` (3.50.0) has an NVIDIA Linux rendering bug (see AGENTS.md → Commands) |
+| Flutter SDK | ✅ The project is pinned to **Flutter 3.50.1** (Dart 3.14) in `.fvmrc`, so use `fvm flutter …`. 3.47.9 until 2026-12-02 (an NVIDIA Linux rendering bug in 3.50.0); Linux needs the runner's unwinder workaround (see AGENTS.md → Commands) |
 | Java | ✅ OpenJDK 17 at `/usr/bin/java` (needed by the Android Gradle build) |
 | Android | ✅ SDK at `~/Android/Sdk` (with cmdline-tools), emulator `Medium_Phone_API_37.0`. `flutter doctor` is green. The new Android CLI no longer needs a license step |
 | Linux | ✅ `clang cmake ninja-build pkg-config gtk3` and **`mpv`/libmpv** (needed by media_kit). On Arch: `sudo pacman -S mpv` |

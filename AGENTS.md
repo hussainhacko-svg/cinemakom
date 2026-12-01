@@ -19,7 +19,7 @@ The original Kotlin/Jetpack Compose Android app is at `../cinematy`. It is low-q
 - `docs/PLAN.md`: architecture, tech stack, feature list and build phases. Check which phase we're in before starting work, and tick items off in §4 as they're finished.
 
 ## Commands
-**Always use `fvm flutter` / `fvm dart` in this project.** It is pinned to **Flutter 3.47.9** (Dart 3.13) in `.fvmrc`, while the global `flutter` on PATH is 3.50.0.
+**Always use `fvm flutter` / `fvm dart` in this project.** It is pinned to **Flutter 3.50.1** (Dart 3.14) in `.fvmrc`, which may differ from the global `flutter` on PATH.
 ```bash
 fvm flutter pub get
 fvm flutter analyze                      # must be clean before you finish
@@ -53,7 +53,7 @@ fvm flutter build apk --release --split-per-abi  # APKs in build/app/outputs/flu
 tool/build_appimage.sh --install         # the Linux AppImage into dist/<git describe>/ (in Docker, Ubuntu 22.04; the first run builds FFmpeg and mpv, ~15 min), installed for this user to try
 tool/build_all.sh                        # every release this machine can build (Android APKs, the Linux AppImage) into dist/<git describe>/
 ```
-**Why 3.47.9:** Flutter 3.50.0 has a Linux bug on NVIDIA's proprietary driver: the frame is drawn shifted by half the window, so you only see a quarter of the UI ([flutter#195885](https://github.com/flutter/flutter/issues/195885), [#196695](https://github.com/flutter/flutter/issues/196695)). The development machine has an NVIDIA GPU. Move back up (`fvm use <version>`, then restore `window_manager: ^0.7.0` and `sdk: ^3.14.0` in pubspec, and move `nativeapi` to the version that window_manager uses) only once a 3.50.x release fixes it, and check `fvm flutter run -d linux` renders the whole window. If a command fails because the SDK is missing, report it instead of installing toolchains yourself.
+**Upgrading Flutter:** check on this PC (it has an NVIDIA GPU) that `fvm flutter run -d linux` draws the whole window, on Wayland and with `GDK_BACKEND=x11` (3.50.0 drew a quarter of it, [flutter#195885](https://github.com/flutter/flutter/issues/195885); fixed in 3.50.1), then run `integration_test/player_test.dart` and `player_engine_test.dart` on Linux, and re-measure the TV with `tool/tv_cadence.sh` (it draws with Skia). **The Linux runner links `libgcc_s` before the engine** (`linux/runner/CMakeLists.txt`): Flutter 3.50's engine exports `_Unwind_*` ([flutter#196402](https://github.com/flutter/flutter/issues/196402)), which crashed libmpv's LuaJIT at a seek or quality change (PLAYER.md §13). Remove it once `nm -D --defined-only` on the engine (`libflutter_linux_gtk.so`) lists no `_Unwind_`. `nativeapi` stays on the version window_manager uses. If a command fails because the SDK is missing, report it instead of installing toolchains yourself.
 
 ## Architecture rules
 - Folders are organized by feature: `lib/core` (network, storage, platform), `lib/data` (models, parsers, repositories), `lib/features/<feature>` (screen, widgets, providers). See PLAN.md §3.

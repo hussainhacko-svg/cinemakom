@@ -171,7 +171,7 @@ These are deliberate choices:
 ## Building from source
 
 ### Requirements
-- [fvm](https://fvm.app). The project is pinned to **Flutter 3.47.9** (Dart 3.13) in `.fvmrc`, so always run `fvm flutter`, not `flutter`. Newer Flutter versions draw a quarter of the window on Linux with NVIDIA's driver ([flutter#195885](https://github.com/flutter/flutter/issues/195885)).
+- [fvm](https://fvm.app). The project is pinned to **Flutter 3.50.1** (Dart 3.14) in `.fvmrc`, so always run `fvm flutter`, not `flutter`.
 - **Linux:** `clang cmake ninja-build pkg-config`, GTK 3 headers and libmpv (on Debian/Ubuntu: `libgtk-3-dev libmpv-dev`). Building the AppImage needs only Docker.
 - **Android:** the Android SDK and JDK 17 or newer.
 - **Windows:** Visual Studio 2022 with the "Desktop development with C++" workload.

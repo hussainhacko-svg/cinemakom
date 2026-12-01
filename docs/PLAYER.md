@@ -41,7 +41,7 @@ These are the targets. Every milestone below is checked against them.
 | Default quality and subtitles | `settingsProvider` (`PreferredQuality.height` = `VideoSource.height`) | |
 | Shared headers | `ApiClient.defaultHeaders` | Passed to `Media(httpHeaders:)`. Never copied |
 | Status page | `StatusRepository.cinemanaHealth()`, `ErrorView` / `errorMessage` | |
-| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_video (desktop), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness, volume_controller, window_manager 0.6.0 | `MediaKit.ensureInitialized()` already runs in `main.dart` |
+| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_video (desktop), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness, volume_controller, window_manager 0.7.2 | `MediaKit.ensureInitialized()` already runs in `main.dart` |
 | Where Play plugs in | `details_screen.dart`, `home_hero.dart`, `episode_list.dart` | Wired in M2 through `openPlayer` |
 
 **media_kit facts this plan relies on** (read from the package source):
@@ -294,7 +294,7 @@ Every error message goes in the ARB files.
 
 - Every control is reachable with Tab and has a 2 px `bulb` focus ring (DESIGN.md §5).
 - *Built (M8):*
-  - **Full screen** goes through `lib/core/platform/full_screen.dart` (window_manager 0.6's native `WindowManager.instance.getCurrent()`, the only file that imports it; tests override `fullScreenProvider`). Checked on the Linux window: it fills the monitor and gives the previous size back. Leaving the player restores the window as it was when the player opened.
+  - **Full screen** goes through `lib/core/platform/full_screen.dart` (window_manager 0.7's native `WindowManager.instance.getCurrent()`, the only file that imports it; tests override `fullScreenProvider`). Checked on the Linux window: it fills the monitor and gives the previous size back. Leaving the player restores the window as it was when the player opened.
   - **Click** plays or pauses at once; a **double click** is two clicks (so playback ends up as it was) plus full screen, as on YouTube. A real double-tap recognizer would hold every button's tap for 300 ms.
   - **Volume** (keys, wheel, M) shows a short note ("95%", "Muted") and is saved as `playerVolume`. From mute, ↑ or the wheel starts at 0.
   - **Esc** leaves full screen first, then the player. Menus close themselves on Esc (they are routes).
@@ -376,6 +376,10 @@ Measured with the `mpv` 0.42 command line (the same libmpv media_kit uses on Lin
 4. ✅ A quality switch and an episode switch keep the picture. *Checked by the owner with M3 and M5.*
 
 **A file opening at a later point reports 0:00 first (2026-11-26).** On a quality switch, a resume or a recovery, mpv reports position 0 until the new file has loaded and sought (seen in the owner's Activity log on the laptop: "playing @ 0:00" for 2–3 s after picking 4K at 1:48:06, then a pause pressed by hand), and the clock and seek bar showed the video as restarted. `PlayerController` now skips positions under 2 s while a file opens at 10 s or later (`_landing`); a seek ends it, and from 2 s on positions count, so a stream that really starts from the beginning still shows it. Unit tests, and `player_test.dart` checks the clock never drops back during the switch or the resume on the real mpv (it failed at 44:57 → 0 before the fix).
+
+**The old stream plays on while a quality switch opens the new one (2026-12-02).** On Flutter 3.50.1 one of its positions, past the switch point, always arrived after `selectQuality`: it ended the landing guard above and marked the player ready, so the new file's 0:00 then showed as the clock (`integration_test/player_test.dart` was 44:57 off). A quality switch now sets `_switching` as loading a title does, so the controller ignores positions and buffering until `engine.open` returns. `FakeEngine.holdOpen` reproduces it.
+
+**Flutter 3.50's Linux engine crashes libmpv's LuaJIT (2026-12-02).** `libflutter_linux_gtk.so` exports LLVM libunwind's `_Unwind_*` since 3.50 ([flutter#196402](https://github.com/flutter/flutter/issues/196402)). With the engine first in the runner's `NEEDED`, it answers LuaJIT's `_Unwind_RaiseException` while libgcc answers the rest, so a Lua error inside one of mpv's built-in scripts (system mpv on Arch is built with LuaJIT) killed the app with SIGSEGV at a seek or a quality change. `linux/runner/CMakeLists.txt` links `libgcc_s` before the engine. Remove that once a stable Flutter carries [#196451](https://github.com/flutter/flutter/pull/196451) (`nm -D --defined-only` on the engine lists no `_Unwind_`).
 
 `integration_test/player_engine_test.dart -d <phone>` runs the live engine checks (playback, quality switch, 4K, subtitles) on ExoPlayer. The mpv spike and 4K tests were removed at M9.
 
