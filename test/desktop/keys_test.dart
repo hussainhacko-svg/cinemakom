@@ -436,6 +436,24 @@ void main() {
       }
     }, variant: _desktop);
 
+    testWidgets('a dialog opened with Enter gives the focus back to its row '
+        'when Esc closes it', (tester) async {
+      await _app(tester);
+      await _ctrl(tester, LogicalKeyboardKey.digit5);
+      for (var i = 0; i < 6; i++) {
+        await _key(tester, LogicalKeyboardKey.tab);
+      }
+      expect(_focusShows('Language'), isTrue);
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(Dialog), findsOneWidget);
+      await _key(tester, LogicalKeyboardKey.escape);
+      expect(find.byType(Dialog), findsNothing);
+      expect(_focusShows('Language'), isTrue);
+      // And Tab goes on from there.
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_focusShows('Default quality'), isTrue);
+    }, variant: _desktop);
+
     testWidgets('the arrow keys move along a row and between rows', (
       tester,
     ) async {
