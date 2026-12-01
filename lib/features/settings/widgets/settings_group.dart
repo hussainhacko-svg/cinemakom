@@ -93,11 +93,18 @@ class SettingsRow extends StatelessWidget {
               ),
               if (value != null) ...[
                 const SizedBox(width: MarqueeSpace.m),
-                Text(
-                  value,
-                  style: text.label
-                      .copyWith(color: MarqueeColors.dust)
-                      .withWeight(FontWeight.w400),
+                // A long value (a download folder) wraps, then ends in "…",
+                // instead of pushing past the row's end.
+                Flexible(
+                  child: Text(
+                    value,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: text.label
+                        .copyWith(color: MarqueeColors.dust)
+                        .withWeight(FontWeight.w400),
+                  ),
                 ),
               ],
               const SizedBox(width: MarqueeSpace.s),

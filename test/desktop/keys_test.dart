@@ -35,13 +35,18 @@ Future<void> _app(
   String language = 'en',
   FakeApiClient? api,
   FakeFullScreen? fullScreen,
+  String? downloadFolder,
+  double height = 800,
 }) => pumpApp(
   tester,
-  store: MemoryPreferenceStore({PreferenceKeys.language: language}),
+  store: MemoryPreferenceStore({
+    PreferenceKeys.language: language,
+    PreferenceKeys.downloadFolder: ?downloadFolder,
+  }),
   api: api,
   fullScreen: fullScreen,
   width: 1280,
-  height: 800,
+  height: height,
   devicePixelRatio: 1,
 );
 
@@ -387,31 +392,47 @@ void main() {
       }, variant: _desktop);
     }
 
-    testWidgets('a page top to bottom, every stop in sight (Settings)', (
-      tester,
-    ) async {
-      await _app(tester);
-      await _ctrl(tester, LogicalKeyboardKey.digit5);
-      for (var i = 0; i < 5; i++) {
-        await _key(tester, LogicalKeyboardKey.tab);
-      }
-      var last = -1.0;
-      var rows = 0;
-      while (true) {
-        await _key(tester, LogicalKeyboardKey.tab);
-        if (_inRail()) break;
-        final r = _focusRect(tester);
-        expect(r.top, greaterThan(last), reason: _focusLabel());
-        expect(r.top, greaterThanOrEqualTo(0));
-        expect(r.bottom, lessThanOrEqualTo(800));
-        last = r.top;
-        if (_focused!.findAncestorWidgetOfExactType<SettingsRow>() != null) {
-          rows++;
+    // A long download folder (Windows': C:\Users\<name>\Videos\Cinemakom)
+    // wraps in the test font; in a short window Settings scrolls.
+    for (final (folder, height) in [
+      (null, 800.0),
+      (r'C:\Users\SomeLongerName\Videos\Cinemakom', 800.0),
+      (null, 600.0),
+    ]) {
+      testWidgets('a page top to bottom, every stop in sight (Settings'
+          '${folder == null ? '' : ', a long download folder'}'
+          '${height == 800 ? '' : ', ${height.round()} tall'})', (
+        tester,
+      ) async {
+        await _app(tester, downloadFolder: folder, height: height);
+        await _ctrl(tester, LogicalKeyboardKey.digit5);
+        for (var i = 0; i < 5; i++) {
+          await _key(tester, LogicalKeyboardKey.tab);
         }
-        expect(rows, lessThan(30), reason: 'it comes round to the rail');
-      }
-      expect(rows, greaterThanOrEqualTo(8));
-    }, variant: _desktop);
+        var last = -1.0;
+        var rows = 0;
+        while (true) {
+          await _key(tester, LogicalKeyboardKey.tab);
+          if (_inRail()) break;
+          final r = _focusRect(tester);
+          // Down the page, not the screen: once the page scrolls, each new
+          // stop is brought in at the bottom, where the last one was. (A
+          // Windows download folder, longer, wraps in the test font and
+          // makes Settings scroll.)
+          final top =
+              r.top + (Scrollable.maybeOf(_focused!)?.position.pixels ?? 0);
+          expect(top, greaterThan(last), reason: _focusLabel());
+          expect(r.top, greaterThanOrEqualTo(0));
+          expect(r.bottom, lessThanOrEqualTo(height));
+          last = top;
+          if (_focused!.findAncestorWidgetOfExactType<SettingsRow>() != null) {
+            rows++;
+          }
+          expect(rows, lessThan(30), reason: 'it comes round to the rail');
+        }
+        expect(rows, greaterThanOrEqualTo(8));
+      }, variant: _desktop);
+    }
 
     testWidgets('never stops in a hidden tab or on a row\'s arrows', (
       tester,
