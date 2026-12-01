@@ -269,6 +269,14 @@ The owner has no Windows PC at the moment (maybe from 2026-12-02). Nothing Windo
 
 **No frame went over budget, on either machine.** Hover costs nothing measurable: the wheel over the posters is within a few tenths of a millisecond of the wheel over the gutter (rule 4: only the hovered card rebuilds, `states_test.dart`). The slowest frames are new pages of the grid being built, not hover. The first runs found two mistakes in the test, not the app: Home's first row on a used install is Continue watching (cards, not posters), and a used install has no language screen, so "tap the first filled button" played the hero.
 
+### 8.8 Windows, first checks (2026-12-01)
+
+The owner's PC (Windows 11 Pro 25H2, Ryzen 5 9600X, RTX 5070, 1920 × 1080 at 100 %), driven over SSH from this PC: `tool/windows_remote.sh HellBlack@192.168.0.70 STEP...` runs `tool/windows_input.ps1` (SendInput mouse and keys with scan codes, screenshots with the pointer, the cursor's shape, window rectangles) in the desktop session through a scheduled task. Flutter 3.47.9 through fvm accepts Visual Studio Build Tools **2026**.
+- **The suite** (1314 tests) passes on Windows. Its first run found a real bug: a long value overflowed a Settings row (Windows' default download folder is longer); fixed, `49e5b4b`.
+- **Checked by hand (release build):** first run centred at the runner's size; the hand cursor on the rail, posters, the hero and its bulbs, Play, Favorite and "See all", the arrow on a row's title and empty space; a poster's hover ring and gold title, and the row's ›; › pages the row, a mouse drag scrolls it back without opening anything, the wheel over a row scrolls the page; a click opens a title and the mouse's back button (XBUTTON1) comes back; right-click shows the menu at the pointer with the row hover; six Tabs then the Menu key open the hero's menu with the ring, ↓ moves it, Esc closes it; Ctrl+F, typing, Esc, `/` with the text selected, Ctrl+3; the window moved by its title bar, closed with Alt+F4 and opened again at the same place.
+- **A bug it found, on every platform:** the hero kept turning while the keyboard was on a banner, so the ring slid away with it. It now holds for the keyboard's focus (`f3cdcda`, tested).
+- **Still to do on Windows:** resize, maximise and the minimum size; full screen from the player, then close; the player's controls; Arabic; 150 % scaling (needs the owner to sign out and in); a second monitor; CI's Windows job (needs a push).
+
 ## 9. Risks
 
 - **Wayland cursors.** Settled (§8.1): the app never asked for the hand, and GTK draws it on Hyprland when asked.
