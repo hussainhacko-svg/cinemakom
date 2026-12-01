@@ -116,25 +116,30 @@ class _NativeAppWindow implements AppWindow {
   @override
   bool get isFullScreen => _window.isFullScreen;
 
+  /// The title bar and borders: the frame's size minus the content's, on
+  /// Windows (window_manager's frame there is GetWindowRect's, invisible
+  /// resize borders included). Zero on Linux, where GTK's frame size isn't
+  /// one (client-side decorations draw shadows into it).
+  @override
+  Size get frameExtra {
+    if (!isWindows) return Size.zero;
+    final outer = _window.size.toSize();
+    final inner = _window.contentSize.toSize();
+    final extra = Size(outer.width - inner.width, outer.height - inner.height);
+    return extra.width >= 0 && extra.height >= 0 ? extra : Size.zero;
+  }
+
   /// [size] is the content's minimum, as GTK takes it. Windows applies a
   /// minimum to the whole frame (title bar and borders too), so there the
   /// frame's extra size is added, or the content stops 16 × 39 short
   /// (docs/DESKTOP.md §8.8).
   @override
   set minimumSize(Size size) {
-    var frame = size;
-    if (isWindows) {
-      final outer = _window.size.toSize();
-      final inner = _window.contentSize.toSize();
-      final extra = Size(
-        outer.width - inner.width,
-        outer.height - inner.height,
-      );
-      if (extra.width >= 0 && extra.height >= 0) {
-        frame = Size(size.width + extra.width, size.height + extra.height);
-      }
-    }
-    _window.minimumSize = frame.toNative();
+    final extra = frameExtra;
+    _window.minimumSize = Size(
+      size.width + extra.width,
+      size.height + extra.height,
+    ).toNative();
   }
 
   @override
@@ -143,9 +148,10 @@ class _NativeAppWindow implements AppWindow {
   @override
   List<Rect> get displays {
     try {
-      return [
-        for (final d in DisplayManager.instance.getAll()) d.workArea.toRect(),
-      ];
+      // The main display first (AppWindow.displays).
+      final all = DisplayManager.instance.getAll().toList()
+        ..sort((a, b) => (b.isPrimary ? 1 : 0) - (a.isPrimary ? 1 : 0));
+      return [for (final d in all) d.workArea.toRect()];
     } on Object {
       return const [];
     }
