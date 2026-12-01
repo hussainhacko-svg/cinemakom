@@ -6,6 +6,7 @@ import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -144,6 +145,34 @@ void main() {
     await mouse.up();
     await tester.pumpAndSettle();
     expect(find.byType(DetailsScreen), findsOneWidget);
+  }, variant: _desktop);
+
+  testWidgets('the hero holds while the keyboard is on a banner', (
+    tester,
+  ) async {
+    await pumpApp(tester, width: 1280, height: 800, devicePixelRatio: 1);
+    final start = _heroPage(tester);
+    // Tab from the rail to the banner, as a keyboard user does.
+    for (var i = 0; i < 6; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    final focused = FocusManager.instance.primaryFocus!.context!;
+    expect(
+      focused.findAncestorWidgetOfExactType<PageView>(),
+      isNotNull,
+      reason: 'six Tabs reach the banner',
+    );
+    await tester.pump(const Duration(seconds: 25));
+    await tester.pumpAndSettle();
+    expect(_heroPage(tester), start);
+
+    // Off the banner (to the bookmark beside Play): it turns again.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(_heroPage(tester), start + 1);
   }, variant: _desktop);
 
   testWidgets('the hero holds while the mouse is over it', (tester) async {
