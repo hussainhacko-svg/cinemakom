@@ -268,6 +268,10 @@ abstract final class PreferenceKeys {
   /// Desktop: where downloads go (an absolute path).
   static const downloadFolder = 'downloadFolder';
 
+  /// Desktop: the window's size, position and maximised state, JSON
+  /// (`WindowPlacement`, docs/DESKTOP.md §5.6).
+  static const window = 'window';
+
   static const all = {
     language,
     defaultQuality,
@@ -277,6 +281,7 @@ abstract final class PreferenceKeys {
     playerVolume,
     searchHistory,
     downloadFolder,
+    window,
   };
 }
 

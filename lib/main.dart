@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -9,12 +10,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'app/app.dart';
 import 'app/widgets/broken_part.dart';
 import 'core/diagnostics/diagnostics.dart';
+import 'core/diagnostics/event_log.dart';
 import 'core/platform/app_dirs.dart';
 import 'core/platform/full_screen.dart';
 import 'core/platform/image_memory.dart';
 import 'core/platform/platform_info.dart';
+import 'core/platform/window_memory.dart';
 import 'core/player/media_kit_engine.dart';
 import 'core/storage/legacy_files.dart';
+import 'core/storage/preferences.dart';
 import 'tv/tv_app.dart';
 
 Future<void> main() async {
@@ -51,10 +55,19 @@ Future<void> main() async {
   // The TV has its own UI (docs/TV.md). On Linux the define shows it in a
   // window the size Android TV draws apps at.
   if (useTvUi && isDesktop) setWindowContentSize(const Size(960, 540));
+  // The desktop window comes back as it was (docs/DESKTOP.md §5.6) before
+  // the first frame shows it, so the settings open here, once.
+  final store = isDesktop && !useTvUi
+      ? await SharedPreferencesStore.open()
+      : null;
+  if (store != null) rememberWindow(store);
   unawaited(tidyLegacyFiles());
   runApp(
     ProviderScope(
       retry: noRetry,
+      overrides: [
+        if (store != null) preferenceStoreProvider.overrideWith((ref) => store),
+      ],
       child: useTvUi ? const TvApp() : const CinemakomApp(),
     ),
   );
@@ -67,6 +80,35 @@ const fontLicenses = {
   'IBM Plex Sans': 'IBMPlexSans-OFL.txt',
   'IBM Plex Sans Arabic': 'IBMPlexSansArabic-OFL.txt',
 };
+
+/// Puts the window back as it was and saves its changes from now on.
+void rememberWindow(PreferenceStore store) {
+  final window = currentAppWindow();
+  if (window == null) return;
+  try {
+    final memory = WindowMemory(
+      window,
+      store,
+      positions: windowPositionsComeBack(Platform.environment),
+    )..restore();
+    // The runners show the window with the first frame.
+    unawaited(
+      WidgetsBinding.instance.waitUntilFirstFrameRasterized.then(
+        (_) => Timer(const Duration(milliseconds: 100), () {
+          try {
+            memory
+              ..afterShown()
+              ..start();
+          } on Object catch (e) {
+            logEvent('window', "can't follow the window: $e", urgent: true);
+          }
+        }),
+      ),
+    );
+  } on Object catch (e) {
+    logEvent('window', "can't restore the window: $e", urgent: true);
+  }
+}
 
 /// For [ProviderScope.retry]: never retry a failed provider.
 Duration? noRetry(int retryCount, Object error) => null;

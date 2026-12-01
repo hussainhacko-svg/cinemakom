@@ -1,13 +1,17 @@
 import 'dart:async';
-import 'dart:ui' show Size;
+import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:nativeapi/nativeapi.dart' show DisplayManager;
 import 'package:window_manager/window_manager.dart';
 
-/// The desktop window's full screen (PLAYER.md §9.2) and size, through
-/// window_manager's native API. The only file that imports it. Tests
-/// override [fullScreenProvider] with a fake.
+import 'window_memory.dart';
+
+/// The desktop window's full screen (PLAYER.md §9.2), size and placement
+/// (docs/DESKTOP.md §5.6), through window_manager's native API. The only
+/// file that imports it. Tests override [fullScreenProvider] with a fake,
+/// and drive [WindowMemory] with a fake [AppWindow].
 abstract interface class FullScreen {
   bool get isOn;
 
@@ -68,5 +72,83 @@ void setWindowContentSize(Size size) {
       ..center();
   } on Object {
     // No native window library here (a phone, tests).
+  }
+}
+
+/// The app's window for [WindowMemory], or null where there's no native
+/// window library (a phone, tests).
+AppWindow? currentAppWindow() {
+  try {
+    final window = WindowManager.instance.getCurrent();
+    return window == null ? null : _NativeAppWindow(window);
+  } on Object {
+    return null;
+  }
+}
+
+class _NativeAppWindow implements AppWindow {
+  _NativeAppWindow(this._window);
+
+  final Window _window;
+
+  @override
+  Size get contentSize => _window.contentSize.toSize();
+
+  @override
+  set contentSize(Size size) => _window.contentSize = size.toNative();
+
+  @override
+  Offset get position => _window.position.toOffset();
+
+  @override
+  set position(Offset position) => _window.position = position.toNative();
+
+  @override
+  bool get isMaximized => _window.isMaximized;
+
+  @override
+  void maximize() => _window.maximize();
+
+  @override
+  bool get isMinimized => _window.isMinimized;
+
+  @override
+  bool get isFullScreen => _window.isFullScreen;
+
+  @override
+  set minimumSize(Size size) => _window.minimumSize = size.toNative();
+
+  @override
+  void center() => _window.center();
+
+  @override
+  List<Rect> get displays {
+    try {
+      return [
+        for (final d in DisplayManager.instance.getAll()) d.workArea.toRect(),
+      ];
+    } on Object {
+      return const [];
+    }
+  }
+
+  @override
+  void Function() listen(void Function(WindowChange change) onChange) {
+    final id = _window.addListener((event) {
+      switch (event) {
+        case WindowCloseRequestedEvent():
+          onChange(WindowChange.closing);
+        case WindowMovedEvent() ||
+            WindowResizedEvent() ||
+            WindowMaximizedEvent() ||
+            WindowRestoredEvent() ||
+            WindowEnteredFullScreenEvent() ||
+            WindowExitedFullScreenEvent():
+          onChange(WindowChange.changed);
+        default:
+          break;
+      }
+    });
+    return () => _window.removeListener(id);
   }
 }

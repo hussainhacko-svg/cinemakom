@@ -47,6 +47,9 @@ dependencies:
   volume_controller: ^3.7.1
   wakelock_plus: ^1.8.2
   window_manager: ^0.6.0
+  # window_manager's own core: its DisplayManager (the window's displays,
+  # docs/DESKTOP.md §5.6), which window_manager doesn't export.
+  nativeapi: ^0.5.10
   flutter_localizations:
     sdk: flutter
   cupertino_ui: ^1.1.7
