@@ -436,6 +436,31 @@ void main() {
       }
     }, variant: _desktop);
 
+    testWidgets('the arrow keys move along a row and between rows', (
+      tester,
+    ) async {
+      await _app(tester);
+      for (var i = 0; i < 10; i++) {
+        await _key(tester, LogicalKeyboardKey.tab);
+      }
+      String? poster() =>
+          _focused!.findAncestorWidgetOfExactType<PosterCard>()?.item.id;
+      final first = poster();
+      final start = _focusRect(tester);
+      expect(first, isNotNull);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      final right = _focusRect(tester);
+      expect(right.left, greaterThan(start.left));
+      expect(right.top, start.top);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      final down = _focusRect(tester);
+      expect(poster(), isNotNull, reason: 'a poster in the next row');
+      expect(down.left, right.left, reason: 'the same column');
+      await _key(tester, LogicalKeyboardKey.arrowUp);
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(poster(), first);
+    }, variant: _desktop);
+
     testWidgets('Enter opens what has the focus; back brings the focus back '
         'to it', (tester) async {
       await _app(tester);
