@@ -118,55 +118,55 @@ class AppShell extends ConsumerWidget {
     return Scaffold(
       body: Row(
         children: [
-          // Tab goes through the rail, then the page (docs/DESKTOP.md K4).
+          // Tab starts at the rail, then the page (docs/DESKTOP.md K4). The
+          // page's route is a scope of its own, so Tab finishes the rail
+          // before it goes in.
           DesktopKeys.rail(
-            child: FocusTraversalGroup(
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  border: BorderDirectional(
-                    end: BorderSide(color: MarqueeColors.boothRaised),
-                  ),
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                border: BorderDirectional(
+                  end: BorderSide(color: MarqueeColors.boothRaised),
                 ),
-                child: isDesktop
-                    ? DesktopRail(
-                        selectedIndex: index,
-                        onSelected: (i) => _select(ref, i),
-                        extended: extended,
-                        leading: leading,
-                        destinations: [
-                          for (final d in _destinations)
-                            (icon: d.icon, label: d.label(l10n)),
-                        ],
-                      )
-                    : NavigationRail(
-                        selectedIndex: index,
-                        onDestinationSelected: (i) => _select(ref, i),
-                        extended: extended,
-                        minExtendedWidth: DesktopRail.extendedWidth,
-                        labelType: extended
-                            ? NavigationRailLabelType.none
-                            : NavigationRailLabelType.all,
-                        selectedLabelTextStyle: extended
-                            ? sideLabel.copyWith(color: MarqueeColors.bulb)
-                            : null,
-                        unselectedLabelTextStyle: extended
-                            ? sideLabel
-                                  .copyWith(color: MarqueeColors.dust)
-                                  .withWeight(FontWeight.w500)
-                            : null,
-                        leading: leading,
-                        destinations: [
-                          for (final d in _destinations)
-                            NavigationRailDestination(
-                              icon: Icon(d.icon),
-                              label: Text(d.label(l10n)),
-                            ),
-                        ],
-                      ),
               ),
+              child: isDesktop
+                  ? DesktopRail(
+                      selectedIndex: index,
+                      onSelected: (i) => _select(ref, i),
+                      extended: extended,
+                      leading: leading,
+                      destinations: [
+                        for (final d in _destinations)
+                          (icon: d.icon, label: d.label(l10n)),
+                      ],
+                    )
+                  : NavigationRail(
+                      selectedIndex: index,
+                      onDestinationSelected: (i) => _select(ref, i),
+                      extended: extended,
+                      minExtendedWidth: DesktopRail.extendedWidth,
+                      labelType: extended
+                          ? NavigationRailLabelType.none
+                          : NavigationRailLabelType.all,
+                      selectedLabelTextStyle: extended
+                          ? sideLabel.copyWith(color: MarqueeColors.bulb)
+                          : null,
+                      unselectedLabelTextStyle: extended
+                          ? sideLabel
+                                .copyWith(color: MarqueeColors.dust)
+                                .withWeight(FontWeight.w500)
+                          : null,
+                      leading: leading,
+                      destinations: [
+                        for (final d in _destinations)
+                          NavigationRailDestination(
+                            icon: Icon(d.icon),
+                            label: Text(d.label(l10n)),
+                          ),
+                      ],
+                    ),
             ),
           ),
-          Expanded(child: FocusTraversalGroup(child: navigationShell)),
+          Expanded(child: DesktopKeys.page(child: navigationShell)),
         ],
       ),
     );

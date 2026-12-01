@@ -25,9 +25,13 @@ class OpenSearchIntent extends Intent {
 }
 
 /// Tab when nothing in particular has the focus (at the start, after a
-/// tab switch or leaving a text field): the rail's first tab.
-class _StartAtRailIntent extends Intent {
-  const _StartAtRailIntent();
+/// tab switch or leaving a text field): the rail's first tab. Also round
+/// the rail when the page has nothing to stop on (an empty Downloads),
+/// instead of stopping on the page itself, where nothing shows.
+class _TabIntent extends Intent {
+  const _TabIntent({required this.forward});
+
+  final bool forward;
 }
 
 /// Ctrl+1 to Ctrl+5: a tab, as tapping it.
@@ -103,7 +107,10 @@ class DesktopKeys extends StatefulWidget {
     SingleActivator(LogicalKeyboardKey.escape): GoBackIntent(escape: true),
     // Back in both directions: browsers keep Alt+← in Arabic too.
     SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): GoBackIntent(),
-    SingleActivator(LogicalKeyboardKey.tab): _StartAtRailIntent(),
+    SingleActivator(LogicalKeyboardKey.tab): _TabIntent(forward: true),
+    SingleActivator(LogicalKeyboardKey.tab, shift: true): _TabIntent(
+      forward: false,
+    ),
     SingleActivator(LogicalKeyboardKey.f5): RetryIntent(),
     LayoutKey(LogicalKeyboardKey.keyR, PhysicalKeyboardKey.keyR, control: true):
         _TypingRetryIntent(),
@@ -116,6 +123,17 @@ class DesktopKeys extends StatefulWidget {
       final node = context
           .dependOnInheritedWidgetOfExactType<_RailScope>()
           ?.node;
+      if (node == null) return child;
+      return Focus(focusNode: node, skipTraversal: true, child: child);
+    },
+  );
+
+  /// Marks [child] as the page beside the rail.
+  static Widget page({required Widget child}) => Builder(
+    builder: (context) {
+      final node = context
+          .dependOnInheritedWidgetOfExactType<_RailScope>()
+          ?.page;
       if (node == null) return child;
       return Focus(focusNode: node, skipTraversal: true, child: child);
     },
@@ -145,7 +163,25 @@ class _DesktopKeysState extends State<DesktopKeys> {
     return focus == null || focus is FocusScopeNode || focus.skipTraversal;
   }
 
-  FocusNode? get _firstRailTab => _rail.traversalDescendants.firstOrNull;
+  final _page = FocusNode(debugLabel: 'page', skipTraversal: true);
+
+  List<FocusNode> get _railTabs => _rail.traversalDescendants.toList();
+
+  /// Nothing in the page to stop on but the page itself.
+  bool get _pageEmpty =>
+      _page.traversalDescendants.every((n) => n is FocusScopeNode);
+
+  /// Where Tab (or Shift+Tab) goes instead of Flutter's next, if anywhere.
+  FocusNode? _tabTarget(bool forward) {
+    final tabs = _railTabs;
+    if (tabs.isEmpty) return null;
+    final focus = FocusManager.instance.primaryFocus;
+    if (forward && _nothingFocused) return tabs.first;
+    if (!_pageEmpty) return null;
+    if (forward && focus == tabs.last) return tabs.first;
+    if (!forward && focus == tabs.first) return tabs.last;
+    return null;
+  }
 
   @override
   void initState() {
@@ -161,6 +197,7 @@ class _DesktopKeysState extends State<DesktopKeys> {
   @override
   void dispose() {
     _rail.dispose();
+    _page.dispose();
     _anchor.dispose();
     if (isDesktop) {
       FocusManager.instance.removeListener(_onFocus);
@@ -242,9 +279,9 @@ class _DesktopKeysState extends State<DesktopKeys> {
           OpenTabIntent: _Action<OpenTabIntent>(
             (intent) => onTab(intent.index),
           ),
-          _StartAtRailIntent: _Action<_StartAtRailIntent>(
-            (_) => _firstRailTab?.requestFocus(),
-            enabled: (_) => _nothingFocused && _firstRailTab != null,
+          _TabIntent: _Action<_TabIntent>(
+            (intent) => _tabTarget(intent.forward)?.requestFocus(),
+            enabled: (intent) => _tabTarget(intent.forward) != null,
           ),
           // Nothing to try again: the key goes on (to a text field).
           RetryIntent: _Action<RetryIntent>(
@@ -260,6 +297,7 @@ class _DesktopKeysState extends State<DesktopKeys> {
         // work before anything was clicked.
         child: _RailScope(
           node: _rail,
+          page: _page,
           child: Focus(focusNode: _anchor, autofocus: true, child: child),
         ),
       ),
@@ -293,10 +331,16 @@ class _Action<T extends Intent> extends Action<T> {
 }
 
 class _RailScope extends InheritedWidget {
-  const _RailScope({required this.node, required super.child});
+  const _RailScope({
+    required this.node,
+    required this.page,
+    required super.child,
+  });
 
   final FocusNode node;
+  final FocusNode page;
 
   @override
-  bool updateShouldNotify(_RailScope old) => node != old.node;
+  bool updateShouldNotify(_RailScope old) =>
+      node != old.node || page != old.page;
 }
