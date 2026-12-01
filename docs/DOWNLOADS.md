@@ -287,7 +287,7 @@ Each milestone ends with `fvm flutter analyze` clean, `fvm flutter test` green, 
 | **D4** | **Cleanup.** The janitor, the storage line, logs. | After forced failures, retries and deletes, only finished files remain (unit test on a temp folder, Linux integration test). The owner's phone gets its 11.5 GB back |
 | **D5** | **Files in Movies/Cinemakom.** The rename spike first (debug APK on the phone, a 50 MB file), then paths per API level, the move of existing downloads, the outside-change handling, Show in folder. | A finished download is in `Movies/Cinemakom` in the phone's file manager and plays in another video app. Deleting it in the file manager shows "File removed" in the app |
 | **D6** | **The notification** (§5.9). | Checked on the phone in English and Arabic: every state from the table, the buttons work, a tap opens Downloads |
-| **D7** | **Proof.** The full phone checklist (§10) on a release APK, the TV check (TCL), Windows if available. Docs: tick this plan, PLAN.md Phase 6, API.md if anything about ranges or sizes changed. | The owner signs off on the phone |
+| **D7** | **Proof.** The full phone checklist (§10) on a release APK, the TV check (TCL), Windows if available. Docs: tick this plan, PLAN.md Phase 6, API.md if anything about ranges or sizes changed. *Windows (2026-12-02): `downloads_test` (download, pause, resume, play offline, delete) and `downloads_recovery_test` (Retry continues from the saved bytes; an expiring URL is replaced) pass on the live CDN.* | The owner signs off on the phone |
 
 Order: D0 → D1 → D2 → D3 → D4 → D5 → D6 → D7. D2 to D4 don't need the phone and can start while waiting for it. D1 and D5 can't be finished without it.
 

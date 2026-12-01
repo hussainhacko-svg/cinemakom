@@ -299,7 +299,7 @@ Every error message goes in the ARB files.
   - **Volume** (keys, wheel, M) shows a short note ("95%", "Muted") and is saved as `playerVolume`. From mute, ↑ or the wheel starts at 0.
   - **Esc** leaves full screen first, then the player. Menus close themselves on Esc (they are routes).
   - The focus ring is `withFocusRing` (`controls_overlay.dart`), over each button's own border.
-  - **Windows:** not run yet (no Windows machine). Everything here is Flutter or window_manager, which supports Windows.
+  - **Windows: checked (2026-12-02)**, the owner's PC (Windows 11 25H2, the installed release `2.0.0 (2)`), Friends S2E1, with real mouse and keys (`tool/windows_input.ps1`) and each result read in the app's activity log, the window's size or a screenshot: Space and K pause and play; ← / → seek −10 / +10 s and Shift ±60 s; ↑ / ↓ and the wheel set the volume (the note shows, `playerVolume` is saved); M mutes and unmutes; F and a double click on the video fill the monitor (2560 × 1440) and Esc gives the maximised window back; S skips the intro (0:24 → 0:47); N plays the next episode (S2E2); C goes Arabic → English → off; `]` and `[` step the speed 1 → 1.25 → 1.5 and back; 5 jumps to 50 % (11:06 of 22:13) and 0 to the start; a click pauses and plays; the pointer hides after 3 s still and comes back on a move; Tab rings the back button; Esc leaves the player. mpv decoded with d3d11va. The window was on a monitor at 125 %.
 
 ## 10. Milestones
 
@@ -315,8 +315,8 @@ Each milestone ends with something that runs, and is checked on **Android and Li
 | **M5** ✅ | Series: Next episode, the Up next card and countdown, "Still watching?", the Episodes panel | A full season plays through by itself, and switching episodes keeps the choices. *Checked on the owner's phone 2026-11-19* |
 | **M6** ✅ | Skip intro and seek-bar previews | Both work on a title that has them, and nothing shows on one that doesn't. *Checked on the owner's phone and on Linux (live API) 2026-11-19* |
 | **M7** ✅ | Mobile: orientation (done early, 2026-11-19: `setPlayerOrientation` and restoring the browsing choice, see AGENTS.md), immersive mode, wakelock, gestures, the lock, `audio_session` interruptions | Checked by hand on a real Android phone (the emulator shows no video), including the ExoPlayer failure checks in §13. *Checked on the owner's phone 2026-11-19* |
-| **M8** ✅ (Linux) | Desktop: shortcuts, mouse, cursor hiding, fullscreen, saved volume. First Windows run | Every shortcut in §9.2 works on Linux and Windows. *Linux ✅ (owner, 2026-11-19); Windows not run yet (no machine)* |
-| **M9** ✅ | Hardening: profile mode on a mid-range phone (60 fps controls, memory with 4K), Arabic/RTL pass, every error state, the integration test | Every target in §1 is met, and PLAN.md §4.1 Player is ticked. *Done 2026-11-19: results in §15. Windows still to run* |
+| **M8** ✅ (Linux) | Desktop: shortcuts, mouse, cursor hiding, fullscreen, saved volume. First Windows run | Every shortcut in §9.2 works on Linux and Windows. *Linux ✅ (owner, 2026-11-19); Windows ✅ (2026-12-02, §9.2)* |
+| **M9** ✅ | Hardening: profile mode on a mid-range phone (60 fps controls, memory with 4K), Arabic/RTL pass, every error state, the integration test | Every target in §1 is met, and PLAN.md §4.1 Player is ticked. *Done 2026-11-19: results in §15. Windows (2026-12-02): §9.2's keys and mouse, memory with 4K (MEMORY.md M3), and the integration tests pass there* |
 
 ## 11. Testing
 - **Unit:**
@@ -419,12 +419,12 @@ No frame came near 16.7 ms, the §1 target (60 fps); the controls nearly hold 12
 | Never lose progress | Saved every 10 s, on pause, seek, episode change, exit and when the app goes to the background (M4, checked with a force-stop) |
 | Smooth controls | Above |
 | Switching keeps your place | Unit and widget tests; checked on the phone (M3, M5) |
-| Works everywhere | Android and Linux, touch and keyboard/mouse, English and Arabic (RTL pass on Linux screenshots). **Windows not run yet** (no machine) |
+| Works everywhere | Android, Linux and Windows (2026-12-02, §9.2), touch and keyboard/mouse, English and Arabic (RTL pass on Linux screenshots) |
 
-**Tests:** `integration_test/player_test.dart` (the player end to end on the live API: a movie and an episode) passes on Linux. The M0 spike and the mpv 4K test were removed.
+**Tests:** `integration_test/player_test.dart` (the player end to end on the live API: a movie and an episode) passes on Linux, and on Windows with `player_engine_test.dart` (2026-12-02, mpv decoding with d3d11va; `player_engine_test` expected 1080p from before 4K became the default, #7, and now expects 2160p). The M0 spike and the mpv 4K test were removed.
 
 **Still open after M9** (none of them block Phase 6):
-- **Windows:** never run (no machine). Check every shortcut in §9.2, the mouse, full screen and playback.
+- ~~**Windows:** never run (no machine). Check every shortcut in §9.2, the mouse, full screen and playback.~~ Done 2026-12-02 (§9.2), and the integration tests pass there.
 - **§13 checks 1 and 3 on the phone:** a few seconds of airplane mode mid-play, and a forged URL signature (debug build). The code paths are covered by unit tests.
 - **The manual checks before release (§11)** that are left: a 2-hour 4K movie on desktop, and a full anime season playing through by itself on the phone (plain subtitles; styled ones are desktop only).
 - **Later, outside this plan (§12):** picture-in-picture, casting, background audio, lock-screen controls, long-press for 2×.
