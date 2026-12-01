@@ -156,7 +156,7 @@ Product rules (AGENTS.md): **zero censorship** (always the unrestricted level, n
   - *Decision (2026-11-19):* Details is a page, not a bottom sheet, so related titles and actor pages can stack and the back gesture steps through them.
   - Episodes show as "Episode N" from `Episode.numbering`: "Episodes 7 & 8" for double episodes, a "Final" badge for finales. Never use episode titles. Use the season image.
   - *Decision (2026-11-19):* **long seasons** (One Piece is one season of 1,179 episodes) are split into blocks of 50 (`episodeBlockSize`) picked with range chips, so cast and "More like this" stay in reach. The list opens on the block of the episode playing or watched last. The number column fits the widest number in the block, so 3- and 4-digit numbers stay on one line. The player's episode panel shares the list. DESIGN.md §5.
-- [x] **Player** (full plan: [`PLAYER.md`](PLAYER.md)). *Done 2026-11-19 (M0–M9, PLAYER.md §15), on Android and Linux; Windows still to run:*
+- [x] **Player** (full plan: [`PLAYER.md`](PLAYER.md)). *Done 2026-11-19 (M0–M9, PLAYER.md §15), on Android and Linux; Windows' keys, mouse, full screen and playback checked 2026-12-02 (PLAYER.md §9.2):*
   - quality selection (default from settings, closest match).
     - *Decision (2026-11-19):* **2160p is treated like any other quality**, so "highest" picks 4K when a title has it, even on mobile data. Show the quality in the player so users know (4K is about 10 GB per hour): it is an always-visible chip in the player's top bar.
   - subtitles (Arabic, English or off, default from settings; one plain track per language, SRT preferred)
@@ -209,7 +209,7 @@ Product rules (AGENTS.md): **zero censorship** (always the unrestricted level, n
 
 ## 5. Phases
 
-> **Status (2026-11-19):** Phases 0 and 1 are done, including the second API deep dive (`docs/API.md` is complete, and the product decisions it raised are recorded in §4). The design system, logo, app icons and the screen designs are done too (`docs/DESIGN.md` §8 and the design canvas). Phases 2 (app shell) and 3 (browsing) are done. **Phase 4 (player) is done** (M0–M9, PLAYER.md §15; Windows not run yet). **Phases 5 (library) and 6 (downloads) are built, to check on the phone.** The project runs on Flutter 3.47.9 through fvm (see AGENTS.md → Commands).
+> **Status (2026-11-19):** Phases 0 and 1 are done, including the second API deep dive (`docs/API.md` is complete, and the product decisions it raised are recorded in §4). The design system, logo, app icons and the screen designs are done too (`docs/DESIGN.md` §8 and the design canvas). Phases 2 (app shell) and 3 (browsing) are done. **Phase 4 (player) is done** (M0–M9, PLAYER.md §15; Windows checked 2026-12-02). **Phases 5 (library) and 6 (downloads) are built, to check on the phone.** The project runs on Flutter 3.47.9 through fvm (see AGENTS.md → Commands).
 
 Each phase ends with something that runs. **Every phase is tested on Android and Linux.** Windows is tested from Phase 4 on.
 
@@ -258,7 +258,7 @@ Each phase ends with something that runs. **Every phase is tested on Android and
   - **Android plays with ExoPlayer** (`video_player`, texture view), not media_kit: mpv stuttered on 4K there. Desktop keeps media_kit. Android has no styled (ASS) subtitles (PLAYER.md §2, decision 7).
 - **M5 done (2026-11-19, checked on the owner's phone):** Next episode autoplay, the Up next card and countdown, "Still watching?", the Episodes panel.
 - **M6 done (2026-11-19, checked on the owner's phone and Linux):** Skip intro and seek-bar previews.
-- **M7 done (2026-11-19, checked on the owner's phone):** gestures, the controls lock, audio interruptions (immersive mode, wakelock and orientation were already in). M8 done on Linux (2026-11-19, checked by the owner): desktop keys, mouse, cursor hiding, full screen, saved volume, focus rings; Windows not run yet. **M9 done (2026-11-19):** 4K frame times and memory on the phone, the Arabic pass, every error state, the end-to-end test (PLAYER.md §15).
+- **M7 done (2026-11-19, checked on the owner's phone):** gestures, the controls lock, audio interruptions (immersive mode, wakelock and orientation were already in). M8 done on Linux (2026-11-19, checked by the owner): desktop keys, mouse, cursor hiding, full screen, saved volume, focus rings; Windows checked 2026-12-02 (PLAYER.md §9.2). **M9 done (2026-11-19):** 4K frame times and memory on the phone, the Arabic pass, every error state, the end-to-end test (PLAYER.md §15).
 - *Linux, 2026-11-27:* the UI over a playing video runs at 60 fps (it was ~25): mpv's render waits for each frame's time only while the video is alone on screen. media_kit_video is now our copy in `third_party/` for that (PLAYER.md §14, `third_party/README.md`). The clock no longer shows 0:00 while a stream that starts later on opens (PLAYER.md §13). The memory work is in [`MEMORY.md`](MEMORY.md).
 - *Decisions (2026-11-19):*
   - The drift `watch_history` table is built in this phase, so resume works now. Phase 5 adds the Library UI.
