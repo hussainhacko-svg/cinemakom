@@ -33,9 +33,14 @@ String errorMessage(
   return l10n.errorServer;
 }
 
+/// F5 and Ctrl+R on desktop: try again (docs/DESKTOP.md §5.4).
+class RetryIntent extends Intent {
+  const RetryIntent();
+}
+
 /// An error message with a "Try again" button. [compact] is for one row or
 /// the end of a list; otherwise it centres itself in the space it has.
-class ErrorView extends ConsumerWidget {
+class ErrorView extends ConsumerStatefulWidget {
   const ErrorView({
     super.key,
     required this.error,
@@ -47,8 +52,53 @@ class ErrorView extends ConsumerWidget {
   final VoidCallback onRetry;
   final bool compact;
 
+  static final _all = <_ErrorViewState>{};
+
+  /// Whether an error view is in sight: in the page on top of the tab that
+  /// is showing, not in a hidden tab or a page under it (F5 and Ctrl+R,
+  /// docs/DESKTOP.md §5.4).
+  static bool get anyVisible => _all.any((s) => s._visible);
+
+  /// Tries again in every error view [anyVisible] finds.
+  static bool retryVisible() {
+    final shown = _all.where((s) => s._visible).toList();
+    for (final s in shown) {
+      s._retry();
+    }
+    return shown.isNotEmpty;
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ErrorView> createState() => _ErrorViewState();
+}
+
+class _ErrorViewState extends ConsumerState<ErrorView> {
+  @override
+  void initState() {
+    super.initState();
+    ErrorView._all.add(this);
+  }
+
+  @override
+  void dispose() {
+    ErrorView._all.remove(this);
+    super.dispose();
+  }
+
+  bool get _visible =>
+      mounted &&
+      TickerMode.valuesOf(context).enabled &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _retry() {
+    ref.invalidate(cinemanaHealthProvider);
+    widget.onRetry();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = widget.error;
+    final compact = widget.compact;
     final l10n = AppLocalizations.of(context);
     final text = MarqueeText.of(context);
     final health = error is ApiException
@@ -59,13 +109,7 @@ class ErrorView extends ConsumerWidget {
       textAlign: compact ? TextAlign.start : TextAlign.center,
       style: text.body.copyWith(color: MarqueeColors.creamSoft),
     );
-    final button = OutlinedButton(
-      onPressed: () {
-        ref.invalidate(cinemanaHealthProvider);
-        onRetry();
-      },
-      child: Text(l10n.retry),
-    );
+    final button = OutlinedButton(onPressed: _retry, child: Text(l10n.retry));
     if (compact) {
       return Row(
         children: [

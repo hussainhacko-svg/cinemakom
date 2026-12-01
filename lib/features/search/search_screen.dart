@@ -17,6 +17,7 @@ import '../../app/widgets/section_header.dart';
 import '../../core/network/api_endpoints.dart';
 import '../../data/models/catalog_models.dart';
 import '../../data/paging/media_sources.dart';
+import 'search_field_requests.dart';
 import 'search_history.dart';
 
 /// How long typing must pause before searching (PLAN.md §4.1).
@@ -34,15 +35,37 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _field = TextEditingController();
+  final _focus = FocusNode(debugLabel: 'search field');
+  late final SearchFieldRequests _requests;
   Timer? _debounce;
   String _query = '';
   VideoKind? _kind;
 
   @override
+  void initState() {
+    super.initState();
+    _requests = ref.read(searchFieldRequestsProvider)
+      ..addListener(_onFieldRequest);
+    _onFieldRequest();
+  }
+
+  @override
   void dispose() {
+    _requests.removeListener(_onFieldRequest);
     _debounce?.cancel();
     _field.dispose();
+    _focus.dispose();
     super.dispose();
+  }
+
+  /// Ctrl+F and `/`: the field. A desktop text field selects what's in it
+  /// as it takes the focus, ready to type over.
+  void _onFieldRequest() {
+    if (!_requests.take()) return;
+    // After the tab has switched to Search.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
   }
 
   void _onChanged(String value) {
@@ -115,6 +138,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     const SizedBox(height: MarqueeSpace.m),
                     TextField(
                       controller: _field,
+                      focusNode: _focus,
                       onChanged: _onChanged,
                       onSubmitted: _remember,
                       textInputAction: TextInputAction.search,

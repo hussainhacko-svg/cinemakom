@@ -1,0 +1,302 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/platform/platform_info.dart';
+import '../layout_key.dart';
+import '../widgets/error_view.dart';
+
+/// Esc and Alt+←: back, as the back pill and the mouse's back button.
+class GoBackIntent extends Intent {
+  const GoBackIntent({this.escape = false});
+
+  /// Esc leaves a text field first.
+  final bool escape;
+}
+
+/// Ctrl+F and `/`: the Search tab, with its field focused.
+class OpenSearchIntent extends Intent {
+  const OpenSearchIntent({this.slash = false});
+
+  /// `/` types itself in a text field instead.
+  final bool slash;
+}
+
+/// Tab when nothing in particular has the focus (at the start, after a
+/// tab switch or leaving a text field): the rail's first tab.
+class _StartAtRailIntent extends Intent {
+  const _StartAtRailIntent();
+}
+
+/// Ctrl+1 to Ctrl+5: a tab, as tapping it.
+class OpenTabIntent extends Intent {
+  const OpenTabIntent(this.index);
+
+  final int index;
+}
+
+/// The standard desktop keys around the five tabs (docs/DESKTOP.md §5.4,
+/// decision 5), on Linux and Windows. They work wherever the focus is in
+/// the tabs. Dialogs, menus and the player sit above the tabs, so their
+/// own keys (Esc closes a dialog, the player's keys) come first and these
+/// never reach them.
+///
+/// It also keeps the focus ring for the keyboard (rule 5): a key press
+/// shows it, a click hides it. Flutter's own choice counts a mouse as a
+/// keyboard, so a ring Tab left on a poster stayed lit while the mouse
+/// clicked elsewhere.
+class DesktopKeys extends StatefulWidget {
+  const DesktopKeys({
+    super.key,
+    required this.onBack,
+    required this.onSearch,
+    required this.onTab,
+    required this.child,
+  });
+
+  final VoidCallback onBack;
+  final VoidCallback onSearch;
+  final ValueChanged<int> onTab;
+  final Widget child;
+
+  static const shortcuts = <ShortcutActivator, Intent>{
+    LayoutKey(LogicalKeyboardKey.keyF, PhysicalKeyboardKey.keyF, control: true):
+        OpenSearchIntent(),
+    CharacterActivator('/'): OpenSearchIntent(slash: true),
+    LayoutKey(
+      LogicalKeyboardKey.digit1,
+      PhysicalKeyboardKey.digit1,
+      control: true,
+    ): OpenTabIntent(
+      0,
+    ),
+    LayoutKey(
+      LogicalKeyboardKey.digit2,
+      PhysicalKeyboardKey.digit2,
+      control: true,
+    ): OpenTabIntent(
+      1,
+    ),
+    LayoutKey(
+      LogicalKeyboardKey.digit3,
+      PhysicalKeyboardKey.digit3,
+      control: true,
+    ): OpenTabIntent(
+      2,
+    ),
+    LayoutKey(
+      LogicalKeyboardKey.digit4,
+      PhysicalKeyboardKey.digit4,
+      control: true,
+    ): OpenTabIntent(
+      3,
+    ),
+    LayoutKey(
+      LogicalKeyboardKey.digit5,
+      PhysicalKeyboardKey.digit5,
+      control: true,
+    ): OpenTabIntent(
+      4,
+    ),
+    SingleActivator(LogicalKeyboardKey.escape): GoBackIntent(escape: true),
+    // Back in both directions: browsers keep Alt+← in Arabic too.
+    SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): GoBackIntent(),
+    SingleActivator(LogicalKeyboardKey.tab): _StartAtRailIntent(),
+    SingleActivator(LogicalKeyboardKey.f5): RetryIntent(),
+    LayoutKey(LogicalKeyboardKey.keyR, PhysicalKeyboardKey.keyR, control: true):
+        _TypingRetryIntent(),
+  };
+
+  /// Marks [child] as the rail, where Tab starts (the rail, then the page,
+  /// docs/DESKTOP.md K4). Outside [DesktopKeys], or off desktop, [child].
+  static Widget rail({required Widget child}) => Builder(
+    builder: (context) {
+      final node = context
+          .dependOnInheritedWidgetOfExactType<_RailScope>()
+          ?.node;
+      if (node == null) return child;
+      return Focus(focusNode: node, skipTraversal: true, child: child);
+    },
+  );
+
+  /// Whether a text field has the focus.
+  static bool get typing {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null) return false;
+    return context.widget is EditableText ||
+        context.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  @override
+  State<DesktopKeys> createState() => _DesktopKeysState();
+}
+
+class _DesktopKeysState extends State<DesktopKeys> {
+  final _rail = FocusNode(debugLabel: 'rail', skipTraversal: true);
+
+  /// Inside the tabs, under the keys: the focus when nothing else has it.
+  final _anchor = FocusNode(debugLabel: 'tabs', skipTraversal: true);
+
+  /// Nothing to start from: a page or tab, not one of its items.
+  bool get _nothingFocused {
+    final focus = FocusManager.instance.primaryFocus;
+    return focus == null || focus is FocusScopeNode || focus.skipTraversal;
+  }
+
+  FocusNode? get _firstRailTab => _rail.traversalDescendants.firstOrNull;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!isDesktop) return;
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTouch;
+    HardwareKeyboard.instance.addHandler(_onKey);
+    FocusManager.instance.addListener(_onFocus);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+  }
+
+  @override
+  void dispose() {
+    _rail.dispose();
+    _anchor.dispose();
+    if (isDesktop) {
+      FocusManager.instance.removeListener(_onFocus);
+      HardwareKeyboard.instance.removeHandler(_onKey);
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic;
+    }
+    super.dispose();
+  }
+
+  /// Showing a tab again hides the one before, and the focus in it falls
+  /// to the page around the tabs, above the keys: none would work. Back
+  /// inside, then. A dialog or the player takes the focus elsewhere, not
+  /// above, and keeps it.
+  void _onFocus() {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus == null || !_anchor.ancestors.contains(focus)) return;
+    scheduleMicrotask(() {
+      if (mounted && FocusManager.instance.primaryFocus == focus) {
+        _anchor.requestFocus();
+      }
+    });
+  }
+
+  /// A key press (not Shift or Ctrl alone): the keyboard's rings show.
+  bool _onKey(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        !_modifiers.contains(
+          event.logicalKey.synonyms.firstOrNull ?? event.logicalKey,
+        )) {
+      _set(FocusHighlightStrategy.alwaysTraditional);
+    }
+    return false;
+  }
+
+  /// A click or a touch: they hide.
+  void _onPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _set(FocusHighlightStrategy.alwaysTouch);
+  }
+
+  void _set(FocusHighlightStrategy strategy) {
+    if (FocusManager.instance.highlightStrategy != strategy) {
+      FocusManager.instance.highlightStrategy = strategy;
+    }
+  }
+
+  static final _modifiers = {
+    LogicalKeyboardKey.shift,
+    LogicalKeyboardKey.control,
+    LogicalKeyboardKey.alt,
+    LogicalKeyboardKey.meta,
+  };
+
+  bool get typing => DesktopKeys.typing;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = widget.child;
+    final onBack = widget.onBack;
+    final onSearch = widget.onSearch;
+    final onTab = widget.onTab;
+    if (!isDesktop) return child;
+    return Shortcuts(
+      shortcuts: DesktopKeys.shortcuts,
+      child: Actions(
+        actions: {
+          GoBackIntent: _Action<GoBackIntent>((intent) {
+            if (intent.escape && typing) {
+              FocusManager.instance.primaryFocus?.unfocus();
+            } else {
+              onBack();
+            }
+          }),
+          OpenSearchIntent: _Action<OpenSearchIntent>(
+            (_) => onSearch(),
+            enabled: (intent) => !(intent.slash && typing),
+          ),
+          OpenTabIntent: _Action<OpenTabIntent>(
+            (intent) => onTab(intent.index),
+          ),
+          _StartAtRailIntent: _Action<_StartAtRailIntent>(
+            (_) => _firstRailTab?.requestFocus(),
+            enabled: (_) => _nothingFocused && _firstRailTab != null,
+          ),
+          // Nothing to try again: the key goes on (to a text field).
+          RetryIntent: _Action<RetryIntent>(
+            (_) => ErrorView.retryVisible(),
+            enabled: (_) => ErrorView.anyVisible,
+          ),
+          _TypingRetryIntent: _Action<_TypingRetryIntent>(
+            (_) => ErrorView.retryVisible(),
+            enabled: (_) => !typing && ErrorView.anyVisible,
+          ),
+        },
+        // Something in the tabs has the focus from the start, so the keys
+        // work before anything was clicked.
+        child: _RailScope(
+          node: _rail,
+          child: Focus(focusNode: _anchor, autofocus: true, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ctrl+R: as F5, but never while typing (Ctrl+R is no text command, but a
+/// reflex there must not reload the page under the text).
+class _TypingRetryIntent extends Intent {
+  const _TypingRetryIntent();
+}
+
+class _Action<T extends Intent> extends Action<T> {
+  _Action(this._onInvoke, {bool Function(T intent)? enabled})
+    : _enabled = enabled ?? _always;
+
+  final void Function(T intent) _onInvoke;
+  final bool Function(T intent) _enabled;
+
+  static bool _always(Intent _) => true;
+
+  @override
+  bool isEnabled(T intent) => _enabled(intent);
+
+  @override
+  Object? invoke(T intent) {
+    _onInvoke(intent);
+    return null;
+  }
+}
+
+class _RailScope extends InheritedWidget {
+  const _RailScope({required this.node, required super.child});
+
+  final FocusNode node;
+
+  @override
+  bool updateShouldNotify(_RailScope old) => node != old.node;
+}
