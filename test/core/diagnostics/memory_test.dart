@@ -1,5 +1,8 @@
 // The memory readings and their lines in the flight recorder
 // (docs/MEMORY.md §4).
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/diagnostics/memory.dart';
 import 'package:fake_async/fake_async.dart';
@@ -44,6 +47,41 @@ void main() {
     );
   });
 
+  test("Windows' counters: private bytes, and the private working set", () {
+    ByteData counters(int size) {
+      final data = ByteData(size)
+        ..setUint32(0, size, Endian.little)
+        ..setUint64(8, 999 << 20, Endian.little) // PeakWorkingSetSize
+        ..setUint64(72, 610 << 20, Endian.little); // PrivateUsage
+      if (size >= countersEx2Size) {
+        data.setUint64(80, 420 << 20, Endian.little); // PrivateWorkingSetSize
+      }
+      return data;
+    }
+
+    expect(parseProcessMemoryCounters(counters(countersEx2Size)), (
+      privateBytes: 610 << 20,
+      privateWorkingSet: 420 << 20,
+    ));
+    // Before Windows 10 21H2: no private working set.
+    expect(parseProcessMemoryCounters(counters(countersExSize)), (
+      privateBytes: 610 << 20,
+      privateWorkingSet: null,
+    ));
+  });
+
+  test(
+    'on Windows a reading has private bytes and the private working set',
+    () async {
+      final sample = await readMemory();
+      expect(sample.privateBytes, greaterThan(10 << 20));
+      expect(sample.anonymous, greaterThan(10 << 20));
+      expect(sample.anonymous, lessThanOrEqualTo(sample.rss));
+      expect(sample.toJson()['private_mb'], isA<int>());
+    },
+    skip: !Platform.isWindows,
+  );
+
   test('a sample in whole MB, the parts a platform lacks left out', () {
     final json = const MemorySample(
       rss: 850 << 20,
@@ -55,6 +93,7 @@ void main() {
     expect(json['rss_mb'], 850);
     expect(json['images_mb'], 40);
     expect(json.containsKey('anon_mb'), isFalse);
+    expect(json.containsKey('private_mb'), isFalse);
     expect(json.containsKey('android_mb'), isFalse);
   });
 

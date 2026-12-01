@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:ffi' as ffi;
 import 'dart:io';
+
+import 'package:ffi/ffi.dart' show calloc;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
@@ -20,6 +23,7 @@ class MemorySample {
     this.liveImages,
     this.anonymous,
     this.fileBacked,
+    this.privateBytes,
     this.android = const {},
   });
 
@@ -29,9 +33,17 @@ class MemorySample {
 
   /// Linux and Android (`/proc/self/smaps_rollup`): the resident memory
   /// that no file backs (allocations: heaps, buffers, decoded frames), and
-  /// the part that maps files (code, fonts, the disk cache).
+  /// the part that maps files (code, fonts, the disk cache). On Windows
+  /// [anonymous] is the private working set (what Task Manager's Memory
+  /// column shows): resident pages no other process shares, so not the
+  /// libraries' code. Its file-backed part isn't split out there.
   final int? anonymous;
   final int? fileBacked;
+
+  /// Windows: private bytes (`PrivateUsage`), the memory the app has
+  /// committed for itself, resident or paged out. A leak shows here even
+  /// when Windows trims the working set.
+  final int? privateBytes;
 
   /// Flutter's decoded image cache: its bytes, its images, and the images
   /// on screen (which stay even past the cache's limit). `null` before
@@ -58,6 +70,7 @@ class MemorySample {
     'max_rss_mb': _mb(maxRss),
     'anon_mb': ?_mbOrNull(anonymous),
     'file_mb': ?_mbOrNull(fileBacked),
+    'private_mb': ?_mbOrNull(privateBytes),
     'images_mb': ?_mbOrNull(imageBytes),
     'images': ?images,
     'live_images': ?liveImages,
@@ -91,6 +104,7 @@ MemorySample readMemoryNow() {
 /// every frame.
 Future<MemorySample> readMemory() async {
   final now = readMemoryNow();
+  final windows = Platform.isWindows ? _windowsMemory() : null;
   Map<String, int>? rollup;
   if (Platform.isLinux || isAndroid) {
     try {
@@ -107,7 +121,8 @@ Future<MemorySample> readMemory() async {
     imageBytes: now.imageBytes,
     images: now.images,
     liveImages: now.liveImages,
-    anonymous: rollup?['Anonymous'],
+    anonymous: rollup?['Anonymous'] ?? windows?.privateWorkingSet,
+    privateBytes: windows?.privateBytes,
     fileBacked: rollup == null
         ? null
         : (rollup['Rss'] ?? 0) - (rollup['Anonymous'] ?? 0),
@@ -124,6 +139,71 @@ Map<String, int> parseSmapsRollup(String text) {
     sizes[match[1]!] = int.parse(match[2]!) * 1024;
   }
   return sizes;
+}
+
+/// Windows' counters for this process (`PROCESS_MEMORY_COUNTERS_EX2`,
+/// Windows 10 21H2 and later; `_EX`, without the private working set,
+/// before). `null` when neither answers. One system call: cheap.
+({int privateBytes, int? privateWorkingSet})? _windowsMemory() {
+  final get = _getProcessMemoryInfo;
+  if (get == null) return null;
+  final counters = calloc<ffi.Uint8>(countersEx2Size);
+  try {
+    for (final size in const [countersEx2Size, countersExSize]) {
+      counters.cast<ffi.Uint32>().value = size;
+      if (get(_currentProcess, counters, size) != 0) {
+        return parseProcessMemoryCounters(
+          ByteData.sublistView(counters.asTypedList(size)),
+        );
+      }
+    }
+    return null;
+  } on Object {
+    return null;
+  } finally {
+    calloc.free(counters);
+  }
+}
+
+/// `GetCurrentProcess()`: a pseudo handle that needs no closing.
+const _currentProcess = -1;
+
+/// The sizes of `PROCESS_MEMORY_COUNTERS_EX2` and `_EX` on 64-bit Windows
+/// (`_EX2` since Windows 10 21H2).
+@visibleForTesting
+const countersEx2Size = 96;
+@visibleForTesting
+const countersExSize = 80;
+
+/// `K32GetProcessMemoryInfo` (kernel32 since Windows 7, so no psapi.dll).
+final int Function(int, ffi.Pointer<ffi.Uint8>, int)? _getProcessMemoryInfo =
+    () {
+      if (!Platform.isWindows) return null;
+      try {
+        return ffi.DynamicLibrary.open('kernel32.dll').lookupFunction<
+          ffi.Int32 Function(ffi.IntPtr, ffi.Pointer<ffi.Uint8>, ffi.Uint32),
+          int Function(int, ffi.Pointer<ffi.Uint8>, int)
+        >('K32GetProcessMemoryInfo', isLeaf: true);
+      } on Object {
+        return null;
+      }
+    }();
+
+/// Private bytes (`PrivateUsage`, offset 72) and the private working set
+/// (offset 80) of 64-bit Windows' `PROCESS_MEMORY_COUNTERS_EX2`. Its first
+/// field says which struct Windows filled: 96 bytes with the private
+/// working set, 80 (`_EX`) without it.
+({int privateBytes, int? privateWorkingSet}) parseProcessMemoryCounters(
+  ByteData counters,
+) {
+  final size = counters.getUint32(0, Endian.little);
+  return (
+    privateBytes: counters.getUint64(72, Endian.little),
+    privateWorkingSet:
+        size >= countersEx2Size && counters.lengthInBytes >= countersEx2Size
+        ? counters.getUint64(80, Endian.little)
+        : null,
+  );
 }
 
 /// MainActivity's platform channel (also in `storage_space.dart`).
