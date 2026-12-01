@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../app/layout_key.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
@@ -547,8 +548,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         unawaited(_controller.seekBy(Duration(seconds: seconds)));
     return {
       const SingleActivator(LogicalKeyboardKey.space): key(_togglePlay),
-      const _KeyActivator(LogicalKeyboardKey.keyK, PhysicalKeyboardKey.keyK):
-          key(_togglePlay),
+      const LayoutKey(LogicalKeyboardKey.keyK, PhysicalKeyboardKey.keyK): key(
+        _togglePlay,
+      ),
       const SingleActivator(LogicalKeyboardKey.arrowLeft): key(
         () => seekBy(-10),
       ),
@@ -567,38 +569,41 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       const SingleActivator(LogicalKeyboardKey.arrowDown): key(
         () => _volumeBy(-5),
       ),
-      const _KeyActivator(
-        LogicalKeyboardKey.keyM,
-        PhysicalKeyboardKey.keyM,
-      ): key(() async {
-        await _controller.toggleMute();
-        _showVolume();
-      }),
+      const LayoutKey(LogicalKeyboardKey.keyM, PhysicalKeyboardKey.keyM): key(
+        () async {
+          await _controller.toggleMute();
+          _showVolume();
+        },
+      ),
       if (isDesktop)
-        const _KeyActivator(LogicalKeyboardKey.keyF, PhysicalKeyboardKey.keyF):
-            key(_toggleFullScreen),
-      const _KeyActivator(LogicalKeyboardKey.keyC, PhysicalKeyboardKey.keyC):
-          key(() => unawaited(_controller.nextSubtitle())),
-      const _KeyActivator(
+        const LayoutKey(LogicalKeyboardKey.keyF, PhysicalKeyboardKey.keyF): key(
+          _toggleFullScreen,
+        ),
+      const LayoutKey(LogicalKeyboardKey.keyC, PhysicalKeyboardKey.keyC): key(
+        () => unawaited(_controller.nextSubtitle()),
+      ),
+      const LayoutKey(
         LogicalKeyboardKey.bracketLeft,
         PhysicalKeyboardKey.bracketLeft,
       ): key(
         () => _speedStep(-1),
       ),
-      const _KeyActivator(
+      const LayoutKey(
         LogicalKeyboardKey.bracketRight,
         PhysicalKeyboardKey.bracketRight,
       ): key(
         () => _speedStep(1),
       ),
       for (final (i, (logical, physical)) in _digits.indexed)
-        _KeyActivator(logical, physical): key(
+        LayoutKey(logical, physical): key(
           () => unawaited(_controller.seekToTenth(i)),
         ),
-      const _KeyActivator(LogicalKeyboardKey.keyS, PhysicalKeyboardKey.keyS):
-          key(() => unawaited(_controller.skipIntro())),
-      const _KeyActivator(LogicalKeyboardKey.keyN, PhysicalKeyboardKey.keyN):
-          key(() => unawaited(_controller.playNext())),
+      const LayoutKey(LogicalKeyboardKey.keyS, PhysicalKeyboardKey.keyS): key(
+        () => unawaited(_controller.skipIntro()),
+      ),
+      const LayoutKey(LogicalKeyboardKey.keyN, PhysicalKeyboardKey.keyN): key(
+        () => unawaited(_controller.playNext()),
+      ),
       const SingleActivator(LogicalKeyboardKey.escape): _escape,
     };
   }
@@ -1059,32 +1064,4 @@ class _Failure extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Matches [logical] on any layout, and falls back to [physical] when a
-/// non-Latin keyboard layout (such as Arabic on Windows) maps the key to a
-/// non-ASCII Unicode character.
-class _KeyActivator extends ShortcutActivator {
-  const _KeyActivator(this.logical, this.physical);
-
-  final LogicalKeyboardKey logical;
-  final PhysicalKeyboardKey physical;
-
-  @override
-  bool accepts(KeyEvent event, HardwareKeyboard state) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
-    if (state.isControlPressed ||
-        state.isAltPressed ||
-        state.isMetaPressed ||
-        state.isShiftPressed) {
-      return false;
-    }
-    if (event.logicalKey == logical) return true;
-    final id = event.logicalKey.keyId;
-    final isNonLatinChar = id > 0x7F && id <= 0x10FFFF;
-    return isNonLatinChar && event.physicalKey == physical;
-  }
-
-  @override
-  String debugDescribeKeys() => logical.keyLabel;
 }
