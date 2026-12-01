@@ -35,6 +35,14 @@ Asked one by one:
 8. **Windows: checked after each step.** CI's Windows tests run at the end of each step, and K2, K3 and K5 are also tried by hand on Windows. *(2026-12-01: deferred until the owner has a Windows PC; the checks wait in §8.3 and are done together.)*
 9. **Sign-off: screenshots first.** K1 styles a few components and shows the owner hover and press screenshots (Linux, English and Arabic). K2 rolls the states out to every screen only after the owner's OK.
 
+The right-click menus, asked one by one (2026-12-01, K5):
+
+10. **A series poster's Play does what Details' Play does:** resume the episode you were on, or the next one after a finished episode, else S1E1. It loads the episode list first.
+11. **No Download on a series poster.** Series posters get Open, Play and Favorite; episodes and seasons download from Details (and an episode row's own right-click offers Download).
+12. **Downloads rows: the same actions, at the pointer.** On desktop a right-click shows the choices of today's download dialog as the pointer menu. The "…" button and a phone's long press keep the dialog.
+13. **Continue cards: Play, Open, Remove.** A right-click on a Continue card (Home's row and Library) offers Play (as a click on Home does), Open (the title's Details) and Remove from Continue watching.
+14. **The hero banner gets the poster menu:** Open, Play (what the banner's own Play does: a series' linked episode), Favorite, and Download for a movie.
+
 ## 3. The rules (what must always be true)
 
 1. **Everything clickable shows the click cursor** (`SystemMouseCursors.click`) on desktop, and nothing that isn't clickable does. Text fields show the text cursor. A test checks it (§6).
@@ -114,7 +122,7 @@ New constants in `MarqueeSpace`: `measure` (~70 characters of `body`) and `readi
 
 ### 5.7 Right-click (K5)
 
-`Pressable.onSecondaryTap` opens a small menu (`MenuAnchor`, `booth` panel, radius 16, rows in the §4 list-row style) at the pointer. Posters: Open, Play, Add to favorites / Remove from favorites, Download. Episodes: Play, Download. Every label is in the ARB files, and it works in RTL. Desktop only; a long-press on phones stays as it is.
+`Pressable.onSecondaryTap` opens a small menu (`MenuAnchor`, `booth` panel, radius 16, rows in the §4 list-row style) at the pointer. Posters: Open, Play, Add to favorites / Remove from favorites, Download (movies only, decision 11). Episodes: Play, Download. Continue cards: Play, Open, Remove from Continue watching (decision 13). Download rows: their dialog's actions (decision 12). The hero: a poster's (decision 14). Every label is in the ARB files, and it works in RTL. Desktop only; a long-press on phones stays as it is.
 
 ## 6. Tests
 
