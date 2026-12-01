@@ -312,6 +312,43 @@ void main() {
       expect(beside.maxLines, 2);
     });
 
+    test('a two-line title grows to fill the column, up to 1.4×', () {
+      // At full size its balanced lines used part of the column and it
+      // looked small next to one-line titles (the owner, 2026-12-01).
+      const t = 'BEST PANCAKES IN THE COUNTY';
+      final grown = fitHeroTitle(
+        title: t,
+        style: style,
+        maxWidth: 656,
+        textScaler: TextScaler.noScaling,
+        textDirection: TextDirection.ltr,
+        steps: heroTitleStepsBeside,
+        growTwoLines: heroTwoLineGrowth,
+      );
+      expect(grown.maxLines, 2);
+      expect(grown.style.fontSize, greaterThan(base * 1.6));
+      expect(
+        grown.style.fontSize,
+        lessThanOrEqualTo(base * 1.6 * heroTwoLineGrowth),
+      );
+      // Its lines now fill the column (within a few pixels).
+      expect(grown.width, greaterThan(656 - 16));
+      // A wide column: the growth stops at 1.4×.
+      final capped = fitHeroTitle(
+        title: t,
+        style: style,
+        maxWidth: 2000,
+        textScaler: TextScaler.noScaling,
+        textDirection: TextDirection.ltr,
+        steps: const [(1, 2)],
+        growTwoLines: heroTwoLineGrowth,
+      );
+      expect(
+        capped.style.fontSize,
+        (base * 1.6 * heroTwoLineGrowth).floorToDouble(),
+      );
+    });
+
     test('a title that fits one line at 85 % stays on one line', () {
       const t = 'DUNE: PART TWO';
       final f = fit(t, heroTitleStepsBeside);

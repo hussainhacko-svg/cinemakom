@@ -584,6 +584,7 @@ class _HeroText extends StatelessWidget {
           title: arabicTitle ? title : title.toUpperCase(),
           style: grown(text.heroTitleFor(title), scale),
           steps: beside ? heroTitleStepsBeside : heroTitleSteps,
+          growTwoLines: beside ? heroTwoLineGrowth : 1,
         ),
         if (meta.isNotEmpty) ...[
           SizedBox(height: 6 * small),

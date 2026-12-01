@@ -50,12 +50,21 @@ const heroTitleStepsBeside = <(double, int)>[
   (0.42, 3),
 ];
 
+/// How much a two-line title may grow beside the banner to fill its column
+/// ([fitHeroTitle]'s `growTwoLines`).
+const heroTwoLineGrowth = 1.4;
+
 /// Picks the biggest of [steps] at which [title] fits in [maxWidth] without
 /// an ellipsis and without breaking a word in half, then balances two-line
 /// titles so both lines are about the same length.
 ///
 /// [style] must be the style the text is really drawn with (the default
 /// text style merged in), or the measure and the render disagree.
+///
+/// With [growTwoLines] above 1, a title set on two lines at full size grows,
+/// up to that many times, until its lines fill [maxWidth]: beside the
+/// banner a one-line title fills the column, and a two-line one at the same
+/// size used only part of it and looked small (the owner, 2026-12-01).
 HeroTitleFit fitHeroTitle({
   required String title,
   required TextStyle style,
@@ -63,6 +72,7 @@ HeroTitleFit fitHeroTitle({
   required TextScaler textScaler,
   required TextDirection textDirection,
   List<(double, int)> steps = heroTitleSteps,
+  double growTwoLines = 1,
 }) {
   // A pixel to spare, so a measured fit never rounds into an ellipsis.
   final width = maxWidth - 1;
@@ -82,13 +92,39 @@ HeroTitleFit fitHeroTitle({
     return ok;
   }
 
+  bool twoLinesAt(double size) {
+    final s = style.copyWith(fontSize: size);
+    return fitsAt(s, 2, width) &&
+        _wordsWithin(title, s, width, textDirection, textScaler);
+  }
+
   for (final (scale, lines) in steps) {
-    final s = scale == 1 ? style : style.copyWith(fontSize: base * scale);
+    var s = scale == 1 ? style : style.copyWith(fontSize: base * scale);
     if (!fitsAt(s, lines, width)) continue;
     if (lines == 1) {
       return HeroTitleFit(style: s, maxLines: 1, width: maxWidth, fits: true);
     }
     if (!_wordsWithin(title, s, width, textDirection, textScaler)) continue;
+    if (lines == 2 && scale == 1 && growTwoLines > 1) {
+      // The biggest size, up to [growTwoLines], still on two lines.
+      var lo = base, hi = base * growTwoLines;
+      if (twoLinesAt(hi)) {
+        lo = hi;
+      } else {
+        for (var i = 0; i < 10; i++) {
+          final mid = (lo + hi) / 2;
+          if (twoLinesAt(mid)) {
+            lo = mid;
+          } else {
+            hi = mid;
+          }
+        }
+      }
+      // Whole pixels, so a title doesn't change size by a hair between
+      // windows a pixel apart.
+      final size = lo.floorToDouble() < base ? base : lo.floorToDouble();
+      if (size != base) s = style.copyWith(fontSize: size);
+    }
     // Balance: the narrowest width that still fits in that many lines.
     var lo = width / lines, hi = width;
     for (var i = 0; i < 12; i++) {
@@ -152,6 +188,7 @@ class HeroTitle extends StatefulWidget {
     required this.title,
     required this.style,
     this.steps = heroTitleSteps,
+    this.growTwoLines = 1,
   });
 
   final String title;
@@ -159,6 +196,9 @@ class HeroTitle extends StatefulWidget {
 
   /// [heroTitleSteps], or [heroTitleStepsBeside] beside the banner.
   final List<(double, int)> steps;
+
+  /// 1, or [heroTwoLineGrowth] beside the banner ([fitHeroTitle]).
+  final double growTwoLines;
 
   @override
   State<HeroTitle> createState() => _HeroTitleState();
@@ -181,6 +221,7 @@ class _HeroTitleState extends State<HeroTitle> {
         scaler,
         direction,
         widget.steps,
+        widget.growTwoLines,
       );
       if (key != _key) {
         _key = key;
@@ -191,6 +232,7 @@ class _HeroTitleState extends State<HeroTitle> {
           textScaler: scaler,
           textDirection: direction,
           steps: widget.steps,
+          growTwoLines: widget.growTwoLines,
         );
       }
       final fit = _fit!;
