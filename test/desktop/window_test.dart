@@ -469,6 +469,62 @@ void main() {
     expect(WindowPlacement.decode(p.encode()), p);
   }, variant: _desktop);
 
+  testWidgets('on a tiling compositor the maximised flag is ignored', (
+    tester,
+  ) async {
+    // Hyprland says every window is maximised, tiled or floating.
+    final store = _storeWith(
+      const WindowPlacement(size: Size(1100, 700), maximized: true),
+    );
+    final window = _FakeWindow()..isMaximized = true;
+    final memory =
+        WindowMemory(window, store, positions: false, maximizes: false)
+          ..restore()
+          ..start();
+    expect(window.contentSize, const Size(1100, 700));
+    // It doesn't ask to be maximised (the fake would stay so anyway).
+    expect(_saved(store)!.maximized, isTrue, reason: 'nothing saved yet');
+    window.change(size: const Size(1000, 650));
+    await tester.pump(const Duration(seconds: 1));
+    expect(_saved(store), const WindowPlacement(size: Size(1000, 650)));
+    memory.stop();
+
+    final next = _FakeWindow();
+    WindowMemory(next, store, positions: false, maximizes: false).restore();
+    expect(next.isMaximized, isFalse);
+    expect(next.contentSize, const Size(1000, 650));
+
+    // A placement saved elsewhere as maximised doesn't maximise it here.
+    final elsewhere = _FakeWindow();
+    WindowMemory(
+      elsewhere,
+      _storeWith(const WindowPlacement(size: Size(900, 600), maximized: true)),
+      positions: false,
+      maximizes: false,
+    ).restore();
+    expect(elsewhere.isMaximized, isFalse);
+  }, variant: _desktop);
+
+  testWidgets('which compositors are tiling ones', (tester) async {
+    const hypr = {
+      'WAYLAND_DISPLAY': 'wayland-1',
+      'HYPRLAND_INSTANCE_SIGNATURE': 'abc',
+    };
+    expect(onTilingCompositor(hypr), !_windows);
+    expect(
+      onTilingCompositor({'WAYLAND_DISPLAY': 'wayland-1', 'SWAYSOCK': '/s'}),
+      !_windows,
+    );
+    expect(
+      onTilingCompositor({'WAYLAND_DISPLAY': 'wayland-1', 'NIRI_SOCKET': '/n'}),
+      !_windows,
+    );
+    // KDE and GNOME: no.
+    expect(onTilingCompositor({'WAYLAND_DISPLAY': 'wayland-0'}), isFalse);
+    // An X11 window under Hyprland (XWayland): not a Wayland one.
+    expect(onTilingCompositor({...hypr, 'GDK_BACKEND': 'x11'}), isFalse);
+  }, variant: _desktop);
+
   test("GDK's choice of Wayland or X11", () {
     expect(onWayland({'WAYLAND_DISPLAY': 'wayland-0'}), isTrue);
     expect(onWayland({'DISPLAY': ':0'}), isFalse);

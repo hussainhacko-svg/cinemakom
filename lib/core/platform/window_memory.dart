@@ -123,6 +123,7 @@ class WindowMemory {
     this.window,
     this.store, {
     required this.positions,
+    this.maximizes = true,
     this.debounce = const Duration(milliseconds: 400),
   });
 
@@ -132,6 +133,12 @@ class WindowMemory {
   /// Whether a position can come back: X11 and Windows. Wayland doesn't let
   /// an app place its window; the compositor does.
   final bool positions;
+
+  /// Whether the maximised state means anything: not on a tiling Wayland
+  /// compositor (Hyprland, Sway, niri), which reports every window as
+  /// maximised, tiled or floating (docs/DESKTOP.md §8.6). There the real
+  /// size is saved, and the window is never maximised.
+  final bool maximizes;
   final Duration debounce;
 
   /// About 800 × 560 dp (decision 7).
@@ -171,14 +178,17 @@ class WindowMemory {
     if (position != null && !_onADisplay(position, fitted)) {
       // That monitor is gone (or the position was garbage).
       logEvent('window', 'saved position is off every display: centred');
-      placed = WindowPlacement(size: defaultSize, maximized: saved.maximized);
+      placed = WindowPlacement(
+        size: defaultSize,
+        maximized: maximizes && saved.maximized,
+      );
       window.contentSize = defaultSize;
       window.center();
     } else {
       placed = WindowPlacement(
         size: fitted,
         position: position,
-        maximized: saved.maximized,
+        maximized: maximizes && saved.maximized,
       );
       window.contentSize = fitted;
       if (position != null) {
@@ -229,7 +239,7 @@ class WindowMemory {
     if (window.isFullScreen || window.isMinimized) return;
     final last = _last;
     final WindowPlacement now;
-    if (window.isMaximized) {
+    if (maximizes && window.isMaximized) {
       now = WindowPlacement(
         size: last?.size ?? defaultSize,
         position: positions ? last?.position : null,
@@ -299,3 +309,15 @@ bool onWayland(Map<String, String> env) {
 /// §5.6): on Windows and X11, not on Wayland. [env] is the environment.
 bool windowPositionsComeBack(Map<String, String> env) =>
     !(isLinux && onWayland(env));
+
+/// Whether this Linux session runs a tiling Wayland compositor, from the
+/// sockets they announce ([env] is the environment): Hyprland, Sway and
+/// niri tell every window it is maximised (docs/DESKTOP.md §8.6).
+bool onTilingCompositor(Map<String, String> env) =>
+    isLinux &&
+    onWayland(env) &&
+    [
+      'HYPRLAND_INSTANCE_SIGNATURE',
+      'SWAYSOCK',
+      'NIRI_SOCKET',
+    ].any((k) => (env[k] ?? '').isNotEmpty);

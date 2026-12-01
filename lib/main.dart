@@ -90,6 +90,7 @@ void rememberWindow(PreferenceStore store) {
       window,
       store,
       positions: windowPositionsComeBack(Platform.environment),
+      maximizes: !onTilingCompositor(Platform.environment),
     )..restore();
     // The runners show the window with the first frame.
     unawaited(
