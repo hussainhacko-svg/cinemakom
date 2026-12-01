@@ -259,6 +259,67 @@ void main() {
       await mouse.up();
     });
 
+    testWidgets(
+      'settings rows round only the group\'s own corners (hover, press, '
+      'ripple and ring)',
+      (tester) async {
+        await _pump(
+          tester,
+          SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SettingsGroup(
+                  title: 'Playback',
+                  rows: [
+                    for (final label in ['First', 'Middle', 'Last'])
+                      SettingsRow(label: label, onTap: () {}),
+                  ],
+                ),
+                SettingsGroup(
+                  title: 'General',
+                  rows: [SettingsRow(label: 'Alone', onTap: () {})],
+                ),
+              ],
+            ),
+          ),
+        );
+        BorderRadius layer(String label) => tester
+            .widget<StateLayer>(
+              find.ancestor(
+                of: find.text(label),
+                matching: find.byType(StateLayer),
+              ),
+            )
+            .borderRadius;
+        BorderRadius? ink(String label) => tester
+            .widget<InkWell>(
+              find.ancestor(
+                of: find.text(label),
+                matching: find.byType(InkWell),
+              ),
+            )
+            .borderRadius;
+        const r = MarqueeRadius.card;
+        const expected = {
+          'First': BorderRadius.vertical(top: r),
+          'Middle': BorderRadius.zero,
+          'Last': BorderRadius.vertical(bottom: r),
+          'Alone': BorderRadius.all(r),
+        };
+        for (final MapEntry(key: label, value: corners) in expected.entries) {
+          expect(layer(label), corners, reason: label);
+          expect(ink(label), corners, reason: label);
+        }
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.linux,
+        TargetPlatform.windows,
+        TargetPlatform.android,
+      }),
+    );
+
     _desktopTest('chip: one border, cream hovered, bulb for the keyboard', (
       tester,
     ) async {

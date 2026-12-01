@@ -43,7 +43,10 @@ class SettingsGroup extends StatelessWidget {
             children: [
               for (var i = 0; i < rows.length; i++) ...[
                 if (i > 0) const Divider(),
-                rows[i],
+                _RowCorners(
+                  corners: SettingsGroup.cornersAt(i, rows.length),
+                  child: rows[i],
+                ),
               ],
             ],
           ),
@@ -51,6 +54,25 @@ class SettingsGroup extends StatelessWidget {
       ],
     );
   }
+
+  /// The corners of row [index] of [count]: only the group's own corners
+  /// are round. A row's hover, press, ripple and focus ring fill it to the
+  /// group's edges and dividers, so rounding every row's corners showed
+  /// notches against the dividers between rows.
+  static BorderRadius cornersAt(int index, int count) => BorderRadius.vertical(
+    top: index == 0 ? MarqueeRadius.card : Radius.zero,
+    bottom: index == count - 1 ? MarqueeRadius.card : Radius.zero,
+  );
+}
+
+/// Tells a [SettingsRow] its corners in a [SettingsGroup].
+class _RowCorners extends InheritedWidget {
+  const _RowCorners({required this.corners, required super.child});
+
+  final BorderRadius corners;
+
+  @override
+  bool updateShouldNotify(_RowCorners old) => corners != old.corners;
 }
 
 /// A 56-tall row: label at the start, value and chevron at the end.
@@ -70,11 +92,16 @@ class SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = MarqueeText.of(context);
     final value = this.value;
+    // A row by itself (outside a group) is a card of its own.
+    final corners =
+        context.dependOnInheritedWidgetOfExactType<_RowCorners>()?.corners ??
+        const BorderRadius.all(MarqueeRadius.card);
     return Pressable(
       onTap: onTap,
-      borderRadius: const BorderRadius.all(MarqueeRadius.card),
+      borderRadius: corners,
       builder: (context, s) => StateLayer(
         states: s,
+        borderRadius: corners,
         constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
           padding: const EdgeInsetsDirectional.symmetric(
