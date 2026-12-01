@@ -39,6 +39,10 @@ SYSTEM = {
     'libXi.so.6',
     # graphics: the drivers' own (Mesa, NVIDIA)
     'libEGL.so.1', 'libGL.so.1', 'libdrm.so.2',
+    # Wayland's client side: the Flutter engine asks for it since 3.50, and
+    # GTK 3's GDK already does (it talks to the compositor; libwayland-egl
+    # pairs with the drivers' EGL)
+    'libwayland-client.so.0', 'libwayland-egl.so.1',
     # sound and TLS (GnuTLS: its soname hasn't changed since 2015, while
     # OpenSSL 3 is already gone from Fedora 45's default install)
     'libasound.so.2', 'libpulse.so.0', 'libgnutls.so.30',

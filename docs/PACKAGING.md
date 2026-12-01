@@ -151,7 +151,8 @@ release. So:
   (`SYSTEM`):
   - glibc and the compiler runtime.
   - GTK 3 and what it's built on (GLib, Pango, Cairo, HarfBuzz, FreeType,
-    Fontconfig, FriBidi, X11).
+    Fontconfig, FriBidi, X11, and Wayland's client libraries, which the
+    Flutter engine also asks for since 3.50).
   - The GPU's libraries: libGL, EGL, libdrm and the VA-API drivers. They
     must match the kernel and the GPU (Mesa or NVIDIA).
   - **GnuTLS** (FFmpeg's TLS for every stream), PulseAudio's client
