@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/app/theme/marquee_text.dart';
 import 'package:cinemakom/app/theme/marquee_theme.dart';
 import 'package:cinemakom/features/home/widgets/hero_title.dart';
+import 'package:cinemakom/features/home/widgets/home_hero.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -286,6 +288,83 @@ void main() {
       for (final t in _titles) {
         final p = await _pump(tester, t, 350, direction: TextDirection.rtl);
         check(tester, p, t, 350);
+      }
+    });
+  });
+
+  // Beside the banner (a wide window) a title's size came from its length,
+  // so short titles looked huge and long ones small, at random (the owner,
+  // 2026-12-01). Now every title is one size and only the lines vary.
+  group('beside the banner: one size, the lines vary', () {
+    // Titles too long for three lines at any sensible size: only these may
+    // be set smaller.
+    const extremes = {
+      'Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb',
+      'Supercalifragilisticexpialidocious',
+    };
+    // Content widths: 1280, 1440, 1920 and 2560 windows with the extended
+    // rail, and a 2560 monitor at 125 %.
+    for (final content in [952.0, 1112.0, 1592.0, 1720.0, 2232.0]) {
+      final column = content * 0.4 - MarqueeSpace.xxxl;
+      final size = heroTitleSizeFor(content);
+      HeroTitleFit fit(String title) {
+        final shown = _shown(title);
+        return fitHeroTitleBeside(
+          title: shown,
+          style: const MarqueeText(arabic: false)
+              .heroTitleFor(shown)
+              .copyWith(fontSize: size),
+          maxWidth: column,
+          textScaler: TextScaler.noScaling,
+          textDirection: TextDirection.ltr,
+        );
+      }
+
+      test('at ${content.round()} wide every title is $size px', () {
+        for (final t in _titles) {
+          final f = fit(t);
+          expect(f.maxLines, inInclusiveRange(1, heroTitleLinesBeside));
+          if (extremes.contains(t)) {
+            expect(
+              f.style.fontSize,
+              greaterThanOrEqualTo(
+                (size * heroTitleSmallestBeside).floorToDouble(),
+              ),
+              reason: t,
+            );
+          } else {
+            expect(f.style.fontSize, size, reason: t);
+            expect(f.fits, isTrue, reason: t);
+          }
+        }
+      });
+
+      test('at ${content.round()} wide a longer title takes more lines, '
+          'never a smaller size', () {
+        final short = fit('Tenet');
+        final two = fit('Best Pancakes in the County');
+        final long = fit('Detective Conan Movie 29: Highway no Datenshi');
+        expect(short.maxLines, 1);
+        expect(two.maxLines, greaterThanOrEqualTo(short.maxLines));
+        expect(long.maxLines, greaterThanOrEqualTo(two.maxLines));
+        expect(
+          {short.style.fontSize, two.style.fontSize, long.style.fontSize},
+          {size},
+        );
+      });
+    }
+
+    test('the size follows the banner: bigger windows, bigger titles', () {
+      final sizes = [
+        for (final c in [952.0, 1112.0, 1592.0, 1720.0, 2232.0])
+          heroTitleSizeFor(c),
+      ];
+      for (var i = 1; i < sizes.length; i++) {
+        expect(sizes[i], greaterThan(sizes[i - 1]));
+      }
+      // Whole pixels.
+      for (final s in sizes) {
+        expect(s, s.roundToDouble());
       }
     });
   });

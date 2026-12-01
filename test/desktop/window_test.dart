@@ -25,12 +25,22 @@ const _displays = [
 ];
 
 class _FakeWindow implements AppWindow {
-  _FakeWindow({this.forgetsEarlyMoves = false});
+  _FakeWindow({
+    this.forgetsEarlyMoves = false,
+    this.displays = _displays,
+    this.frameExtra = Size.zero,
+  });
 
   /// GTK on X11: a move asked for before the window maps is lost, and the
   /// window shows at (0, 0) (docs/DESKTOP.md §8.6).
   final bool forgetsEarlyMoves;
   bool shown = false;
+
+  @override
+  final List<Rect> displays;
+
+  @override
+  final Size frameExtra;
 
   @override
   Size contentSize = WindowMemory.defaultSize;
@@ -44,9 +54,6 @@ class _FakeWindow implements AppWindow {
   int centred = 0;
   int moved = 0;
   void Function(WindowChange)? listener;
-
-  @override
-  List<Rect> get displays => _displays;
 
   @override
   set position(Offset p) {
@@ -299,6 +306,101 @@ void main() {
     }
   }, variant: _desktop);
 
+  // The main display at 150 %: 1920 × 1080 is 1280 × 720 dp, with Windows'
+  // title bar and borders around the content (docs/DESKTOP.md §8.8).
+  // The owner's two monitors at 150 %: a bigger one (2560 × 1440) on the left.
+  const scaled = [
+    Rect.fromLTWH(0, 0, 1280, 720),
+    Rect.fromLTWH(-1707, -116, 1707, 960),
+  ];
+  const frame = Size(15, 37);
+
+  testWidgets('a window saved wholly on a display that no longer fits there '
+      '(a bigger scale) is moved inside it', (tester) async {
+    // Saved at 100 %: 1280 × 720 dp of content, centred on 1920 × 1080.
+    final store = _storeWith(
+      const WindowPlacement(
+        size: Size(1280, 720),
+        position: Offset(312, 160),
+        inside: true,
+      ),
+    );
+    final window = _FakeWindow(displays: scaled, frameExtra: frame);
+    _memory(window, store).restore();
+    // The content shrinks so the frame fits, and the frame is on screen.
+    expect(window.contentSize, const Size(1265, 683));
+    expect(window.position, Offset.zero);
+    expect(window.centred, 0);
+
+    // Only as far as it must: a smaller window keeps as much of its place.
+    final small = _FakeWindow(displays: scaled, frameExtra: frame);
+    _memory(
+      small,
+      _storeWith(
+        const WindowPlacement(
+          size: Size(900, 600),
+          position: Offset(500, 100),
+          inside: true,
+        ),
+      ),
+    ).restore();
+    expect(small.contentSize, const Size(900, 600));
+    expect(small.position, const Offset(1280 - 915, 720 - 637));
+  }, variant: _desktop);
+
+  testWidgets('a window left partly off screen keeps its place', (
+    tester,
+  ) async {
+    // Saved partly off screen, or by a version before "inside".
+    for (final p in [
+      const WindowPlacement(size: Size(1000, 600), position: Offset(800, 300)),
+      const WindowPlacement(size: Size(1000, 600), position: Offset(-500, 50)),
+    ]) {
+      final window = _FakeWindow(displays: scaled, frameExtra: frame);
+      _memory(window, _storeWith(p)).restore();
+      expect(window.position, p.position, reason: '$p');
+      expect(window.contentSize, p.size, reason: '$p');
+    }
+  }, variant: _desktop);
+
+  testWidgets('a save says whether the whole window is on one display', (
+    tester,
+  ) async {
+    final store = MemoryPreferenceStore();
+    final window = _FakeWindow(frameExtra: frame);
+    final memory = _memory(window, store)
+      ..restore()
+      ..start();
+    Future<bool?> saveAt(Offset at, {Size size = const Size(1000, 600)}) async {
+      window.change(at: at, size: size);
+      await tester.pump(const Duration(seconds: 1));
+      return _saved(store)?.inside;
+    }
+
+    expect(await saveAt(const Offset(100, 100)), isTrue);
+    // Snapped to the left edge: the invisible border sticks out 7 dp.
+    expect(await saveAt(const Offset(-7, 0)), isTrue);
+    expect(await saveAt(const Offset(1500, 100)), isFalse, reason: 'across');
+    expect(await saveAt(const Offset(-300, 100)), isFalse, reason: 'parked');
+    // Wholly on the second display.
+    expect(await saveAt(const Offset(2000, 200)), isTrue);
+    // The frame counts: the content fits above the panel, the borders don't.
+    expect(
+      await saveAt(const Offset(100, 420), size: const Size(1000, 600)),
+      isFalse,
+    );
+    memory.stop();
+  }, variant: _desktop);
+
+  testWidgets('the first run fits a small screen at a big scale', (
+    tester,
+  ) async {
+    final window = _FakeWindow(displays: scaled, frameExtra: frame);
+    _memory(window, MemoryPreferenceStore()).restore();
+    expect(window.contentSize, const Size(1265, 683));
+    expect(window.centred, 1);
+  }, variant: _desktop);
+
   testWidgets('a saved size is kept within the minimum and the biggest '
       'display', (tester) async {
     final big = _storeWith(
@@ -333,7 +435,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     expect(
       _saved(store),
-      const WindowPlacement(size: Size(1000, 640), position: Offset(190, 60)),
+      const WindowPlacement(
+        size: Size(1000, 640),
+        position: Offset(190, 60),
+        inside: true,
+      ),
     );
   }, variant: _desktop);
 
@@ -347,7 +453,11 @@ void main() {
     window.listener!(WindowChange.closing);
     expect(
       _saved(store),
-      const WindowPlacement(size: Size(900, 600), position: Offset(40, 40)),
+      const WindowPlacement(
+        size: Size(900, 600),
+        position: Offset(40, 40),
+        inside: true,
+      ),
     );
   }, variant: _desktop);
 
@@ -372,6 +482,7 @@ void main() {
         size: Size(1000, 700),
         position: Offset(200, 100),
         maximized: true,
+        inside: true,
       ),
     );
 
@@ -467,6 +578,17 @@ void main() {
       maximized: true,
     );
     expect(WindowPlacement.decode(p.encode()), p);
+    const q = WindowPlacement(
+      size: Size(900, 600),
+      position: Offset(10, 20),
+      inside: true,
+    );
+    expect(WindowPlacement.decode(q.encode()), q);
+    // A placement from before "inside" was saved isn't inside.
+    expect(
+      WindowPlacement.decode('{"w":900,"h":600,"x":10,"y":20,"max":false}'),
+      const WindowPlacement(size: Size(900, 600), position: Offset(10, 20)),
+    );
   }, variant: _desktop);
 
   testWidgets('on a tiling compositor the maximised flag is ignored', (

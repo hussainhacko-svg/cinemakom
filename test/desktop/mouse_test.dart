@@ -9,6 +9,7 @@ import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/app/widgets/media_row.dart';
 import 'package:cinemakom/app/widgets/poster_card.dart';
 import 'package:cinemakom/app/widgets/row_scroller.dart';
+import 'package:cinemakom/app/widgets/tab_page.dart';
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/download.dart';
@@ -403,6 +404,66 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(list.position.pixels, 100);
+    }, variant: _desktop);
+
+    for (final arabic in [false, true]) {
+      final name = arabic ? 'ar' : 'en';
+      testWidgets('Settings is centred, its title over it ($name)', (
+        tester,
+      ) async {
+        await pumpApp(
+          tester,
+          store: MemoryPreferenceStore({
+            PreferenceKeys.language: arabic ? 'ar' : 'en',
+          }),
+          width: 1920,
+          height: 1080,
+          devicePixelRatio: 1,
+        );
+        await tester.tap(find.byIcon(Icons.settings_outlined).first);
+        await tester.pumpAndSettle();
+        final rail = tester.getRect(find.byType(DesktopRail));
+        final page = arabic
+            ? Rect.fromLTRB(0, 0, rail.left, 1080)
+            : Rect.fromLTRB(rail.right, 0, 1920, 1080);
+        final group = tester.getRect(find.byType(SettingsGroup).first);
+        expect(group.width, SettingsScreen.maxWidth);
+        expect(group.center.dx, closeTo(page.center.dx, 0.5));
+        // The title starts where the groups do, on the reading side.
+        // The page's title, not the rail's label.
+        final title = tester.getRect(
+          find.descendant(
+            of: find.byType(TabPage),
+            matching: find.text(arabic ? 'الإعدادات' : 'SETTINGS'),
+          ),
+        );
+        if (arabic) {
+          expect(title.right, closeTo(group.right, 0.5));
+        } else {
+          expect(title.left, closeTo(group.left, 0.5));
+        }
+      }, variant: _desktop);
+    }
+
+    testWidgets('a Settings value sits against its chevron, at the row end', (
+      tester,
+    ) async {
+      await pumpApp(tester, width: 1920, height: 1080, devicePixelRatio: 1);
+      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await tester.pumpAndSettle();
+      final row = find.ancestor(
+        of: find.text('Language'),
+        matching: find.byType(SettingsRow),
+      );
+      final value = tester.getRect(
+        find.descendant(of: row, matching: find.text('English')),
+      );
+      final chevron = tester.getRect(
+        find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
+      );
+      expect(chevron.left - value.right, MarqueeSpace.s);
+      // Not in the middle of the row with space after the chevron.
+      expect(tester.getRect(row).right - chevron.right, MarqueeSpace.l);
     }, variant: _desktop);
 
     testWidgets('Details: the synopsis at most 500, the episodes 900', (

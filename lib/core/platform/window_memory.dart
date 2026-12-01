@@ -14,6 +14,7 @@ class WindowPlacement {
     required this.size,
     this.position,
     this.maximized = false,
+    this.inside = false,
   });
 
   /// The content's size: the window without its title bar and borders.
@@ -24,11 +25,18 @@ class WindowPlacement {
   final Offset? position;
   final bool maximized;
 
+  /// Whether the whole window was on one display when it was saved. Such a
+  /// window is put back inside a display if it no longer fits where it was
+  /// (the display's scale changed, or it went); one left partly off screen
+  /// on purpose keeps its place (docs/DESKTOP.md §8.8).
+  final bool inside;
+
   String encode() => jsonEncode({
     'w': size.width,
     'h': size.height,
     if (position case final p?) ...{'x': p.dx, 'y': p.dy},
     'max': maximized,
+    if (inside) 'in': true,
   });
 
   /// Null for anything that isn't a placement this version wrote: the
@@ -51,6 +59,7 @@ class WindowPlacement {
         size: Size(w, h),
         position: x == null || y == null ? null : Offset(x, y),
         maximized: json['max'] == true,
+        inside: json['in'] == true,
       );
     } on FormatException {
       return null;
@@ -62,16 +71,17 @@ class WindowPlacement {
       other is WindowPlacement &&
       other.size == size &&
       other.position == position &&
-      other.maximized == maximized;
+      other.maximized == maximized &&
+      other.inside == inside;
 
   @override
-  int get hashCode => Object.hash(size, position, maximized);
+  int get hashCode => Object.hash(size, position, maximized, inside);
 
   @override
   String toString() =>
       'WindowPlacement(${size.width.round()}×${size.height.round()}'
       '${position == null ? '' : ' at (${position!.dx.round()}, ${position!.dy.round()})'}'
-      '${maximized ? ', maximised' : ''})';
+      '${maximized ? ', maximised' : ''}${inside ? ', inside' : ''})';
 }
 
 /// What a window change was.
@@ -100,10 +110,15 @@ abstract interface class AppWindow {
 
   set minimumSize(Size size);
 
+  /// What the frame adds to the content (title bar and borders), where it
+  /// is known: Windows. Zero elsewhere.
+  Size get frameExtra;
+
   /// Centres the window on the main display.
   void center();
 
-  /// Each display's work area (without panels and the taskbar).
+  /// Each display's work area (without panels and the taskbar), the main
+  /// display first.
   List<Rect> get displays;
 
   /// Calls [onChange] on every change; the returned function stops it.
@@ -167,28 +182,41 @@ class WindowMemory {
       store.getString(PreferenceKeys.window),
     );
     if (saved == null) {
-      // The runner's size; Windows puts it at the corner, so centre it.
+      // The runner's size, unless it doesn't fit (a small screen at a big
+      // scale); Windows puts it at the corner, so centre it.
+      final fitted = _fit(defaultSize, _main);
+      if (fitted != defaultSize) window.contentSize = fitted;
       if (positions) window.center();
       return;
     }
-    final fitted = _fit(saved.size);
-    final position = positions ? saved.position : null;
+    var fitted = _fit(saved.size);
+    var position = positions ? saved.position : null;
     // What the window is now: a maximised one goes back to it later.
     final WindowPlacement placed;
     if (position != null && !_onADisplay(position, fitted)) {
       // That monitor is gone (or the position was garbage).
       logEvent('window', 'saved position is off every display: centred');
+      final size = _fit(defaultSize, _main);
       placed = WindowPlacement(
-        size: defaultSize,
+        size: size,
         maximized: maximizes && saved.maximized,
       );
-      window.contentSize = defaultSize;
+      window.contentSize = size;
       window.center();
     } else {
+      if (position != null && saved.inside) {
+        final (at, size) = _placeInside(position, fitted);
+        if (at != position || size != fitted) {
+          logEvent('window', 'no longer fits where it was: moved inside');
+          position = at;
+          fitted = size;
+        }
+      }
       placed = WindowPlacement(
         size: fitted,
         position: position,
         maximized: maximizes && saved.maximized,
+        inside: saved.inside,
       );
       window.contentSize = fitted;
       if (position != null) {
@@ -244,13 +272,16 @@ class WindowMemory {
         size: last?.size ?? defaultSize,
         position: positions ? last?.position : null,
         maximized: true,
+        inside: last?.inside ?? false,
       );
     } else {
       final size = window.contentSize;
       if (size.width <= 0 || size.height <= 0) return;
+      final position = positions ? window.position : null;
       now = WindowPlacement(
         size: size,
-        position: positions ? window.position : null,
+        position: position,
+        inside: position != null && _onOneDisplay(_frame(position, size)),
       );
     }
     if (now == last) return;
@@ -258,21 +289,101 @@ class WindowMemory {
     unawaited(store.setString(PreferenceKeys.window, now.encode()));
   }
 
-  /// [size], at least the minimum and at most the largest display.
-  Size _fit(Size size) {
+  /// The main display, if any.
+  Rect? get _main {
+    final displays = window.displays;
+    return displays.isEmpty ? null : displays.first;
+  }
+
+  /// [size], at least the minimum and, with its title bar and borders, at
+  /// most the display [on] (by default the largest one).
+  Size _fit(Size size, [Rect? on]) {
     var width = size.width;
     var height = size.height;
     final displays = window.displays;
-    if (displays.isNotEmpty) {
-      final biggest = displays.reduce(
-        (a, b) => a.width * a.height >= b.width * b.height ? a : b,
-      );
-      width = width.clamp(0, biggest.width).toDouble();
-      height = height.clamp(0, biggest.height).toDouble();
+    final room =
+        on ??
+        (displays.isEmpty
+            ? null
+            : displays.reduce(
+                (a, b) => a.width * a.height >= b.width * b.height ? a : b,
+              ));
+    if (room != null) {
+      final extra = window.frameExtra;
+      width = width.clamp(0, room.width - extra.width).toDouble();
+      height = height.clamp(0, room.height - extra.height).toDouble();
     }
     return Size(
       width < minimumSize.width ? minimumSize.width : width,
       height < minimumSize.height ? minimumSize.height : height,
+    );
+  }
+
+  /// How far a frame may stick out of a display and still count as on it:
+  /// Windows' frame includes invisible resize borders (7 dp at the sides
+  /// and bottom), so a window snapped to an edge sticks out by that much.
+  static const _slack = 12.0;
+
+  /// The whole window, title bar and borders included, with its frame's
+  /// top-left corner at [position].
+  Rect _frame(Offset position, Size size) {
+    final extra = window.frameExtra;
+    return Rect.fromLTWH(
+      position.dx,
+      position.dy,
+      size.width + extra.width,
+      size.height + extra.height,
+    );
+  }
+
+  /// Whether [frame] is wholly on one display.
+  bool _onOneDisplay(Rect frame) {
+    for (final d in window.displays) {
+      final room = d.inflate(_slack);
+      if (frame.left >= room.left &&
+          frame.top >= room.top &&
+          frame.right <= room.right &&
+          frame.bottom <= room.bottom) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// [position] and [size], or, when the window no longer fits wholly on a
+  /// display there, the display that holds most of its title bar: the size
+  /// fitted to it, and the nearest place inside it.
+  (Offset, Size) _placeInside(Offset position, Size size) {
+    if (_onOneDisplay(_frame(position, size))) return (position, size);
+    final top = Rect.fromLTWH(
+      position.dx,
+      position.dy,
+      size.width + window.frameExtra.width,
+      grab.height,
+    );
+    Rect? best;
+    var bestArea = 0.0;
+    for (final d in window.displays) {
+      final seen = top.intersect(d);
+      if (seen.width <= 0 || seen.height <= 0) continue;
+      final area = seen.width * seen.height;
+      if (area > bestArea) {
+        bestArea = area;
+        best = d;
+      }
+    }
+    final d = best;
+    if (d == null) return (position, size);
+    final fitted = _fit(size, d);
+    final frame = _frame(position, fitted);
+    double along(double at, double length, double start, double end) =>
+        length >= end - start ? start : at.clamp(start, end - length);
+    return (
+      Offset(
+        along(position.dx, frame.width, d.left, d.right),
+        along(position.dy, frame.height, d.top, d.bottom),
+      ),
+      fitted,
     );
   }
 

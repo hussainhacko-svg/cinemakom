@@ -26,6 +26,25 @@ const _coverRatio = 2.7;
 /// From this content width the hero puts its text beside the banner.
 const _sideBySide = 900.0;
 
+/// Beside the banner, the banner takes this share of the content width.
+const _bannerShare = 0.6;
+
+/// Beside the banner, the small text (the eyebrow, the meta line) grows a
+/// little with it: from this content width (a 1280 window with the extended
+/// rail), by half the content's growth, up to [_maxTextGrowth]. The title
+/// has its own size ([heroTitleSizeBeside]).
+const _textGrowsFrom = 952.0;
+const _maxTextGrowth = 1.3;
+
+/// How much the eyebrow and meta grow for [contentWidth] (side by side).
+double heroTextScale(double contentWidth) =>
+    (1 + (contentWidth / _textGrowsFrom - 1) / 2).clamp(1.0, _maxTextGrowth);
+
+/// The title size beside the banner for [contentWidth]: every title, short
+/// or long, is set at it (docs/DESKTOP.md §8.9).
+double heroTitleSizeFor(double contentWidth) =>
+    heroTitleSizeBeside(contentWidth * _bannerShare / _coverRatio);
+
 /// On narrow screens each banner takes this share of the carousel, so the
 /// next one peeks in at the end edge.
 const _peekFraction = 0.9;
@@ -202,6 +221,9 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
         }
         final index = items.isEmpty ? 0 : _index.clamp(0, items.length - 1);
         final wide = box.maxWidth - 2 * gutter >= _sideBySide;
+        final content = box.maxWidth - 2 * gutter;
+        final scale = wide ? heroTextScale(content) : 1.0;
+        final titleSize = wide ? heroTitleSizeFor(content) : null;
         final pager = items.length > 1
             ? _BulbPager(count: items.length, index: index, onTap: _goTo)
             : const SizedBox.shrink();
@@ -222,7 +244,11 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
                     ? Duration.zero
                     : const Duration(milliseconds: 300),
                 curve: i == index ? _fadeIn : _fadeOut,
-                child: _HeroText(item: items[i]),
+                child: _HeroText(
+                  item: items[i],
+                  scale: scale,
+                  titleSize: titleSize,
+                ),
               ),
           ],
         );
@@ -241,7 +267,7 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
         );
 
         if (wide) {
-          final width = (box.maxWidth - 2 * gutter) * 0.6;
+          final width = content * _bannerShare;
           return Padding(
             padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
             child: Row(
@@ -528,9 +554,17 @@ class _BulbPager extends StatelessWidget {
 }
 
 class _HeroText extends StatelessWidget {
-  const _HeroText({required this.item});
+  const _HeroText({required this.item, this.scale = 1, this.titleSize});
 
   final MediaItem item;
+
+  /// Beside the banner (a wide window), the size every title is set at
+  /// ([heroTitleSizeFor]); null under the banner (phones and tablets).
+  final double? titleSize;
+
+  /// How much the eyebrow, meta and gaps grow beside a big banner
+  /// ([heroTextScale]).
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
@@ -543,22 +577,35 @@ class _HeroText extends StatelessWidget {
       if (item.duration case final d? when !item.isSeries)
         formatDuration(l10n, d),
     ].where((s) => s.isNotEmpty).join(' · ');
+    final small = scale;
+    final heroTitle = text.heroTitleFor(title);
+    TextStyle grown(TextStyle s, double by) => by == 1
+        ? s
+        : s.copyWith(
+            fontSize: s.fontSize! * by,
+            letterSpacing: s.letterSpacing == null
+                ? null
+                : s.letterSpacing! * by,
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           text.arabic ? l10n.nowShowing : l10n.nowShowing.toUpperCase(),
-          style: text.eyebrow,
+          style: grown(text.eyebrow, small),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: 6 * small),
         HeroTitle(
           title: arabicTitle ? title : title.toUpperCase(),
-          style: text.heroTitleFor(title),
+          style: titleSize == null
+              ? heroTitle
+              : heroTitle.copyWith(fontSize: titleSize),
+          beside: titleSize != null,
         ),
         if (meta.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(meta, style: text.caption),
+          SizedBox(height: 6 * small),
+          Text(meta, style: grown(text.caption, small)),
         ],
       ],
     );
