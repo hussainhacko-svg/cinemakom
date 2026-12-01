@@ -75,6 +75,8 @@ bool get isMobile =>
 bool get isAndroid =>
     defaultTargetPlatform == TargetPlatform.android && !kIsWeb;
 
+bool get isIos => defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb;
+
 /// True when running on Apple TV (tvOS).
 bool get isAppleTv => (debugIsAppleTvOverride ?? _isAppleTv) && !kIsWeb;
 

@@ -8,6 +8,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/api_endpoints.dart' show VideoKind;
 import '../../core/network/api_providers.dart';
 import '../../core/platform/platform_info.dart';
+import '../../core/player/av_player_engine.dart';
 import '../../core/player/exo_player_engine.dart';
 import '../../core/player/media_kit_engine.dart';
 import '../../core/player/player_engine.dart';
@@ -29,17 +30,17 @@ import 'subtitles.dart';
 import 'up_next.dart';
 
 /// Makes the engine for each player session: ExoPlayer on Android (mpv
-/// stuttered there, PLAYER.md §13), mpv elsewhere. Tests override it with a
-/// fake.
+/// stuttered there, PLAYER.md §13), native AVPlayer on iOS/tvOS, and mpv on
+/// desktop. Tests override it with a fake.
 final playerEngineFactoryProvider = Provider<PlayerEngine Function()>((ref) {
-  if (isAndroid) {
+  if (isAndroid || isIos) {
     final api = ref.read(apiClientProvider);
-    return () => ExoPlayerEngine(
-      // Downloaded subtitles are files (Phase 6).
-      loadText: (url) => url.startsWith('file:')
-          ? File.fromUri(Uri.parse(url)).readAsString().then(_dropBom)
-          : api.fetchText(url),
-    );
+    Future<String> loadText(String url) => url.startsWith('file:')
+        ? File.fromUri(Uri.parse(url)).readAsString().then(_dropBom)
+        : api.fetchText(url);
+    return isAndroid
+        ? () => ExoPlayerEngine(loadText: loadText)
+        : () => AvPlayerEngine(loadText: loadText);
   }
   return MediaKitEngine.new;
 });

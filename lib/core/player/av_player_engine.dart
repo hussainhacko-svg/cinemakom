@@ -312,12 +312,21 @@ class AvPlayerEngine implements PlayerEngine {
     final t = at - _subtitleDelay;
     final lines = <String>[
       for (final c in _captions)
-        if (c.start <= t && t < c.end) ...c.text.split('\n'),
+        if (c.start <= t && t < c.end)
+          for (final line in _plainCaptionText(c.text).split('\n'))
+            if (line.trim().isNotEmpty) line.trim(),
     ];
     if (listEquals(lines, _shownLines)) return;
     _shownLines = lines;
     if (!_disposed) _subtitleText.add(lines);
   }
+
+  static String _plainCaptionText(String text) => text
+      .replaceAll(RegExp(r'\{\\[^}]*\}'), '')
+      .replaceAll(
+        RegExp(r'</?(?:i|b|u|s|font)\b[^>]*>', caseSensitive: false),
+        '',
+      );
 
   @override
   Future<void> setSubtitleDelay(Duration delay) async {
@@ -374,9 +383,20 @@ class AvPlayerEngine implements PlayerEngine {
     _ => 'contain',
   };
 
-  /// AVPlayer doesn't report frame drop counters through this channel.
+  /// Frame drop count from `AVPlayerItemAccessLog` when available.
   @override
-  Future<Map<String, int>> frameStats() async => const {};
+  Future<Map<String, int>> frameStats() async {
+    final id = _playerId.value;
+    if (id == null || _disposed) return const {};
+    try {
+      final raw = await _channel.invokeMapMethod<String, int>('frameStats', {
+        'playerId': id,
+      });
+      return raw ?? const {};
+    } on Object {
+      return const {};
+    }
+  }
 
   /// AVPlayerLayer composites on its own native layer: nothing to change.
   @override

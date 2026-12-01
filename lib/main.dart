@@ -23,7 +23,7 @@ import 'tv/tv_app.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  initMediaKit();
+  if (!isAndroid && !isIos) initMediaKit();
   await initPlatformInfo();
   sizeImageCache();
   // Desktop: the XDG folders on Linux, Local AppData on Windows
