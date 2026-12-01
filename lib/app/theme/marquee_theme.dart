@@ -45,6 +45,35 @@ extension on ButtonStyle {
 const _noOverlay = WidgetStatePropertyAll<Color?>(Colors.transparent);
 const _stateAnimation = Duration(milliseconds: 150);
 
+/// The looks of DESIGN.md §5 for a button whose own style sets its colours
+/// (the player's controls, over the video): [hovered] and [pressed] fills
+/// over [normal], [hoveredSide] while hovered, a 2 px [ring] outside it for
+/// the keyboard, the hand and no overlay. Elsewhere than desktop, [style]
+/// as it is.
+ButtonStyle withMarqueeStates(
+  ButtonStyle style, {
+  Color? normal,
+  required Color hovered,
+  required Color pressed,
+  BorderSide? side,
+  BorderSide? hoveredSide,
+  Color ring = MarqueeColors.bulb,
+  bool? desktop,
+}) {
+  if (!(desktop ?? isDesktop)) return style;
+  return ButtonStyle(
+    backgroundColor: _byState<Color?>(
+      normal: normal ?? Colors.transparent,
+      hovered: hovered,
+      pressed: pressed,
+    ),
+    side: _sideByState(ring: ring, normal: side, hovered: hoveredSide),
+    overlayColor: _noOverlay,
+    mouseCursor: WidgetStateMouseCursor.clickable,
+    animationDuration: _stateAnimation,
+  ).merge(style);
+}
+
 /// The style of an icon button with an optional [fill] and [border] (the
 /// hero's Favorite is `booth` with a `velvet` border). On desktop it adds
 /// the hover, press and focus looks from docs/DESKTOP.md §4; elsewhere it

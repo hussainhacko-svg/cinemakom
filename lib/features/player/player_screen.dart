@@ -836,13 +836,14 @@ class _ChipIcon extends StatelessWidget {
       tooltip: tooltip,
       onPressed: onPressed,
       icon: Icon(icon, size: 20),
-      style: withFocusRing(
+      style: playerButtonStyle(
         IconButton.styleFrom(
           backgroundColor: MarqueeColors.booth,
           foregroundColor: MarqueeColors.cream,
           side: const BorderSide(color: MarqueeColors.velvet),
           fixedSize: const Size.square(44),
         ),
+        PlayerButtonLook.chip,
       ),
     ),
   );
@@ -870,7 +871,7 @@ class _Unlock extends StatelessWidget {
             onPressed: onPressed,
             icon: const Icon(Icons.lock_open_outlined, size: 20),
             label: Text(AppLocalizations.of(context).playerUnlock),
-            style: withFocusRing(
+            style: playerButtonStyle(
               TextButton.styleFrom(
                 backgroundColor: MarqueeColors.booth,
                 foregroundColor: MarqueeColors.cream,
@@ -881,6 +882,7 @@ class _Unlock extends StatelessWidget {
                   horizontal: MarqueeSpace.l,
                 ),
               ),
+              PlayerButtonLook.chip,
             ),
           ),
         ),
@@ -960,11 +962,12 @@ class _Resumed extends StatelessWidget {
                   const SizedBox(width: MarqueeSpace.xs),
                   TextButton(
                     onPressed: onStartOver,
-                    style: withFocusRing(
+                    style: playerButtonStyle(
                       TextButton.styleFrom(
                         foregroundColor: MarqueeColors.bulb,
                         minimumSize: const Size(44, 44),
                       ),
+                      PlayerButtonLook.link,
                     ),
                     child: Text(l10n.playerStartOver),
                   ),

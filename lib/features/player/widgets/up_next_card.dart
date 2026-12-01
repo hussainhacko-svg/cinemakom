@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'controls_overlay.dart' show withFocusRing;
+import 'controls_overlay.dart' show PlayerButtonLook, playerButtonStyle;
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
@@ -103,19 +103,21 @@ class UpNextCard extends StatelessWidget {
                                     ? const _CountdownRing()
                                     : const Icon(Icons.play_arrow, size: 20),
                                 label: Text(l10n.playerPlayNow),
-                                style: withFocusRing(
+                                style: playerButtonStyle(
                                   FilledButton.styleFrom(
                                     minimumSize: const Size(44, 40),
                                   ),
+                                  PlayerButtonLook.primary,
                                 ),
                               ),
                               TextButton(
                                 onPressed: onHide,
-                                style: withFocusRing(
+                                style: playerButtonStyle(
                                   TextButton.styleFrom(
                                     foregroundColor: MarqueeColors.cream,
                                     minimumSize: const Size(44, 40),
                                   ),
+                                  PlayerButtonLook.bare,
                                 ),
                                 child: Text(l10n.playerHide),
                               ),

@@ -5,12 +5,15 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/shell/app_shell.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
+import '../../../app/theme/marquee_theme.dart';
 import '../../../app/widgets/pressable.dart';
+import '../../../core/platform/platform_info.dart';
 import '../../../core/storage/preferences.dart';
 import '../../../data/models/playback_request.dart';
 import '../../settings/settings_labels.dart' show subtitleSizeLabel;
 import '../player_controller.dart';
 import '../player_labels.dart';
+import 'controls_overlay.dart' show PlayerButtonLook, playerButtonStyle;
 
 /// The player's menus (PLAYER.md §8): a bottom sheet below 600 dp, and from
 /// 600 dp a popover under the chip that opened it, so the video stays in
@@ -440,10 +443,13 @@ class SubtitleMenu extends ConsumerWidget {
                     onPressed: delay == Duration.zero
                         ? null
                         : () => controller.setSubtitleDelay(Duration.zero),
-                    style: TextButton.styleFrom(
-                      foregroundColor: MarqueeColors.bulb,
-                      disabledForegroundColor: MarqueeColors.dustDim,
-                      minimumSize: const Size(44, 44),
+                    style: _desktopLook(
+                      TextButton.styleFrom(
+                        foregroundColor: MarqueeColors.bulb,
+                        disabledForegroundColor: MarqueeColors.dustDim,
+                        minimumSize: const Size(44, 44),
+                      ),
+                      PlayerButtonLook.link,
                     ),
                     child: Text(l10n.playerSyncReset),
                   ),
@@ -499,18 +505,28 @@ class _Pill extends StatelessWidget {
     checked: selected,
     child: TextButton(
       onPressed: onTap,
-      style: TextButton.styleFrom(
-        backgroundColor: selected ? MarqueeColors.boothRaised : null,
-        foregroundColor: selected ? MarqueeColors.cream : MarqueeColors.dust,
+      // A chip's looks (DESIGN.md §5), the selected one a step deeper.
+      style: withMarqueeStates(
+        TextButton.styleFrom(
+          backgroundColor: selected ? MarqueeColors.boothRaised : null,
+          foregroundColor: selected ? MarqueeColors.cream : MarqueeColors.dust,
+          side: BorderSide(
+            color: selected ? MarqueeColors.velvetStrong : MarqueeColors.velvet,
+          ),
+          shape: const StadiumBorder(),
+          minimumSize: const Size(44, 36),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: MarqueeSpace.l,
+          ),
+          textStyle: MarqueeText.of(context).label,
+        ),
+        normal: selected ? MarqueeColors.boothRaised : null,
+        hovered: selected ? MarqueeColors.boothRaised : MarqueeColors.booth,
+        pressed: selected ? MarqueeColors.velvet : MarqueeColors.boothRaised,
         side: BorderSide(
           color: selected ? MarqueeColors.velvetStrong : MarqueeColors.velvet,
         ),
-        shape: const StadiumBorder(),
-        minimumSize: const Size(44, 36),
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: MarqueeSpace.l,
-        ),
-        textStyle: MarqueeText.of(context).label,
+        hoveredSide: const BorderSide(color: MarqueeColors.cream),
       ),
       child: Text(label),
     ),
@@ -533,11 +549,18 @@ class _StepButton extends StatelessWidget {
     tooltip: tooltip,
     onPressed: onPressed,
     icon: Icon(icon, size: 20),
-    style: IconButton.styleFrom(
-      backgroundColor: MarqueeColors.boothRaised,
-      foregroundColor: MarqueeColors.cream,
-      side: const BorderSide(color: MarqueeColors.velvet),
-      fixedSize: const Size.square(44),
+    style: _desktopLook(
+      IconButton.styleFrom(
+        backgroundColor: MarqueeColors.boothRaised,
+        foregroundColor: MarqueeColors.cream,
+        side: const BorderSide(color: MarqueeColors.velvet),
+        fixedSize: const Size.square(44),
+      ),
+      PlayerButtonLook.raised,
     ),
   );
 }
+
+/// [playerButtonStyle] on desktop; phones keep [style] as it was.
+ButtonStyle _desktopLook(ButtonStyle style, PlayerButtonLook look) =>
+    isDesktop ? playerButtonStyle(style, look) : style;

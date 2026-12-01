@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
+import '../../../app/theme/marquee_theme.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../core/platform/platform_info.dart';
 import '../player_controller.dart';
 import '../player_state.dart';
 import '../quality.dart';
@@ -89,11 +91,12 @@ class ControlsOverlay extends StatelessWidget {
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: onBack,
           icon: const Icon(Icons.arrow_back, size: 24),
-          style: withFocusRing(
+          style: playerButtonStyle(
             IconButton.styleFrom(
               foregroundColor: MarqueeColors.cream,
               fixedSize: const Size.square(44),
             ),
+            PlayerButtonLook.bare,
           ),
         ),
         const SizedBox(width: MarqueeSpace.m),
@@ -166,13 +169,14 @@ class ControlsOverlay extends StatelessWidget {
                 : IconButton(
                     tooltip: state.playing ? l10n.playerPause : l10n.play,
                     onPressed: controller.togglePlay,
-                    style: withFocusRing(
+                    style: playerButtonStyle(
                       IconButton.styleFrom(
                         backgroundColor: MarqueeColors.bulb,
                         foregroundColor: MarqueeColors.onBulb,
                         hoverColor: MarqueeColors.bulbBright,
                         fixedSize: const Size.square(76),
                       ),
+                      PlayerButtonLook.primary,
                     ),
                     icon: Icon(
                       ended
@@ -237,11 +241,12 @@ class ControlsOverlay extends StatelessWidget {
             onPressed: open,
             icon: const Icon(Icons.video_library_outlined, size: 22),
             label: Text(l10n.episodesHeading),
-            style: withFocusRing(
+            style: playerButtonStyle(
               TextButton.styleFrom(
                 foregroundColor: MarqueeColors.cream,
                 minimumSize: const Size(44, 44),
               ),
+              PlayerButtonLook.bare,
             ),
           ),
         ],
@@ -252,11 +257,12 @@ class ControlsOverlay extends StatelessWidget {
             icon: const Icon(Icons.skip_next_outlined, size: 22),
             iconAlignment: IconAlignment.end,
             label: Text(l10n.nextEpisode),
-            style: withFocusRing(
+            style: playerButtonStyle(
               TextButton.styleFrom(
                 foregroundColor: MarqueeColors.cream,
                 minimumSize: const Size(44, 44),
               ),
+              PlayerButtonLook.bare,
             ),
           ),
         ],
@@ -297,7 +303,7 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = withFocusRing(
+    final style = playerButtonStyle(
       TextButton.styleFrom(
         backgroundColor: MarqueeColors.booth,
         foregroundColor: MarqueeColors.cream,
@@ -310,6 +316,7 @@ class _Chip extends StatelessWidget {
         ),
         textStyle: MarqueeText.of(context).label.copyWith(fontSize: 15),
       ),
+      PlayerButtonLook.chip,
     );
     final text = label;
     final glyph = icon;
@@ -364,13 +371,95 @@ class _SeekButton extends StatelessWidget {
     tooltip: tooltip,
     onPressed: onPressed,
     icon: Icon(icon, size: 36),
-    style: withFocusRing(
+    style: playerButtonStyle(
       IconButton.styleFrom(
         foregroundColor: MarqueeColors.cream,
         fixedSize: const Size.square(56),
       ),
+      PlayerButtonLook.bare,
     ),
   );
+}
+
+/// What a player control looks like, for [playerButtonStyle].
+enum PlayerButtonLook {
+  /// No fill, over the video (back, seek, Episodes, Next episode, Hide):
+  /// an icon button's looks.
+  bare,
+
+  /// A `booth` pill or circle with a `velvet` border (the top bar's chips,
+  /// Unlock, the side buttons): a chip's looks.
+  chip,
+
+  /// A `boothRaised` circle with a `velvet` border (the subtitle delay's
+  /// steps).
+  raised,
+
+  /// A `booth` pill with a `cream` border (Skip intro).
+  outlined,
+
+  /// The `bulb` Play: the primary button's looks.
+  primary,
+
+  /// `bulb` text (Start over, the delay's Reset): the theme's text button.
+  link,
+}
+
+/// [style] with the looks of DESIGN.md §5 on desktop (docs/DESKTOP.md
+/// §4, K5): the player's controls hover and press like the app's buttons.
+/// Phones keep [withFocusRing]'s ring and their ripple.
+ButtonStyle playerButtonStyle(
+  ButtonStyle style,
+  PlayerButtonLook look, {
+  bool? desktop,
+}) {
+  if (!(desktop ?? isDesktop)) return withFocusRing(style);
+  const velvet = BorderSide(color: MarqueeColors.velvet);
+  const cream = BorderSide(color: MarqueeColors.cream);
+  return switch (look) {
+    PlayerButtonLook.bare => withMarqueeStates(
+      style,
+      hovered: MarqueeColors.boothRaised,
+      pressed: MarqueeColors.velvet,
+      desktop: true,
+    ),
+    PlayerButtonLook.chip => withMarqueeStates(
+      style,
+      normal: MarqueeColors.booth,
+      hovered: MarqueeColors.booth,
+      pressed: MarqueeColors.boothRaised,
+      side: velvet,
+      hoveredSide: cream,
+      desktop: true,
+    ),
+    PlayerButtonLook.raised => withMarqueeStates(
+      style,
+      normal: MarqueeColors.boothRaised,
+      hovered: MarqueeColors.boothRaised,
+      pressed: MarqueeColors.velvet,
+      side: velvet,
+      hoveredSide: cream,
+      desktop: true,
+    ),
+    PlayerButtonLook.outlined => withMarqueeStates(
+      style,
+      normal: MarqueeColors.booth,
+      hovered: MarqueeColors.boothRaised,
+      pressed: MarqueeColors.velvet,
+      side: cream,
+      desktop: true,
+    ),
+    PlayerButtonLook.primary => withMarqueeStates(
+      style,
+      normal: MarqueeColors.bulb,
+      hovered: MarqueeColors.bulbBright,
+      pressed: MarqueeColors.bulbDeep,
+      ring: MarqueeColors.cream,
+      desktop: true,
+    ),
+    // The theme's text button: `bulbBright` and underlined on hover.
+    PlayerButtonLook.link => ButtonStyle(minimumSize: style.minimumSize),
+  };
 }
 
 /// A 2 px `bulb` ring while the button has keyboard focus (DESIGN.md §5),

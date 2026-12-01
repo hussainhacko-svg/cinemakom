@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'controls_overlay.dart' show withFocusRing;
+import 'controls_overlay.dart' show PlayerButtonLook, playerButtonStyle;
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
@@ -40,7 +40,7 @@ class SkipIntroButton extends StatelessWidget {
                 icon: const Icon(Icons.skip_next, size: 20),
                 iconAlignment: IconAlignment.end,
                 label: Text(AppLocalizations.of(context).playerSkipIntro),
-                style: withFocusRing(
+                style: playerButtonStyle(
                   OutlinedButton.styleFrom(
                     backgroundColor: MarqueeColors.booth,
                     foregroundColor: MarqueeColors.cream,
@@ -53,6 +53,7 @@ class SkipIntroButton extends StatelessWidget {
                     textStyle: MarqueeText.of(context).label
                         .copyWith(fontSize: 15),
                   ),
+                  PlayerButtonLook.outlined,
                 ),
               ),
             ),
