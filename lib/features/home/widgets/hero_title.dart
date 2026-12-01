@@ -34,8 +34,24 @@ const heroTitleSteps = <(double, int)>[
   (0.42, 3),
 ];
 
-/// Picks the biggest step at which [title] fits in [maxWidth] without an
-/// ellipsis and without breaking a word in half, then balances two-line
+/// The steps beside the banner (a wide window): there the banner gives the
+/// text its height, so a title that needs two lines keeps its full size
+/// before it shrinks (the owner, 2026-12-01: "wrap into 2 lines and still
+/// keep it big"). One line still comes first: "DUNE: PART TWO" stays one
+/// line at 85 % rather than two at full size.
+const heroTitleStepsBeside = <(double, int)>[
+  (1, 1),
+  (0.85, 1),
+  (1, 2),
+  (0.85, 2),
+  (0.72, 2),
+  (0.6, 2),
+  (0.5, 3),
+  (0.42, 3),
+];
+
+/// Picks the biggest of [steps] at which [title] fits in [maxWidth] without
+/// an ellipsis and without breaking a word in half, then balances two-line
 /// titles so both lines are about the same length.
 ///
 /// [style] must be the style the text is really drawn with (the default
@@ -46,6 +62,7 @@ HeroTitleFit fitHeroTitle({
   required double maxWidth,
   required TextScaler textScaler,
   required TextDirection textDirection,
+  List<(double, int)> steps = heroTitleSteps,
 }) {
   // A pixel to spare, so a measured fit never rounds into an ellipsis.
   final width = maxWidth - 1;
@@ -65,7 +82,7 @@ HeroTitleFit fitHeroTitle({
     return ok;
   }
 
-  for (final (scale, lines) in heroTitleSteps) {
+  for (final (scale, lines) in steps) {
     final s = scale == 1 ? style : style.copyWith(fontSize: base * scale);
     if (!fitsAt(s, lines, width)) continue;
     if (lines == 1) {
@@ -92,7 +109,7 @@ HeroTitleFit fitHeroTitle({
   }
   // Nothing fits: the smallest size with an ellipsis. Three lines, unless a
   // word is wider than the hero, which would break mid-word: then one.
-  final (scale, lines) = heroTitleSteps.last;
+  final (scale, lines) = steps.last;
   final s = style.copyWith(fontSize: base * scale);
   return HeroTitleFit(
     style: s,
@@ -130,10 +147,18 @@ bool _wordsWithin(
 /// title, style and width, not on every rebuild (the hero rebuilds all its
 /// titles whenever the banner changes).
 class HeroTitle extends StatefulWidget {
-  const HeroTitle({super.key, required this.title, required this.style});
+  const HeroTitle({
+    super.key,
+    required this.title,
+    required this.style,
+    this.steps = heroTitleSteps,
+  });
 
   final String title;
   final TextStyle style;
+
+  /// [heroTitleSteps], or [heroTitleStepsBeside] beside the banner.
+  final List<(double, int)> steps;
 
   @override
   State<HeroTitle> createState() => _HeroTitleState();
@@ -149,7 +174,14 @@ class _HeroTitleState extends State<HeroTitle> {
       final style = DefaultTextStyle.of(context).style.merge(widget.style);
       final scaler = MediaQuery.textScalerOf(context);
       final direction = Directionality.of(context);
-      final key = (widget.title, style, box.maxWidth, scaler, direction);
+      final key = (
+        widget.title,
+        style,
+        box.maxWidth,
+        scaler,
+        direction,
+        widget.steps,
+      );
       if (key != _key) {
         _key = key;
         _fit = fitHeroTitle(
@@ -158,6 +190,7 @@ class _HeroTitleState extends State<HeroTitle> {
           maxWidth: box.maxWidth,
           textScaler: scaler,
           textDirection: direction,
+          steps: widget.steps,
         );
       }
       final fit = _fit!;

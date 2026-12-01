@@ -233,7 +233,7 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
                     ? Duration.zero
                     : const Duration(milliseconds: 300),
                 curve: i == index ? _fadeIn : _fadeOut,
-                child: _HeroText(item: items[i], scale: scale),
+                child: _HeroText(item: items[i], scale: scale, beside: wide),
               ),
           ],
         );
@@ -539,9 +539,13 @@ class _BulbPager extends StatelessWidget {
 }
 
 class _HeroText extends StatelessWidget {
-  const _HeroText({required this.item, this.scale = 1});
+  const _HeroText({required this.item, this.scale = 1, this.beside = false});
 
   final MediaItem item;
+
+  /// Beside the banner (a wide window), where two lines at full size beat
+  /// a smaller single line ([heroTitleStepsBeside]).
+  final bool beside;
 
   /// How much the text grows beside a big banner ([heroTextScale]): the
   /// title by all of it, the eyebrow, meta and gaps by half.
@@ -579,6 +583,7 @@ class _HeroText extends StatelessWidget {
         HeroTitle(
           title: arabicTitle ? title : title.toUpperCase(),
           style: grown(text.heroTitleFor(title), scale),
+          steps: beside ? heroTitleStepsBeside : heroTitleSteps,
         ),
         if (meta.isNotEmpty) ...[
           SizedBox(height: 6 * small),

@@ -45,7 +45,7 @@ Each role is one family plus a fallback (`fontFamilyFallback`), so mixed-script 
 
 | Style | Size / line height | Weight | Notes |
 |---|---|---|---|
-| `heroTitle` | 58 / 0.9 | Display 900 | Latin titles uppercased. On the Home hero, `HeroTitle` steps it down to fit (§8); beside the banner on a wide window it first grows with the banner, up to 1.6× (`heroTextScale`: from a 1280 window, in proportion to the content width; the eyebrow and meta grow by half as much, the buttons not at all) |
+| `heroTitle` | 58 / 0.9 | Display 900 | Latin titles uppercased. On the Home hero, `HeroTitle` steps it down to fit (§8); beside the banner on a wide window it first grows with the banner, up to 1.6× (`heroTextScale`: from a 1280 window, in proportion to the content width; the eyebrow and meta grow by half as much, the buttons not at all), and a title that needs two lines keeps its full size before it shrinks (`heroTitleStepsBeside`: one line at 100 % or 85 %, then two lines at 100 %, 85 %, 72 %…) |
 | `displayLarge` | 40 / 1.0 | Display 800 | Details title |
 | `sectionTitle` | 22 / 1.1 | Display 800 | Latin: uppercase, tracking 0.04 em |
 | `numeral` | 34 / 1.0 | Display 900 | Episode numbers ("04") |

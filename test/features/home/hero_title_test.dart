@@ -289,4 +289,44 @@ void main() {
       }
     });
   });
+
+  group('beside the banner (a 2560 monitor at 125 %: 656 wide, ×1.6)', () {
+    final style = const MarqueeText(arabic: false)
+        .heroTitleFor('A')
+        .copyWith(fontSize: base * 1.6);
+    HeroTitleFit fit(String title, List<(double, int)> steps) => fitHeroTitle(
+      title: title,
+      style: style,
+      maxWidth: 656,
+      textScaler: TextScaler.noScaling,
+      textDirection: TextDirection.ltr,
+      steps: steps,
+    );
+
+    test('a title that needs two lines keeps its full size', () {
+      // The owner's example: 67 px before, in a half-empty column.
+      const t = 'BEST PANCAKES IN THE COUNTY';
+      expect(fit(t, heroTitleSteps).style.fontSize, base * 1.6 * 0.72);
+      final beside = fit(t, heroTitleStepsBeside);
+      expect(beside.style.fontSize, base * 1.6);
+      expect(beside.maxLines, 2);
+    });
+
+    test('a title that fits one line at 85 % stays on one line', () {
+      const t = 'DUNE: PART TWO';
+      final f = fit(t, heroTitleStepsBeside);
+      expect(f.maxLines, 1);
+      expect(f.style.fontSize, fit(t, heroTitleSteps).style.fontSize);
+    });
+
+    test('a long title still shrinks to fit two lines', () {
+      final f = fit(
+        'DETECTIVE CONAN MOVIE 29: HIGHWAY NO DATENSHI',
+        heroTitleStepsBeside,
+      );
+      expect(f.fits, isTrue);
+      expect(f.maxLines, 2);
+      expect(f.style.fontSize, lessThan(base * 1.6));
+    });
+  });
 }
