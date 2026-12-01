@@ -139,6 +139,21 @@ class DesktopKeys extends StatefulWidget {
     },
   );
 
+  /// Before a tab switch: if the focus is in the page, which is about to
+  /// hide, it moves to the page area itself. Otherwise Flutter hands it to
+  /// whatever had it last outside the page, such as a rail tab Tab went
+  /// through long before, and a ring shows there. Tab then starts at the
+  /// rail. A rail tab with the focus (Enter on it) keeps it.
+  static void leavePage(BuildContext context) {
+    final page = context.getInheritedWidgetOfExactType<_RailScope>()?.page;
+    if (page != null) _leave(page);
+  }
+
+  static void _leave(FocusNode page) {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus != null && focus.ancestors.contains(page)) page.requestFocus();
+  }
+
   /// Whether a text field has the focus.
   static bool get typing {
     final context = FocusManager.instance.primaryFocus?.context;
@@ -166,6 +181,8 @@ class _DesktopKeysState extends State<DesktopKeys> {
   final _page = FocusNode(debugLabel: 'page', skipTraversal: true);
 
   List<FocusNode> get _railTabs => _rail.traversalDescendants.toList();
+
+  void _leavePage() => DesktopKeys._leave(_page);
 
   /// Nothing in the page to stop on but the page itself.
   bool get _pageEmpty =>
@@ -276,9 +293,10 @@ class _DesktopKeysState extends State<DesktopKeys> {
             (_) => onSearch(),
             enabled: (intent) => !(intent.slash && typing),
           ),
-          OpenTabIntent: _Action<OpenTabIntent>(
-            (intent) => onTab(intent.index),
-          ),
+          OpenTabIntent: _Action<OpenTabIntent>((intent) {
+            _leavePage();
+            onTab(intent.index);
+          }),
           _TabIntent: _Action<_TabIntent>(
             (intent) => _tabTarget(intent.forward)?.requestFocus(),
             enabled: (intent) => _tabTarget(intent.forward) != null,

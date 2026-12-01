@@ -56,7 +56,8 @@ class AppShell extends ConsumerWidget {
 
   static const _downloadsTab = 3;
 
-  void _select(WidgetRef ref, int index) {
+  void _select(BuildContext context, WidgetRef ref, int index) {
+    DesktopKeys.leavePage(context);
     if (index == _downloadsTab) {
       unawaited(ref.read(downloadsRepositoryProvider).reconcile());
     }
@@ -78,8 +79,9 @@ class AppShell extends ConsumerWidget {
       navigationShell.goBranch(_searchTab, initialLocation: true);
       ref.read(searchFieldRequestsProvider).request();
     },
-    onTab: (i) => _select(ref, i),
-    child: _frame(context, ref),
+    onTab: (i) => _select(context, ref, i),
+    // A context inside the keys, for the rail's and the bar's taps.
+    child: Builder(builder: (context) => _frame(context, ref)),
   );
 
   Widget _frame(BuildContext context, WidgetRef ref) {
@@ -96,7 +98,7 @@ class AppShell extends ConsumerWidget {
           ),
           child: NavigationBar(
             selectedIndex: index,
-            onDestinationSelected: (i) => _select(ref, i),
+            onDestinationSelected: (i) => _select(context, ref, i),
             destinations: [
               for (final d in _destinations)
                 NavigationDestination(icon: Icon(d.icon), label: d.label(l10n)),
@@ -131,7 +133,7 @@ class AppShell extends ConsumerWidget {
               child: isDesktop
                   ? DesktopRail(
                       selectedIndex: index,
-                      onSelected: (i) => _select(ref, i),
+                      onSelected: (i) => _select(context, ref, i),
                       extended: extended,
                       leading: leading,
                       destinations: [
@@ -141,7 +143,7 @@ class AppShell extends ConsumerWidget {
                     )
                   : NavigationRail(
                       selectedIndex: index,
-                      onDestinationSelected: (i) => _select(ref, i),
+                      onDestinationSelected: (i) => _select(context, ref, i),
                       extended: extended,
                       minExtendedWidth: DesktopRail.extendedWidth,
                       labelType: extended

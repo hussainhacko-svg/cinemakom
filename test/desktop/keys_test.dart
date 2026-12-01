@@ -436,6 +436,43 @@ void main() {
       }
     }, variant: _desktop);
 
+    testWidgets('switching tabs from the page leaves no ring on the rail '
+        '(found on the laptop)', (tester) async {
+      await _app(tester);
+      // Through the rail into the page, so the rail's tabs were focused.
+      for (var i = 0; i < 6; i++) {
+        await _key(tester, LogicalKeyboardKey.tab);
+      }
+      expect(_inRail(), isFalse);
+      await _ctrl(tester, LogicalKeyboardKey.keyF);
+      await _key(tester, LogicalKeyboardKey.escape);
+      await _ctrl(tester, LogicalKeyboardKey.digit1);
+      expect(_inRail(), isFalse, reason: 'the focus fell on a rail tab');
+      await _ctrl(tester, LogicalKeyboardKey.digit3);
+      await _ctrl(tester, LogicalKeyboardKey.digit1);
+      expect(_inRail(), isFalse);
+      // Nothing in particular has it: Tab starts at the rail.
+      await _key(tester, LogicalKeyboardKey.tab);
+      expect(_focusLabel(), startsWith('Home'));
+
+      // The same with clicks on the rail, from a poster with the focus.
+      for (var i = 0; i < 5; i++) {
+        await _key(tester, LogicalKeyboardKey.tab);
+      }
+      expect(_inRail(), isFalse);
+      for (final tab in ['Library', 'Home']) {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(DesktopRail),
+            matching: find.text(tab),
+          ),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        expect(_inRail(), isFalse, reason: 'after a click on $tab');
+      }
+    }, variant: _desktop);
+
     testWidgets('a dialog opened with Enter gives the focus back to its row '
         'when Esc closes it', (tester) async {
       await _app(tester);
