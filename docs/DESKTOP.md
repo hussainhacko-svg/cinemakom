@@ -170,7 +170,7 @@ New constants in `MarqueeSpace`: `measure` (~70 characters of `body`) and `readi
 - [ ] Tests pass; CI on Windows. (2026-12-01: `test/desktop/keys_test.dart` and `tab_order_test.dart`, run as Linux and Windows, and the full suite pass; checked on the laptop with real keys, §8.5; the AppImage `v2.0.0-82-gbb8b102` is on the laptop and this PC. **CI on Windows deferred**, §8.3)
 
 ### K5: Window and right-click
-- [ ] Minimum size, and size, position and maximised state remembered (§5.6), checked on Wayland, X11 and Windows. (2026-12-01, `f2c9084`, `8e2a67e`: checked on KDE Wayland and X11 (XWayland) on this PC and on Hyprland, §8.6; `test/desktop/window_test.dart`; the AppImage `v2.0.0-93` is on the laptop and this PC for the owner. **Windows deferred**, §8.3)
+- [ ] Minimum size, and size, position and maximised state remembered (§5.6), checked on Wayland, X11 and Windows. (2026-12-01, `f2c9084`, `8e2a67e`: checked on KDE Wayland and X11 (XWayland) on this PC and on Hyprland, §8.6; `test/desktop/window_test.dart`; the AppImage `v2.0.0-92-g7392906` is on the laptop and this PC for the owner. **Windows deferred**, §8.3)
 - [x] Right-click menus (§5.7). (2026-12-01, `ae961a7`; `test/desktop/menus_test.dart`, shots 100–102; §8.6)
 - [x] Hover and press in the player controls match §4. (2026-12-01, `60b42bc`; `test/desktop/player_controls_test.dart`, shots 56–58)
 - [ ] Tried on Windows by hand. (**Deferred**, §8.3)
