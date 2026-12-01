@@ -140,7 +140,7 @@ New constants in `MarqueeSpace`: `measure` (~70 characters of `body`) and `readi
 - **Shortcuts:** each key goes where §5.4 says, and doesn't fire while typing in Search.
 - **No relayout on hover:** hovering a poster in a row of 20 rebuilds only that card (a build counter).
 - **Screenshots:** `screenshots_test.dart` adds desktop shots with a poster, a button and a list row hovered, and a row's arrows showing, in English and Arabic.
-- **Frame times:** the scroll perf test on this PC (Linux profile) with the mouse moving over posters stays within budget.
+- **Frame times:** the scroll perf test on this PC (Linux profile) with the mouse moving over posters stays within budget. *As built (K6):* `integration_test/desktop_perf_test.dart`, its own test (the phone's `scroll_perf_test.dart` flings with a finger), results in §8.7.
 
 ## 7. Milestones
 
@@ -176,7 +176,7 @@ New constants in `MarqueeSpace`: `measure` (~70 characters of `body`) and `readi
 - [ ] Tried on Windows by hand. (**Deferred**, §8.3)
 
 ### K6: Proof
-- [ ] The hover screenshots and frame times recorded (§6); every box above ticked.
+- [ ] The hover screenshots and frame times recorded (§6); every box above ticked. (2026-12-01: the screenshots (shots 56–58, 80–102) and frame times on this PC and the laptop are recorded, §8.7; every box but the Windows ones is ticked: K2–K5's Windows checks wait for the owner's Windows PC, §8.3)
 - [ ] The owner's check on this PC, the laptop and Windows. Then this plan is done and PLAN.md says so.
 
 ## 8. Findings
@@ -253,6 +253,21 @@ The owner has no Windows PC at the moment (maybe from 2026-12-02). Nothing Windo
 - **A context menu's focus:** opened with the mouse, no row is focused (the route's scope is), so ↓ starts at the first row and nothing shows a ring; opened with the Menu key or Shift+F10, the first row is focused and ringed. Esc gives the focus back to the poster.
 - **The player's controls** had their own `styleFrom` styles, which beat the theme: their hover was Material's flat wash (and the bulb Play's press a 10 % darkening). `playerButtonStyle` gives each kind DESIGN.md §5's looks on desktop; phones keep theirs.
 - **Tests:** `test/desktop/window_test.dart` (restore and save over a fake window: first run, size and position, Wayland, maximised, off a display, partly off, too big or too small, the debounce, a close, full screen from the player, minimised, damaged values, the X11 move back, GDK's backend choice), `test/desktop/menus_test.dart` (each menu's rows and actions, a series' Play from its progress, the pointer and the edges in both directions, the looks, the keys, the hero, episodes, Continue, Downloads, a search result, phones), `test/desktop/player_controls_test.dart` (hover, press, ring, the hand and no wash for each kind, phones). All run as Linux and Windows, and each check was seen failing against a broken version (40 mutations). The screenshots (shots 56–58, 100–102 new) match the K4 run pixel for pixel except live data and clocks.
+
+### 8.7 K6: frame times (2026-12-01)
+
+`integration_test/desktop_perf_test.dart` (profile, live API, the app's real settings and library, nothing changed): one mouse for the whole run, with real wheel, hover and button events. Scenarios: the wheel scrolling Home 30 notches down and back with the pointer in the page's gutter (nothing to hover: the control) and then over the posters (each one hovers as it passes under); the pointer swept across a row of posters three times; the row's › and ‹ four times each; eight right-click menus opened and closed; 80 wheel notches down the Featured grid (new pages and posters). Budget 16.7 ms: Flutter draws at 60 Hz on both machines. Raw numbers in `build/perf/desktop-pc.json` and `desktop-laptop.json`.
+
+| Scenario | This PC (NVIDIA): UI p99 / max, raster p99 / max (ms) | Laptop (Intel): UI p99 / max, raster p99 / max (ms) |
+|---|---|---|
+| Home wheel, pointer in the gutter | 4.0 / 4.1, 6.7 / 10.5 | 5.3 / 5.6, 2.8 / 3.3 |
+| Home wheel, pointer over the posters | 3.8 / 4.0, 1.8 / 2.7 | 5.4 / 5.7, 2.1 / 3.5 |
+| A row swept with the pointer | 0.8 / 1.7, 1.3 / 2.6 | 0.9 / 2.5, 1.6 / 2.8 |
+| The row's arrows | 0.6 / 0.9, 1.5 / 3.3 | 0.8 / 2.4, 1.7 / 2.9 |
+| Right-click menus | 1.3 / 1.5, 1.7 / 3.2 | 1.5 / 2.1, 1.6 / 3.1 |
+| Featured grid, wheel, over the posters | 3.6 / 4.1, 1.4 / 1.7 | 7.2 / 10.4, 2.4 / 2.8 |
+
+**No frame went over budget, on either machine.** Hover costs nothing measurable: the wheel over the posters is within a few tenths of a millisecond of the wheel over the gutter (rule 4: only the hovered card rebuilds, `states_test.dart`). The slowest frames are new pages of the grid being built, not hover. The first runs found two mistakes in the test, not the app: Home's first row on a used install is Continue watching (cards, not posters), and a used install has no language screen, so "tap the first filled button" played the hero.
 
 ## 9. Risks
 
