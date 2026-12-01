@@ -28,7 +28,7 @@ import 'widgets/settings_group.dart';
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  /// How wide the groups get on a wide window, at the start edge
+  /// How wide the groups get on a wide window, centred with the title
   /// (DESIGN.md §8): rows stay short enough to read across.
   static const maxWidth = 640.0;
 
@@ -84,10 +84,12 @@ class SettingsScreen extends ConsumerWidget {
 
     return TabPage(
       title: l10n.navSettings,
+      centeredWidth: SettingsScreen.maxWidth,
       // The scroll view stays full width, so the wheel works beside it.
       child: ReadingWidth(
         gutter: gutter,
         max: SettingsScreen.maxWidth,
+        centered: true,
         builder: (context, insets) => ListView(
           padding: insets.copyWith(
             top: MarqueeSpace.s,

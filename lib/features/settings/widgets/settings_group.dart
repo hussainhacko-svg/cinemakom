@@ -81,42 +81,52 @@ class SettingsRow extends StatelessWidget {
             horizontal: MarqueeSpace.l,
             vertical: MarqueeSpace.s,
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: text.title
-                      .copyWith(fontSize: 15)
-                      .withWeight(FontWeight.w500),
-                ),
-              ),
-              if (value != null) ...[
-                const SizedBox(width: MarqueeSpace.m),
-                // A long value (a download folder) wraps, then ends in "…",
-                // instead of pushing past the row's end.
-                Flexible(
+          child: LayoutBuilder(
+            builder: (context, box) => Row(
+              children: [
+                Expanded(
                   child: Text(
-                    value,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: text.label
-                        .copyWith(color: MarqueeColors.dust)
-                        .withWeight(FontWeight.w400),
+                    label,
+                    style: text.title
+                        .copyWith(fontSize: 15)
+                        .withWeight(FontWeight.w500),
                   ),
                 ),
+                if (value != null) ...[
+                  const SizedBox(width: MarqueeSpace.m),
+                  // The value sits against the chevron. A long one (a
+                  // download folder) takes at most [valueShare] of the row,
+                  // wraps, then ends in "…", instead of pushing past the
+                  // row's end.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: box.maxWidth * valueShare,
+                    ),
+                    child: Text(
+                      value,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: text.label
+                          .copyWith(color: MarqueeColors.dust)
+                          .withWeight(FontWeight.w400),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: MarqueeSpace.s),
+                const Icon(
+                  Icons.chevron_right,
+                  color: MarqueeColors.dust,
+                  size: 20,
+                ),
               ],
-              const SizedBox(width: MarqueeSpace.s),
-              const Icon(
-                Icons.chevron_right,
-                color: MarqueeColors.dust,
-                size: 20,
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// The most of a row's width a value may take.
+  static const valueShare = 0.55;
 }
