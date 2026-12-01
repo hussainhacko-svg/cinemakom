@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:nativeapi/nativeapi.dart' show DisplayManager;
 import 'package:window_manager/window_manager.dart';
 
+import 'platform_info.dart';
 import 'window_memory.dart';
 
 /// The desktop window's full screen (PLAYER.md §9.2), size and placement
@@ -115,8 +116,26 @@ class _NativeAppWindow implements AppWindow {
   @override
   bool get isFullScreen => _window.isFullScreen;
 
+  /// [size] is the content's minimum, as GTK takes it. Windows applies a
+  /// minimum to the whole frame (title bar and borders too), so there the
+  /// frame's extra size is added, or the content stops 16 × 39 short
+  /// (docs/DESKTOP.md §8.8).
   @override
-  set minimumSize(Size size) => _window.minimumSize = size.toNative();
+  set minimumSize(Size size) {
+    var frame = size;
+    if (isWindows) {
+      final outer = _window.size.toSize();
+      final inner = _window.contentSize.toSize();
+      final extra = Size(
+        outer.width - inner.width,
+        outer.height - inner.height,
+      );
+      if (extra.width >= 0 && extra.height >= 0) {
+        frame = Size(size.width + extra.width, size.height + extra.height);
+      }
+    }
+    _window.minimumSize = frame.toNative();
+  }
 
   @override
   void center() => _window.center();
