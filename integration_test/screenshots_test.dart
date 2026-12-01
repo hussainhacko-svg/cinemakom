@@ -44,7 +44,7 @@ import 'package:cinemakom/main.dart' show noRetry;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart'
-    show Icons, Scrollable, SliverGrid, TextField;
+    show FocusManager, Icons, Scrollable, SliverGrid, TextField;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -256,10 +256,14 @@ Future<void> _desktopStates(WidgetTester tester, String language) async {
     find.byType(SettingsRow).at(1),
     '85-desktop-settings-row$tag',
   );
-  // The keyboard's rings, for comparison: Tab to the first settings row.
+  // The keyboard's rings, for comparison: Tab (through the rail) to the
+  // first settings row.
   await mouse.moveTo(const Offset(1, 799));
-  for (var i = 0; i < 7; i++) {
+  for (var i = 0; i < 20; i++) {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused?.findAncestorWidgetOfExactType<SettingsRow>() != null) break;
   }
   await _shot(tester, '86-desktop-keyboard-focus$tag', wait: 500);
   await mouse.removePointer();
