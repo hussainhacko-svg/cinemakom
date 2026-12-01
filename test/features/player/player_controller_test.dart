@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/network/api_client.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
@@ -464,6 +466,46 @@ void main() {
       });
     },
   );
+
+  test('a quality switch ignores the old stream while the new one opens '
+      '(its last positions are not where the new one lands)', () {
+    fakeAsync((async) {
+      final env = start(async);
+      env.engine.emitReady(at: const Duration(minutes: 44, seconds: 57));
+      env.flush();
+      final hold = env.engine.holdOpen = Completer<void>();
+      env.controller.selectQuality(
+        env.state.sources.firstWhere((s) => s.label == '720p'),
+      );
+      env.flush();
+      // mpv hasn't started the new file yet: the old one plays on.
+      env.engine
+        ..emitPosition(const Duration(minutes: 44, seconds: 58))
+        ..emitBuffering(false);
+      env.flush();
+      expect(env.state.phase, PlayerPhase.loading);
+
+      // The new file, before it has sought to the switch point.
+      hold.complete();
+      env.flush();
+      env.engine.emitPosition(Duration.zero);
+      env.flush();
+      expect(
+        env.controller.position.value,
+        const Duration(minutes: 44, seconds: 57),
+      );
+      expect(env.state.phase, PlayerPhase.loading);
+
+      env.engine.emitReady(at: const Duration(minutes: 44, seconds: 56));
+      env.engine.emitPosition(const Duration(minutes: 44, seconds: 58));
+      env.flush();
+      expect(env.state.phase, PlayerPhase.ready);
+      expect(
+        env.controller.position.value,
+        const Duration(minutes: 44, seconds: 58),
+      );
+    });
+  });
 
   test('while a new stream opens, the clock stays where it opens, not 0:00 '
       '(mpv reports 0 until the file has loaded)', () {

@@ -444,6 +444,7 @@ class PlayerController extends Notifier<PlayerState> {
     // Opened and buffered, though maybe paused. (A failed open stays
     // buffering, PLAYER.md §13.)
     if (!buffering &&
+        !_switching &&
         state.phase == PlayerPhase.loading &&
         state.quality != null &&
         engine.currentDuration > Duration.zero) {
@@ -856,6 +857,7 @@ class PlayerController extends Notifier<PlayerState> {
     _chosenHeight = source.height;
     final at = position.value;
     _resumeAt = at;
+    _switching = true;
     state = state.copyWith(quality: source, phase: PlayerPhase.loading);
     await _openCurrent(_session, start: at);
   }

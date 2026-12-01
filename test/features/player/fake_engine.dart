@@ -40,6 +40,10 @@ class FakeEngine implements PlayerEngine {
   final _subtitleErrors = StreamController<String>.broadcast(sync: true);
   final _subtitleText = StreamController<List<String>>.broadcast(sync: true);
 
+  /// When set, [open] waits for it, as a real engine takes a while to start
+  /// the new file (the old one plays on meanwhile).
+  Completer<void>? holdOpen;
+
   @override
   Duration currentPosition = Duration.zero;
   @override
@@ -97,6 +101,7 @@ class FakeEngine implements PlayerEngine {
     bool play = true,
   }) async {
     opened.add((source: source, start: start, play: play));
+    await holdOpen?.future;
     currentDuration = Duration.zero;
     currentPosition = start;
     _completed.add(false);
