@@ -660,7 +660,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         if (!didPop) _unlock();
       },
       child: Scaffold(
-        backgroundColor: MarqueeColors.screen,
+        // The video under the app shows through (PlayerEngine.videoUnderApp).
+        backgroundColor: controller.engine.videoUnderApp
+            ? const Color(0x00000000)
+            : MarqueeColors.screen,
         body: CallbackShortcuts(
           bindings: _shortcuts,
           child: Focus(

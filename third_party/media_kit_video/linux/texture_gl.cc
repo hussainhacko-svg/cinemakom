@@ -166,6 +166,10 @@ gboolean texture_gl_populate_texture(FlTextureGL* texture,
 
   // Cinemakom: Flutter's context is current here.
   cinemakom_delete_orphans();
+  // Cinemakom: the layer's thread renders mpv; two threads mustn't.
+  if (video_output_uses_layer(video_output)) {
+    return FALSE;
+  }
 
   gint32 required_width = (guint32)video_output_get_width(video_output);
   gint32 required_height = (guint32)video_output_get_height(video_output);

@@ -13,6 +13,9 @@ class FakeEngine implements PlayerEngine {
   });
 
   @override
+  bool get videoUnderApp => false;
+
+  @override
   final bool supportsStyledSubtitles;
   @override
   final bool errorsStopPlayback;

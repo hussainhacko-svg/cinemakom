@@ -36,6 +36,11 @@ class EngineSubtitle {
 /// The streams are broadcast streams that survive [open], even when the
 /// implementation recreates its native player for a new file.
 abstract interface class PlayerEngine {
+  /// Whether the video is shown under the app rather than in it (Linux on
+  /// Wayland: its own subsurface, docs/PLAYER.md §14). Then the player
+  /// paints nothing behind [buildVideo], or the video is hidden.
+  bool get videoUnderApp;
+
   /// Whether styled (ASS) subtitles can be drawn. When not, the player
   /// doesn't offer them.
   bool get supportsStyledSubtitles;

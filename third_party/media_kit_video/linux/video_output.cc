@@ -9,6 +9,7 @@
 #include "include/media_kit_video/video_output.h"
 #include "include/media_kit_video/texture_gl.h"
 #include "include/media_kit_video/texture_sw.h"
+#include "include/media_kit_video/video_layer.h" /* Cinemakom */
 
 #include <epoxy/egl.h>
 #include <epoxy/glx.h>
@@ -54,6 +55,7 @@ struct _VideoOutput {
   FlTextureRegistrar* texture_registrar;
   gboolean destroyed;
   gint block_for_target_time; /* Cinemakom: atomic, see the header. */
+  VideoLayer* layer; /* Cinemakom: the video in its own subsurface, or NULL. */
 };
 
 G_DEFINE_TYPE(VideoOutput, video_output, G_TYPE_OBJECT)
@@ -66,6 +68,9 @@ static void video_output_dispose(GObject* object) {
   if (self->render_context) {
     mpv_render_context_set_update_callback(self->render_context, NULL, NULL);
   }
+  // Cinemakom: stop the layer's thread before mpv's renderer goes.
+  video_layer_free(self->layer);
+  self->layer = NULL;
 
   // H/W
   if (self->texture_gl) {
@@ -140,6 +145,7 @@ static void video_output_init(VideoOutput* self) {
   self->texture_registrar = NULL;
   self->destroyed = FALSE;
   self->block_for_target_time = 1;
+  self->layer = NULL;
   g_mutex_init(&self->mutex);
 }
 
@@ -275,11 +281,22 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
                       if (self->destroyed) {
                         return;
                       }
+                      // Cinemakom: the layer's thread renders, if there is one.
+                      if (self->layer != NULL) {
+                        video_layer_wake(self->layer);
+                        return;
+                      }
                       fl_texture_registrar_mark_texture_frame_available(
                           self->texture_registrar, FL_TEXTURE(self->texture_gl));
                     },
                     self);
                 hardware_acceleration_supported = TRUE;
+                // Cinemakom: the video in its own subsurface (video_layer.h).
+                if (video_layer_wanted()) {
+                  self->layer = video_layer_new(view, self->egl_display, config,
+                                                self->egl_context, self->handle,
+                                                self->render_context);
+                }
                 g_print("media_kit: VideoOutput: H/W rendering with isolated EGL context.\n");
               } else {
                 g_printerr("media_kit: VideoOutput: Failed to create mpv_render_context.\n");
@@ -534,6 +551,10 @@ gint64 video_output_get_texture_id(VideoOutput* self) {
 void video_output_set_block_for_target_time(VideoOutput* self,
                                             gboolean block) {
   g_atomic_int_set(&self->block_for_target_time, block ? 1 : 0);
+}
+
+gboolean video_output_uses_layer(VideoOutput* self) {
+  return self->layer != NULL;
 }
 
 gboolean video_output_get_block_for_target_time(VideoOutput* self) {

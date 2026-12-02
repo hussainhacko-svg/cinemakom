@@ -123,4 +123,10 @@ void video_output_set_block_for_target_time(VideoOutput* self, gboolean block);
 
 gboolean video_output_get_block_for_target_time(VideoOutput* self);
 
+/**
+ * Cinemakom: whether the video is in its own subsurface (video_layer.h):
+ * then the texture is never drawn, and only the layer's thread renders.
+ */
+gboolean video_output_uses_layer(VideoOutput* self);
+
 #endif  // VIDEO_OUTPUT_H_

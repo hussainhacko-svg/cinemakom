@@ -11,7 +11,7 @@ On the laptop: gpu-screen-recorder -w screen -f 60 -fm cfr -k h264 -q ultra
 
 Any video: a frame is told from the next by the picture changing, so a still
 shot merges frames (5 = 3 + 2); judge only with a clip whose every frame
-differs. --numbered reads each frame's number from the clip's 16 bars, so it
+differs. --numbered reads each frame's number from the clip's bars, so it
 also finds skipped and out-of-order frames. 23.976 fps at 60 Hz should show
 each frame 2 or 3 refreshes; 4 or 1 is a hitch. Needs ffmpeg.
 """
@@ -27,34 +27,75 @@ def gray(path, vf, w, h):
     return [raw[i:i + w * h] for i in range(0, len(raw) - w * h + 1, w * h)]
 
 
+def bar_span(row):
+    """The longest stretch of the row brighter than black (a few pixels of
+    blur allowed): the clip's bars, wherever its window is."""
+    best, start, gap, end = (0, 0), None, 0, 0
+    for i, v in enumerate(list(row) + [0] * 8):
+        if v >= 60:
+            if start is None:
+                start = i
+            gap, end = 0, i + 1
+        elif start is not None:
+            gap += 1
+            if gap > 3:
+                if end - start > best[1] - best[0]:
+                    best = (start, end)
+                start, gap = None, 0
+    return best
+
+
+def decode_row(row, w):
+    """The clip frame number in one row of a captured frame, or None."""
+    left, right = bar_span(row)
+    if right - left < w // 8:
+        return None
+    bar = (right - left) / 18
+    vals = [row[int(left + (b + 0.5) * bar)] for b in range(18)]
+    hi, lo = max(vals), min(vals[1:17])
+    cut = (hi + lo) / 2 if hi - lo > 25 else lo - 1  # all bits 1: 65535
+    if vals[0] < cut or vals[17] < cut:
+        return None  # the markers aren't where they should be
+    n = 0
+    for v in vals[1:17]:
+        n = n * 2 + (1 if v > cut else 0)
+    return n
+
+
 def read_numbers(path):
+    """Each captured frame's clip frame number (None where unreadable): 18
+    bars (tool/cadence_clip.sh), a white marker at each end around 16 bits,
+    most significant first, read in three rows (about 45, 50 and 55 % down); two
+    must agree, so a row that also crosses other windows doesn't count. The
+    two levels are read from each frame, as recorders map grey differently
+    (KDE on NVIDIA: 128 and 235 come out darker)."""
     probe = subprocess.run(
         ['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries',
-         'stream=width', '-of', 'csv=p=0', path],
-        capture_output=True, check=True, text=True).stdout.split()
+         'stream=width,height', '-of', 'csv=p=0', path],
+        capture_output=True, check=True, text=True).stdout.strip().split(',')
     w = int(probe[0])
+    # Three exact rows of the band 42-58 % down (nearest-neighbour picks them).
+    vf = 'crop=iw:ih*0.16:0:ih*0.42,scale=iw:3:flags=neighbor'
     out = []
-    for row in gray(path, 'crop=iw:2:0:ih/2,scale=iw:1', w, 1):
-        lit = [i for i, v in enumerate(row) if v > 40]
-        if len(lit) < w // 4:
-            out.append(None)
-            continue
-        left, right = lit[0], lit[-1] + 1
-        bar = (right - left) / 16
-        n = 0
-        for b in range(16):
-            v = row[int(left + (b + 0.5) * bar)]
-            n = n * 2 + (1 if v > 147 else 0)
-        out.append(n)
+    for frame in gray(path, vf, w, 3):
+        rows = [frame[i * w:(i + 1) * w] for i in range(3)]
+        got = [decode_row(r, w) for r in rows]
+        votes = collections.Counter(n for n in got if n is not None)
+        best = votes.most_common(1)
+        out.append(best[0][0] if best and best[0][1] >= 2 else None)
     return out
 
 
-def report_runs(runs, rate):
+def report_runs(runs, rate, fps=24000 / 1001):
     c = collections.Counter(runs)
     print(f'{len(runs)} video frames seen, {len(runs) * rate / max(1, sum(runs)):.2f}/s')
     print('refreshes each frame stayed:', dict(sorted(c.items())))
-    hitches = sum(v for k, v in c.items() if k >= 4 or k == 1)
-    print(f'hitches (held 1 or >= 4): {hitches}, {hitches * 60 * rate / max(1, sum(runs)):.1f} a minute')
+    # A frame should stay rate/fps refreshes: 2 or 3 at 60 Hz, 5 at 120 Hz.
+    e = rate / fps
+    normal = {round(e)} if abs(e - round(e)) < 0.05 else {int(e), int(e) + 1}
+    print(f'expected {sorted(normal)} refreshes a frame')
+    hitches = sum(v for k, v in c.items() if k not in normal)
+    print(f'hitches (held any other count): {hitches}, {hitches * 60 * rate / max(1, sum(runs)):.1f} a minute')
     print('sequence:', ''.join(str(min(r, 9)) for r in runs[:150]))
 
 

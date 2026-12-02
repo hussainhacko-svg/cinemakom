@@ -98,6 +98,15 @@ class MediaKitEngine implements PlayerEngine {
   /// shows the same player can be reused, Android recreates it.
   final bool recreatePerFile;
 
+  /// The prototype's switch (CINEMAKOM_VIDEO_LAYER=1, Wayland): as
+  /// media_kit_video's video_layer_wanted() decides it.
+  @override
+  bool get videoUnderApp =>
+      Platform.isLinux &&
+      Platform.environment['CINEMAKOM_VIDEO_LAYER'] == '1' &&
+      (Platform.environment['WAYLAND_DISPLAY'] ?? '').isNotEmpty &&
+      Platform.environment['GDK_BACKEND'] != 'x11';
+
   /// mpv's counters, by the names [frameStats] uses.
   static const _frameCounters = {
     'dropped': 'frame-drop-count',
@@ -478,7 +487,9 @@ class MediaKitEngine implements PlayerEngine {
   Widget buildVideo({BoxFit fit = BoxFit.contain}) =>
       ValueListenableBuilder<VideoController?>(
         valueListenable: _video,
-        builder: (context, controller, _) => controller == null
+        builder: (context, controller, _) => controller == null || videoUnderApp
+            // Under the app, the video shows through the player (its own
+            // subsurface); a texture here would cover it.
             ? const SizedBox.expand()
             : Video(
                 // A new native player gets a new texture.

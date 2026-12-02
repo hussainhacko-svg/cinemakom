@@ -24,6 +24,9 @@ import 'player_engine.dart';
 /// shared headers), parsed here and sent as text for the Flutter layer.
 /// Styled ASS needs libass, so it isn't offered ([supportsStyledSubtitles]).
 class ExoPlayerEngine implements PlayerEngine {
+  @override
+  bool get videoUnderApp => false;
+
   ExoPlayerEngine({required this.loadText}) {
     FreedMemory.engineOpened();
   }

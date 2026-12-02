@@ -20,6 +20,7 @@ if(MEDIA_KIT_LIBS_AVAILABLE)
     "texture_sw.cc"
     "video_output_manager.cc"
     "video_output.cc"
+    "video_layer.cc"
     "utils.cc"
   )
 
@@ -29,6 +30,8 @@ if(MEDIA_KIT_LIBS_AVAILABLE)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(mpv IMPORTED_TARGET mpv)
   pkg_check_modules(epoxy IMPORTED_TARGET epoxy)
+  # Cinemakom: video_layer.cc's subsurface.
+  pkg_check_modules(wayland IMPORTED_TARGET wayland-client wayland-egl)
 
   set_target_properties(
     ${PLUGIN_NAME} PROPERTIES
@@ -56,6 +59,7 @@ if(MEDIA_KIT_LIBS_AVAILABLE)
     PkgConfig::GTK
     PkgConfig::mpv
     PkgConfig::epoxy
+    PkgConfig::wayland
   )
 else()
   message(NOTICE "media_kit: WARNING: package:media_kit_libs_*** not found.")
