@@ -15,6 +15,26 @@
 #include <gdk/gdkwayland.h>
 #include <gdk/gdkx.h>
 
+// Cinemakom: Flutter's own EGL display, got as its Linux embedder gets it
+// (fl_opengl_manager.cc). EGL hands back the same EGLDisplay for the same
+// platform and native display, so frames still pass through EGLImages.
+static EGLDisplay cinemakom_flutter_egl_display() {
+  GdkDisplay* display = gdk_display_get_default();
+  EGLDisplay egl_display = EGL_NO_DISPLAY;
+  if (GDK_IS_WAYLAND_DISPLAY(display)) {
+    egl_display = eglGetPlatformDisplayEXT(
+        EGL_PLATFORM_WAYLAND_EXT, gdk_wayland_display_get_wl_display(display),
+        NULL);
+  } else if (GDK_IS_X11_DISPLAY(display)) {
+    egl_display = eglGetPlatformDisplayEXT(
+        EGL_PLATFORM_X11_EXT, gdk_x11_display_get_xdisplay(display), NULL);
+  }
+  if (egl_display != EGL_NO_DISPLAY && !eglInitialize(egl_display, NULL, NULL)) {
+    return EGL_NO_DISPLAY;
+  }
+  return egl_display;
+}
+
 struct _VideoOutput {
   GObject parent_instance;
   TextureGL* texture_gl;
@@ -69,6 +89,9 @@ static void video_output_dispose(GObject* object) {
       // Restore Flutter's context
       if (flutter_context != EGL_NO_CONTEXT) {
         eglMakeCurrent(current_display, flutter_draw_surface, flutter_read_surface, flutter_context);
+      } else {
+        // Cinemakom: none was current (Flutter 3.50): leave none current.
+        eglMakeCurrent(self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
       }
     }
     
@@ -147,8 +170,19 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
     EGLContext flutter_context = eglGetCurrentContext();
     EGLSurface flutter_draw_surface = eglGetCurrentSurface(EGL_DRAW);
     EGLSurface flutter_read_surface = eglGetCurrentSurface(EGL_READ);
-    
-    if (flutter_display != EGL_NO_DISPLAY && flutter_context != EGL_NO_CONTEXT) {
+
+    // Cinemakom: Flutter 3.50's Linux embedder leaves no EGL context current
+    // on the platform thread (its Wayland subsurface renderer clears it), so
+    // the code below found none and fell back to S/W rendering: every 4K
+    // frame drawn on the CPU. Then take Flutter's display the way it does.
+    // The surfaces are EGL_NO_SURFACE then, so "restore Flutter's context"
+    // below releases ours.
+    if (flutter_display == EGL_NO_DISPLAY || flutter_context == EGL_NO_CONTEXT) {
+      flutter_display = cinemakom_flutter_egl_display();
+      flutter_context = EGL_NO_CONTEXT;
+    }
+
+    if (flutter_display != EGL_NO_DISPLAY) {
       self->egl_display = flutter_display;
       
       // Bind OpenGL ES API (Flutter uses OpenGL ES on Linux)
@@ -158,7 +192,21 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
       EGLConfig config = NULL;
       EGLint config_id = 0;
       
-      if (eglQueryContext(self->egl_display, flutter_context, EGL_CONFIG_ID, &config_id)) {
+      if (flutter_context == EGL_NO_CONTEXT) {
+        // Cinemakom: the attributes Flutter chooses its config with
+        // (fl_opengl_manager.cc), so ours is the same config.
+        const EGLint flutter_config_attribs[] = {
+            EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
+            EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 8, EGL_STENCIL_SIZE, 8,
+            EGL_NONE};
+        EGLint num_configs = 0;
+        if (eglChooseConfig(self->egl_display, flutter_config_attribs, &config, 1, &num_configs) && num_configs > 0) {
+          g_print("media_kit: VideoOutput: Using Flutter's EGL display and config (no current context).\n");
+        } else {
+          g_printerr("media_kit: VideoOutput: Failed to choose Flutter's EGL config.\n");
+          config = NULL;
+        }
+      } else if (eglQueryContext(self->egl_display, flutter_context, EGL_CONFIG_ID, &config_id)) {
         g_print("media_kit: VideoOutput: Flutter's EGL config ID: %d\n", config_id);
         
         // Get Flutter's exact config

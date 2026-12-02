@@ -22,6 +22,17 @@ upstream's. Nothing else changed:
   Files: `video_output.{h,cc}`, `video_output_manager.{h,cc}`,
   `media_kit_video_plugin.cc`, `texture_gl.cc`, each marked `Cinemakom`.
 
+- **Flutter's EGL display without a current context** (2026-12-02,
+  docs/PLAYER.md §13): Flutter 3.50's Linux embedder leaves no EGL context
+  current on the platform thread, where `video_output_new` looked for it,
+  so the video fell back to S/W rendering (every frame drawn on the CPU:
+  4K lagged on every machine). Then `video_output.cc` gets the display the
+  way Flutter does (`eglGetPlatformDisplayEXT` on GDK's Wayland or X11
+  display) and chooses Flutter's config attributes; it and `texture_gl.cc`
+  leave no context current where they found none; and `texture_gl.cc`
+  deletes a disposed texture's Flutter-side name in the next populate, on
+  the raster thread, where Flutter's context is current. Marked `Cinemakom`.
+
 **To update:** copy the new version over this one (keeping the exclusions
 above), then re-apply the changes listed here and check them against
 docs/PLAYER.md §14.

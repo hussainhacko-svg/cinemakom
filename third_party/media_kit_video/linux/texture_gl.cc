@@ -37,6 +37,23 @@ static void init_egl_image_extensions() {
   }
 }
 
+// Cinemakom: Flutter's texture names left by textures disposed where none
+// of Flutter's contexts was current (Flutter 3.50 keeps none current on the
+// platform thread, where textures are unregistered). Deleted by the next
+// populate, on Flutter's raster thread, so a closed video's texture isn't
+// kept (33 MB at 4K) until the app exits.
+static GMutex cinemakom_orphans_mutex;
+static GArray* cinemakom_orphans = NULL;
+
+static void cinemakom_delete_orphans() {
+  g_mutex_lock(&cinemakom_orphans_mutex);
+  if (cinemakom_orphans != NULL && cinemakom_orphans->len > 0) {
+    glDeleteTextures(cinemakom_orphans->len, (GLuint*)cinemakom_orphans->data);
+    g_array_set_size(cinemakom_orphans, 0);
+  }
+  g_mutex_unlock(&cinemakom_orphans_mutex);
+}
+
 struct _TextureGL {
   FlTextureGL parent_instance;
   guint32 name;              // Flutter's texture name
@@ -72,7 +89,17 @@ static void texture_gl_dispose(GObject* object) {
   
   // Clean up Flutter's texture (in Flutter's context)
   if (self->name != 0) {
-    glDeleteTextures(1, &self->name);
+    if (current_context != EGL_NO_CONTEXT) {
+      glDeleteTextures(1, &self->name);
+    } else {
+      // Cinemakom: no context here (Flutter 3.50): the raster thread does it.
+      g_mutex_lock(&cinemakom_orphans_mutex);
+      if (cinemakom_orphans == NULL) {
+        cinemakom_orphans = g_array_new(FALSE, FALSE, sizeof(guint32));
+      }
+      g_array_append_val(cinemakom_orphans, self->name);
+      g_mutex_unlock(&cinemakom_orphans_mutex);
+    }
     self->name = 0;
   }
   
@@ -101,7 +128,12 @@ static void texture_gl_dispose(GObject* object) {
       }
       
       // Restore previous context
-      eglMakeCurrent(current_display, current_draw, current_read, current_context);
+      if (current_context != EGL_NO_CONTEXT) {
+        eglMakeCurrent(current_display, current_draw, current_read, current_context);
+      } else {
+        // Cinemakom: none was current: leave none (not mpv's) current.
+        eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+      }
     }
   }
   
@@ -131,7 +163,10 @@ gboolean texture_gl_populate_texture(FlTextureGL* texture,
                                      GError** error) {
   TextureGL* self = TEXTURE_GL(texture);
   VideoOutput* video_output = self->video_output;
-  
+
+  // Cinemakom: Flutter's context is current here.
+  cinemakom_delete_orphans();
+
   gint32 required_width = (guint32)video_output_get_width(video_output);
   gint32 required_height = (guint32)video_output_get_height(video_output);
   
