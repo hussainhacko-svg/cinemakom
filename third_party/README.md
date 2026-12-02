@@ -33,6 +33,18 @@ upstream's. Nothing else changed:
   deletes a disposed texture's Flutter-side name in the next populate, on
   the raster thread, where Flutter's context is current. Marked `Cinemakom`.
 
+- **The video in its own Wayland subsurface, a prototype** (2026-12-02,
+  docs/PLAYER_PERF.md): off unless `CINEMAKOM_VIDEO_LAYER=1` (Wayland only).
+  New files `video_layer.cc` and `include/media_kit_video/video_layer.h`:
+  a subsurface between the window and Flutter's, with a render thread that
+  presents on the compositor's frame callbacks and reports each swap to mpv
+  (display sync by default, `CINEMAKOM_VIDEO_LAYER_SYNC=audio` for audio
+  sync). `video_output.cc` makes it after mpv's renderer and stops it first
+  on dispose; its update callback wakes the layer instead of the texture;
+  `video_output_uses_layer` keeps `texture_gl.cc`'s populate from rendering.
+  `CMakeLists.txt` adds the file and links `wayland-client` and
+  `wayland-egl`. Marked `Cinemakom`.
+
 **To update:** copy the new version over this one (keeping the exclusions
 above), then re-apply the changes listed here and check them against
 docs/PLAYER.md §14.
