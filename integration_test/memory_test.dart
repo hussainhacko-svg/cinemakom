@@ -162,10 +162,11 @@ const downloadMinutes = int.fromEnvironment(
 /// How long after closing the player a "closed" sample waits (T1).
 const afterClose = Duration(seconds: 30);
 
-/// Avengers: Endgame: 4K, as in the perf tests.
+/// Avengers: Endgame: 4K, as in the perf tests. MEMORY_VIDEO plays another
+/// title's stream instead (its id), from the same point.
 const request = PlaybackRequest(
   item: MediaItem(
-    id: '301561',
+    id: String.fromEnvironment('MEMORY_VIDEO', defaultValue: '301561'),
     title: LocalizedText(en: 'Avengers: Endgame'),
     kind: VideoKind.movies,
   ),
