@@ -47,7 +47,9 @@ tool/serve_video.py build/memory/local/endgame-4k.mp4  # the 4K stream from this
 fvm flutter build linux --release -t integration_test/memory_test.dart --dart-define=MEMORY_SCENARIO=cycle  # desktop T1/T2 are judged on a release build: run build/linux/x64/release/bundle/cinemakom by itself, save its MEMORY_JSON line, then stop it (docs/MEMORY.md §4.1)
 # --dart-define=MEMORY_SCENARIO=images with IMAGE_CACHES=100,80,... or IMAGE_ROUNDS='cap=100,files=200;...' compares image cache settings in one install (docs/MEMORY.md M2, fix 5, items 7 and 8)
 tool/smaps_watch.sh <test log> <out dir> 'bundle/cinemakom'  # smaps snapshots at each memory-test sample; tool/smaps_group.py <before> <after> compares them by kind (glibc heaps, Dart heap, GPU, libraries)
-tool/screen_cadence.py rec.mp4           # how long each video frame stayed on screen, from a 60 fps screen recording (a 4 next to a 1 is a hitch; docs/PLAYER.md §14)
+tool/cadence_clip.sh build/cadence/numbered4k24.mp4  # a 4K 23.976 fps clip whose frames show their numbers, for measuring video cadence (docs/PLAYER.md §14)
+tool/cadence_appimage.sh <test AppImage> <out> <name> [Hz]  # plays it in a perf-test AppImage (see the script) and records the screen with gpu-screen-recorder
+tool/screen_cadence.py rec.mp4 --numbered [--rate Hz]  # how long each video frame stayed on screen, skipped and out-of-order frames (a 4 next to a 1 is a hitch at 60 Hz)
 tool/virtual_mouse.py at:960,540 click:left wait:2 click:side shot:/tmp/a.png  # real mouse events through /dev/uinput on Linux (Hyprland's cursor move and grim for at:/shot:), to check mouse handling on a real compositor (docs/DESKTOP.md §8.4)
 tool/tv_keep_awake.sh on|watch|off <tv-ip:port>  # keep a TV awake for unattended runs (no sleep or screensaver; watch reconnects adb and wakes it), then put its settings back
 fvm flutter build apk --release --split-per-abi  # APKs in build/app/outputs/flutter-apk/ (phones: app-arm64-v8a-release.apk)
