@@ -48,6 +48,41 @@ String? bundledLibmpv({
   return (exists ?? (f) => File(f).existsSync())(path) ? path : null;
 }
 
+/// The libmpv files mapped in [maps] (`/proc/self/maps`'s text). More than
+/// one is two libmpv in one process, which crashes as a video opens: a
+/// plugin linked to the system's libmpv next to the app's own (issues #6
+/// and #15).
+@visibleForTesting
+Set<String> mappedLibmpv(String maps) => {
+  for (final line in maps.split('\n'))
+    if (line.lastIndexOf(' /') case final at when at >= 0)
+      if (line.substring(at + 1) case final path
+          when p.posix.basename(path).startsWith('libmpv.so'))
+        path,
+};
+
+bool _libmpvChecked = false;
+
+/// Logs, urgently, when this process has more than one libmpv mapped. Once,
+/// on Linux, after the first player (by then the app's and the video
+/// plugin's are both loaded).
+void _checkOneLibmpv() {
+  if (_libmpvChecked || !Platform.isLinux) return;
+  _libmpvChecked = true;
+  try {
+    final found = mappedLibmpv(File('/proc/self/maps').readAsStringSync());
+    if (found.length > 1) {
+      logEvent(
+        'player',
+        'two libmpv loaded, a crash is likely: ${found.join(', ')}',
+        urgent: true,
+      );
+    }
+  } on Object {
+    // No /proc: nothing to check.
+  }
+}
+
 /// [PlayerEngine] on media_kit (libmpv). The only file that imports
 /// media_kit. Options and their reasons: docs/PLAYER.md §5 and §13.
 class MediaKitEngine implements PlayerEngine {
@@ -68,6 +103,8 @@ class MediaKitEngine implements PlayerEngine {
     'dropped': 'frame-drop-count',
     'decoder_dropped': 'decoder-frame-drop-count',
     'late': 'vo-delayed-frame-count',
+    // With video-sync=display-*: frames shown at the wrong refresh.
+    'mistimed': 'mistimed-frame-count',
   };
 
   @override
@@ -236,6 +273,7 @@ class MediaKitEngine implements PlayerEngine {
     );
     _livePlayers++;
     _player = player;
+    _checkOneLibmpv();
     bool gone() => _disposed || !identical(_player, player);
     final native = player.platform! as NativePlayer;
     try {

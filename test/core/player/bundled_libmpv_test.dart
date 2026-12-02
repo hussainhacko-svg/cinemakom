@@ -53,4 +53,25 @@ void main() {
       isNull,
     );
   });
+
+  test('two libmpv mapped are found (issue #15); one, or none, is fine', () {
+    const app =
+        '/home/u/.local/lib/cinemakom/usr/lib/cinemakom/lib/libmpv.so.2';
+    String line(String path) =>
+        '7f0c2a000000-7f0c2a100000 r-xp 00001000 103:02 4198 $path';
+    final one = [
+      line(app),
+      line(app),
+      line('/usr/lib/libc.so.6'),
+      '7ffd5b5e0000-7ffd5b601000 rw-p 00000000 00:00 0 [stack]',
+      '7f0c29000000-7f0c29100000 rw-p 00000000 00:00 0 ',
+    ].join('\n');
+    expect(mappedLibmpv(one), {app});
+    expect(mappedLibmpv('$one\n${line('/usr/lib/libmpv.so.2.5.0')}'), {
+      app,
+      '/usr/lib/libmpv.so.2.5.0',
+    });
+    expect(mappedLibmpv(line('/usr/lib/libmpv-utils.so')), isEmpty);
+    expect(mappedLibmpv(''), isEmpty);
+  });
 }
