@@ -61,6 +61,9 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
    Flatpak ships its own the same way). Together they are what the system's
    mpv has: ~0 hitches, the picture in step with the sound (no delay),
    faster seeks, less power.
+7. **2026-12-07:** V3 starts with those AppImage fixes, before finishing
+   the layer: the AppImage is what the owner watches with, and every later
+   measurement then uses the final playback path.
 
 ## 4. How we measure (exactly)
 
