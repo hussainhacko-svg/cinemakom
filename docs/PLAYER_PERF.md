@@ -49,7 +49,9 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
    aren't the display's).
 3. **2026-12-02:** option 2, **the video in its own Wayland subsurface**,
    under Flutter's, presented on the compositor's timing. A prototype first
-   (done, §6), then finish it. Wayland only; X11 keeps the texture.
+   (done, §6), then finish it.
+4. **2026-12-06:** only Wayland is supported on Linux. X11 isn't checked
+   or fixed (its video renders on the CPU, PLAYER.md §13).
 
 ## 4. How we measure (exactly)
 
@@ -183,7 +185,7 @@ prototype AppImage and a 3.50.2 one (`cadence-3502`), the numbered clip
 - [ ] The page transition: the layer shows only while the player is open and its video is ready, and goes the moment the page leaves; nothing left on Home
 - [ ] GTK recreates the window's `wl_surface` when the window is hidden and shown: move the layer to the new surface (Flutter does the same, `update_parent_surface`)
 - [ ] Quality and episode switches, seeks, pause, speed, subtitles (plain and styled), Up next, the lock, Arabic
-- [ ] Fallbacks: X11, no `wl_subcompositor`, or no EGL surface: the texture, as today; logged. On X11 the texture renders on the CPU today (PLAYER.md §13, 2026-12-06): find the GLX or EGL display there too, until the log says H/W
+- [ ] Fallbacks: no `wl_subcompositor`, or no EGL surface: the texture, as today; logged
 - [ ] The screenshots test keeps the texture (Flutter's screenshots can't see the layer)
 - [ ] On by default on Wayland; `CINEMAKOM_VIDEO_LAYER=0` keeps the texture
 

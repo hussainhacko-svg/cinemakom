@@ -329,7 +329,7 @@ There is one Linux package (the owner's decision), so there's one thing to keep 
   AppImage catalogues. `appstreamcli validate` passes. Its OARS content
   declaration (required, empty) describes the app for a store; it isn't a
   ratings feature.
-- **To check on GNOME and KDE, Wayland and X11:** full screen in the
+- **To check on GNOME and KDE (Wayland; X11 isn't supported, 2026-12-06):** full screen in the
   player, fractional scaling, the screen staying on during playback, and
   hardware decoding (VA-API) with Intel, AMD and NVIDIA.
 

@@ -1,6 +1,6 @@
 # Cinemakom (Flutter): Build Plan
 
-**Goal:** rebuild the Cinematy Android app (Kotlin/Jetpack Compose, `../cinematy`) as one Flutter codebase for **Android (and Android TV), Linux and Windows**. Apple platforms (iOS, iPadOS, macOS, tvOS) were dropped on 2026-11-22 (owner's decision). The app is a frontend for the Cinemana API (see [`API.md`](API.md)). There is no backend work.
+**Goal:** rebuild the Cinematy Android app (Kotlin/Jetpack Compose, `../cinematy`) as one Flutter codebase for **Android (and Android TV), Linux and Windows**. On Linux only Wayland is supported (owner's decision, 2026-12-06: X11 isn't checked or fixed). Apple platforms (iOS, iPadOS, macOS, tvOS) were dropped on 2026-11-22 (owner's decision). The app is a frontend for the Cinemana API (see [`API.md`](API.md)). There is no backend work.
 
 **Scope**
 - Match every feature of the Kotlin app.
