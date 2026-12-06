@@ -52,6 +52,9 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
    (done, §6), then finish it.
 4. **2026-12-06:** only Wayland is supported on Linux. X11 isn't checked
    or fixed (its video renders on the CPU, PLAYER.md §13).
+5. **2026-12-06:** the laptop is measured **on battery, in power-saver**
+   (`powerprofilesctl get` says `power-saver`, the charger out): the worst
+   case, and how the owner watches. Every target in §4 holds there.
 
 ## 4. How we measure (exactly)
 
@@ -97,8 +100,10 @@ tool/screen_cadence.py <out dir>/<name>.mp4 --numbered --rate <Hz>
   builds); build the test AppImage in Docker instead. The laptop's test app
   can open on another workspace: check a frame of the recording.
 
-**Targets:** 0 dropped and 0 skipped frames; hitches no more than plain
-mpv's on the same machine (laptop: 0 in 21 s); Flutter's raster p90 under
+**Targets** (the laptop on battery, power-saver: §3 decision 5): 0 dropped
+and 0 skipped frames, and no stalls; hitches no more than plain mpv's on
+the same machine and power state (laptop on battery, power-saver: 0 in
+21 s, twice, 2026-12-06); Flutter's raster p90 under
 the frame budget with the controls up; start, seeks and memory no worse
 than today's (docs/MEMORY.md T1–T4).
 
@@ -149,14 +154,16 @@ prototype AppImage and a 3.50.2 one (`cadence-3502`), the numbered clip
 | Laptop hitches, ~21 s | 3.50.1 | 3.50.2 |
 |---|---|---|
 | Texture | 22, 27, (110) | 12, 19, (155) |
-| Layer, audio sync | 17 | 22 |
+| Layer, audio sync | 17 | 22, 18, 17 |
+| Plain mpv (0.42) | 0, 0 | |
 
-- The laptop was **on battery, power-saver**: not comparable with the rows
-  above. In brackets, a run where the texture **stalled**: frames held 7–8
-  refreshes (~7.5 shown a second) for a stretch, 208 and 311 skipped, while
-  mpv still counted 0 dropped and 0 late. One run in three on each version,
-  never on the layer (one run each). Rerun it on mains power before reading
-  more into it.
+- The laptop was **on battery, power-saver** (the rows above didn't note
+  the power state). In brackets, a run where the texture **stalled**: frames
+  held 7–8 refreshes (~7.5 shown a second) for a stretch, 208 and 311
+  skipped, while mpv still counted 0 dropped and 0 late. One run in three
+  on each version, never on the layer (four runs). Battery and
+  power-saver is the case to fix (§3 decision 5), so this is a real
+  problem.
 - 3.50.2 is no worse; the texture may be a little better.
 
 ## 7. Milestones
@@ -165,7 +172,8 @@ prototype AppImage and a 3.50.2 one (`cadence-3502`), the numbered clip
 - [x] `tool/cadence_clip.sh`, `tool/screen_cadence.py --numbered`, `tool/cadence_appimage.sh`, `MEMORY_VIDEO` for the memory test's title *(2026-12-02)*
 - [x] Baselines: the laptop (texture 24–42 hitches, plain mpv 0) and this PC (texture 28, plain mpv 36) *(2026-12-02)*
 - [ ] `tool/cadence_appimage.sh` raises the window on KDE by itself, and a `--plain-mpv` mode, so one command measures all three
-- [ ] Note the power state with each run (`powerprofilesctl get`, on mains or battery): on battery and power-saver the laptop's texture runs sometimes stall (§6)
+- [ ] The laptop's runs are on battery, power-saver (§3 decision 5): `tool/cadence_appimage.sh` prints the power state and refuses another unless asked
+- [x] Plain mpv again on the laptop on battery, power-saver: 0 hitches, 0 skipped, twice *(2026-12-06)*
 
 ### V1: Prototype of the layer
 - [x] Subsurface, render thread, transparent player, no texture; off unless `CINEMAKOM_VIDEO_LAYER=1` *(2026-12-02, `1ec24a7`)*
