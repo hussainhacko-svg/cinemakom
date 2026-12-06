@@ -55,6 +55,12 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
 5. **2026-12-06:** the laptop is measured **on battery, in power-saver**
    (`powerprofilesctl get` says `power-saver`, the charger out): the worst
    case, and how the owner watches. Every target in §4 holds there.
+6. **2026-12-07:** the AppImage's mpv gets **both** fixes (§6, V2): VA-API
+   decoding without copying frames back, and PipeWire sound through our own
+   libpipewire client (Ubuntu 22.04's is too old for mpv's PipeWire output;
+   Flatpak ships its own the same way). Together they are what the system's
+   mpv has: ~0 hitches, the picture in step with the sound (no delay),
+   faster seeks, less power.
 
 ## 4. How we measure (exactly)
 
@@ -269,7 +275,9 @@ these ("Charging", then "Full"), not on battery as §3 decision 5 asks:
 - [ ] The laptop again **on battery**, power-saver (all V2 runs were plugged in)
 
 ### V3: Finish the layer
-- [ ] The AppImage's mpv: zero-copy VA-API (mpv built with `vaapi` and `drm`, and media_kit_video giving the render API a render node through `MPV_RENDER_PARAM_DRM_DISPLAY_V2`) or PipeWire output (our own libpipewire client); either alone took copy + PulseAudio from ~1.6 hitches a block to ~0.3 (§6). Zero-copy also seeks 2–4 times faster
+- [ ] The AppImage's mpv, zero-copy VA-API: mpv built with `vaapi` and `drm`, and media_kit_video giving the render API the GPU's render node (`MPV_RENDER_PARAM_DRM_DISPLAY_V2`); copy-back stays the fallback (§3 decision 6)
+- [ ] The AppImage's mpv, PipeWire output: our own libpipewire client (and the modules and SPA plugins a client loads) in the Docker build, PulseAudio still the fallback; check it on a PulseAudio-only system too (§3 decision 6)
+- [ ] Then the laptop's AppImage against the system's mpv: ~0 hitches and delay 0 in the layer's log
 - [ ] Resizing and maximising: the subsurface follows the view's size and position without a frame of the wrong size; the video and UI move together, or at worst a frame apart
 - [ ] Scale: integer scale (done) and this PC's 125 % (Flutter uses GTK's integer scale 2; check the layer matches it exactly)
 - [ ] Full screen in and out
