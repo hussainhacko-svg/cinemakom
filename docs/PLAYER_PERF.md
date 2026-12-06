@@ -139,12 +139,31 @@ Numbered clip, ~21 s each.
   compositor side is right; the leftover hitches are which refresh mpv's
   frame goes to.
 
+**Flutter 3.50.2 (2026-12-06).** Its Linux fix (PLAYER.md §13) doesn't
+change when Flutter presents. The laptop, the same session, the 3.50.1
+prototype AppImage and a 3.50.2 one (`cadence-3502`), the numbered clip
+(`numbered2.mp4` there):
+
+| Laptop hitches, ~21 s | 3.50.1 | 3.50.2 |
+|---|---|---|
+| Texture | 22, 27, (110) | 12, 19, (155) |
+| Layer, audio sync | 17 | 22 |
+
+- The laptop was **on battery, power-saver**: not comparable with the rows
+  above. In brackets, a run where the texture **stalled**: frames held 7–8
+  refreshes (~7.5 shown a second) for a stretch, 208 and 311 skipped, while
+  mpv still counted 0 dropped and 0 late. One run in three on each version,
+  never on the layer (one run each). Rerun it on mains power before reading
+  more into it.
+- 3.50.2 is no worse; the texture may be a little better.
+
 ## 7. Milestones
 
 ### V0: Measuring tools
 - [x] `tool/cadence_clip.sh`, `tool/screen_cadence.py --numbered`, `tool/cadence_appimage.sh`, `MEMORY_VIDEO` for the memory test's title *(2026-12-02)*
 - [x] Baselines: the laptop (texture 24–42 hitches, plain mpv 0) and this PC (texture 28, plain mpv 36) *(2026-12-02)*
 - [ ] `tool/cadence_appimage.sh` raises the window on KDE by itself, and a `--plain-mpv` mode, so one command measures all three
+- [ ] Note the power state with each run (`powerprofilesctl get`, on mains or battery): on battery and power-saver the laptop's texture runs sometimes stall (§6)
 
 ### V1: Prototype of the layer
 - [x] Subsurface, render thread, transparent player, no texture; off unless `CINEMAKOM_VIDEO_LAYER=1` *(2026-12-02, `1ec24a7`)*
@@ -164,7 +183,7 @@ Numbered clip, ~21 s each.
 - [ ] The page transition: the layer shows only while the player is open and its video is ready, and goes the moment the page leaves; nothing left on Home
 - [ ] GTK recreates the window's `wl_surface` when the window is hidden and shown: move the layer to the new surface (Flutter does the same, `update_parent_surface`)
 - [ ] Quality and episode switches, seeks, pause, speed, subtitles (plain and styled), Up next, the lock, Arabic
-- [ ] Fallbacks: X11, no `wl_subcompositor`, or no EGL surface: the texture, as today; logged
+- [ ] Fallbacks: X11, no `wl_subcompositor`, or no EGL surface: the texture, as today; logged. On X11 the texture renders on the CPU today (PLAYER.md §13, 2026-12-06): find the GLX or EGL display there too, until the log says H/W
 - [ ] The screenshots test keeps the texture (Flutter's screenshots can't see the layer)
 - [ ] On by default on Wayland; `CINEMAKOM_VIDEO_LAYER=0` keeps the texture
 

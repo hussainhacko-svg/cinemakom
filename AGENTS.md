@@ -20,7 +20,7 @@ The original Kotlin/Jetpack Compose Android app is at `../cinematy`. It is low-q
 - `docs/PLAN.md`: architecture, tech stack, feature list and build phases. Check which phase we're in before starting work, and tick items off in §4 as they're finished.
 
 ## Commands
-**Always use `fvm flutter` / `fvm dart` in this project.** It is pinned to **Flutter 3.50.1** (Dart 3.14) in `.fvmrc`, which may differ from the global `flutter` on PATH.
+**Always use `fvm flutter` / `fvm dart` in this project.** It is pinned to **Flutter 3.50.2** (Dart 3.14.2) in `.fvmrc`, which may differ from the global `flutter` on PATH.
 ```bash
 fvm flutter pub get
 fvm flutter analyze                      # must be clean before you finish
