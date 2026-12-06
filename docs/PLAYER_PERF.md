@@ -64,13 +64,15 @@ rate, each recorded frame's number read back.
 
 ```
 tool/cadence_clip.sh build/cadence/numbered4k24.mp4     # once, ~4 min, 38 MB
+                                    # (other rates: <out> 1680 <fps>, ~10 min)
 tool/serve_video.py build/cadence/numbered4k24.mp4      # serves it on :8765
 tool/build_appimage.sh -o <dir> --label cadence -- \
   -t integration_test/memory_test.dart --dart-define=MEMORY_SCENARIO=perf \
   --dart-define=MEMORY_STREAM=http://127.0.0.1:8765/clip.mp4 \
   --dart-define=PERF_ROUNDS=1                            # a perf-test AppImage
 tool/cadence_appimage.sh <AppImage> <out dir> <name> [Hz]  # plays it, records 22 s
-tool/screen_cadence.py <out dir>/<name>.mp4 --numbered --rate <Hz>
+tool/screen_cadence.py <out dir>/<name>.mp4 --numbered --rate <Hz> [--fps <fps>]
+tool/test_native.sh                 # the scheduler's tests (frame_schedule.h)
 ```
 
 - **The clip** (`tool/cadence_clip.sh`): 4K, 23.976 fps, 28 minutes (the
@@ -93,8 +95,21 @@ tool/screen_cadence.py <out dir>/<name>.mp4 --numbered --rate <Hz>
   times, stalls, start and seek times.
 - **Always against plain mpv** on the same machine and clip
   (`mpv --hwdec=auto --start=1200 <clip>`, recorded the same way).
-- The A/B comes from one build: `CINEMAKOM_VIDEO_LAYER=0/1` and
-  `CINEMAKOM_VIDEO_LAYER_SYNC=audio` switch at run time.
+- The A/B comes from one build: `CINEMAKOM_VIDEO_LAYER=0/1` switches at
+  run time.
+- **The layer's own log** (V2): every 240 frames it prints what the
+  compositor's presentation feedback said: how many refreshes each frame
+  stayed, hitches, frames shown a refresh late or early (the lead was
+  wrong), pushed (ready too late for their refresh), the refresh period,
+  the lead, the delay, the targets' jitter, the longest draw and mpv's
+  `hwdec-current`. It agrees with the recordings, and needs no recorder.
+  `CINEMAKOM_VIDEO_LAYER_TRACE=1` adds a line a frame.
+- **Recording at 240 fps** tells recorder jitter (a 7 next to a 9) from a
+  hitch on a 60 Hz screen (4 = 1 refresh, 16 = 4), but it loads the laptop:
+  with the AppImage's `vaapi-copy` the video itself crawled while it
+  recorded. Plain mpv's window also reads unevenly at 240 (9/10/11). So:
+  60 fps for plain mpv and the AppImage, 240 for the layer with zero-copy
+  decoding, and the layer's log for everything.
 - **Pitfalls met:** a locally built plugin dropped into an extracted
   AppImage loads a second libmpv and crashes (issue #15, fixed for local
   builds); build the test AppImage in Docker instead. The laptop's test app
@@ -122,9 +137,8 @@ than today's (docs/MEMORY.md T1–T4).
   window's `wl_surface` (`place_above` the parent puts it below Flutter's,
   which needs no access to Flutter's internals), desync, an empty input
   region; an EGL window surface on it with mpv's context; a render thread
-  that renders, sets alpha opaque (mpv leaves it at 0), swaps with interval
-  1 (the swap waits for the compositor's frame callback) and reports the
-  swap to mpv.
+  that renders, sets alpha opaque (mpv leaves it at 0), and presents each
+  frame on the refresh it picks (V2, below), then reports the swap to mpv.
 - The player paints nothing behind the video (`PlayerEngine.videoUnderApp`:
   a transparent `Scaffold`, no texture in the tree). The texture's populate
   never renders mpv while a layer exists (two threads mustn't).
@@ -166,6 +180,73 @@ prototype AppImage and a 3.50.2 one (`cadence-3502`), the numbered clip
   problem.
 - 3.50.2 is no worse; the texture may be a little better.
 
+**V2, frame scheduling (2026-12-07).** The layer now draws each frame as
+mpv hands it over (`BLOCK_FOR_TARGET_TIME=0`), picks the refresh to show it
+on (`frame_schedule.h`: the targets smoothed by an alpha-beta filter, the
+nearest refresh with hysteresis around the midpoint) and commits it a
+*lead* before that refresh, with swap interval 0. `wp_presentation` feedback
+gives the refresh grid and moves the lead (a frame shown a refresh late
+adds an eighth of a refresh, one early takes it away): 20.8 ms on the
+laptop's Hyprland, 6.5–6.9 ms on this PC's KDE. The prototype's audio and
+display sync are gone (17–34 hitches on the laptop, against 0 for this).
+Unit tests: `tool/test_native.sh` (480 simulated display and frame-rate
+pairs, clock steps, late frames, the lead).
+
+The laptop at 60 Hz, power-saver, numbered clip. **Plugged in** for all of
+these ("Charging", then "Full"), not on battery as §3 decision 5 asks:
+
+| Laptop | Recorded, 21 s | The layer's log, per 240 frames |
+|---|---|---|
+| Plain mpv | 0 (six runs) | – |
+| Layer, the system's libmpv (PipeWire, zero-copy `vaapi`) | 0 in 6 of 7 at 60 fps; 0 at 240 fps (4 runs) | 0 (the seek block 2–5) |
+| The same on PulseAudio (`ao=pulse`), before the delay | 4–9 at 240 fps | 3–8, ~50 pushed |
+| The same on PulseAudio, with the delay | 0–2 at 240 fps | 0–2, delay 33 ms |
+| The AppImage (its mpv: PulseAudio, `vaapi-copy`), before the delay | (unreadable, below) | 8–14, 57–90 pushed |
+| The AppImage, with the delay | (unreadable, below) | 1–4, delay 33 ms |
+
+- **What PulseAudio does.** With PipeWire mpv hands each frame over one
+  frame (41.4 ms) before its target, every time. On PulseAudio how early
+  it comes slides about 1 ms a frame, from 41 ms down to 7, then jumps
+  back, and the targets jitter up to 18 ms. A frame that comes later than
+  the lead (20.8 ms) plus its draw misses its refresh and is *pushed* to
+  the next: a hitch. Plain mpv on PulseAudio has 0 (it only needs the frame
+  drawn by its target). Not the cause: `report_swap` (none at all changes
+  nothing), `pulse-latency-hacks` (nothing), `video-timing-offset=0.1`
+  (worse, ~40 a block). The AppImage's mpv has no PipeWire output: Ubuntu
+  22.04's libpipewire (0.3.48) is older than mpv 0.42 needs (0.3.57).
+- **The delay** (`frame_schedule.h`): two pushed frames within 24 add a
+  refresh of delay to every frame, up to 40 ms (video that late behind the
+  sound is below what people notice, ~45 ms; plain mpv on Hyprland already
+  shows frames about a refresh late); 480 frames in a row that would all
+  have fit a refresh earlier take one back. The lateness becomes a steady
+  offset instead of hitches. On PipeWire it stays 0.
+- **Which part of the AppImage hitches** (the system's libmpv, with copy-back
+  and PulseAudio forced, the layer's log, nothing recording, two runs each,
+  the seek block left out): copy + PulseAudio 0–4 a block (~1.6 on
+  average); zero-copy + PulseAudio ~0.3; copy + PipeWire ~0.3; zero-copy +
+  PipeWire ~0.06. So the AppImage's own mpv build is fine: the pair is the
+  problem, and either fix alone brings it to ~0 (V3). Copy-back also makes
+  seeks 2–4 times slower (0.6–1.4 s against 0.1–0.4 s).
+- **Other frame rates** (the system's libmpv, PipeWire, before the delay):
+  25 fps 0 and 0 (plain mpv 0); 30 fps 0 and 0 in the layer's log, the
+  recordings 0, 0 and one aliased one (102); 50 fps the right 1/2 cadence,
+  0 hitches; 60 fps every frame on its own refresh, 0 hitches. At 50 and
+  60 fps frames come only a frame early, less than the lead, so many were
+  pushed a refresh, all the same way (no hitch); the delay now does that on
+  purpose. Plain mpv's 50 and 60 fps recordings at 240 fps can't be read.
+- **This PC** (KDE, 200 Hz, NVIDIA `nvdec`): the layer's log 0–1 a block
+  away from the start and the seeks (lead 6.5–6.9 ms), raster p90 0.4 ms,
+  0 dropped. Its 200 fps recordings can't tell (plain mpv read 152).
+- **Recordings disagree with the compositor sometimes:** at 60 fps on a
+  60 Hz screen the recorder aliases when its clock sits near the page flip
+  (a 3 read as 4 next to a 2 read as 1, like a hitch). Recordings of the
+  same AppImage read 13 for the old build and 68–98 for the new one, while
+  the compositor's feedback said 8–14 and 1–4 a block. At 240 fps the
+  AppImage itself crawled (~7 frames a second, both builds). The layer's
+  log is what V3 and V4 go by, with recordings to check it.
+- The player tests pass with the layer on (`player_test`,
+  `player_engine_test`).
+
 ## 7. Milestones
 
 ### V0: Measuring tools
@@ -179,13 +260,16 @@ prototype AppImage and a 3.50.2 one (`cadence-3502`), the numbered clip
 - [x] Subsurface, render thread, transparent player, no texture; off unless `CINEMAKOM_VIDEO_LAYER=1` *(2026-12-02, `1ec24a7`)*
 - [x] Measured on both machines (§6) *(2026-12-02)*
 
-### V2: Frame scheduling (next: the laptop to plain mpv's 0)
-- [ ] Audio sync without mpv's blocking wait (`BLOCK_FOR_TARGET_TIME=0`): read each frame's target time (`MPV_RENDER_PARAM_NEXT_FRAME_INFO`) and the refresh grid from the swap times, and present each frame on the refresh nearest its target, as mpv's own Wayland output does (repeat the last frame's buffer, or skip the swap, on refreshes without a new one)
-- [ ] Try the presentation-time protocol (`wp_presentation`) for exact refresh times, if the swap times aren't enough
-- [ ] Measure: laptop and this PC, against plain mpv; also 25, 30, 50 and 60 fps clips (`tool/cadence_clip.sh` with another rate)
-- [ ] Choose the sync mode by these numbers, and drop the other
+### V2: Frame scheduling
+- [x] Audio sync without mpv's blocking wait (`BLOCK_FOR_TARGET_TIME=0`): each frame's target time (`MPV_RENDER_PARAM_NEXT_FRAME_INFO`, in ns since mpv 0.37), smoothed, shown on its nearest refresh (`frame_schedule.h`, tested by `tool/test_native.sh`) *(2026-12-07)*
+- [x] The presentation-time protocol (`wp_presentation`) for the refresh grid and the lead; swap times alone don't say when a frame was shown *(2026-12-07)*
+- [x] A delay of whole refreshes when frames keep coming too late (mpv on PulseAudio) *(2026-12-07)*
+- [x] Measured: the laptop and this PC against plain mpv; 25, 30, 50 and 60 fps (§6) *(2026-12-07)*
+- [x] The sync mode: scheduled, the only one; audio and display sync removed *(2026-12-07)*
+- [ ] The laptop again **on battery**, power-saver (all V2 runs were plugged in)
 
 ### V3: Finish the layer
+- [ ] The AppImage's mpv: zero-copy VA-API (mpv built with `vaapi` and `drm`, and media_kit_video giving the render API a render node through `MPV_RENDER_PARAM_DRM_DISPLAY_V2`) or PipeWire output (our own libpipewire client); either alone took copy + PulseAudio from ~1.6 hitches a block to ~0.3 (§6). Zero-copy also seeks 2–4 times faster
 - [ ] Resizing and maximising: the subsurface follows the view's size and position without a frame of the wrong size; the video and UI move together, or at worst a frame apart
 - [ ] Scale: integer scale (done) and this PC's 125 % (Flutter uses GTK's integer scale 2; check the layer matches it exactly)
 - [ ] Full screen in and out

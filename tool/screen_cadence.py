@@ -4,7 +4,7 @@
 constant frame rate while a video plays alone, then:
 
   tool/screen_cadence.py rec.mp4 [--rate 60]           # any video
-  tool/screen_cadence.py rec.mp4 --numbered [--rate 60] # tool/cadence_clip.sh's clip
+  tool/screen_cadence.py rec.mp4 --numbered [--rate 60] [--fps 25] # tool/cadence_clip.sh's clip
 
 On the laptop: gpu-screen-recorder -w screen -f 60 -fm cfr -k h264 -q ultra
 -o rec.mp4 (stop it with SIGINT).
@@ -106,6 +106,8 @@ def main():
     ap.add_argument('--numbered', action='store_true')
     ap.add_argument('--rate', type=float, default=60.0,
                     help="the recording's frame rate (the display's)")
+    ap.add_argument('--fps', type=float, default=24000 / 1001,
+                    help="the video's frame rate (tool/cadence_clip.sh's)")
     a = ap.parse_args()
     if a.numbered:
         ns = read_numbers(a.recording)
@@ -128,7 +130,7 @@ def main():
         runs = runs[1:]  # the first run is cut
         print(f'frames {known[0] if known else "-"}..{known[-1] if known else "-"}: '
               f'skipped {skipped}, out of order {back}')
-        report_runs(runs, a.rate)
+        report_runs(runs, a.rate, a.fps)
         return
     W, H = 160, 90
     frames = gray(a.recording, f'crop=iw*0.6:ih*0.6,scale={W}:{H}', W, H)
@@ -147,7 +149,7 @@ def main():
         else:
             cur += 1
     print(f'threshold {thr:.2f}')
-    report_runs(runs[1:], a.rate)
+    report_runs(runs[1:], a.rate, a.fps)
 
 
 if __name__ == '__main__':

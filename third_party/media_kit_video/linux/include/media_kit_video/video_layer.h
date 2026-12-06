@@ -1,7 +1,7 @@
-// Cinemakom (docs/PLAYER.md §14): the video in a Wayland subsurface of its
-// own, under Flutter's, presented on the compositor's frame callbacks by a
-// render thread, instead of a texture drawn on Flutter's 60 Hz clock.
-// A prototype, switched on with CINEMAKOM_VIDEO_LAYER=1.
+// Cinemakom (docs/PLAYER_PERF.md): the video in a Wayland subsurface of its
+// own, under Flutter's, each frame presented on the display refresh its
+// render thread picks for it (V2), instead of a texture drawn on Flutter's
+// 60 Hz clock. Switched on with CINEMAKOM_VIDEO_LAYER=1 until V3 finishes it.
 
 #ifndef VIDEO_LAYER_H_
 #define VIDEO_LAYER_H_
@@ -19,8 +19,8 @@ gboolean video_layer_wanted();
 
 // Puts a subsurface under |view|'s Flutter content and starts presenting
 // |render_context| to it from a thread of its own, with |context| (mpv's,
-// not current on any thread by the time the thread starts using it). Sets
-// mpv's video sync. Returns NULL where it can't (then use the texture).
+// not current on any thread by the time the thread starts using it).
+// Returns NULL where it can't (then use the texture).
 VideoLayer* video_layer_new(FlView* view,
                             EGLDisplay display,
                             EGLConfig config,

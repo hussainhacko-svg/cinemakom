@@ -33,17 +33,29 @@ upstream's. Nothing else changed:
   deletes a disposed texture's Flutter-side name in the next populate, on
   the raster thread, where Flutter's context is current. Marked `Cinemakom`.
 
-- **The video in its own Wayland subsurface, a prototype** (2026-12-02,
-  docs/PLAYER_PERF.md): off unless `CINEMAKOM_VIDEO_LAYER=1` (Wayland only).
-  New files `video_layer.cc` and `include/media_kit_video/video_layer.h`:
-  a subsurface between the window and Flutter's, with a render thread that
-  presents on the compositor's frame callbacks and reports each swap to mpv
-  (display sync by default, `CINEMAKOM_VIDEO_LAYER_SYNC=audio` for audio
-  sync). `video_output.cc` makes it after mpv's renderer and stops it first
-  on dispose; its update callback wakes the layer instead of the texture;
+- **The video in its own Wayland subsurface** (2026-12-02, docs/PLAYER_PERF.md):
+  off unless `CINEMAKOM_VIDEO_LAYER=1` (Wayland only). New files
+  `video_layer.cc` and `include/media_kit_video/video_layer.h`: a subsurface
+  between the window and Flutter's, with a render thread of its own.
+  `video_output.cc` makes it after mpv's renderer and stops it first on
+  dispose; its update callback wakes the layer instead of the texture;
   `video_output_uses_layer` keeps `texture_gl.cc`'s populate from rendering.
-  `CMakeLists.txt` adds the file and links `wayland-client` and
-  `wayland-egl`. Marked `Cinemakom`.
+  `CMakeLists.txt` adds the files, enables C for the protocol code, and
+  links `wayland-client` and `wayland-egl`. Marked `Cinemakom`.
+  - **Frame scheduling (V2, 2026-12-07):** the thread draws each frame as
+    mpv hands it over (`BLOCK_FOR_TARGET_TIME=0`) and waits for the GPU,
+    picks the refresh to show it on (`frame_schedule.h`, plain C++, tested
+    by `test/frame_schedule_test.cc` through `tool/test_native.sh`), and
+    commits it a lead before that refresh (swap interval 0), a whole
+    number of refreshes later if frames keep coming too late (mpv on
+    PulseAudio). Presentation feedback (`wp_presentation`) gives the refresh
+    grid and moves the lead. The prototype's audio and display sync are
+    gone.
+    `protocols/` holds the client code `wayland-scanner` 1.26 generated from
+    wayland-protocols 1.45's `stable/presentation-time` (MIT): regenerate it
+    rather than edit it. `CINEMAKOM_VIDEO_LAYER_TRACE=1` logs a line a frame;
+    every 240 frames the layer logs what it saw (hitches, late, early,
+    the lead, mpv's `hwdec-current`).
 
 **To update:** copy the new version over this one (keeping the exclusions
 above), then re-apply the changes listed here and check them against
