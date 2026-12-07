@@ -494,7 +494,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              l10n.playerQualityLowered(
+              (_state.loweredWhy == QualityDrop.stream
+                  ? l10n.playerQualityFailed
+                  : l10n.playerQualityLowered)(
                 qualityChipLabel(from),
                 qualityChipLabel(to),
               ),

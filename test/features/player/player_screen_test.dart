@@ -8,6 +8,7 @@ import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
 import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:cinemakom/features/player/player_labels.dart';
+import 'package:cinemakom/features/player/player_controller.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:cinemakom/features/player/widgets/chip_menus.dart';
 import 'package:cinemakom/features/player/widgets/controls_overlay.dart';
@@ -364,6 +365,29 @@ void main() {
     expect(engine.opened.last.start, const Duration(minutes: 5));
     expect(
       find.text("This device couldn't play 1080p, so it switched to 720p."),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a quality that keeps failing drops one step, with a note', (
+    tester,
+  ) async {
+    final engine = FakeEngine();
+    await pumpApp(tester, engine: engine, width: 844, height: 390);
+    await openMovie(tester);
+    // Its retries, then one more failure.
+    for (var i = 0; i <= PlayerController.retriesBeforeLowering; i++) {
+      engine.emitError('Failed to open https://cdn/x.mp4.');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
+    }
+    expect(engine.opened.last.source.uri, contains('/60FABD45-')); // 720p
+    expect(
+      engine.opened,
+      hasLength(2 + PlayerController.retriesBeforeLowering),
+    );
+    expect(
+      find.text("1080p wouldn't load, so it switched to 720p."),
       findsOneWidget,
     );
   });

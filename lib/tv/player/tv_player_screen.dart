@@ -436,7 +436,9 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
         final to = _state.quality;
         if (from == null || to == null) return;
         _showNote(
-          l10n.playerQualityLowered(
+          (_state.loweredWhy == QualityDrop.stream
+              ? l10n.playerQualityFailed
+              : l10n.playerQualityLowered)(
             qualityChipLabel(from),
             qualityChipLabel(to),
           ),

@@ -20,6 +20,19 @@ VideoSource? pickQuality(List<VideoSource> sources, int preferredHeight) {
   return lower ?? higher ?? (sources.isEmpty ? null : sources.first);
 }
 
+/// The highest quality below [from], or `null` when there's none (or
+/// [from]'s height isn't known).
+VideoSource? nextQualityDown(List<VideoSource> sources, VideoSource? from) {
+  final top = from?.height;
+  if (top == null) return null;
+  VideoSource? best;
+  for (final s in sources) {
+    final h = s.height;
+    if (h != null && h < top && (best == null || h > best.height!)) best = s;
+  }
+  return best;
+}
+
 /// What the quality chip shows: "4K" for 2160p, else "1080p".
 String qualityChipLabel(VideoSource source) =>
     source.height == 2160 ? '4K' : source.label;

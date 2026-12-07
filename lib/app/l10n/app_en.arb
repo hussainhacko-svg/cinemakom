@@ -1031,6 +1031,18 @@
       }
     }
   },
+  "playerQualityFailed": "{from} wouldn't load, so it switched to {to}.",
+  "@playerQualityFailed": {
+    "description": "Player: note after a quality kept failing to load (a server error, after its retries) and a lower one was picked, e.g. 4K to 1080p",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
   "tvPressOkToType": "OK to type",
   "@tvPressOkToType": {
     "description": "TV: shown on a focused text box; typing starts only after OK (docs/TV.md R8)"

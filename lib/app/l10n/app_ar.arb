@@ -208,6 +208,7 @@
   "playerExitFullScreen": "إنهاء ملء الشاشة",
   "playerMuted": "الصوت مكتوم",
   "playerQualityLowered": "تعذّر تشغيل {from} على هذا الجهاز، فتم التبديل إلى {to}.",
+  "playerQualityFailed": "تعذّر تحميل {from}، فتم التبديل إلى {to}.",
   "tvPressOkToType": "اضغط OK للكتابة",
   "tvBackCloses": "زر الرجوع يغلق",
   "tvBack": "رجوع",

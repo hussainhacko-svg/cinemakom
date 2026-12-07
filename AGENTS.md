@@ -35,6 +35,7 @@ fvm flutter test integration_test/tv_screenshots_test.dart -d linux  # the TV UI
 fvm flutter test integration_test/player_engine_test.dart -d linux  # live player check (real media_kit)
 fvm flutter test integration_test/media_kit_engine_test.dart -d linux  # mpv engine races on the real libmpv, offline (needs ffmpeg, ~90 s)
 fvm flutter test integration_test/player_test.dart -d linux  # the player end to end (live API, real engine)
+fvm flutter test integration_test/quality_fallback_test.dart -d linux  # a quality the server refuses (503) or cuts mid-play: retried, then the next one down, on the real mpv (offline, needs ffmpeg, ~70 s)
 fvm flutter test integration_test/downloads_test.dart -d linux  # downloads end to end (live CDN, ~50 MB): pause, resume, offline play
 fvm flutter test integration_test/downloads_recovery_test.dart -d linux  # a final failure then Retry continues from its bytes; an expiring URL is refreshed (live CDN, ~50 MB)
 fvm flutter drive --profile --no-dds -d <android-device-id> --driver=test_driver/perf_driver.dart --target=integration_test/player_perf_test.dart  # 4K player frame times and memory on the phone. Also wipes the app's data
