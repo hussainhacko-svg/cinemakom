@@ -15,6 +15,12 @@ The reverse-engineered API that Cinemakom is built on. **This file is the source
   - 100 series with 8,721 episodes;
   - 60 staff pages and 60 recommendation answers;
   - ffprobe on 480p, 1080p and 2160p files.
+- **Downloads deep dive (2026-12-07, §3 "Downloading video files" and §6):**
+  - The official Android app decompiled with jadx 1.5.7.
+  - 1,346 stream files of 260 titles probed at the CDN.
+  - Four files downloaded whole and checked against their ETag: 49 MB, 710 MB in 8 ranges, 1.07 GB in 8 ranges, and a 26 KB subtitle.
+  - Speed, parallel-connection and stalled-reader tests.
+  - Signed URLs watched across an expiry (in progress).
 - **Captured responses** in `test/fixtures/`. Re-capture them with `fvm dart run tool/capture_fixtures.dart`.
 - **Two repeatable live checks** that use the app's own code:
   - `fvm dart run tool/api_contract_check.dart` verifies every behaviour the code relies on. **Run it before each release and whenever data looks wrong.**
@@ -31,7 +37,7 @@ Status legend: ✅ used · ⚙️ works but unused · ❌ dead or broken · 🔒
 | `cinemana.shabakaty.com/api/android/` | The main API: JSON over GET, plus one form POST | ✅ |
 | `recommend.shabakaty.com` | "More like this", JSON POST, no login | ✅ |
 | `cnth2.shabakaty.com` | Posters, covers, staff photos, subtitles, seek-preview sprites. Posters aren't signed; subtitles are | ✅ |
-| `cdn.shabakaty.com` → `cndw1…6.shabakaty.com` | Video files. `cdn` answers **302** to a node; follow redirects | ✅ |
+| `cdn.shabakaty.com` → `cndw1…6.shabakaty.com` | Video files. `cdn` (two IPs) answers **302** to one node per file, always the same one; follow redirects. The nodes are caches (Apache Traffic Server) in front of S3-style storage. The newest bucket often fails there, and another node then serves the same URL (§3, Downloading video files) | ✅ |
 | `6b1m6vnfz2jk.statuspage.io/api/v2/components.json` (`shabakaty.statuspage.io`) | Public Atlassian status page with a "Cinemana" group, used by the Android app | ✅ `StatusRepository.cinemanaHealth()`, only after API calls fail |
 | `thumbnail.shabakaty.com/api/series/seasonposters` | Season posters | ❌ 500, also on the website |
 | `rating.shabakaty.com` | User ratings | 🚫 ratings; also needs the bundle's app ID |
@@ -203,21 +209,174 @@ A series has **no separate record**. It is represented by its **first episode (S
 - **Formats:** every stream is **progressive MP4** (`container: "mp4"`); there is no HLS or DASH. Almost all streams are **8-bit H.264 High (`avc1`, `yuv420p`)**, with a small number of recent 2026 4K titles in **8-bit HEVC Main (`hvc1`, `yuv420p`)**, at 23.976 / 24 / 25 fps, plus **one** AAC-LC 2.0 stereo track (48 kHz), even where `audioStreamNumber` or `realFileName` says more.
 - **Qualities:** `240p`, `360p`, `480p` (named `m480`), `720p`, `1080p`, and **`2160p`** (`mp4-4k`) on 22% of titles. 3% lack 1080p.
 - **Frame size:** the "p" is a size class; wide films are shorter (a "2160p" file can be 3840×1820).
-- **File sizes:** 4K is about **22 Mbit/s, 10 GB per hour** (18–20 Mbit/s for the rare HEVC 4K files); 1080p is 1.7–3.9 Mbit/s. Measured throughput from the development machine was about 26 Mbit/s.
-- **File sizes and ranges (2026-11-19, for downloads):** the API never sends a file size. A stream URL answers `302` to a `cndwN.shabakaty.com` host, which serves the file.
-  - `HEAD` gets **403** (the URL is signed for GET). To learn the size, ask for one byte: `GET` with `Range: bytes=0-0` answers `206` with `Content-Range: bytes 0-0/<total>` (`ApiClient.contentLength`). Only the headers are read, then the request is cancelled: a server that ignored the range would send the whole video, which `ResponseType.bytes` held in memory (2026-11-24; dio reads a stream body itself, so only its `CancelToken` closes the connection). Example: Friends S1E1 is 49 MB at 240p and 710 MB at 1080p.
-  - Ranges work (`206`, a strong `ETag`), but a plain `200` sends **no `Accept-Ranges`**, so background_downloader would think a download can't be paused or resumed. Downloads therefore ask for `Range: bytes=0-` from the start, which gets a `206` for the whole file; resuming adds its offset to that range. Checked live: pause at 11%, resume with a fresh signed URL, and the file finished at its exact size.
-  - A signed URL lives about five days, so paused and failed downloads are always resumed with a fresh one (`streams(fresh: true)`).
+- **File sizes:** 4K is about **22 Mbit/s, 10 GB per hour** (18–20 Mbit/s for the rare HEVC 4K files); 1080p is 1.7–3.9 Mbit/s. One connection to the CDN gets about 4 MB/s (32 Mbit/s); parallel connections add up (Downloading video files, below).
+- **Downloading:** file sizes, ranges, ETags, checksums, speed, node failures and URL lifetimes are in *Downloading video files* below.
 - **Fast start:** 1080p and lower files are **not fast-start** (`moov` comes after a GB-sized `mdat`), so a player must make a ranged read of the tail first. The 4K files are fast-start.
-- **CDN:** `cdn.shabakaty.com` answers 302 to a `cndwN` node, which answers byte ranges with `206`. No headers are required. Some nodes send `binary/octet-stream`.
+- **CDN:** `cdn.shabakaty.com` answers 302 to a `cndwN` node, which answers byte ranges with `206`. No headers are required. Some files (26 of 1,321) are sent as `binary/octet-stream`.
 - **Series:** request an **episode** ID.
-- **Signed URLs** carry `AWSAccessKeyId`, `Expires` and `Signature`, plus `response-content-disposition` (videos) or `response-cache-control` (subtitles).
-  - The server **reuses each file's signature until it expires, at most 7 days**, so a URL can arrive with anywhere from 0 to 7 days left.
-  - The API cache **can even serve URLs that expired hours ago**. Whether those then fail depends on the CDN node (403 `AccessDenied` on some, 206 on others).
-  - `MediaRepository.streams` therefore refetches past the cache when any URL expires within 6 hours.
+- **Signed URLs** carry `AWSAccessKeyId`, `Expires` and `Signature` (S3 query-string signing). Videos add `response-content-disposition`, always `attachment; filename="video.mp4"`. Subtitles add `response-cache-control=max-age=86400`.
+  - **A video URL is valid for up to 7 days, and the server hands out the same URL again and again until it expires.** It doesn't sign a new one per request. In the 2026-12-07 survey (1,346 files, cache bypassed), `Expires` lay 4.9 h to 164 h ahead.
+    - The 1,346 URLs had only 280 distinct expiry minutes, and 967 of them expire at **21:00–21:59 UTC (00:00–00:59 Baghdad)**, spread over the next 7 days.
+    - All files of one title shared one `Expires` for 163 of 260 titles.
+  - **Bypassing the API cache doesn't buy time.** At 16:06 UTC, 215 of 1,346 fresh URLs had **under 6 hours left** (minimum 4.9 h): all of them expired at 21:00–21:20 UTC that day.
+    - So `streams(fresh: true)` can return a URL with only hours, or less, left. `MediaRepository.minStreamValidity` (6 h) is a wish, not a guarantee.
+    - When any URL expires within 6 h, `MediaRepository.streams` refetches past the cache, and the refetch can return the same URL.
+    - What the API hands out at and just after an expiry is being measured (2026-12-07, results to follow).
+  - The API cache **can even serve URLs that expired hours ago**: 1 of 1,346 cached answers in the survey; 13 of 1,037 files in 2026-11. Whether those then fail depends on the CDN node (403 `AccessDenied` on some, 206 on others).
   - Players and downloads must call `streams()` again on a 403.
   - Never store stream URLs.
-- **Subtitle URLs** last about 30 days.
+- **Subtitle URLs** are signed **anew on every request, for exactly 30 days** (`Expires` = now + 2,592,000 s). Through the API cache (`max-age=1800`), one can be up to 30 minutes older.
+
+### Downloading video files (2026-12-07 deep dive)
+Everything here was measured on the live CDN with URLs exactly as `transcoddedFiles` gives them. Where a rule was checked on one file only, it says so.
+
+**The path.**
+1. GET the `videoUrl`: `https://cdn.shabakaty.com/<bucket>/<uuid>_video.mp4?…`.
+   - `cdn.shabakaty.com` (two IPs, `46.151.64.75` and `.76`) answers **`302`** to `https://cndwN.shabakaty.com/` (N = 1–6), with the **same path and query**, `Cache-Control: no-cache` and an empty body.
+   - It answers `HEAD` and plain `http://` the same way.
+2. **The node is fixed per file**: 12 files × 8 tries each, always the same node. Files spread evenly over the six nodes (179–262 of 1,346 each), whatever their bucket.
+3. GET the node URL.
+   - The nodes are **Apache Traffic Server** caches (`server: ATS/9.2.3`, an `age` header) in front of S3-style storage (`x-amz-version-id`, `x-amz-meta-mtime`).
+   - They speak **HTTP/1.1 only** (no HTTP/2) and keep connections alive.
+   - **An idle connection is closed after 9–10 s**: reused after 9 s, closed at 10 s, on cndw1 and cndw5.
+     - `dart:io`'s `HttpClient` keeps idle connections for 15 s by default, and so does dio on it. It still handled the close: 24 runs of one request, an idle wait of 5–16 s, then a second request (`dart:io` and dio, Linux) all got `206`.
+     - Android's `HttpURLConnection` did the same on the phone (5–30 s idle), so neither needs a change.
+     - A client that reuses sockets blindly, like Python's `http.client`, gets a closed connection instead.
+   - A connection opens in about 15 ms from the development machine (Iraq).
+
+**Response headers (node, `206`).**
+- **Sent:**
+  - `content-range`, `content-length`, a strong quoted `etag`, `last-modified`.
+  - `content-type: video/mp4`; 26 of 1,321 files say `binary/octet-stream`.
+  - `content-disposition: attachment; filename="video.mp4"`, the same name for every file, so name files yourself.
+  - `access-control-allow-origin: *`.
+- **Never `Accept-Ranges`:** 0 of 1,346 files, on `200` and `206` alike. A client that waits for it before allowing resume never resumes. That's why downloads ask for `Range: bytes=0-` from the start (below).
+- **`date` is the cached response's**, seen 6 hours behind the real time. Never use it as a clock: compare `Expires` with the device's clock.
+- **Header-name case varies** between files and nodes (`etag` / `ETag`, `content-range` / `Content-Range`, `Etag` on a 304). One file on one node kept its casing (12 of 12 tries). Match header names case-insensitively.
+  - Android's `HttpURLConnection`, which background_downloader uses there, already does. On the OnePlus CPH2423 (Android 15, 2026-12-07), a standalone check run with `app_process` asked two files for one byte each, from nodes that send `etag` and nodes that send `ETag`. `getHeaderFields().get("ETag")` and `.get("etag")` both returned the ETag every time.
+  - `dart:io`, under dio and `package:http` on desktop, lowercases every name. Checked: a response sent with `ETag` came out as `etag`, and `headers.value('ETag')` found it.
+
+**Range requests.** Rows without ¹ held on four files on cndw1, 5 and 6, covering both ETag kinds and a 23.6 GB 4K file. Rows with ¹ were checked on Friends S1E1 240p only:
+
+| Request | Answer |
+|---|---|
+| `Range: bytes=a-b` | `206`, exactly those bytes. A `b` past the end is cut to the last byte¹ |
+| `Range: bytes=a-` (also `bytes=0-`) | `206` to the end |
+| `Range: bytes=-n`¹ | `206`, the last n bytes |
+| `a` equal to the size (asking past the last byte) | **`416`**, with `Content-Range: bytes */<size>` and a 202-byte HTML body. Even a 416 says the size |
+| `a` beyond the size, or a malformed range (`bytes=abc`)¹ | The same `416` |
+| Several ranges (`bytes=0-0,5-9`) | `206` with the **first range only**, never `multipart/byteranges` |
+| No `Range`¹ | `200`, the whole file, no `Accept-Ranges` |
+| `HEAD` at a node | **`403`** (the URL is signed for GET). At `cdn`, `HEAD` gets the usual `302` |
+| `Accept-Encoding: gzip`¹ | Ignored: sent as is |
+
+**Conditional requests** (the same four files):
+
+| Request | Answer | Use |
+|---|---|---|
+| `If-Match: <etag>`, matching | `206` | **A safe resume.** Send the stored ETag with the range: if the file changed, the server refuses (412) instead of sending bytes of a different file to append |
+| `If-Match`, not matching | **`412`**, empty body | |
+| `If-Range: <etag>` (or a date¹), not matching | **`206` anyway**: the header is ignored (HTTP says 200 with the whole file) | Never rely on `If-Range` |
+| `If-None-Match: <etag>`, matching | `304` | |
+
+**File sizes.**
+- The API never sends a file size.
+- To learn it, ask for one byte: `GET` with `Range: bytes=0-0` answers `206` with `Content-Range: bytes 0-0/<total>` (`ApiClient.contentLength`).
+  - Only the headers are read, then the request is cancelled. A server that ignored the range would send the whole video, which `ResponseType.bytes` held in memory (2026-11-24). Dio reads a stream body itself, so only its `CancelToken` closes the connection.
+- Examples: Friends S1E1 is 49,429,155 bytes at 240p and 709,533,626 at 1080p. The biggest file in the survey is a 4K film of **43.5 GB** (8546); two more are over 32 GB. The Odyssey (2026) at 4K is 28.6 GB (docs/DOWNLOADS.md §3.6).
+
+**Resume.**
+- Downloads ask for `Range: bytes=0-` from the start, which gets a `206` for the whole file. background_downloader sees a 206 and allows pause and resume; resuming adds its offset to that range.
+- Checked live on Linux (2026-11-19): pause at 11%, resume with a fresh signed URL, and the file finished at its exact size.
+- **Every node serves the same bytes.** One 1 MB range of one file fetched with one signed URL from all six nodes gave identical MD5s. Two files showed the same ETag and size on all six.
+- A paused or failed download is resumed with a fresh URL (`streams(fresh: true)`), which can be one with only hours left (Signed URLs, above).
+
+**The ETag is a checksum.** It's S3's, and it was checked on whole downloads. Counts are of all 1,346 survey files, every one reached (a failing node replaced by cndw1):
+- **Without a `-N` suffix** (682 files, up to 1,071 MB): the MD5 of the whole file. Checked: Friends S1E1 240p (49 MB) and a 26 KB subtitle.
+- **With `-N`** (664 files): an S3 multipart upload of N parts. The ETag is the MD5 of the parts' binary MD5s, one after the other, plus `-N`. The part size is one of two:
+  - **32 MiB:** 462 files, buckets `vascin15-mp4` to `vascin24-mp4`, `Last-Modified` February–May 2024. Files of up to about 200 MiB in these buckets are single-part. Checked: Friends S1E1 1080p, 709,533,626 bytes, `-22`.
+  - **1 GiB:** 202 files, the 2025–2026 uploads in `vascin24-mp4`, `vascin24-mp4-4k`, `vascinc2-27-mp4` and `vascinc2-27-mp4-4k`. Single-part up to 1 GiB. Checked: 3161219 720p, 1,074,031,672 bytes, `-2`.
+  - Every multipart ETag in the survey fits exactly one of the two sizes; none fits both and none fits neither.
+- **`x-amz-meta-md5chksum`, the whole file's MD5 in base64, comes with some multipart files:**
+  - 322 of the 462 files with 32 MiB parts carry it; none of the 1 GiB-part files or the single-part files do.
+  - Checked on two whole downloads, where the decoded header equalled the file's MD5:
+    - Friends S1E1 1080p: `/zgtd3upFKAVVhld4a3b4Q==` = `ff382d77…01e1`.
+    - 323579 240p: 210,215,420 bytes.
+- **So every finished download can be verified**, which nothing does yet:
+  1. No `-N` in the ETag: the ETag is the file's MD5.
+  2. Otherwise, if `x-amz-meta-md5chksum` is present: it is the file's MD5, in base64.
+  3. Otherwise: compute the multipart ETag with 32 MiB parts and with 1 GiB parts, and accept if either matches.
+
+  A mismatch means a corrupt file, not a wrong guess: every file in the survey fits one of these rules.
+- Hashing reads the whole file once, which takes about as long as copying it.
+- Both multipart checks were made on files put together from **8 parallel ranges**: ranged parallel downloads come out byte-exact.
+- **In practice, end to end** (2026-12-07, a Python client using only the URLs the API gave). Two files of the failing bucket (Node failures, below) each went through every step:
+  - the normal path failed;
+  - the whole file was downloaded from another node, stopped at 40%;
+  - resuming with a wrong `If-Match` got `412` and no bytes;
+  - resuming with the right `If-Match` continued from the exact byte;
+  - the finished file was the exact size and matched its ETag.
+
+  | File | Size | Normal path | ETag kind |
+  |---|---|---|---|
+  | 3161351 240p | 155,710,174 bytes | `cdn` sent it to cndw2, which answered 503 (6 of 6 tries) | MD5 |
+  | 3161366 1080p | 1,641,503,705 bytes | `cdn` answered 503 on 2 of 6 tries | multipart, 1 GiB parts |
+
+**Speed.**
+- One connection gets **about 4 MB/s**: 3.7–4.2 MB/s in six runs on three nodes. Within one run of 4 connections, two got 6.2 and 7.0 MB/s.
+- Parallel ranged connections add up. Total MB/s over 12 s per run, on four files and three nodes:
+
+  | Connections | 1 | 2 | 4 | 8 |
+  |---|---|---|---|---|
+  | Friends S1E1 1080p (cndw5) | 3.9 | 9.8 | 20.3 | 26.6 |
+  | 4K film 3158879 (cndw5) | 4.1 | 10.1 | 21.3 | 25.7 |
+  | 19880 1080p (cndw1) | 4.1 | 7.7 | 19.0 | 26.8 |
+  | 301561 1080p (cndw4) | 4.2 | 8.2 | 21.1 | 28.3 |
+
+- Why 8 connections add less wasn't tested (it may be this machine's line).
+- The cap is per connection, not distance: the round trip is about 15 ms.
+- 16 and 24 parallel connections were all answered `206`: no `429`, no `503`, no refusals.
+- **In practice, a whole file:** 60592 1080p, 3,008,743,945 bytes, multipart with 90 parts of 32 MiB, on cndw1.
+  - 8 connections each took a run of whole parts, with `Range` and `If-Match`, and hashed the parts as they arrived (no file written).
+  - It took 120 s: 29 MB/s while all 8 ran, 25.1 MB/s on average, each connection about 4 MB/s.
+  - No retries, no errors. All 3,008,743,945 bytes arrived, and the part MD5s gave the ETag exactly.
+- So on a line faster than ~4 MB/s, a download split into ranges is several times faster. On a slower line it gains nothing.
+- **background_downloader's `ParallelDownloadTask` can't use this as it is**, on both platforms:
+  - It starts with a **`HEAD`** request (`parallel_download_isolate.dart`, `ParallelDownloadTaskRunner.kt`). `cdn` redirects it, and the node answers `403`.
+  - It refuses to split a file without **`Accept-Ranges: bytes`** ("Server does not accept ranges - cannot chunk download"), which this CDN never sends.
+  - This comes from reading the library's 9.6.8 code and from the probes above; a `ParallelDownloadTask` wasn't run.
+  - Its chunks themselves are plain `Range: bytes=a-b` GETs, which the CDN serves.
+
+**A reader that stops reading is cut off after about a minute.**
+- The test: a GET with `Range: bytes=0-`; read 1 MiB, stop reading for a while, then try to read 4 MiB more.
+- Each length was tried twice on cndw5 and twice on cndw1, except 30, 120, 300 and 600 s (once, cndw5):
+
+  | Stall | 30 s | 45 s | 60 s | 70 s | 80 s | 90 s | 120 s | 300 s | 600 s |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Connection | alive | alive | alive | cut | cut | cut | cut | reset (`ECONNRESET`) | silent: no byte and no close in 120 s |
+
+- **The node closes a connection that has made no progress for more than 60 s and at most 70 s.**
+- **A cut looks like a normal end:** the client first gets what was already buffered (0.9–2.6 MB here), then a clean end of file, with no error.
+  - Count the bytes received against the `206`'s `Content-Length` (or the `Content-Range` end), and treat a short body as an interrupted download to resume, never as a finished file.
+  - The checksum (above) also catches it.
+- **After a long stall the connection can also go silent:** at 600 s the read got nothing, neither data nor a close, until the client's own 120 s timeout. A download needs a read timeout, or it can hang forever on a dead connection.
+- So a download whose reading stops for over a minute (a slow disk, a paused isolate, a phone that suspends the app) loses its connection and has to resume.
+
+**Node failures (seen 2026-12-07).** The bucket of the newest uploads, `vascinc2-27-mp4` and `-4k` (titles 3147xxx–3162xxx), often can't be reached the normal way:
+- Of its 106 files, 36 failed in the survey. An hour later, 49 failed: **31 got `503` straight from `cdn`**, and **18 were sent to cndw2, which answered `503` for every one of them**.
+  - cndw2 serves every other bucket normally.
+  - `cdn`'s 503 is intermittent: one file, 10 tries on each front IP, failed 4 and 3 times.
+- Both are HAProxy's page: `HTTP/1.0 503 Service Unavailable`, `Connection: close`, "No server is available to handle this request.".
+- **The same signed URL works on another node.** All 49 failing files answered `206` on cndw1 and on cndw3, with the same path and query. One of them showed the same ETag and size on the five working nodes.
+  - Later the same day, all 1,346 survey files, these 106 included, answered `206` once a `cdn` 503 or cndw2 was replaced by cndw1.
+  - Two of them were downloaded whole that way and verified (Downloading video files, *In practice*).
+- So for a 503:
+  - From `cdn`: ask `cdn` again.
+  - From a node: the same path and query on another `cndwN` gets the file.
+  - The node is fixed per file, so following the redirect again only reaches the same broken node.
+- Older buckets: 0 failures in 1,240 files.
+
+**Not tested:** editing a signed URL (dropping or changing a parameter, or another file's path). The probe was refused, and it isn't needed: the app only uses URLs exactly as the API gives them.
 
 ### HDR, Dolby Vision, Dolby Atmos and codecs (2026-11-26 survey)
 Verified against **833 unique titles** (recent 2025–2026 uploads, featured, most-viewed, banners, and major 4K/HDR/Atmos blockbusters and series), probing the binary MP4 `moov` boxes of **210 live streams** (**181 × `2160p`** and **29 × `1080p`**, plus `720p`/`1080p` tier cross-checks) and cross-verifying 13 streams directly through FFmpeg (`libmpv-2.dll`).
@@ -253,6 +412,12 @@ Verified against **833 unique titles** (recent 2025–2026 uploads, featured, mo
   - The website plays only the `vtt` tracks from `allVideoInfo`, with Arabic as the default, and renders the ASS track with SubtitlesOctopus.
 - **SRT** files are UTF-8 **without** a BOM and mix `\n` and `\r\n` within one file. **VTT** files use `\n` only. The `Content-Type` is `text/plain` or `application/octet-stream`.
 - Only accept real `http(s)` subtitle files. One title had a `.txt` Arabic path.
+- **Downloading a subtitle file** (Friends S1E1, checked 2026-12-07):
+  - `cnth2.shabakaty.com` serves it directly: `200`, no redirect, `server: ATS/9.2.3`, `cache-control: max-age=86400`.
+  - Ranges work (`206`). `HEAD` gets `403`. gzip is ignored.
+  - The ETag is the file's MD5: 26,663 bytes, checked.
+  - It needs no headers: an empty `User-Agent` works.
+  - Its URL is signed for 30 days (Streams, Signed URLs).
 
 ### Intro skipping
 `allVideoInfo.introSkipping` is `[{start, end, control_level}]` in seconds, as strings. It is present when `hasIntroSkipping` is true (57% of titles) and `null` otherwise.
@@ -390,6 +555,28 @@ The app is native Kotlin (Retrofit/OkHttp, ExoPlayer). It was removed from Googl
 
 It has no endpoint the website lacks that returns data. App IDs, keys and tokens in it were not used or copied.
 
+**Its downloads** were read in the code decompiled with jadx 1.5.7 (2026-12-07; the website has no downloads, only a link to Shabakaty's app store). **They are recorded as evidence of what the servers accept, not as a model:** the owner finds them very bad, and Cinemakom aims to do much better.
+- **The engine:** movies and episodes are downloaded by **liulishuo FileDownloader 1.7.7**, inside Shabakaty's own module `com.shabakaty.downloader` (`DownloaderService`, notification channel "Shabakaty Downloader"). PRDownloader is in the app too, but only for its own update APK.
+- **FileDownloader's settings:**
+  - **one connection per file** (its `ConnectionCountAdapter` always answers 1);
+  - **3 downloads at once** (`maxNetworkThreadCount`);
+  - connect and read timeouts of 20 s;
+  - `setWifiRequired(true)`, so Wi-Fi only;
+  - `setAutoRetryTimes(99999999)`;
+  - a progress callback every 2 s;
+  - a WorkManager job, "CheckDownloadPeriodic", every 15 minutes.
+- **Its requests:**
+  - First a trial request with `Range: bytes=0-0`, for the size and ETag. Then the download, with `Range: bytes=<offset>-` (`bytes=0-` for a new file).
+  - On resume, both requests carry **`If-Match: <stored ETag>`**: a changed file gets `412` (§3), and FileDownloader deletes the partial file and starts over.
+  - `User-Agent: FileDownloader/1.7.7`, and no `Referer` or `Origin`.
+  - It treats `Accept-Ranges: bytes` or a `206` as "resumable", so the 206 from the range is what makes resume work here too.
+- **No fresh URLs:** a retry reuses the URL stored with the download (`DownloadManager.retryDownload`). The app never asks for a new signed URL, so a download that outlives its URL (up to 7 days, §3) can't continue.
+- **Subtitles:** it downloads every non-`vtt` track (`srt` and the styled `ass`) as separate download tasks, beside the video.
+- Where Cinemakom stands today:
+  - It already does better on fresh URLs: background_downloader is fed one before each run (docs/DOWNLOADS.md §5.5).
+  - It downloads on any network, not Wi-Fi only, and 2 at once.
+  - Like the official app, it uses one connection per file. It doesn't verify the finished file against its ETag, and it doesn't switch nodes on a 503. On resume, background_downloader doesn't send `If-Match`: it compares the response's ETag with the stored one after the request (`DownloadTaskRunner.kt`, `download_isolate.dart`). §3 shows the servers allow a checksum, `If-Match` and another node.
+
 ## 7. Keeping this reliable
 - **The parsers never throw.** They skip bad records, and `tool/api_contract_check.dart` checks that no *valid* record is skipped (parser yield = raw count). It also checks every behaviour this file documents and the code relies on: search encoding and page size, `AdvancedSearch` semantics, sort codes, paging ends, stream freshness, styled subtitles, sprite geometry, placeholders, banner links, intro ranges and the status page.
 - **Fixtures are real responses** (lists trimmed to 6 items, signed URLs redacted). Parser tests run against them, plus inline edge cases. `series_episodes_finale` / `series_episodes_double` (Lucifer, One Piece), `subtitles_special` / `video_info_special` and `thumbnails_broken` (816721) use fixed long-lived IDs. `staff_no_photo` is discovered.
@@ -413,9 +600,25 @@ It has no endpoint the website lacks that returns data. App IDs, keys and tokens
 - **`videoLanguages`:** always an object.
 - **Caching:** measured per endpoint (§2). Stable IDs: the old IDs from the first deep dive (Friends 4328, Avengers 191463) still resolve. Signed URLs: §3.
 
+**Closed in the downloads deep dive (2026-12-07, §3 Downloading video files, §6):**
+- **How the CDN serves files:** a `302` from `cdn` to one fixed node per file. The nodes are ATS caches of S3-style storage, on HTTP/1.1.
+- **Ranges:** single ranges only. `416` carries the size. `HEAD` gets `403`. `Accept-Ranges` is never sent.
+- **Conditional requests:** `If-Match` works (412 on a change). `If-Range` is ignored.
+- **Integrity:** the ETag is the MD5, or the S3 multipart ETag with 32 MiB or 1 GiB parts. Some files also carry `x-amz-meta-md5chksum`. Checked on whole files, two of them resumed with `If-Match` from another node.
+- **Idle connections:** closed by the node at 10 s. `dart:io`, dio and Android's `HttpURLConnection` notice it and reconnect (checked).
+- **A whole 3 GB file over 8 parallel ranges:** 120 s, checksum exact.
+- **Stalled readers:** a connection that makes no progress for more than 60 s (at most 70 s) is closed with a clean end of file, not an error. After 10 minutes it was silent instead, so a read timeout is needed.
+- **Speed:** about 4 MB/s per connection. Parallel ranges add up (about 20 MB/s with 4 connections), and 24 at once were all answered.
+- **Node failures:** the newest bucket gets 503s from `cdn` and from cndw2. The same URL works on another node, and every node serves identical bytes.
+- **URL lifetimes:** a video URL is reused until it expires, up to 7 days, and a cache-bypassed answer can have under 5 hours left. Subtitle URLs are signed fresh for 30 days on every request.
+- **Header-name casing on Android:** `HttpURLConnection`'s header map is case-insensitive (checked on the phone), so background_downloader's `headerFields["ETag"]` finds an `etag` too.
+- **The official app's downloads:** FileDownloader 1.7.7, one connection, 3 at once, Wi-Fi only, `If-Match` on resume, never a fresh URL.
+
 **Still open (low risk):**
+- Whether the 503s of `vascinc2-27-mp4` (§3, Node failures) last, or were a passing fault of 2026-12-07. Re-run the node check before relying on another node in code.
+- Where the 4 MB/s per-connection cap comes from (the CDN or the network on the way), and whether it is the same on other ISPs.
 - Why `allVideoInfo` answers an empty 200 for a few series roots (e.g. 1184051) whose episodes still play. The app shows them as unavailable.
-- How often the API cache serves expired stream URLs. It was seen on 13 of 1,037 files, and the repository handles it.
+- How often the API cache serves expired stream URLs. It was seen on 13 of 1,037 files (2026-11) and 1 of 1,346 (2026-12-07), and the repository handles it.
 
 **Product decisions (made 2026-11-19, see `docs/PLAN.md` §4):**
 1. **Title sorts (A→Z, Z→A):** only on genre pages; the "All" lists don't offer them.
