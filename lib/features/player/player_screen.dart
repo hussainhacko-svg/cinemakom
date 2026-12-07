@@ -82,6 +82,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Timer? _toastTimer;
   Timer? _resumedTimer;
 
+  /// A note that waits for "Resuming from" to go (they'd share a place).
+  String? _pendingNote;
+
   /// What [_syncVideoAlone] last asked for, and its wait for the fade.
   bool _videoAlone = true;
   Timer? _aloneTimer;
@@ -456,6 +459,29 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   // ---------------------------------------------------------------------------
 
+  /// A short note (a lower quality, subtitles that failed), above the seek
+  /// bar: the app's floating snackbar sits on it otherwise. "Resuming from"
+  /// sits there too for its few seconds, so the note waits for it: stacked,
+  /// the two covered the play button on a phone held sideways.
+  void _showNote(String text) {
+    if (_state.resumedFrom != null) {
+      _pendingNote = text;
+      return;
+    }
+    final side = ControlsOverlay.gutterFor(MediaQuery.sizeOf(context).width);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        margin: EdgeInsetsDirectional.fromSTEB(
+          side,
+          0,
+          side,
+          ControlsOverlay.noteClearance(context),
+        ),
+      ),
+    );
+  }
+
   void _listen(AppLocalizations l10n) {
     final provider = playerControllerProvider(widget.request);
     ref
@@ -491,23 +517,27 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
       ..listen(provider.select((s) => s.loweredFrom), (_, from) {
         final to = _state.quality;
         if (from == null || to == null) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              (_state.loweredWhy == QualityDrop.stream
-                  ? l10n.playerQualityFailed
-                  : l10n.playerQualityLowered)(
-                qualityChipLabel(from),
-                qualityChipLabel(to),
-              ),
-            ),
+        _showNote(
+          (_state.loweredWhy == QualityDrop.stream
+              ? l10n.playerQualityFailed
+              : l10n.playerQualityLowered)(
+            qualityChipLabel(from),
+            qualityChipLabel(to),
           ),
         );
       })
+      // A new episode: the last one's note is no news (before the
+      // next listener: a new episode also clears resumedFrom).
+      ..listen(provider.select((s) => s.videoId), (_, _) => _pendingNote = null)
+      ..listen(provider.select((s) => s.resumedFrom), (_, from) {
+        if (from != null) return;
+        final note = _pendingNote;
+        _pendingNote = null;
+        if (note != null) _showNote(note);
+      })
       ..listen(provider.select((s) => s.subtitleFailed), (_, failed) {
         if (!failed) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(l10n.playerSubtitlesFailed)));
+        _showNote(l10n.playerSubtitlesFailed);
       })
       ..listen(provider.select((s) => s.phase), (_, phase) {
         if (phase == PlayerPhase.failed || phase == PlayerPhase.ended) {
@@ -946,8 +976,8 @@ class _Resumed extends StatelessWidget {
         alignment: AlignmentDirectional.bottomStart,
         child: Padding(
           padding: EdgeInsetsDirectional.only(
-            start: width >= 600 ? MarqueeSpace.xxxl : MarqueeSpace.l,
-            bottom: 72,
+            start: ControlsOverlay.gutterFor(width),
+            bottom: ControlsOverlay.noteClearance(context),
           ),
           child: DecoratedBox(
             decoration: BoxDecoration(

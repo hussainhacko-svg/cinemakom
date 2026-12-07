@@ -6,6 +6,8 @@ import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
+import 'package:cinemakom/data/repositories/library_repository.dart';
+import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:cinemakom/features/player/player_labels.dart';
 import 'package:cinemakom/features/player/player_controller.dart';
@@ -390,6 +392,137 @@ void main() {
       find.text("1080p wouldn't load, so it switched to 720p."),
       findsOneWidget,
     );
+  });
+
+  for (final (name, size, scale) in [
+    ('a phone held sideways', const Size(844, 390), 1.0),
+    ('a tablet', const Size(1280, 800), 1.0),
+    ('a phone at 2x text', const Size(915, 412), 2.0),
+  ]) {
+    testWidgets('a note sits above the seek bar: $name', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final engine = FakeEngine();
+      await pumpApp(
+        tester,
+        engine: engine,
+        width: size.width,
+        height: size.height,
+      );
+      // Straight in the player: at 2x text the title page's Play is below
+      // a sideways phone's screen.
+      ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
+          .read(routerProvider)
+          .push(
+            '/watch/3119279',
+            extra: const PlaybackRequest(
+              item: MediaItem(
+                id: '3119279',
+                title: LocalizedText(en: 'Movie'),
+                kind: VideoKind.movies,
+              ),
+            ),
+          );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      engine.emitReady(at: const Duration(minutes: 5));
+      await tester.pump();
+      engine.emitError('decoder: MediaCodecVideoRenderer error');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final note = find.byType(SnackBar);
+      expect(note, findsOneWidget);
+      // The controls are up while it opens the lower quality.
+      final bar = find.byType(SeekBar);
+      expect(bar, findsOneWidget);
+      // The note's own box, inside the margin around it.
+      final noteBottom = tester
+          .getRect(
+            find.descendant(of: note, matching: find.byType(Material)).first,
+          )
+          .bottom;
+      final barTop = tester
+          .getRect(find.ancestor(of: bar, matching: find.byType(Row)).first)
+          .top;
+      expect(noteBottom, lessThanOrEqualTo(barTop), reason: name);
+    });
+  }
+
+  testWidgets('a note waits for "Resuming from", then takes its place', (
+    tester,
+  ) async {
+    final engine = FakeEngine();
+    await pumpApp(
+      tester,
+      engine: engine,
+      width: 844,
+      height: 390,
+      library: MemoryLibraryRepository([
+        WatchProgress(
+          videoId: '3119279',
+          position: const Duration(minutes: 14),
+          duration: const Duration(minutes: 100),
+          updatedAt: DateTime(2026, 12, 8),
+          title: const LocalizedText(en: 'Movie'),
+        ),
+      ]),
+    );
+    ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
+        .read(routerProvider)
+        .push(
+          '/watch/3119279',
+          extra: const PlaybackRequest(
+            item: MediaItem(
+              id: '3119279',
+              title: LocalizedText(en: 'Movie'),
+              kind: VideoKind.movies,
+            ),
+          ),
+        );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    engine.emitReady(at: const Duration(minutes: 14, seconds: 1));
+    await tester.pump();
+    engine.emitError('decoder: MediaCodecVideoRenderer error');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    engine.emitReady(at: const Duration(minutes: 14, seconds: 2));
+    await tester.pump();
+    final pill = find.ancestor(
+      of: find.textContaining('Resuming from'),
+      matching: find.byType(DecoratedBox),
+    );
+    expect(pill, findsWidgets);
+    final pillBottom = tester.getRect(pill.first).bottom;
+    final barTop = tester
+        .getRect(
+          find
+              .ancestor(of: find.byType(SeekBar), matching: find.byType(Row))
+              .first,
+        )
+        .top;
+    expect(pillBottom, lessThanOrEqualTo(barTop));
+    // They'd share the place above the seek bar: the note waits.
+    expect(find.byType(SnackBar), findsNothing);
+
+    // "Resuming from" goes 5 s after playback starts; then the note.
+    for (var i = 0; i < 6; i++) {
+      engine.emitPosition(Duration(minutes: 14, seconds: 3 + i));
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.textContaining('Resuming from'), findsNothing);
+    final note = find.byType(SnackBar);
+    expect(note, findsOneWidget);
+    expect(
+      find.text("This device couldn't play 1080p, so it switched to 720p."),
+      findsOneWidget,
+    );
+    final noteBottom = tester
+        .getRect(
+          find.descendant(of: note, matching: find.byType(Material)).first,
+        )
+        .bottom;
+    expect(noteBottom, lessThanOrEqualTo(barTop));
   });
 
   testWidgets('in Arabic the top bar flips but the seek bar stays LTR', (

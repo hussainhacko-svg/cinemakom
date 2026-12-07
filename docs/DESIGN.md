@@ -191,3 +191,4 @@ Drawn on the canvas's "App screens" page (*decisions 2026-11-19*). Every tab scr
   - Top bar: back, title and "Season 2 · Episode 5", then chips for **subtitles, quality (always visible, e.g. "1080p" or "4K"), speed** and fit.
   - Centre: back 10 s, a `bulb` play/pause circle, forward 10 s.
   - Bottom: **Skip intro** (outlined pill, only during an intro range) above the seek bar (`bulb` played, `velvetStrong` buffered), with elapsed and remaining time and **Next episode**.
+  - Notes (a lower quality, subtitles that failed) are a floating snackbar above the seek bar, never on it (`ControlsOverlay.noteClearance`, which grows with the text size). "Resuming from" sits in the same place, so a note waits until it goes (5 s after playback starts, or Start over). *2026-12-08:* the note covered the seek bar; stacked over the pill, the two covered the play button on a phone held sideways. The TV shows its notes at the top (`TvPlayerNote`).
