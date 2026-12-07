@@ -80,3 +80,27 @@ upstream's. Nothing else changed:
 **To update:** copy the new version over this one (keeping the exclusions
 above), then re-apply the changes listed here and check them against
 docs/PLAYER.md §14.
+
+## background_downloader 9.6.8
+
+From pub.dev ([781flyingdutchman/background_downloader](https://github.com/781flyingdutchman/background_downloader),
+BSD-3-Clause, `LICENSE`), without its example app, tests, test server,
+`doc/`, upstream's agent and test notes, and its iOS code (Apple platforms
+aren't supported, AGENTS.md).
+
+**Changed: Android only**, one function. The Dart code and desktop are
+upstream's:
+
+- **A resume that fails before reading anything keeps its partial file**
+  (2026-12-07, docs/DOWNLOADS.md): in `DownloadTaskRunner.kt`,
+  `prepResumeAfterFailure` decides from `serverAcceptsRanges` and
+  `bytesTotal + startByte`, which only a response sets. A resumed run that
+  failed before one (DNS not ready, connection refused, a timeout) or got
+  an error status therefore deleted the temp file, and the next Retry or
+  automatic retry started from 0 (`integration_test/downloads_recovery_test.dart`
+  failed on the phone; desktop's Dart engine was right). Now such a run
+  posts back the resume data it started with (the same file,
+  `requiredStartByte`, `eTag`) when the file still has exactly those bytes,
+  except after a 416. The next resume still checks the 206, the
+  Content-Range and the ETag, and drops the file if they don't match.
+  Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.

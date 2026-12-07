@@ -159,7 +159,10 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
-# media_kit_video with Cinemakom's Linux render change (third_party/README.md).
+# media_kit_video with Cinemakom's Linux render change, background_downloader
+# with its Android resume fix (third_party/README.md).
 dependency_overrides:
+  background_downloader:
+    path: third_party/background_downloader
   media_kit_video:
     path: third_party/media_kit_video

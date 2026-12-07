@@ -52,10 +52,9 @@ packages:
   background_downloader:
     dependency: "direct main"
     description:
-      name: background_downloader
-      sha256: d6e1fde8b62ef58c1d40df35a8a2367abc8e15833294d8cc9898738cabc2a0ca
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/background_downloader"
+      relative: true
+    source: path
     version: "9.6.8"
   boolean_selector:
     dependency: transitive
