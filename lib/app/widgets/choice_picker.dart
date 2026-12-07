@@ -107,6 +107,8 @@ class _ChoiceRow<T> extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       checked: selected,
       button: true,
+      // excludeSemantics drops the ink well's tap: give it back here.
+      onTap: () => Navigator.of(context).pop(choice.value),
       excludeSemantics: true,
       label: choice.label,
       child: Pressable(

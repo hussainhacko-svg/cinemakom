@@ -236,6 +236,8 @@ class MenuRow extends StatelessWidget {
       inMutuallyExclusiveGroup: trailing == null,
       checked: trailing == null ? selected : null,
       button: true,
+      // excludeSemantics drops the ink well's tap: give it back here.
+      onTap: onTap,
       excludeSemantics: true,
       label: [label, ?caption, ?trailing].join(', '),
       child: Pressable(

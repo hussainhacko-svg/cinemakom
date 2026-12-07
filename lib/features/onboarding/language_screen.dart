@@ -144,6 +144,8 @@ class _LanguageOption extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       checked: selected,
       button: true,
+      // excludeSemantics drops the ink well's tap: give it back here.
+      onTap: onTap,
       excludeSemantics: true,
       label: label,
       child: Material(

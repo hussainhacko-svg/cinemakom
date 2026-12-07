@@ -187,9 +187,14 @@ class _PressableState extends State<Pressable> {
         child: ink,
       );
     }
+    // excludeSemantics drops the ink well's tap and long-press actions with
+    // its children's labels, so they're given here again: without them
+    // TalkBack reads "button" but can't press it.
     return Semantics(
       button: widget.onTap != null,
       label: label,
+      onTap: widget.onTap,
+      onLongPress: widget.onLongPress,
       excludeSemantics: true,
       child: ink,
     );
