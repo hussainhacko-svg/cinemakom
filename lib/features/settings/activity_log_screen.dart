@@ -39,7 +39,7 @@ class ActivityLogScreen extends ConsumerWidget {
                   children: [
                     Text(
                       l10n.activityLogNote,
-                      style: text.body.copyWith(color: MarqueeColors.creamSoft),
+                      style: text.body.copyWith(color: context.palette.creamSoft),
                     ),
                     const SizedBox(height: MarqueeSpace.l),
                     Wrap(
@@ -157,18 +157,18 @@ class LogEntryLine extends StatelessWidget {
             children: [
               TextSpan(
                 text: '$time  ',
-                style: const TextStyle(color: MarqueeColors.dustDim),
+                style: TextStyle(color: context.palette.dustDim),
               ),
               TextSpan(
                 text: '${entry.tag}  ',
                 style: TextStyle(
-                  color: problem ? MarqueeColors.ember : MarqueeColors.bulb,
+                  color: problem ? context.palette.ember : context.palette.bulb,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               TextSpan(
                 text: entry.message,
-                style: const TextStyle(color: MarqueeColors.cream),
+                style: TextStyle(color: context.palette.cream),
               ),
             ],
           ),

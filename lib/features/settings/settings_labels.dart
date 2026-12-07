@@ -30,4 +30,5 @@ String rotationLabel(AppLocalizations l10n, ScreenRotation r) => switch (r) {
 String themeLabel(AppLocalizations l10n, AppThemeProfile t) => switch (t) {
   AppThemeProfile.marquee => l10n.themeMarquee,
   AppThemeProfile.bordeaux => l10n.themeBordeaux,
+  AppThemeProfile.tigris => l10n.themeTigris,
 };

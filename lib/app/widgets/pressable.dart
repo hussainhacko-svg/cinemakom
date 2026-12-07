@@ -197,7 +197,8 @@ class _PressableState extends State<Pressable> {
 }
 
 /// The look of a row, tile or chip in a [Pressable] (docs/DESKTOP.md §4):
-/// [hoverColor] while hovered, [pressColor] while held down, and a 2 px
+/// [hoverColor] (default `boothRaised`) while hovered, [pressColor] (default
+/// `velvet`) while held down, and a 2 px
 /// `bulb` ring for the keyboard ([focusRing]: false when the [Pressable]'s
 /// surface draws it, a chip's border).
 ///
@@ -209,8 +210,8 @@ class StateLayer extends StatelessWidget {
     required this.states,
     required this.child,
     this.borderRadius = const BorderRadius.all(MarqueeRadius.card),
-    this.hoverColor = MarqueeColors.boothRaised,
-    this.pressColor = MarqueeColors.velvet,
+    this.hoverColor,
+    this.pressColor,
     this.focusRing = true,
     this.constraints,
   });
@@ -218,32 +219,34 @@ class StateLayer extends StatelessWidget {
   final PressStates states;
   final Widget child;
   final BorderRadius borderRadius;
-  final Color hoverColor;
-  final Color pressColor;
+  final Color? hoverColor;
+  final Color? pressColor;
   final bool focusRing;
   final BoxConstraints? constraints;
 
   @override
   Widget build(BuildContext context) {
     final s = states;
+    final palette = context.palette;
+    final hover = hoverColor ?? palette.boothRaised;
     return AnimatedContainer(
       duration: stateDuration(context),
       curve: Curves.easeOut,
       constraints: constraints,
       decoration: BoxDecoration(
         color: s.pressed
-            ? pressColor
+            ? pressColor ?? palette.velvet
             : s.hovered
-            ? hoverColor
-            : hoverColor.withAlpha(0),
+            ? hover
+            : hover.withAlpha(0),
         borderRadius: borderRadius,
       ),
       foregroundDecoration: BoxDecoration(
         borderRadius: borderRadius,
         border: Border.all(
           color: s.focused && focusRing
-              ? MarqueeColors.bulb
-              : MarqueeColors.bulb.withAlpha(0),
+              ? palette.bulb
+              : palette.bulb.withAlpha(0),
           width: 2,
         ),
       ),
@@ -254,8 +257,12 @@ class StateLayer extends StatelessWidget {
 
 /// A chip's one border (docs/DESKTOP.md §4): `cream` while hovered or held,
 /// a 2 px `bulb` ring for the keyboard, else [normal].
-BorderSide chipBorder(PressStates s, Color normal) => s.focused
-    ? const BorderSide(color: MarqueeColors.bulb, width: 2)
+BorderSide chipBorder(
+  PressStates s,
+  Color normal,
+  MarqueePalette palette,
+) => s.focused
+    ? BorderSide(color: palette.bulb, width: 2)
     : s.hovered || s.pressed
-    ? const BorderSide(color: MarqueeColors.cream)
+    ? BorderSide(color: palette.cream)
     : BorderSide(color: normal);

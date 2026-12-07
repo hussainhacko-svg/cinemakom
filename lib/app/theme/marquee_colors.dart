@@ -5,8 +5,8 @@ import '../../core/storage/preferences.dart' show AppThemeProfile;
 /// A complete dark cinema colour palette (docs/DESIGN.md §1).
 ///
 /// Widgets read the active palette via `context.palette` (or
-/// `MarqueePalette.of(context)`) so switching between [marquee] and [bordeaux]
-/// updates every screen live across mobile, desktop, Android TV, and Apple TV.
+/// `MarqueePalette.of(context)`) so switching between [marquee], [bordeaux] and
+/// [tigris] updates every screen live across mobile, desktop, Android TV, and Apple TV.
 @immutable
 class MarqueePalette extends ThemeExtension<MarqueePalette> {
   const MarqueePalette({
@@ -123,9 +123,32 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
     ember: Color(0xFFF2915E),
   );
 
+  /// Tigris palette: the river at night, deep blue-green surfaces with a
+  /// glazed-tile turquoise accent.
+  static const tigris = MarqueePalette(
+    night: Color(0xFF081214),
+    screen: Color(0xFF000000),
+    booth: Color(0xFF102024),
+    boothRaised: Color(0xFF182D32),
+    navBar: Color(0xFF0C191C),
+    velvet: Color(0xFF234147),
+    velvetStrong: Color(0xFF3B656D),
+    cream: Color(0xFFE9F3F0),
+    creamSoft: Color(0xFFBFD2CF),
+    dust: Color(0xFF9DB6B5),
+    dustDim: Color(0xFF4E696C),
+    bulb: Color(0xFF45CFC0),
+    bulbFill: Color(0xFF45CFC0),
+    bulbBright: Color(0xFF7FE8DB),
+    bulbDeep: Color(0xFF33AEA1),
+    onBulb: Color(0xFF04211E),
+    ember: Color(0xFFF28B6B),
+  );
+
   static MarqueePalette forProfile(AppThemeProfile profile) => switch (profile) {
     AppThemeProfile.marquee => marquee,
     AppThemeProfile.bordeaux => bordeaux,
+    AppThemeProfile.tigris => tigris,
   };
 
   /// The active palette from the enclosing [Theme], falling back to [marquee].

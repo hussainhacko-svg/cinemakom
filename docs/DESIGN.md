@@ -2,7 +2,7 @@
 
 **The idea:** the neighbourhood picture palace after dark. The interface is deep cocoa and warm bulb light, so the **posters are the only real colour on screen**. It nods to the old cinema halls of Al-Rasheed Street without turning into a costume.
 
-**One theme.** There is no light mode, dark mode or theme setting. Every colour, size and radius comes from the tokens below (`lib/app/theme/`). Never hardcode a colour or font in a widget.
+**One design, three dark palettes** (Settings → Theme, §1): Marquee (gold, the default), Bordeaux (red) and Tigris (turquoise). There is no light mode. Every colour, size and radius comes from the tokens below (`lib/app/theme/`). Never hardcode a colour or font in a widget.
 
 Visual reference: the [design canvas](https://claude.ai/artifact/XEb3j3VhiknZVEpX4FuLnU). The "Design directions" page holds the Marquee system and logo boards; the "App screens" page holds every screen in §8.
 
@@ -28,6 +28,8 @@ Visual reference: the [design canvas](https://claude.ai/artifact/XEb3j3VhiknZVEp
 | `bulbDeep` | `#DCA53A` | The primary button held down with the mouse (desktop) |
 | `onBulb` | `#1A1208` | Text and icons on `bulb` |
 | `ember` | `#E8735A` | Errors only |
+
+The table is Marquee, the default. **Bordeaux** and **Tigris** fill the same tokens (`MarqueePalette`), and widgets read the active one with `context.palette`. Tigris (2026-12-08) is the river at night behind Al-Rasheed Street: `night` `#081214`, `booth` `#102024`, `cream` `#E9F3F0`, `bulb` `#45CFC0`, `ember` `#F28B6B` ([proposal](https://claude.ai/artifact/ADXz7Cuou9Wyd6Ym7Ba9Ys)). App icons and the splash stay gold.
 
 Rules:
 - **Bulb is scarce.** Use it on at most one primary action per screen, plus indicators (active tab, progress, focus). It is never a background for large areas.

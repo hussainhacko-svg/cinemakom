@@ -372,7 +372,7 @@ Future<void> showDownloadDetails(
   await showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      backgroundColor: MarqueeColors.booth,
+      backgroundColor: context.palette.booth,
       title: Text(l10n.downloadDetails, style: text.title),
       // Long engine messages and paths scroll rather than overflow.
       content: SingleChildScrollView(
@@ -385,7 +385,7 @@ Future<void> showDownloadDetails(
               const SizedBox(height: 2),
               Text(
                 problemText(l10n, d.problem),
-                style: text.body.copyWith(color: MarqueeColors.ember),
+                style: text.body.copyWith(color: context.palette.ember),
               ),
               const SizedBox(height: MarqueeSpace.m),
             ],

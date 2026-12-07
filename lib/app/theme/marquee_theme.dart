@@ -57,7 +57,7 @@ ButtonStyle withMarqueeStates(
   required Color pressed,
   BorderSide? side,
   BorderSide? hoveredSide,
-  Color ring = MarqueeColors.bulb,
+  required Color ring,
   bool? desktop,
 }) {
   if (!(desktop ?? isDesktop)) return style;

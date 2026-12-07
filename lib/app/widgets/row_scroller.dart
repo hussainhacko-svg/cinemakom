@@ -255,8 +255,9 @@ class _Arrow extends StatelessWidget {
         onPressed: onPressed,
         style:
             marqueeIconButtonStyle(
-              fill: MarqueeColors.booth,
-              border: MarqueeColors.velvet,
+              palette: context.palette,
+              fill: context.palette.booth,
+              border: context.palette.velvet,
               fixedSize: Size.square(size),
             ).copyWith(
               minimumSize: WidgetStatePropertyAll(Size.square(size)),

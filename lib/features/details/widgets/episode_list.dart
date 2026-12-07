@@ -150,7 +150,7 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
         height: 36,
         child: DesktopRowScroller(
           arrowInset: 0,
-          backdrop: MarqueeColors.night,
+          backdrop: context.palette.night,
           builder: (context, controller) => ListView.separated(
             controller: controller,
             scrollDirection: Axis.horizontal,
@@ -281,7 +281,7 @@ class _BlockChipsState extends State<_BlockChips> {
     height: 36,
     child: DesktopRowScroller(
       arrowInset: 0,
-      backdrop: MarqueeColors.night,
+      backdrop: context.palette.night,
       builder: (context, controller) => SingleChildScrollView(
         controller: controller,
         scrollDirection: Axis.horizontal,

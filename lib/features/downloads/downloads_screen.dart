@@ -377,10 +377,10 @@ class _TitleRow extends ConsumerWidget {
           IconButton(
             tooltip: l10n.downloadAgain,
             onPressed: () => redownloadMissing(context, ref, first),
-            icon: const Icon(
+            icon: Icon(
               Icons.refresh_rounded,
               size: 22,
-              color: MarqueeColors.ember,
+              color: context.palette.ember,
             ),
           )
         else
@@ -405,7 +405,7 @@ class _TitleRow extends ConsumerWidget {
         Text(
           meta,
           style: missingMovie
-              ? text.caption.copyWith(color: MarqueeColors.ember)
+              ? text.caption.copyWith(color: context.palette.ember)
               : text.caption,
         ),
       ],
@@ -493,7 +493,7 @@ class SavedSeriesScreen extends ConsumerWidget {
                                         ]),
                                   style: missing
                                       ? text.caption.copyWith(
-                                          color: MarqueeColors.ember,
+                                          color: context.palette.ember,
                                         )
                                       : text.caption,
                                 ),

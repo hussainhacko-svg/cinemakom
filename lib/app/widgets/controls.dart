@@ -118,6 +118,7 @@ class FilterPill extends StatelessWidget {
               selected
                   ? context.palette.velvetStrong
                   : context.palette.velvet,
+              context.palette,
             ),
           ),
           clipBehavior: Clip.antiAlias,

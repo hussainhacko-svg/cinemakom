@@ -93,8 +93,8 @@ class _ContextMenuRoute extends PopupRoute<ContextMenuItem> {
         type: MaterialType.transparency,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: MarqueeColors.booth,
-            border: Border.all(color: MarqueeColors.velvet),
+            color: context.palette.booth,
+            border: Border.all(color: context.palette.velvet),
             borderRadius: const BorderRadius.all(MarqueeRadius.panel),
           ),
           child: SingleChildScrollView(

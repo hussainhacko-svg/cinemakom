@@ -1151,6 +1151,8 @@
   "@themeMarquee": {"description": "Original cocoa and warm gold theme"},
   "themeBordeaux": "Bordeaux (Red)",
   "@themeBordeaux": {"description": "Obsidian black and Bordeaux red theme"},
+  "themeTigris": "Tigris (Turquoise)",
+  "@themeTigris": {"description": "Deep blue-green and turquoise theme, named after the river"},
   "watched": "Watched",
   "@watched": {"description": "Details: the Watched button once a movie is watched"},
   "watchedMenu": "Watched…",

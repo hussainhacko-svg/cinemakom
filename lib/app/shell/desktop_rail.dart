@@ -44,7 +44,7 @@ class DesktopRail extends StatelessWidget {
         ),
     ];
     return Material(
-      color: MarqueeColors.navBar,
+      color: context.palette.navBar,
       child: SizedBox(
         height: double.infinity,
         child: IntrinsicWidth(
@@ -105,17 +105,17 @@ class _RailItem extends StatelessWidget {
           // booth pill; the selected tab stays bulb on boothRaised.
           final active = s.hovered || s.pressed;
           final fg = selected
-              ? MarqueeColors.bulb
+              ? context.palette.bulb
               : active
-              ? MarqueeColors.cream
-              : MarqueeColors.dust;
+              ? context.palette.cream
+              : context.palette.dust;
           final pill = selected
-              ? (s.pressed ? MarqueeColors.velvet : MarqueeColors.boothRaised)
+              ? (s.pressed ? context.palette.velvet : context.palette.boothRaised)
               : s.pressed
-              ? MarqueeColors.boothRaised
+              ? context.palette.boothRaised
               : s.hovered
-              ? MarqueeColors.booth
-              : MarqueeColors.booth.withAlpha(0);
+              ? context.palette.booth
+              : context.palette.booth.withAlpha(0);
           final indicator = AnimatedContainer(
             duration: duration,
             curve: Curves.easeOut,
@@ -129,8 +129,8 @@ class _RailItem extends StatelessWidget {
               shape: StadiumBorder(
                 side: BorderSide(
                   color: s.focused
-                      ? MarqueeColors.bulb
-                      : MarqueeColors.bulb.withAlpha(0),
+                      ? context.palette.bulb
+                      : context.palette.bulb.withAlpha(0),
                   width: 2,
                 ),
               ),

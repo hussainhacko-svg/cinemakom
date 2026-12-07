@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/features/settings/settings_screen.dart';
@@ -99,6 +101,41 @@ void main() {
     );
     expect(store.getString(PreferenceKeys.theme), 'bordeaux');
     expect(tv.focused, contains('Theme'));
+  });
+
+  testWidgets('Phone Settings switches to Tigris', (tester) async {
+    final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
+    await pumpApp(tester, store: store);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Theme'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tigris (Turquoise)'));
+    await tester.pumpAndSettle();
+    expect(
+      MarqueePalette.of(tester.element(find.byType(SettingsScreen))),
+      MarqueePalette.tigris,
+    );
+    expect(store.getString(PreferenceKeys.theme), 'tigris');
+    expect(readSettings(store).theme, AppThemeProfile.tigris);
+  });
+
+  test('widgets take their colours from the active palette', () {
+    // The QR code stays dark on light; BrokenPart must build without a theme.
+    const allowed = {
+      'marquee_colors.dart',
+      'tv_qr_panel.dart',
+      'broken_part.dart',
+    };
+    final fixed = [
+      for (final f in Directory('lib').listSync(recursive: true))
+        if (f is File &&
+            f.path.endsWith('.dart') &&
+            !allowed.contains(f.uri.pathSegments.last) &&
+            f.readAsStringSync().contains('MarqueeColors.'))
+          f.path,
+    ];
+    expect(fixed, isEmpty);
   });
 
   testWidgets('Arabic Settings renders Bordeaux theme label and palette', (

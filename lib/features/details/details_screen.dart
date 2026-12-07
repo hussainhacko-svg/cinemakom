@@ -426,7 +426,11 @@ class _GenreChips extends ConsumerWidget {
               surface: (context, s, child) => Material(
                 color: Colors.transparent,
                 shape: StadiumBorder(
-                  side: chipBorder(s, context.palette.velvet),
+                  side: chipBorder(
+                    s,
+                    context.palette.velvet,
+                    context.palette,
+                  ),
                 ),
                 clipBehavior: Clip.antiAlias,
                 animationDuration: stateDuration(context),

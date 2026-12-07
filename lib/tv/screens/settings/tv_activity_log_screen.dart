@@ -135,7 +135,7 @@ class _TvActivityLogScreenState extends ConsumerState<TvActivityLogScreen> {
                 textDirection: TextDirection.ltr,
                 child: Text(
                   l10n.activityLogAdb(folder),
-                  style: text.caption.copyWith(color: MarqueeColors.dustDim),
+                  style: text.caption.copyWith(color: context.palette.dustDim),
                 ),
               ),
             ],
@@ -163,8 +163,8 @@ class _TvActivityLogScreenState extends ConsumerState<TvActivityLogScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: text.caption.copyWith(
                               color: e.tag == 'error' || e.tag == 'freeze'
-                                  ? MarqueeColors.ember
-                                  : MarqueeColors.creamSoft,
+                                  ? context.palette.ember
+                                  : context.palette.creamSoft,
                             ),
                           );
                         },

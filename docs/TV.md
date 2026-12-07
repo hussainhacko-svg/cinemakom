@@ -28,7 +28,7 @@ The first attempt (2026-11-20, reverted the same day) patched the phone and desk
 3. **Navigation: top tabs** (Home · Search · Library · Downloads · Settings), like Google TV's own home screen. Up from the first row reaches them; Back goes there. There is no side rail.
 4. **Focus look: ring plus a slight grow.** The focused card grows slightly (posters 1.05, §6.3) with a 3 px `bulb` ring; focused buttons and rows also get a `boothRaised` fill. It's a `Transform` (no shadow, blur or gradient), so DESIGN.md §6 still holds.
 5. **Downloads stay on TV**, with the same rules as phones (quality asked each time, Download season, at most 2 at once).
-6. **Same Marquee theme:** the same colours and fonts, with TV sizes (§6.2). Still one theme.
+6. **Same Marquee design:** the same palettes and fonts, with TV sizes (§6.2).
 7. **No touch gestures, no screen lock, no brightness, no app volume on TV.** The TV's own volume keys stay with the system.
 8. **No wrap-around:** pressing an arrow at the end of a row does nothing. Focus never jumps somewhere unexpected.
 9. **The screens are designed** on the TV page of the "Cinemakom Design Directions" canvas (claude.ai artifact `XEb3j3VhiknZVEpX4FuLnU`, page TV): the system sheet, every screen at 960 × 540, English and Arabic. Chosen from its alternatives (*2026-11-20*): the Home hero **side by side** (not banner first), episodes in **two panes** (seasons beside episodes), and the player with **chips at the top and buttons at the bottom** (not everything at the bottom).

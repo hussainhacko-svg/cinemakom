@@ -46,7 +46,7 @@ class PersonPhoto extends StatelessWidget {
       foregroundDecoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: ring ?? MarqueeColors.velvetStrong.withAlpha(0),
+          color: ring ?? context.palette.velvetStrong.withAlpha(0),
           width: 2,
         ),
       ),

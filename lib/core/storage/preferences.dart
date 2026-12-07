@@ -65,10 +65,12 @@ enum SubtitleSize {
 enum ScreenRotation { portrait, auto }
 
 /// The selectable dark cinema colour profiles. [marquee] (cocoa & warm gold)
-/// is the default; [bordeaux] is the obsidian-black & Bordeaux red profile.
+/// is the default; [bordeaux] is the obsidian-black & Bordeaux red profile;
+/// [tigris] is the river-at-night & turquoise profile.
 enum AppThemeProfile {
   marquee('marquee'),
-  bordeaux('bordeaux');
+  bordeaux('bordeaux'),
+  tigris('tigris');
 
   const AppThemeProfile(this.code);
 
