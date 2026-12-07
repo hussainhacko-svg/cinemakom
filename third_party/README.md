@@ -34,7 +34,9 @@ upstream's. Nothing else changed:
   the raster thread, where Flutter's context is current. Marked `Cinemakom`.
 
 - **The video in its own Wayland subsurface** (2026-12-02, docs/PLAYER_PERF.md):
-  off unless `CINEMAKOM_VIDEO_LAYER=1` (Wayland only). New files
+  made when the app asks (`VideoControllerConfiguration.linuxVideoLayer`,
+  passed as `layer` in `VideoOutputManager.Create`'s configuration, read
+  by the plugin into `VideoOutputConfiguration.layer`). New files
   `video_layer.cc` and `include/media_kit_video/video_layer.h`: a subsurface
   between the window and Flutter's, with a render thread of its own.
   `video_output.cc` makes it after mpv's renderer and stops it first on
@@ -64,6 +66,16 @@ upstream's. Nothing else changed:
     rather than edit it. `CINEMAKOM_VIDEO_LAYER_TRACE=1` logs a line a frame;
     every 240 frames the layer logs what it saw (hitches, late, early,
     the lead, mpv's `hwdec-current`).
+  - **Finished (V3, 2026-12-07):** two channel methods in the plugin,
+    `VideoOutputManager.UsesLayer` and `VideoOutputManager.SetLayerVisible`
+    (through `video_output_manager_uses_layer` / `_set_layer_visible` and
+    `video_output_set_layer_visible`). The layer starts hidden; hidden, it
+    takes the surface's buffer away and skips mpv's frames
+    (`MPV_RENDER_PARAM_SKIP_RENDERING`). A new size is synchronized with
+    the window's commit (the GTK thread waits up to 50 ms for the buffer,
+    the frame clock's `after-paint` desynchronizes again), and the
+    subsurface moves to a new window surface on `unmap` / `map`. It logs
+    shown, hidden and each fallback.
 
 **To update:** copy the new version over this one (keeping the exclusions
 above), then re-apply the changes listed here and check them against

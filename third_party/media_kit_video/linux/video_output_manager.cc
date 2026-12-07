@@ -78,6 +78,23 @@ void video_output_manager_set_block_for_target_time(VideoOutputManager* self,
   }
 }
 
+gboolean video_output_manager_uses_layer(VideoOutputManager* self,
+                                         gint64 handle) {
+  VideoOutput* video_output = (VideoOutput*)g_hash_table_lookup(
+      self->video_outputs, GINT_TO_POINTER(handle));
+  return video_output != NULL && video_output_uses_layer(video_output);
+}
+
+void video_output_manager_set_layer_visible(VideoOutputManager* self,
+                                            gint64 handle,
+                                            gboolean visible) {
+  VideoOutput* video_output = (VideoOutput*)g_hash_table_lookup(
+      self->video_outputs, GINT_TO_POINTER(handle));
+  if (video_output != NULL) {
+    video_output_set_layer_visible(video_output, visible);
+  }
+}
+
 void video_output_manager_dispose(VideoOutputManager* self, gint64 handle) {
   if (g_hash_table_contains(self->video_outputs, GINT_TO_POINTER(handle))) {
     g_hash_table_remove(self->video_outputs, GINT_TO_POINTER(handle));

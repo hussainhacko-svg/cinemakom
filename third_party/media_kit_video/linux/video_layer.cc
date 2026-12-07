@@ -6,6 +6,13 @@
 // goes between the two (place_above the parent: just above the window, below
 // its other subsurfaces), so the video shows wherever Flutter draws nothing.
 // It takes no input, and its render thread presents mpv's frames itself.
+// A new size lands in the same compositor frame as the window's: the
+// subsurface is synchronized while the window resizes, and GTK waits (at
+// most kResizeWaitMs) for a buffer of the new size before it commits the
+// window (update_geometry).
+//
+// It starts hidden: the player shows it while its page is on screen
+// (video_layer_set_visible) and hides it once the page is gone or covered.
 //
 // How the thread times them (V2): it draws a frame as soon as mpv hands it
 // over (up to a frame's length ahead of its target time) and waits for the
@@ -56,6 +63,10 @@ struct Stats {
 
 static constexpr int kStatsFrames = 240;
 
+// How long GTK waits for the video at a new size before it commits the
+// window anyway (a frame of the wrong size then).
+static constexpr int kResizeWaitMs = 50;
+
 // The lead that worked and its display's refresh period, kept for the next
 // video of this run of the app.
 static gint64 saved_lead = 0;
@@ -76,15 +87,32 @@ struct _VideoLayer {
   struct wl_surface* surface;
   struct wl_subsurface* subsurface;
   struct wl_egl_window* egl_window;
+  // The window's surface the subsurface is on (GTK makes a new one when the
+  // window is hidden and shown again), and the window.
+  struct wl_surface* parent;
+  GtkWidget* toplevel;
   gulong size_handler;
   gboolean trace;  // CINEMAKOM_VIDEO_LAYER_TRACE=1: a line a frame
-  // The view's size (logical pixels) and scale, from the GTK thread.
-  gint width, height, scale;  // atomic
   // Wakes the render thread: a frame is due, or the size changed.
   GMutex mutex;
   GCond cond;
   gboolean pending;
-  gboolean redraw;  // atomic: render even without a new frame (resized)
+  // Under |mutex|: the view's size (logical pixels) and scale, from the GTK
+  // thread, |geometry| counting their changes; the last |geometry| the render
+  // thread committed a buffer for, and the cond it signals then.
+  gint width, height, scale;
+  guint geometry;
+  guint committed;
+  GCond committed_cond;
+  // Render thread: the |geometry| it's drawing; whether the surface has a
+  // buffer (atomic: the GTK thread reads it).
+  guint drawing;
+  gint shown;
+  // GTK thread: the subsurface is synchronized until the window commits.
+  gboolean synced;
+  GdkFrameClock* frame_clock;
+  gboolean redraw;  // atomic: render even without a new frame (shown)
+  gint visible;     // atomic: the player wants the video on screen
   gint stop;        // atomic
   GThread* thread;
   // The scheduling state, used on the render thread only (and by
@@ -121,11 +149,6 @@ static int64_t clock_ns(clockid_t clock) {
 }
 
 static int64_t mono_ns() { return clock_ns(CLOCK_MONOTONIC); }
-
-gboolean video_layer_wanted() {
-  return g_strcmp0(g_getenv("CINEMAKOM_VIDEO_LAYER"), "1") == 0 &&
-         GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default());
-}
 
 static void presentation_clock_id(void* data,
                                   struct wp_presentation*,
@@ -167,20 +190,96 @@ static void update_geometry(VideoLayer* self) {
   GtkWidget* toplevel = gtk_widget_get_toplevel(widget);
   gint x = 0, y = 0;
   gtk_widget_translate_coordinates(widget, toplevel, 0, 0, &x, &y);
-  wl_subsurface_set_position(self->subsurface, x, y);
+  if (self->subsurface != NULL) {
+    wl_subsurface_set_position(self->subsurface, x, y);
+  }
   GtkAllocation allocation;
   gtk_widget_get_allocation(widget, &allocation);
-  g_atomic_int_set(&self->width, MAX(allocation.width, 1));
-  g_atomic_int_set(&self->height, MAX(allocation.height, 1));
-  g_atomic_int_set(&self->scale, MAX(gtk_widget_get_scale_factor(widget), 1));
-  g_atomic_int_set(&self->redraw, 1);
-  video_layer_wake(self);
+  const gint width = MAX(allocation.width, 1);
+  const gint height = MAX(allocation.height, 1);
+  const gint scale = MAX(gtk_widget_get_scale_factor(widget), 1);
+  g_mutex_lock(&self->mutex);
+  const gboolean resized = width != self->width ||
+                           height != self->height || scale != self->scale;
+  if (resized) {
+    self->width = width;
+    self->height = height;
+    self->scale = scale;
+    self->geometry++;
+  }
+  self->pending = TRUE;
+  g_cond_signal(&self->cond);
+  // A new size: the video at that size commits before the window does, and
+  // the window's commit applies both (synchronized), so they change in the
+  // same compositor frame. GTK commits the window after this handler, when
+  // it paints; frame_clock_after_paint then lets the subsurface go.
+  if (resized && self->subsurface != NULL && g_atomic_int_get(&self->shown)) {
+    if (!self->synced) {
+      wl_subsurface_set_sync(self->subsurface);
+      self->synced = TRUE;
+    }
+    const gint64 deadline =
+        g_get_monotonic_time() + kResizeWaitMs * G_TIME_SPAN_MILLISECOND;
+    while (self->committed != self->geometry &&
+           !g_atomic_int_get(&self->stop) &&
+           g_cond_wait_until(&self->committed_cond, &self->mutex, deadline)) {
+    }
+    if (self->committed != self->geometry) {
+      g_printerr("media_kit: VideoLayer: no frame at %dx%d in %d ms.\n",
+                 width, height, kResizeWaitMs);
+    }
+  }
+  g_mutex_unlock(&self->mutex);
   // The position applies when the window commits.
   gtk_widget_queue_draw(toplevel);
 }
 
+// GTK has committed the window (GDK commits in its own after-paint handler,
+// connected before ours): what was waiting for it is on screen together.
+static void frame_clock_after_paint(GdkFrameClock*, gpointer data) {
+  VideoLayer* self = (VideoLayer*)data;
+  if (!self->synced) return;
+  self->synced = FALSE;
+  if (self->subsurface != NULL) wl_subsurface_set_desync(self->subsurface);
+}
+
 static void size_allocate_cb(GtkWidget*, GdkRectangle*, gpointer data) {
   update_geometry((VideoLayer*)data);
+}
+
+// Our surface as a subsurface of |parent|, just above it (below Flutter's),
+// committing on its own.
+static void make_subsurface(VideoLayer* self, struct wl_surface* parent) {
+  self->parent = parent;
+  self->subsurface = wl_subcompositor_get_subsurface(self->subcompositor,
+                                                     self->surface, parent);
+  wl_subsurface_place_above(self->subsurface, parent);
+  wl_subsurface_set_desync(self->subsurface);
+  self->synced = FALSE;
+}
+
+// GTK destroys the window's wl_surface when the window is hidden, and makes
+// a new one when it's shown again (Flutter's renderer moves its subsurface
+// too: update_parent_surface). The subsurface goes before its parent, and
+// comes back on the new one.
+static void unmap_cb(GtkWidget*, gpointer data) {
+  VideoLayer* self = (VideoLayer*)data;
+  if (self->subsurface == NULL) return;
+  wl_subsurface_destroy(self->subsurface);
+  self->subsurface = NULL;
+  self->parent = NULL;
+}
+
+static void map_cb(GtkWidget*, gpointer data) {
+  VideoLayer* self = (VideoLayer*)data;
+  GdkWindow* window = gtk_widget_get_window(self->toplevel);
+  struct wl_surface* parent =
+      window != NULL ? gdk_wayland_window_get_wl_surface(window) : NULL;
+  if (parent == NULL || self->subsurface != NULL) return;
+  make_subsurface(self, parent);
+  g_print("media_kit: VideoLayer: on the window's new surface.\n");
+  g_atomic_int_set(&self->redraw, 1);
+  update_geometry(self);
 }
 
 static void log_stats(VideoLayer* self) {
@@ -322,17 +421,23 @@ static void dispatch_feedback(VideoLayer* self) {
   wl_display_dispatch_queue_pending(self->wl_display, self->queue);
 }
 
-// Sleeps until |deadline| (CLOCK_MONOTONIC), or until the layer stops. A
-// wake doesn't end it: the frame waits for its refresh either way.
-static void sleep_until(VideoLayer* self, int64_t deadline) {
+// Sleeps until |deadline| (CLOCK_MONOTONIC), or until the layer stops or
+// the view gets a new size (then returns FALSE: the frame drawn is the old
+// size, and GTK is waiting for one of the new). Other wakes don't end it:
+// the frame waits for its refresh either way.
+static gboolean sleep_until(VideoLayer* self, int64_t deadline) {
+  gboolean resized = FALSE;
   g_mutex_lock(&self->mutex);
   while (!g_atomic_int_get(&self->stop)) {
+    resized = self->geometry != self->drawing;
+    if (resized) break;
     const int64_t now = mono_ns();
     if (now >= deadline) break;
     g_cond_wait_until(&self->cond, &self->mutex,
                       g_get_monotonic_time() + (deadline - now) / 1000);
   }
   g_mutex_unlock(&self->mutex);
+  return !resized;
 }
 
 // Waits for a wake (a frame, a resize), at most 100 ms.
@@ -397,9 +502,10 @@ static void swap(VideoLayer* self) {
   mpv_render_context_report_swap(self->render_context);
 }
 
-// A frame: draw now, show on the refresh picked.
-static void present(VideoLayer* self, gboolean new_frame, gint width,
-                    gint height, gint scale) {
+// A frame: draw now, show on the refresh picked. Returns whether it was
+// committed: not if the layer stopped, or the view got a new size meanwhile.
+static gboolean present(VideoLayer* self, gboolean new_frame, gint width,
+                        gint height, gint scale) {
   mpv_render_frame_info info{};
   int64_t target = 0;
   if (new_frame) {
@@ -427,17 +533,17 @@ static void present(VideoLayer* self, gboolean new_frame, gint width,
       s.jitter_max =
           MAX(s.jitter_max, std::llabs(target - scheduler->smoothed()));
       if (scheduler->pushed()) s.pushed++;
-      sleep_until(self, intended - lead);
+      if (!sleep_until(self, intended - lead)) return FALSE;
     } else {
       // No refresh times: at the target, as plain mpv does.
-      sleep_until(self, target);
+      if (!sleep_until(self, target)) return FALSE;
     }
   } else {
     // A redraw, a seek's first frame, a resize: now, and a new run.
     self->scheduler->reset();
     self->run++;
   }
-  if (g_atomic_int_get(&self->stop)) return;
+  if (g_atomic_int_get(&self->stop)) return FALSE;
   if (self->trace && target > 0) {
     // ms: how early the frame came (before its target), since the last
     // target, drawing, the refresh picked against the target, the commit
@@ -464,6 +570,29 @@ static void present(VideoLayer* self, gboolean new_frame, gint width,
     self->feedback->push_back(fb);
   }
   swap(self);
+  return TRUE;
+}
+
+// Hidden: mpv's next frame is taken without drawing, so playback goes on.
+static void skip_frame(VideoLayer* self) {
+  int skip = 1;
+  int block = 0;
+  mpv_render_param params[] = {
+      {MPV_RENDER_PARAM_SKIP_RENDERING, &skip},
+      {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &block},
+      {MPV_RENDER_PARAM_INVALID, NULL},
+  };
+  mpv_render_context_render(self->render_context, params);
+}
+
+// Takes the surface's buffer away: nothing of the video stays on screen.
+// The next frame shown starts a new run.
+static void hide_surface(VideoLayer* self) {
+  wl_surface_attach(self->surface, NULL, 0, 0);
+  wl_surface_commit(self->surface);
+  wl_display_flush(self->wl_display);
+  self->scheduler->reset();
+  self->run++;
 }
 
 static gpointer render_thread(gpointer data) {
@@ -483,24 +612,52 @@ static gpointer render_thread(gpointer data) {
   // The commit goes out when the thread swaps: the thread does the waiting.
   eglSwapInterval(self->display, 0);
   gint width = 0, height = 0, scale = 0;
+  gboolean shown = FALSE;  // the surface has a buffer
   while (!g_atomic_int_get(&self->stop)) {
-    gint w = g_atomic_int_get(&self->width);
-    gint h = g_atomic_int_get(&self->height);
-    gint sc = g_atomic_int_get(&self->scale);
+    g_mutex_lock(&self->mutex);
+    const gint w = self->width, h = self->height, sc = self->scale;
+    self->drawing = self->geometry;
+    g_mutex_unlock(&self->mutex);
+    // A new size is drawn at once, not on the next frame's refresh: GTK is
+    // waiting for it to commit the window (update_geometry).
+    gboolean resized = FALSE;
     if (w != width || h != height || sc != scale) {
       wl_egl_window_resize(self->egl_window, w * sc, h * sc, 0, 0);
       wl_surface_set_buffer_scale(self->surface, sc);
+      resized = width != 0;
       width = w, height = h, scale = sc;
     }
     uint64_t flags = mpv_render_context_update(self->render_context);
     gboolean redraw = g_atomic_int_compare_and_exchange(&self->redraw, 1, 0);
     gboolean new_frame = (flags & MPV_RENDER_UPDATE_FRAME) != 0;
-    if (!new_frame && !redraw) {
+    if (!g_atomic_int_get(&self->visible)) {
+      if (shown) {
+        hide_surface(self);
+        shown = FALSE;
+        g_atomic_int_set(&self->shown, 0);
+        g_print("media_kit: VideoLayer: hidden.\n");
+      }
+      if (new_frame) {
+        skip_frame(self);
+      } else {
+        dispatch_feedback(self);
+        wait_for_wake(self);
+      }
+      continue;
+    }
+    if (!new_frame && !redraw && !resized) {
       dispatch_feedback(self);
       wait_for_wake(self);
       continue;
     }
-    present(self, new_frame, width, height, scale);
+    if (!shown) g_print("media_kit: VideoLayer: shown.\n");
+    if (!present(self, new_frame && !resized, width, height, scale)) continue;
+    shown = TRUE;
+    g_atomic_int_set(&self->shown, 1);
+    g_mutex_lock(&self->mutex);
+    self->committed = self->drawing;
+    g_cond_broadcast(&self->committed_cond);
+    g_mutex_unlock(&self->mutex);
   }
   eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE,
                  EGL_NO_CONTEXT);
@@ -523,7 +680,10 @@ VideoLayer* video_layer_new(FlView* view,
                             mpv_render_context* render_context) {
   GtkWidget* toplevel = gtk_widget_get_toplevel(GTK_WIDGET(view));
   GdkWindow* window = gtk_widget_get_window(toplevel);
-  if (window == NULL || !GDK_IS_WAYLAND_WINDOW(window)) return NULL;
+  if (window == NULL || !GDK_IS_WAYLAND_WINDOW(window)) {
+    g_printerr("media_kit: VideoLayer: not a Wayland window.\n");
+    return NULL;
+  }
   struct wl_surface* parent = gdk_wayland_window_get_wl_surface(window);
   GdkDisplay* gdk_display = gdk_display_get_default();
   struct wl_compositor* compositor =
@@ -540,6 +700,7 @@ VideoLayer* video_layer_new(FlView* view,
   self->present_clock = CLOCK_MONOTONIC;
   g_mutex_init(&self->mutex);
   g_cond_init(&self->cond);
+  g_cond_init(&self->committed_cond);
 
   // wl_subcompositor and wp_presentation, on a queue of our own so GDK's
   // events aren't touched. The second roundtrip brings the clock's id.
@@ -560,11 +721,9 @@ VideoLayer* video_layer_new(FlView* view,
     return NULL;
   }
 
+  self->toplevel = toplevel;
   self->surface = wl_compositor_create_surface(compositor);
-  self->subsurface = wl_subcompositor_get_subsurface(self->subcompositor,
-                                                     self->surface, parent);
-  wl_subsurface_place_above(self->subsurface, parent);
-  wl_subsurface_set_desync(self->subsurface);
+  make_subsurface(self, parent);
   struct wl_region* none = wl_compositor_create_region(compositor);
   wl_surface_set_input_region(self->surface, none);
   wl_region_destroy(none);
@@ -604,10 +763,24 @@ VideoLayer* video_layer_new(FlView* view,
 
   self->size_handler = g_signal_connect(view, "size-allocate",
                                         G_CALLBACK(size_allocate_cb), self);
+  // After GTK's own handlers: the new surface exists by then.
+  g_signal_connect_after(toplevel, "map", G_CALLBACK(map_cb), self);
+  g_signal_connect(toplevel, "unmap", G_CALLBACK(unmap_cb), self);
+  self->frame_clock = (GdkFrameClock*)g_object_ref(gdk_window_get_frame_clock(window));
+  g_signal_connect(self->frame_clock, "after-paint",
+                   G_CALLBACK(frame_clock_after_paint), self);
   update_geometry(self);
   self->thread = g_thread_new("mpv-layer", render_thread, self);
   g_print("media_kit: VideoLayer: the video is in its own subsurface.\n");
   return self;
+}
+
+void video_layer_set_visible(VideoLayer* self, gboolean visible) {
+  if (self == NULL) return;
+  if (g_atomic_int_get(&self->visible) == (visible ? 1 : 0)) return;
+  g_atomic_int_set(&self->visible, visible ? 1 : 0);
+  if (visible) g_atomic_int_set(&self->redraw, 1);
+  video_layer_wake(self);
 }
 
 void video_layer_wake(VideoLayer* self) {
@@ -623,6 +796,9 @@ void video_layer_free(VideoLayer* self) {
   video_layer_wake(self);
   g_thread_join(self->thread);
   g_signal_handler_disconnect(self->view, self->size_handler);
+  g_signal_handlers_disconnect_by_data(self->toplevel, self);
+  g_signal_handlers_disconnect_by_data(self->frame_clock, self);
+  g_object_unref(self->frame_clock);
   if (self->stats.presented > 0) {
     log_stats(self);
   }
@@ -636,11 +812,12 @@ void video_layer_free(VideoLayer* self) {
   delete self->scheduler;
   eglDestroySurface(self->display, self->egl_surface);
   wl_egl_window_destroy(self->egl_window);
-  wl_subsurface_destroy(self->subsurface);
+  if (self->subsurface != NULL) wl_subsurface_destroy(self->subsurface);
   wl_surface_destroy(self->surface);
   free_wayland(self);
   wl_display_flush(self->wl_display);
   g_mutex_clear(&self->mutex);
   g_cond_clear(&self->cond);
+  g_cond_clear(&self->committed_cond);
   g_free(self);
 }

@@ -56,12 +56,12 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
    (`powerprofilesctl get` says `power-saver`, the charger out): the worst
    case, and how the owner watches. Every target in §4 holds there.
 6. **2026-12-07:** the AppImage's mpv gets **both** fixes (§6, V2): VA-API
-   decoding without copying frames back, and PipeWire sound. Then the same
-   day: the AppImage supports Ubuntu 24.04 and newer (and the other distros
-   from then on), built on 24.04, whose libpipewire is new enough, so mpv
-   uses the system's PipeWire and we ship none (docs/PACKAGING.md §3). Together they are what the system's
-   mpv has: ~0 hitches, the picture in step with the sound (no delay),
-   faster seeks, less power.
+   decoding without copying frames back, and PipeWire sound. Together they
+   are what the system's mpv has: ~0 hitches, the picture in step with the
+   sound (no delay), faster seeks, less power. Then the same day: the
+   AppImage supports Ubuntu 24.04 and newer (and the other distros from
+   then on), built on 24.04, whose libpipewire is new enough, so mpv uses
+   the system's PipeWire and we ship none (docs/PACKAGING.md §3).
 7. **2026-12-07:** V3 starts with those AppImage fixes, before finishing
    the layer: the AppImage is what the owner watches with, and every later
    measurement then uses the final playback path.
@@ -105,8 +105,18 @@ tool/test_native.sh                 # the scheduler's tests (frame_schedule.h)
   times, stalls, start and seek times.
 - **Always against plain mpv** on the same machine and clip
   (`mpv --hwdec=auto --start=1200 <clip>`, recorded the same way).
-- The A/B comes from one build: `CINEMAKOM_VIDEO_LAYER=0/1` switches at
-  run time.
+- The A/B comes from one build: the layer is the default on Wayland, and
+  `CINEMAKOM_VIDEO_LAYER=0` switches to the texture at run time.
+- **The layer on screen** (V3): the memory test's `layer` scenario
+  (`MEMORY_SCENARIO=layer`, with `MEMORY_STREAM`) opens the player and
+  steps through the three fits, paused, full screen and back, a pause for
+  resizing the window from outside, the window hidden and shown, close,
+  open again, close; it prints `LAYER_STEP <name>` at each step. A watcher
+  script reads the app's output, takes a screenshot at each step (`grim`
+  on Hyprland, `spectacle -b -n -f` on KDE), resizes the window at
+  `resize` (`hyprctl dispatch 'hl.dsp.window.resize(...)'`, a KWin script
+  setting `frameGeometry`) and records the screen at 60 fps for the
+  transitions, read frame by frame.
 - **The layer's own log** (V2): every 240 frames it prints what the
   compositor's presentation feedback said: how many refreshes each frame
   stayed, hitches, frames shown a refresh late or early (the lead was
@@ -152,6 +162,34 @@ than today's (docs/MEMORY.md T1–T4).
 - The player paints nothing behind the video (`PlayerEngine.videoUnderApp`:
   a transparent `Scaffold`, no texture in the tree). The texture's populate
   never renders mpv while a layer exists (two threads mustn't).
+- **Who decides (V3):** `MediaKitEngine` asks for the layer on Wayland
+  unless `CINEMAKOM_VIDEO_LAYER=0` (`VideoControllerConfiguration
+  .linuxVideoLayer`), then asks media_kit_video whether it got one
+  (`VideoOutputManager.UsesLayer`). Without one (no `wl_subcompositor`, no
+  EGL surface, not a Wayland window: each logged) it draws the texture,
+  over the same black window. The screenshot tests turn the layer off
+  (`MediaKitEngine.videoLayerAllowed`): Flutter's screenshots can't see it.
+- **Shown while its page is on screen (V3):** the layer starts hidden;
+  the engine's video widget shows it (`SetLayerVisible`) while its route
+  isn't gone and no page covers it completely, so closing cross-fades the
+  video into the page under it, as the texture did. Hidden, the surface
+  has no buffer and mpv's frames are taken without drawing
+  (`MPV_RENDER_PARAM_SKIP_RENDERING`), so playback goes on.
+- **Fits in mpv (V3):** the layer has the whole window, so the player's fit
+  is mpv's: fit `keepaspect=yes`, fill `panscan=1`, stretch
+  `keepaspect=no`. mpv applies a change at once, playing or paused.
+- **Resizes land with the window's (V3):** on a new size the subsurface is
+  synchronized, the GTK thread waits (at most 50 ms) until the render
+  thread has committed a buffer of that size, and GTK's own commit of the
+  window then applies both in one compositor frame; after it the
+  subsurface is desynchronized again. A frame waiting for its refresh at
+  the old size is dropped and the current one drawn at once. Without
+  this the video kept its old size for 1–2 frames after the window's
+  (§6).
+- **A new window surface (V3):** GTK destroys the window's `wl_surface`
+  when the window is hidden and makes another when it's shown; the layer
+  drops its subsurface on `unmap` and makes one on the new surface on
+  `map`. The app never hides its window today.
 
 ## 6. Results so far (prototype, 2026-12-02)
 
@@ -297,6 +335,41 @@ machines). The laptop, on battery, power-saver, the layer's log:
 - Without PipeWire mpv falls back to PulseAudio by itself and plays on.
 - This PC: `nvdec`, delay 0, 0 dropped, start 0.27–0.35 s.
 
+**V3, the layer finished (2026-12-07).** The `layer` scenario (§4) on the
+laptop (Hyprland, 1896×1026 tiled, on battery, power-saver, the system's
+mpv) and this PC (KDE, 125 %, NVIDIA), screenshots and 60 fps recordings:
+
+- **Fits:** fit letterboxes, fill crops to the window, stretch fills it;
+  paused too.
+- **Full screen** in and out, **resizes** (floating at 1000×650, 1500×800
+  and 640×800 and back to tiled on the laptop; 1000×650, 1700×950, 640×900
+  and maximised here): the video and the window change in the same frame.
+  Before the synchronized resize, growing from 640×800 back to tiled left
+  the video at its old size in the window's corner for 2 frames; the
+  trace showed GTK commits the window 4–12 ms after the new size and our
+  buffer came 2–12 ms after that. Hyprland's and KWin's own animations
+  stretch or cross-fade a snapshot meanwhile, as for any window.
+- **125 %:** GTK's scale is 2 for Flutter and the layer alike; in the
+  stretch screenshot the video fills exactly the content area between the
+  window's border pixels (x 480–2079, y 288–1187), not a pixel over or
+  short.
+- **Closing:** hidden at once, the window showed 7 black frames before
+  Home faded in; shown until the page is gone, none (the video fades under
+  Home as it did with the texture). Nothing of the video is left on Home,
+  and opening again makes a new layer.
+- **Hidden and shown:** the layer moves to the window's new surface and
+  plays on. On KDE Flutter itself draws nothing after that (the texture
+  path too, so it isn't the layer); on Hyprland it comes back. The app
+  never hides its window.
+- **Smoothness unchanged:** the laptop's layer log in those runs: 0
+  hitches a block, delay 0, as before.
+- **The fallback** (the layer refused by a test hook): the engine logs it,
+  the texture plays, fits, full screen and resizing work;
+  `player_test` passes on it.
+- `player_test`, `player_engine_test` and `media_kit_engine_test` pass
+  with the layer on by default (84 layers made and freed in the last);
+  the screenshot tests draw the texture.
+
 ## 7. Milestones
 
 ### V0: Measuring tools
@@ -322,16 +395,16 @@ machines). The laptop, on battery, power-saver, the layer's log:
 - [x] The AppImage's mpv, zero-copy VA-API: mpv built with VA-API on DRM (`linux/appimage/mpv-vaapi-drm.patch`), and media_kit_video giving the render API the GPU's render node (`MPV_RENDER_PARAM_DRM_DISPLAY_V2`), not NVIDIA's; copy-back stays the fallback (§6) *(2026-12-07)*
 - [x] The AppImage's mpv, PipeWire output: built on Ubuntu 24.04 against its libpipewire, the system's at run time; PulseAudio is the fallback when PipeWire can't be reached (§6) *(2026-12-07)*
 - [x] Then the laptop's AppImage against the system's mpv: 0 hitches a block and delay 0 in the layer's log, as the system's mpv (§6) *(2026-12-07)*
-- [ ] Resizing and maximising: the subsurface follows the view's size and position without a frame of the wrong size; the video and UI move together, or at worst a frame apart
-- [ ] Scale: integer scale (done) and this PC's 125 % (Flutter uses GTK's integer scale 2; check the layer matches it exactly)
-- [ ] Full screen in and out
-- [ ] Fit modes in mpv instead of Flutter's `Video`: fit (`keepaspect`), fill (`panscan=1`), stretch (`keepaspect=no`)
-- [ ] The page transition: the layer shows only while the player is open and its video is ready, and goes the moment the page leaves; nothing left on Home
-- [ ] GTK recreates the window's `wl_surface` when the window is hidden and shown: move the layer to the new surface (Flutter does the same, `update_parent_surface`)
-- [ ] Quality and episode switches, seeks, pause, speed, subtitles (plain and styled), Up next, the lock, Arabic
-- [ ] Fallbacks: no `wl_subcompositor`, or no EGL surface: the texture, as today; logged
-- [ ] The screenshots test keeps the texture (Flutter's screenshots can't see the layer)
-- [ ] On by default on Wayland; `CINEMAKOM_VIDEO_LAYER=0` keeps the texture
+- [x] Resizing and maximising: the subsurface follows the view's size and position without a frame of the wrong size: synchronized resizes, the video and the window in the same frame (§5, §6) *(2026-12-07)*
+- [x] Scale: integer scale and this PC's 125 %: the layer matches Flutter's content to the pixel (§6) *(2026-12-07)*
+- [x] Full screen in and out *(2026-12-07)*
+- [x] Fit modes in mpv instead of Flutter's `Video`: fit (`keepaspect`), fill (`panscan=1`), stretch (`keepaspect=no`), playing and paused *(2026-12-07)*
+- [x] The page transition: shown while the player's page is on screen at all, hidden once it's gone or covered; nothing left on Home. Not hidden the moment the page starts to leave, as first planned: that flashed black for 7 frames (§6) *(2026-12-07)*
+- [x] GTK recreates the window's `wl_surface` when the window is hidden and shown: the layer moves to the new surface (§6; Flutter itself draws nothing after it on KDE, layer or not) *(2026-12-07)*
+- [ ] Quality and episode switches, seeks, pause, speed, subtitles (plain and styled), Up next, the lock, Arabic: `player_test` (play, seek, quality, leave, resume, next episode) passes on the layer, and pause and the controls were seen over it; speed, styled subtitles, Up next, the lock and Arabic are left for the owner's check (V4)
+- [x] Fallbacks: no `wl_subcompositor`, no EGL surface or not a Wayland window: the texture, logged by both sides; seen working with the layer refused (§6) *(2026-12-07)*
+- [x] The screenshots tests keep the texture (`MediaKitEngine.videoLayerAllowed`) *(2026-12-07)*
+- [x] On by default on Wayland; `CINEMAKOM_VIDEO_LAYER=0` keeps the texture *(2026-12-07)*
 
 ### V4: Check it
 - [ ] Every V2 measurement again with the finished build; the player tests, `player_perf_test`, the desktop frame-time test, a memory cycle (docs/MEMORY.md T1, T2)

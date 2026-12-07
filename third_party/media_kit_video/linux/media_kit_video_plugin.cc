@@ -59,6 +59,11 @@ static void media_kit_video_plugin_handle_method_call(
     }
     configuration_value.enable_hardware_acceleration =
         configuration_enable_hardware_acceleration;
+    // Cinemakom: the app asks for the video layer (video_layer.h).
+    FlValue* layer = fl_value_lookup_string(configuration, "layer");
+    configuration_value.layer = layer != NULL &&
+                                fl_value_get_type(layer) == FL_VALUE_TYPE_BOOL &&
+                                fl_value_get_bool(layer);
 
     typedef struct _VideoOutputTextureUpdateCallbackData {
       FlMethodChannel* channel;
@@ -153,6 +158,33 @@ static void media_kit_video_plugin_handle_method_call(
           fl_value_get_bool(block));
       response = FL_METHOD_RESPONSE(
           fl_method_success_response_new(fl_value_new_null()));
+    }
+  } else if (g_strcmp0(method, "VideoOutputManager.UsesLayer") == 0 ||
+             g_strcmp0(method, "VideoOutputManager.SetLayerVisible") == 0) {
+    // Cinemakom: whether the video is in a layer (UsesLayer), and showing
+    // or hiding it (SetLayerVisible, which answers the same).
+    FlValue* arguments = fl_method_call_get_args(method_call);
+    FlValue* handle = fl_value_lookup_string(arguments, "handle");
+    FlValue* visible = fl_value_lookup_string(arguments, "visible");
+    const gboolean set =
+        g_strcmp0(method, "VideoOutputManager.SetLayerVisible") == 0;
+    if (handle == NULL || fl_value_get_type(handle) != FL_VALUE_TYPE_STRING ||
+        (set && (visible == NULL ||
+                 fl_value_get_type(visible) != FL_VALUE_TYPE_BOOL))) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "bad-arguments", "handle (string), and visible (bool) to set it",
+          NULL));
+    } else {
+      gint64 handle_value =
+          g_ascii_strtoll(fl_value_get_string(handle), NULL, 10);
+      if (set) {
+        video_output_manager_set_layer_visible(self->video_output_manager,
+                                               handle_value,
+                                               fl_value_get_bool(visible));
+      }
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(
+          fl_value_new_bool(video_output_manager_uses_layer(
+              self->video_output_manager, handle_value))));
     }
   } else if (g_strcmp0(method, "Utils.EnterNativeFullscreen") == 0) {
     utils_enter_native_fullscreen(

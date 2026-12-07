@@ -79,4 +79,17 @@ void video_output_manager_set_block_for_target_time(VideoOutputManager* self,
                                                     gint64 handle,
                                                     gboolean block);
 
+/**
+ * @brief Cinemakom: whether |handle|'s video is in its own subsurface.
+ */
+gboolean video_output_manager_uses_layer(VideoOutputManager* self,
+                                         gint64 handle);
+
+/**
+ * @brief Cinemakom: shows or hides |handle|'s layer, if it has one.
+ */
+void video_output_manager_set_layer_visible(VideoOutputManager* self,
+                                            gint64 handle,
+                                            gboolean visible);
+
 #endif

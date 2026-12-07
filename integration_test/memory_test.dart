@@ -22,6 +22,12 @@
 //           back up, a title and back. Each round: the memory the cap
 //           leaves, the images decoded again (neither cached nor on
 //           screen), how long some were loading, and the frame times.
+//   layer   the video layer on screen (Linux, docs/PLAYER_PERF.md V3):
+//           open, the three fits, paused, full screen and back, a pause
+//           for the window to be resized from outside, the window hidden
+//           and shown, close, open again, close. Each step prints
+//           `LAYER_STEP <name>` and waits, for a watcher that takes a
+//           screenshot (or resizes the window) when it sees the line.
 //   download  a 1080p download (into build/memory on desktop, an in-memory
 //           database), sampled for DOWNLOAD_MINUTES (it finishes in a few
 //           on a fast connection, and the rest shows what it keeps), then
@@ -67,6 +73,7 @@ import 'package:cinemakom/core/network/api_providers.dart';
 import 'package:cinemakom/core/platform/app_dirs.dart';
 import 'package:cinemakom/core/platform/app_info.dart';
 import 'package:cinemakom/core/platform/freed_memory.dart';
+import 'package:cinemakom/core/platform/full_screen.dart';
 import 'package:cinemakom/core/platform/image_memory.dart';
 import 'package:cinemakom/core/platform/platform_info.dart';
 import 'package:cinemakom/core/storage/image_cache.dart';
@@ -97,6 +104,7 @@ import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:vm_service/vm_service.dart' as vm;
 import 'package:vm_service/vm_service_io.dart';
+import 'package:window_manager/window_manager.dart' show WindowManager;
 
 const scenario = String.fromEnvironment(
   'MEMORY_SCENARIO',
@@ -537,6 +545,57 @@ void main() {
           await wait(const Duration(seconds: 10));
           await sample('closed #$r', gc: true);
         }
+      case 'layer':
+        Future<void> step(String name, {int seconds = 3}) async {
+          debugPrint('LAYER_STEP $name');
+          await wait(Duration(seconds: seconds));
+        }
+        await openPlayer();
+        await wait(const Duration(seconds: 4));
+        await step('playing');
+        final c = live!;
+        for (final fit in [VideoFit.fill, VideoFit.stretch, VideoFit.fit]) {
+          c.setFit(fit);
+          await wait(const Duration(milliseconds: 1500));
+          await step('fit-${fit.name}');
+        }
+        await c.pause();
+        await wait(const Duration(seconds: 1));
+        await step('paused');
+        // A paused video must still follow the fit.
+        c.setFit(VideoFit.fill);
+        await wait(const Duration(seconds: 1));
+        await step('paused-fill');
+        c.setFit(VideoFit.fit);
+        await c.play();
+        final fullScreen = container.read(fullScreenProvider);
+        await step('fullscreen-in', seconds: 0);
+        fullScreen.set(true);
+        await wait(const Duration(seconds: 3));
+        await step('fullscreen');
+        await step('fullscreen-out', seconds: 0);
+        fullScreen.set(false);
+        await wait(const Duration(seconds: 3));
+        await step('windowed');
+        // The watcher resizes the window meanwhile.
+        await step('resize', seconds: 25);
+        final window = WindowManager.instance.getCurrent();
+        window?.hide();
+        await wait(const Duration(seconds: 2));
+        window?.show();
+        await wait(const Duration(seconds: 3));
+        await step('shown-again');
+        await step('closing', seconds: 0);
+        await closePlayer();
+        await wait(const Duration(seconds: 2));
+        await step('closed');
+        await openPlayer();
+        await wait(const Duration(seconds: 4));
+        await step('reopened');
+        await closePlayer();
+        await wait(const Duration(seconds: 2));
+        await step('closed-again');
+        debugPrint('LAYER_STEP done');
       case 'download':
         final repo = container.read(downloadsRepositoryProvider);
         // The downloads' own log lines, which the test's run would lose.

@@ -513,7 +513,11 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
       builder: (context, scroll) => TvBack(
         onBack: _back,
         child: ColoredBox(
-          color: MarqueeColors.screen,
+          // The video under the app shows through (PlayerEngine.videoUnderApp:
+          // the TV UI on Linux).
+          color: controller.engine.videoUnderApp
+              ? const Color(0x00000000)
+              : MarqueeColors.screen,
           child: Stack(
             fit: StackFit.expand,
             children: [

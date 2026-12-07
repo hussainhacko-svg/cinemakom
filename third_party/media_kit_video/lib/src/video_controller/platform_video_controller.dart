@@ -121,6 +121,14 @@ class VideoControllerConfiguration {
   /// * [vo] != gpu : `false`
   final bool? androidAttachSurfaceAfterVideoParameters;
 
+  /// Cinemakom (Linux on Wayland): the video in a subsurface of its own,
+  /// under the app's window content, instead of a texture. The app asks
+  /// `VideoOutputManager.UsesLayer` whether it got one, and shows it with
+  /// `VideoOutputManager.SetLayerVisible`.
+  ///
+  /// Default: `false`
+  final bool linuxVideoLayer;
+
   /// {@macro video_controller_configuration}
   const VideoControllerConfiguration({
     this.vo,
@@ -130,6 +138,7 @@ class VideoControllerConfiguration {
     this.scale = 1.0,
     this.enableHardwareAcceleration = true,
     this.androidAttachSurfaceAfterVideoParameters,
+    this.linuxVideoLayer = false,
   });
 
   /// Returns a copy of this class with the given fields replaced by the new values.
@@ -141,6 +150,7 @@ class VideoControllerConfiguration {
     int? height,
     bool? enableHardwareAcceleration,
     bool? androidAttachSurfaceAfterVideoParameters,
+    bool? linuxVideoLayer,
   }) =>
       VideoControllerConfiguration(
         vo: vo ?? this.vo,
@@ -153,5 +163,6 @@ class VideoControllerConfiguration {
         androidAttachSurfaceAfterVideoParameters:
             androidAttachSurfaceAfterVideoParameters ??
                 this.androidAttachSurfaceAfterVideoParameters,
+        linuxVideoLayer: linuxVideoLayer ?? this.linuxVideoLayer,
       );
 }

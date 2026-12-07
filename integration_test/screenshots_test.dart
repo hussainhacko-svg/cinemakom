@@ -10,6 +10,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cinemakom/core/player/media_kit_engine.dart';
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
@@ -357,6 +358,8 @@ Future<void> _desktopRows(WidgetTester tester, String language) async {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  // Flutter's screenshots can't see the video layer: the texture instead.
+  MediaKitEngine.videoLayerAllowed = false;
   const phone = Size(390, 844);
 
   testWidgets('phone: first launch, tabs, settings, Arabic', (tester) async {

@@ -88,8 +88,23 @@ void _checkOneLibmpv() {
 class MediaKitEngine implements PlayerEngine {
   MediaKitEngine({bool? recreatePerFile})
     : recreatePerFile =
-          recreatePerFile ?? defaultTargetPlatform == TargetPlatform.android {
+          recreatePerFile ?? defaultTargetPlatform == TargetPlatform.android,
+      _asksForLayer = _layerWanted() {
     FreedMemory.engineOpened();
+  }
+
+  /// Whether new engines may put the video in a layer. The screenshot tests
+  /// turn it off: Flutter's screenshots can't see the layer.
+  static bool videoLayerAllowed = true;
+
+  /// Linux on Wayland asks media_kit_video for the video layer (its own
+  /// subsurface, docs/PLAYER_PERF.md), unless `CINEMAKOM_VIDEO_LAYER=0`.
+  static bool _layerWanted() {
+    if (!Platform.isLinux || !videoLayerAllowed) return false;
+    final env = Platform.environment;
+    return env['CINEMAKOM_VIDEO_LAYER'] != '0' &&
+        (env['WAYLAND_DISPLAY'] ?? '').isNotEmpty &&
+        env['GDK_BACKEND'] != 'x11';
   }
 
   /// Create a new native player for every [open]. On the Android emulator a
@@ -98,14 +113,13 @@ class MediaKitEngine implements PlayerEngine {
   /// shows the same player can be reused, Android recreates it.
   final bool recreatePerFile;
 
-  /// The prototype's switch (CINEMAKOM_VIDEO_LAYER=1, Wayland): as
-  /// media_kit_video's video_layer_wanted() decides it.
+  /// Asked for the layer when this engine was made ([_layerWanted]). If
+  /// media_kit_video can't make one (no wl_subcompositor, no EGL surface)
+  /// [buildVideo] draws the texture instead, on the black window that a
+  /// transparent player shows: the same picture.
   @override
-  bool get videoUnderApp =>
-      Platform.isLinux &&
-      Platform.environment['CINEMAKOM_VIDEO_LAYER'] == '1' &&
-      (Platform.environment['WAYLAND_DISPLAY'] ?? '').isNotEmpty &&
-      Platform.environment['GDK_BACKEND'] != 'x11';
+  bool get videoUnderApp => _asksForLayer;
+  final bool _asksForLayer;
 
   /// mpv's counters, by the names [frameStats] uses.
   static const _frameCounters = {
@@ -203,7 +217,13 @@ class MediaKitEngine implements PlayerEngine {
   @visibleForTesting
   static int get livePlayers => _livePlayers;
   static int _livePlayers = 0;
-  final _video = ValueNotifier<VideoController?>(null);
+
+  /// The current video output, once it's known whether it's a layer.
+  final _video = ValueNotifier<_VideoOutput?>(null);
+
+  /// How the layer fits the video into the window: mpv's options, since
+  /// the layer has the whole window ([buildVideo]'s fit).
+  BoxFit _layerFit = BoxFit.contain;
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   final _position = StreamController<Duration>.broadcast();
@@ -330,8 +350,17 @@ class MediaKitEngine implements PlayerEngine {
       s.width.listen((w) => _onSize(w, _height)),
       s.height.listen((h) => _onSize(_width, h)),
     ]);
-    final controller = VideoController(player);
-    _video.value = controller;
+    final controller = VideoController(
+      player,
+      configuration: VideoControllerConfiguration(
+        linuxVideoLayer: _asksForLayer,
+      ),
+    );
+    if (_asksForLayer) {
+      unawaited(_findOutput(player, controller));
+    } else {
+      _video.value = _VideoOutput(controller, null);
+    }
     unawaited(
       controller.waitUntilFirstFrameRendered.then(
         (_) => _applyVideoAlone(player),
@@ -339,6 +368,75 @@ class MediaKitEngine implements PlayerEngine {
       ),
     );
     return player;
+  }
+
+  /// Whether media_kit_video made the layer it was asked for: once its
+  /// output exists, ask it. Logged, since the texture is the fallback.
+  Future<void> _findOutput(Player player, VideoController controller) async {
+    bool gone() => _disposed || !identical(_player, player);
+    int? layerHandle;
+    try {
+      await controller.platform.future;
+      final handle = await (player.platform! as NativePlayer).handle;
+      if (gone()) return;
+      final layer = await _videoChannel.invokeMethod<bool>(
+        'VideoOutputManager.UsesLayer',
+        {'handle': '$handle'},
+      );
+      if (layer ?? false) layerHandle = handle;
+    } on Object {
+      if (gone()) return;
+    }
+    if (gone()) return;
+    logEvent(
+      'player',
+      layerHandle != null
+          ? 'video in its own layer'
+          : 'no video layer, the texture instead',
+      urgent: layerHandle == null,
+    );
+    if (layerHandle != null) await _applyLayerFit(player);
+    if (gone()) return;
+    _video.value = _VideoOutput(controller, layerHandle);
+  }
+
+  /// [_layerFit] as mpv's options: fit (keepaspect), fill (panscan=1, the
+  /// video cropped to the window) and stretch (keepaspect=no).
+  Future<void> _applyLayerFit(Player player) async {
+    final native = player.platform! as NativePlayer;
+    try {
+      await native.setProperty(
+        'keepaspect',
+        _layerFit == BoxFit.fill ? 'no' : 'yes',
+      );
+      await native.setProperty(
+        'panscan',
+        _layerFit == BoxFit.cover ? '1.0' : '0.0',
+      );
+    } on Object {
+      // A player closed meanwhile refuses every call.
+    }
+  }
+
+  /// The player page's fit, from [buildVideo]'s layer.
+  void _setLayerFit(BoxFit fit) {
+    if (fit == _layerFit) return;
+    _layerFit = fit;
+    final player = _player;
+    if (player != null && !_disposed) unawaited(_applyLayerFit(player));
+  }
+
+  /// Shows or hides the layer of [output], from [buildVideo]'s layer.
+  void _setLayerVisible(_VideoOutput output, bool visible) {
+    if (_disposed || !identical(_video.value, output)) return;
+    unawaited(
+      _videoChannel
+          .invokeMethod<bool>('VideoOutputManager.SetLayerVisible', {
+            'handle': '${output.layerHandle}',
+            'visible': visible,
+          })
+          .then<void>((_) {}, onError: (Object _) {}),
+    );
   }
 
   String? _subtitleUri;
@@ -485,16 +583,23 @@ class MediaKitEngine implements PlayerEngine {
 
   @override
   Widget buildVideo({BoxFit fit = BoxFit.contain}) =>
-      ValueListenableBuilder<VideoController?>(
+      ValueListenableBuilder<_VideoOutput?>(
         valueListenable: _video,
-        builder: (context, controller, _) => controller == null || videoUnderApp
+        builder: (context, output, _) => output == null
+            ? const SizedBox.expand()
+            : output.layerHandle != null
             // Under the app, the video shows through the player (its own
             // subsurface); a texture here would cover it.
-            ? const SizedBox.expand()
+            ? _VideoLayerView(
+                key: ObjectKey(output),
+                engine: this,
+                output: output,
+                fit: fit,
+              )
             : Video(
                 // A new native player gets a new texture.
-                key: ObjectKey(controller),
-                controller: controller,
+                key: ObjectKey(output),
+                controller: output.controller,
                 fit: fit,
                 fill: const Color(0x00000000),
                 controls: NoVideoControls,
@@ -574,4 +679,98 @@ class MediaKitEngine implements PlayerEngine {
   }
 
   static String _seconds(Duration d) => (d.inMilliseconds / 1000).toString();
+}
+
+/// A native player's video output: its controller, and the player's handle
+/// when the video is in a layer.
+class _VideoOutput {
+  const _VideoOutput(this.controller, this.layerHandle);
+  final VideoController controller;
+  final int? layerHandle;
+}
+
+/// Where the layer's video shows through. It passes the fit on to mpv, and
+/// shows the layer while its page is on screen at all: coming in, leaving
+/// (the page under it fades in over the video, as it did over the texture;
+/// hidden at once, it flashed black for 7 frames) or half covered. Gone or
+/// fully covered, the layer is hidden, so nothing of it stays behind; the
+/// pages it could show under are opaque anyway.
+class _VideoLayerView extends StatefulWidget {
+  const _VideoLayerView({
+    super.key,
+    required this.engine,
+    required this.output,
+    required this.fit,
+  });
+
+  final MediaKitEngine engine;
+  final _VideoOutput output;
+  final BoxFit fit;
+
+  @override
+  State<_VideoLayerView> createState() => _VideoLayerViewState();
+}
+
+class _VideoLayerViewState extends State<_VideoLayerView> {
+  ModalRoute<Object?>? _route;
+  bool? _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.engine._setLayerFit(widget.fit);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (!identical(route, _route)) {
+      _listen(false);
+      _route = route;
+      _listen(true);
+    }
+    _update();
+  }
+
+  @override
+  void didUpdateWidget(_VideoLayerView old) {
+    super.didUpdateWidget(old);
+    if (widget.fit != old.fit) widget.engine._setLayerFit(widget.fit);
+  }
+
+  @override
+  void dispose() {
+    _listen(false);
+    if (_shown ?? false) widget.engine._setLayerVisible(widget.output, false);
+    super.dispose();
+  }
+
+  void _listen(bool on) {
+    for (final animation in [_route?.animation, _route?.secondaryAnimation]) {
+      if (on) {
+        animation?.addStatusListener(_onStatus);
+      } else {
+        animation?.removeStatusListener(_onStatus);
+      }
+    }
+  }
+
+  void _onStatus(AnimationStatus _) => _update();
+
+  /// On screen: the page isn't gone, and no page covers it completely (a
+  /// menu or dialog doesn't move [ModalRoute.secondaryAnimation]).
+  void _update() {
+    final route = _route;
+    final shown =
+        route == null ||
+        (!(route.animation?.isDismissed ?? false) &&
+            !(route.secondaryAnimation?.isCompleted ?? false));
+    if (shown == _shown) return;
+    _shown = shown;
+    widget.engine._setLayerVisible(widget.output, shown);
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
 }

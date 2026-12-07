@@ -9,6 +9,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cinemakom/core/player/media_kit_engine.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart' show VideoKind;
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
@@ -134,6 +135,8 @@ void _push(WidgetTester tester, String location, {Object? extra}) =>
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  // Flutter's screenshots can't see the video layer: the texture instead.
+  MediaKitEngine.videoLayerAllowed = false;
 
   for (final arabic in [false, true]) {
     final l = arabic ? 'ar' : 'en';

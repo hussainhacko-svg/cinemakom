@@ -20,13 +20,17 @@ typedef struct _VideoOutputConfiguration {
   gint64 width;
   gint64 height;
   bool enable_hardware_acceleration;
+  // Cinemakom: the video in its own subsurface (video_layer.h), if it can be.
+  bool layer;
 
   _VideoOutputConfiguration(gint64 width = NULL,
                             gint64 height = NULL,
-                            bool enable_hardware_acceleration = true)
+                            bool enable_hardware_acceleration = true,
+                            bool layer = false)
       : width(width),
         height(height),
-        enable_hardware_acceleration(enable_hardware_acceleration) {}
+        enable_hardware_acceleration(enable_hardware_acceleration),
+        layer(layer) {}
 } VideoOutputConfiguration;
 
 // Callback invoked when the texture ID updates i.e. video dimensions changes.
@@ -128,5 +132,10 @@ gboolean video_output_get_block_for_target_time(VideoOutput* self);
  * then the texture is never drawn, and only the layer's thread renders.
  */
 gboolean video_output_uses_layer(VideoOutput* self);
+
+/**
+ * Cinemakom: shows or hides the layer (video_layer_set_visible).
+ */
+void video_output_set_layer_visible(VideoOutput* self, gboolean visible);
 
 #endif  // VIDEO_OUTPUT_H_

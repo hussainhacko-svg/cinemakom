@@ -366,7 +366,7 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
                     self);
                 hardware_acceleration_supported = TRUE;
                 // Cinemakom: the video in its own subsurface (video_layer.h).
-                if (video_layer_wanted()) {
+                if (self->configuration.layer) {
                   self->layer = video_layer_new(view, self->egl_display, config,
                                                 self->egl_context, self->handle,
                                                 self->render_context);
@@ -629,6 +629,10 @@ void video_output_set_block_for_target_time(VideoOutput* self,
 
 gboolean video_output_uses_layer(VideoOutput* self) {
   return self->layer != NULL;
+}
+
+void video_output_set_layer_visible(VideoOutput* self, gboolean visible) {
+  video_layer_set_visible(self->layer, visible);
 }
 
 gboolean video_output_get_block_for_target_time(VideoOutput* self) {
