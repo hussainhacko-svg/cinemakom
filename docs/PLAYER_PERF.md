@@ -253,6 +253,13 @@ these ("Charging", then "Full"), not on battery as §3 decision 5 asks:
   the compositor's feedback said 8–14 and 1–4 a block. At 240 fps the
   AppImage itself crawled (~7 frames a second, both builds). The layer's
   log is what V3 and V4 go by, with recordings to check it.
+- **On battery** (power-saver, "Discharging", 100 % to 96 %, the same
+  day): the same as plugged in. Plain mpv 0 and 0. The layer with the
+  system's libmpv: the 240 fps recordings only recorder pairs (7/9,
+  11/13), the log 0 a block outside the start (1) and the seeks, delay 0,
+  0 dropped. The AppImage: the log 0–3 a block, delay 33 ms, seeks
+  0.3–1.3 s (the system's libmpv 0.1–0.3 s); its 60 fps recordings read
+  52 and 12 (aliasing, above).
 - The player tests pass with the layer on (`player_test`,
   `player_engine_test`).
 
@@ -275,7 +282,7 @@ these ("Charging", then "Full"), not on battery as §3 decision 5 asks:
 - [x] A delay of whole refreshes when frames keep coming too late (mpv on PulseAudio) *(2026-12-07)*
 - [x] Measured: the laptop and this PC against plain mpv; 25, 30, 50 and 60 fps (§6) *(2026-12-07)*
 - [x] The sync mode: scheduled, the only one; audio and display sync removed *(2026-12-07)*
-- [ ] The laptop again **on battery**, power-saver (all V2 runs were plugged in)
+- [x] The laptop again **on battery**, power-saver: the same as plugged in (§6) *(2026-12-07)*
 
 ### V3: Finish the layer
 - [ ] The AppImage's mpv, zero-copy VA-API: mpv built with `vaapi` and `drm`, and media_kit_video giving the render API the GPU's render node (`MPV_RENDER_PARAM_DRM_DISPLAY_V2`); copy-back stays the fallback (§3 decision 6)
