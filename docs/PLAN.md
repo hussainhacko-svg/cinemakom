@@ -13,7 +13,7 @@
 
 | Item | Notes |
 |---|---|
-| Flutter SDK | ✅ The project is pinned to **Flutter 3.50.2** (Dart 3.14.2) in `.fvmrc`, so use `fvm flutter …`. 3.47.9 until 2026-12-02 (an NVIDIA Linux rendering bug in 3.50.0), 3.50.1 until 2026-12-06; Linux needs the runner's unwinder workaround (see AGENTS.md → Commands) |
+| Flutter SDK | ✅ The project is pinned to **Flutter 3.50.2** (Dart 3.14.2) in `.fvmrc`, so use `fvm flutter …`. 3.47.9 until 2026-12-02 (an NVIDIA Linux rendering bug in 3.50.0), 3.50.1 until 2026-12-06; Linux needs the runner's unwinder workaround (see AGENTS.md → Commands). The phone and the TV were re-checked on 3.50.2 (2026-12-07/08: every perf, player, download and memory test, the TV's 4K cadence, a release smoke test; PLAYER.md §13) |
 | Java | ✅ OpenJDK 17 at `/usr/bin/java` (needed by the Android Gradle build) |
 | Android | ✅ SDK at `~/Android/Sdk` (with cmdline-tools), emulator `Medium_Phone_API_37.0`. `flutter doctor` is green. The new Android CLI no longer needs a license step |
 | Linux | ✅ `clang cmake ninja-build pkg-config gtk3` and **`mpv`/libmpv** (needed by media_kit). On Arch: `sudo pacman -S mpv` |
@@ -324,7 +324,7 @@ Each phase ends with something that runs. **Every phase is tested on Android and
 - **Unit:** every parser against real fixtures, plus repositories with a mocked Dio. This matters most, because the JSON is where things break.
 - **Widget:** the cards, the home rows (loading, error and data states), the settings toggles, RTL layout.
 - **Integration:** use `integration_test` to run launch → search → open details → play for 5 seconds. Run it on an Android emulator and a Linux desktop.
-- **Manual check before each release:** go through every §4 checkbox on Android (phone and TV), Linux and Windows.
+- **Manual check before each release:** go through every §4 checkbox on Android (phone and TV), Linux and Windows. On a phone, `tool/android_smoke.py` with the release APK first (AGENTS.md → Commands).
 
 ---
 
@@ -334,3 +334,4 @@ Each phase ends with something that runs. **Every phase is tested on Android and
 3. ~~Details layout~~ ✅ A full page on every platform, two columns on desktop (§4.1 Details). *Changed 2026-11-19 from "a sheet on mobile" during the screen design.*
 4. ~~Download folder on desktop~~ ✅ The user picks it, defaulting to `~/Videos/Cinemakom` (Phase 6). It can be changed in Settings.
 5. Add Shabakaty sign-in later (unlocks server-side history, likes, comments)? Out of scope for v1.
+6. **Android Auto Backup** (asked 2026-12-07, not yet decided): `allowBackup` is on by default, so a reinstall restores the library and settings a few seconds after install (it brought the owner's history back after every test install), but also the download records, whose video files are gone. Keep it as it is, keep the library and settings but leave the download records out (data-extraction rules), or turn it off.
