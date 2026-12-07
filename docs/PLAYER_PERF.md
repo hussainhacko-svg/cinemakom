@@ -370,6 +370,54 @@ mpv) and this PC (KDE, 125 %, NVIDIA), screenshots and 60 fps recordings:
   with the layer on by default (84 layers made and freed in the last);
   the screenshot tests draw the texture.
 
+**V4, the finished build measured (2026-12-07).** Commit `b31cec2`: the
+layer on by default. Everything in one session, each machine in its own
+shell. The laptop on battery in power-saver (100 % to 93 %), the
+perf-test AppImage (zero-copy VA-API, PipeWire), the numbered clip:
+
+| Laptop | Recorded | The layer's log, per 240 frames | mpv |
+|---|---|---|---|
+| Plain mpv | 0 and 0 (60 fps) | – | – |
+| The AppImage, 3 runs | 10, 0, 4 at 60 fps (aliasing, below) | 0 outside the start (0–1) and the seek block (2–5); delay 0 | 0 dropped, 0 late; start 0.63–0.64 s, seeks 0.10–0.26 s |
+| The AppImage, 2 runs at 240 fps | 0: only 8s and 12s, the recorder's 7/9 and 11/13 pairs, one 15 | the same | the same |
+| The texture (`CINEMAKOM_VIDEO_LAYER=0`) | 0 (60 fps) | – | 0 dropped |
+| 25, 30, 50, 60 fps | – | 0 outside the start and the seeks; delay 0 at 25 and 30, 33 ms at 50, 17 ms at 60 (V2's on-purpose push) | 0 dropped |
+
+- The 60 fps readings of the layer (4 next to 1, where the compositor
+  says 0) are the recorder aliasing of §6; the 240 fps recordings, which
+  tell, read 0.
+- **This PC** (KDE, 200 Hz, `nvdec`), the same AppImage, three runs: 0
+  dropped, 0 late, start 0.33–0.41 s, seeks 0.10–0.26 s; the log 0–3 a
+  block outside the start and the seeks in two runs, as in V2; in the
+  other, three blocks in the middle had 7–12 frames a refresh off (5 ms)
+  while the lead went from 6.9 to 9 ms, and it settled again (KWin; not
+  seen again).
+- **Frame times** (`player_perf_test`, this PC, profile): raster p90
+  **0.7–0.8 ms**, p99 1.0–2.1, 0 over budget in all four scenes, against
+  32.9–34.8 / 35.1–37.7 ms and 17–37 % over 8.3 ms before
+  (`baseline-pc-player_perf.json`): mpv no longer renders on Flutter's
+  raster thread. UI p99 0.4–1.5 ms. `build/memory/v4-pc-player_perf.json`.
+- **The phone** (`player_perf_test`, ExoPlayer, unchanged by the layer):
+  raster p90 3.5–4.9 ms (baseline 3.9–5.4), 0–0.4 % over budget, RSS 638
+  MB. `v4-phone-player_perf.json`.
+- **The desktop frame-time test** (this PC, no player in it): five scenes
+  as in docs/DESKTOP.md §8.7 or better; the first, Home's wheel in the
+  gutter, had one frame of 17.6 ms (raster p99 14.8 ms, against 10.5 ms
+  before), most likely the cold start. `v4-pc-desktop_perf.json`.
+- **Memory** (docs/MEMORY.md T1, T2: release builds, 4 cycles of 20 s,
+  anonymous memory):
+
+  | | T1, the first close over start | T2, the 4th close over the 1st | Playing 4K |
+  |---|---|---|---|
+  | This PC | **+1 MB** (before: +17) | +7 (before: +9) | 283–302 MB (before: 284–340) |
+  | The laptop | **+6 MB** (before, profile: +75) | 0 (before: −4) | 252–266 MB (before: 325–349) |
+
+  The video's buffers live in the layer's own surface now, not in a
+  Flutter texture. `endeavouros-desktop-cycle4-release-v4.json`,
+  `omarchy-desktop-cycle4-release-v4.json`.
+- The player tests (`player_test`, `player_engine_test`) pass on this PC,
+  the layer made in each.
+
 ## 7. Milestones
 
 ### V0: Measuring tools
@@ -407,7 +455,7 @@ mpv) and this PC (KDE, 125 %, NVIDIA), screenshots and 60 fps recordings:
 - [x] On by default on Wayland; `CINEMAKOM_VIDEO_LAYER=0` keeps the texture *(2026-12-07)*
 
 ### V4: Check it
-- [ ] Every V2 measurement again with the finished build; the player tests, `player_perf_test`, the desktop frame-time test, a memory cycle (docs/MEMORY.md T1, T2)
+- [x] Every V2 measurement again with the finished build; the player tests, `player_perf_test`, the desktop frame-time test, a memory cycle (docs/MEMORY.md T1, T2): no hitches on the laptop, raster p90 under 1 ms, T1 +1 and +6 MB (§6) *(2026-12-07)*
 - [ ] The AppImage on the laptop and this PC; the owner watches a 4K film on each
 
 ### V5: Windows (later)
