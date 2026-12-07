@@ -10,6 +10,13 @@ Related: docs/PLAYER.md §13 (the findings of 2026-12-02) and §14 (the Linux
 render rows), docs/MEMORY.md (memory targets every change here must keep),
 `third_party/README.md` (our media_kit_video changes).
 
+> **Status (2026-12-07):** V0–V3 done; V4's measurements done (§6): the
+> layer is on by default on Wayland, no hitches on the laptop, raster p90
+> under 1 ms on this PC, memory better. **Next (the owner):** watch a 4K
+> film on the AppImage `v2.0.0-145-g8a98fda`, installed on this PC and the
+> laptop, and check over the video: speed, styled subtitles, Up next, the
+> lock and Arabic (V3's last item). Then V5 (Windows), later.
+
 ## 1. What the owner saw (2026-12-02)
 
 1. After the move to Flutter 3.50.1: "the video player is lagging very hard
@@ -456,7 +463,7 @@ perf-test AppImage (zero-copy VA-API, PipeWire), the numbered clip:
 
 ### V4: Check it
 - [x] Every V2 measurement again with the finished build; the player tests, `player_perf_test`, the desktop frame-time test, a memory cycle (docs/MEMORY.md T1, T2): no hitches on the laptop, raster p90 under 1 ms, T1 +1 and +6 MB (§6) *(2026-12-07)*
-- [ ] The AppImage on the laptop and this PC; the owner watches a 4K film on each
+- [ ] The AppImage on the laptop and this PC; the owner watches a 4K film on each. *`v2.0.0-145-g8a98fda` installed on both (2026-12-07); the owner's check is next*
 
 ### V5: Windows (later)
 - [ ] The same measurement on the owner's Windows PC (record with ffmpeg's desktop capture, a step in `tool/windows_input.ps1`)
