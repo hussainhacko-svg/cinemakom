@@ -10,12 +10,12 @@ Related: docs/PLAYER.md §13 (the findings of 2026-12-02) and §14 (the Linux
 render rows), docs/MEMORY.md (memory targets every change here must keep),
 `third_party/README.md` (our media_kit_video changes).
 
-> **Status (2026-12-07):** V0–V3 done; V4's measurements done (§6): the
-> layer is on by default on Wayland, no hitches on the laptop, raster p90
-> under 1 ms on this PC, memory better. **Next (the owner):** watch a 4K
-> film on the AppImage `v2.0.0-145-g8a98fda`, installed on this PC and the
-> laptop, and check over the video: speed, styled subtitles, Up next, the
-> lock and Arabic (V3's last item). Then V5 (Windows), later.
+> **Status (2026-12-07):** V0–V4 done (§6): the layer is on by default on
+> Wayland, no hitches on the laptop, raster p90 under 1 ms on this PC,
+> memory better; the owner watched a 4K film on the AppImage
+> `v2.0.0-145-g8a98fda` on this PC and the laptop and checked speed, styled
+> subtitles, Up next, the lock and Arabic over the video. **Left:** two
+> conveniences in V0's tools, and V5 (Windows), later.
 
 ## 1. What the owner saw (2026-12-02)
 
@@ -456,14 +456,14 @@ perf-test AppImage (zero-copy VA-API, PipeWire), the numbered clip:
 - [x] Fit modes in mpv instead of Flutter's `Video`: fit (`keepaspect`), fill (`panscan=1`), stretch (`keepaspect=no`), playing and paused *(2026-12-07)*
 - [x] The page transition: shown while the player's page is on screen at all, hidden once it's gone or covered; nothing left on Home. Not hidden the moment the page starts to leave, as first planned: that flashed black for 7 frames (§6) *(2026-12-07)*
 - [x] GTK recreates the window's `wl_surface` when the window is hidden and shown: the layer moves to the new surface (§6; Flutter itself draws nothing after it on KDE, layer or not) *(2026-12-07)*
-- [ ] Quality and episode switches, seeks, pause, speed, subtitles (plain and styled), Up next, the lock, Arabic: `player_test` (play, seek, quality, leave, resume, next episode) passes on the layer, and pause and the controls were seen over it; speed, styled subtitles, Up next, the lock and Arabic are left for the owner's check (V4)
+- [x] Quality and episode switches, seeks, pause, speed, subtitles (plain and styled), Up next, the lock, Arabic: `player_test` (play, seek, quality, leave, resume, next episode) passes on the layer, and pause and the controls were seen over it; speed, styled subtitles, Up next, the lock and Arabic checked by the owner on the AppImage *(2026-12-07)*
 - [x] Fallbacks: no `wl_subcompositor`, no EGL surface or not a Wayland window: the texture, logged by both sides; seen working with the layer refused (§6) *(2026-12-07)*
 - [x] The screenshots tests keep the texture (`MediaKitEngine.videoLayerAllowed`) *(2026-12-07)*
 - [x] On by default on Wayland; `CINEMAKOM_VIDEO_LAYER=0` keeps the texture *(2026-12-07)*
 
 ### V4: Check it
 - [x] Every V2 measurement again with the finished build; the player tests, `player_perf_test`, the desktop frame-time test, a memory cycle (docs/MEMORY.md T1, T2): no hitches on the laptop, raster p90 under 1 ms, T1 +1 and +6 MB (§6) *(2026-12-07)*
-- [ ] The AppImage on the laptop and this PC; the owner watches a 4K film on each. *`v2.0.0-145-g8a98fda` installed on both (2026-12-07); the owner's check is next*
+- [x] The AppImage on the laptop and this PC; the owner watches a 4K film on each: done on `v2.0.0-145-g8a98fda` *(2026-12-07)*
 
 ### V5: Windows (later)
 - [ ] The same measurement on the owner's Windows PC (record with ffmpeg's desktop capture, a step in `tool/windows_input.ps1`)
