@@ -20,7 +20,7 @@ import sys
 
 DEPS = '/opt/deps/lib'
 
-# On every desktop Linux the AppImage supports (glibc 2.35+, GTK 3). These
+# On every desktop Linux the AppImage supports (glibc 2.39+, GTK 3). These
 # must come from the system: glibc and the GPU drivers' libraries can't be
 # bundled, and taking TLS, sound and fonts from the system means their
 # security fixes reach us with system updates.
@@ -44,8 +44,11 @@ SYSTEM = {
     # pairs with the drivers' EGL)
     'libwayland-client.so.0', 'libwayland-egl.so.1',
     # sound and TLS (GnuTLS: its soname hasn't changed since 2015, while
-    # OpenSSL 3 is already gone from Fedora 45's default install)
-    'libasound.so.2', 'libpulse.so.0', 'libgnutls.so.30',
+    # OpenSSL 3 is already gone from Fedora 45's default install). PipeWire:
+    # mpv is built against 24.04's (1.0.5), and the system's library matches
+    # the plugins and config of the PipeWire that runs
+    'libasound.so.2', 'libpulse.so.0', 'libpipewire-0.3.so.0',
+    'libgnutls.so.30',
 }
 
 # Ours, but only for systems whose own is older or missing: they go in

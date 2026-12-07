@@ -4,9 +4,9 @@ an mpv built without its X11, Wayland and DRM outputs (the AppImage).
 mpv's VA display on a DRM render node (hwdec_vaapi.c, given the node through
 MPV_RENDER_PARAM_DRM_DISPLAY_V2) needs libva-drm, and the GL interop
 (dmabuf_interop_gl.c) needs libdrm's headers (drm_fourcc.h). mpv's meson
-ties both to its own DRM output, which needs libdrm 2.4.114+ and
-libdisplay-info (Ubuntu 22.04 has libdrm 2.4.113). This lets them stand
-alone. Re-make it (or drop it) when mpv changes these lines: the build stops
+ties both to its own DRM output, which also links libdrm and libdisplay-info
+(not on every desktop) for a video output the app never uses. This lets them
+stand alone. Re-make it (or drop it) when mpv changes these lines: the build stops
 if it doesn't apply.
 
 --- a/meson.build

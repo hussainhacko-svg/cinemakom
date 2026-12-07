@@ -56,9 +56,10 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
    (`powerprofilesctl get` says `power-saver`, the charger out): the worst
    case, and how the owner watches. Every target in §4 holds there.
 6. **2026-12-07:** the AppImage's mpv gets **both** fixes (§6, V2): VA-API
-   decoding without copying frames back, and PipeWire sound through our own
-   libpipewire client (Ubuntu 22.04's is too old for mpv's PipeWire output;
-   Flatpak ships its own the same way). Together they are what the system's
+   decoding without copying frames back, and PipeWire sound. Then the same
+   day: the AppImage supports Ubuntu 24.04 and newer (and the other distros
+   from then on), built on 24.04, whose libpipewire is new enough, so mpv
+   uses the system's PipeWire and we ship none (docs/PACKAGING.md §3). Together they are what the system's
    mpv has: ~0 hitches, the picture in step with the sound (no delay),
    faster seeks, less power.
 7. **2026-12-07:** V3 starts with those AppImage fixes, before finishing
@@ -280,6 +281,22 @@ laptop, on battery, power-saver, the AppImage with the layer:
   the node, and one run in three crashed in FFmpeg freeing a frame; with
   the skip, five runs and no crash.
 
+**V3, the AppImage plays through PipeWire (2026-12-07).** Built on Ubuntu
+24.04 (§3 decision 6) with mpv's PipeWire output, against 24.04's
+libpipewire 1.0.5; the system's library at run time (1.6.12 on both
+machines). The laptop, on battery, power-saver, the layer's log:
+
+| Laptop AppImage | Hitches a block | Delay | Target jitter | Seeks |
+|---|---|---|---|---|
+| Zero-copy, PulseAudio | 0–2, ~0.4 on average | 33 ms | up to 19 ms | 0.10–0.32 s |
+| Zero-copy, PipeWire | 0 (1 at the start, 2 once; the seek block 4) | **0** | 0 | 0.10–0.31 s |
+| The same, PipeWire unreachable (`PIPEWIRE_REMOTE` wrong) | 0–1 | 33 ms (PulseAudio) | up to 19 ms | 0.11–0.26 s |
+
+- Four runs with PipeWire (two on a 22.04 test build with its own
+  libpipewire, two on 24.04), 0 dropped: what the system's mpv does.
+- Without PipeWire mpv falls back to PulseAudio by itself and plays on.
+- This PC: `nvdec`, delay 0, 0 dropped, start 0.27–0.35 s.
+
 ## 7. Milestones
 
 ### V0: Measuring tools
@@ -303,8 +320,8 @@ laptop, on battery, power-saver, the AppImage with the layer:
 
 ### V3: Finish the layer
 - [x] The AppImage's mpv, zero-copy VA-API: mpv built with VA-API on DRM (`linux/appimage/mpv-vaapi-drm.patch`), and media_kit_video giving the render API the GPU's render node (`MPV_RENDER_PARAM_DRM_DISPLAY_V2`), not NVIDIA's; copy-back stays the fallback (§6) *(2026-12-07)*
-- [ ] The AppImage's mpv, PipeWire output: our own libpipewire client (and the modules and SPA plugins a client loads) in the Docker build, PulseAudio still the fallback; check it on a PulseAudio-only system too (§3 decision 6)
-- [ ] Then the laptop's AppImage against the system's mpv: ~0 hitches and delay 0 in the layer's log
+- [x] The AppImage's mpv, PipeWire output: built on Ubuntu 24.04 against its libpipewire, the system's at run time; PulseAudio is the fallback when PipeWire can't be reached (§6) *(2026-12-07)*
+- [x] Then the laptop's AppImage against the system's mpv: 0 hitches a block and delay 0 in the layer's log, as the system's mpv (§6) *(2026-12-07)*
 - [ ] Resizing and maximising: the subsurface follows the view's size and position without a frame of the wrong size; the video and UI move together, or at worst a frame apart
 - [ ] Scale: integer scale (done) and this PC's 125 % (Flutter uses GTK's integer scale 2; check the layer matches it exactly)
 - [ ] Full screen in and out

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the Linux AppImage (docs/PACKAGING.md §3) in an Ubuntu 22.04
-# container, so it runs on any Linux with glibc 2.35 or newer:
+# Builds the Linux AppImage (docs/PACKAGING.md §3) in an Ubuntu 24.04
+# container, so it runs on any Linux with glibc 2.39 or newer:
 #
 #   tool/build_appimage.sh             # dist/<label>/cinemakom-<label>-linux-x64.AppImage,
 #                                      # its .zsync (for AppImage updaters), and
@@ -45,7 +45,7 @@ flutter_version=$(sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' .fvmrc)
 image="${IMAGE:-}"
 if [[ -z "$image" ]]; then
   image=cinemakom-appimage
-  printf '\n\033[1m== %s\033[0m\n' "Build image (Ubuntu 22.04, FFmpeg, mpv, Flutter $flutter_version)"
+  printf '\n\033[1m== %s\033[0m\n' "Build image (Ubuntu 24.04, FFmpeg, mpv, Flutter $flutter_version)"
   docker build -t "$image" --build-arg FLUTTER_VERSION="$flutter_version" linux/appimage
 fi
 

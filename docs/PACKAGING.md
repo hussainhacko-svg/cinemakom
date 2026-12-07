@@ -130,7 +130,14 @@ Checked on a local Release build (`cinemakom.exe` 2.0.0):
 - **glibc:** a binary needs a glibc at least as new as the one on the
   machine that built it. The development machine has glibc 2.44, and CI's
   `ubuntu-latest` moves to new Ubuntu versions by itself. So the AppImage
-  is built in an Ubuntu 22.04 container (glibc 2.35).
+  is built in an Ubuntu 24.04 container (glibc 2.39).
+- **Distros supported (the owner's decision, 2026-12-07):** Ubuntu 24.04
+  and newer, and the other distros' versions from the same time on (Debian
+  13, Fedora 40, current Arch and openSUSE): "if dropping support for old
+  distros makes our life easier, we should do it". It did: 24.04's
+  libpipewire (1.0.5) is new enough for mpv's PipeWire output, so the
+  AppImage uses the system's PipeWire without one of its own. Until then
+  the base was Ubuntu 22.04 (glibc 2.35).
 - GTK 3 comes from the user's system. It's on every Linux desktop, and the
   system's copy brings its themes, input methods (Arabic keyboards) and
   Wayland support.
@@ -173,8 +180,8 @@ release. So:
   quietly decodes on the CPU. We tested this with a driver faked to need
   1.25 (2026-11-25). Distros build Mesa's drivers against their own
   libva (Arch's Mesa wants 1.24).
-  - **Ours** (2.24.1) is for systems whose libva is older (Ubuntu 22.04
-    has 2.14, Debian 12 has 2.17, Ubuntu 24.04 has 2.20) or that have none.
+  - **Ours** (2.24.1) is for systems whose libva is older (Ubuntu 24.04
+    has 2.20) or that have none.
     It looks for the system's drivers in the Debian/Ubuntu, Fedora/openSUSE,
     Arch and NixOS folders.
   - **The system's** is used when it's at least as new as ours, so a distro
@@ -252,7 +259,7 @@ There is one Linux package (the owner's decision), so there's one thing to keep 
 - **Files:** plain XDG (§2), with no sandbox and no `~/.var/app`.
 - **Build:** `tool/build_appimage.sh` (Docker), locally and in the release
   workflow:
-  1. The image `linux/appimage/Dockerfile` (Ubuntu 22.04) builds the
+  1. The image `linux/appimage/Dockerfile` (Ubuntu 24.04) builds the
      libraries into `/opt/deps`, and holds the Flutter version in `.fvmrc`.
   2. `linux/appimage/build.sh` copies the source into the container, runs
      `flutter build linux --release` and assembles the AppDir. The
@@ -269,15 +276,19 @@ There is one Linux package (the owner's decision), so there's one thing to keep 
 - **The player inside:**
   - libmpv draws through the OpenGL context the app gives it (`plain-gl`).
     It has no X11 or Wayland code: mpv 0.42's Wayland code needs
-    libwayland 1.23, and Ubuntu 22.04 has 1.20.
+    libwayland 1.23, and Ubuntu 24.04 has 1.22.
+  - **Sound:** PipeWire, built against 24.04's libpipewire (1.0.5) and
+    using the system's at run time (with its own plugins and config), then
+    PulseAudio, then ALSA. Through PulseAudio the video hitched: its timing
+    reaches mpv unevenly (docs/PLAYER_PERF.md §6).
   - **Hardware decoding:** NVIDIA decodes on the GPU and hands frames to
     OpenGL without copies (CUDA; driver 530 or newer). Intel and AMD do
     too, through VA-API (since 2026-12-07, docs/PLAYER_PERF.md V3): the
     video plugin asks EGL for the GPU's render node and gives it to mpv,
     which opens its VA display there and hands frames to OpenGL as
     dmabufs. `linux/appimage/mpv-vaapi-drm.patch` lets mpv build that
-    without its own DRM output (libdrm 2.4.114+, newer than 22.04's); the
-    sources tar carries it. Where EGL can't name a node, VA-API copies each
+    without its own DRM output (which would link libdrm and libdisplay-info
+    for nothing); the sources tar carries it. Where EGL can't name a node, VA-API copies each
     frame back through memory (`vaapi-copy`), as before: slower seeks and
     more power, and with PulseAudio sound it hitched (PLAYER_PERF.md §6).
     Not on NVIDIA's node (CUDA already; nvidia-vaapi-driver crashed it).
@@ -305,7 +316,15 @@ There is one Linux package (the owner's decision), so there's one thing to keep 
     - To check: play a video. `/proc/<pid>/maps` must list only
       `usr/lib/cinemakom/lib/libmpv.so.2`.
 
-*Checked 2026-11-24:*
+*Checked 2026-12-07 (the Ubuntu 24.04 base):* nothing needs a glibc newer
+than 2.38. Clean Ubuntu 24.04, Debian 13, Fedora and Arch containers with
+only GTK 3, Mesa, PulseAudio's, ALSA's and PipeWire's libraries and GnuTLS:
+every library resolves, libmpv on the system's libpipewire. On the laptop
+(Arch, Hyprland, Intel) the AppImage decodes with `vaapi` without copies
+and plays through PipeWire; with PipeWire unreachable, through PulseAudio.
+On this machine (NVIDIA) `nvdec`.
+
+*Checked 2026-11-24 (on the Ubuntu 22.04 base):*
 - **Clean containers:** Ubuntu 22.04, Debian 12, Fedora 45 and Arch, with
   only GTK 3, Mesa and sound libraries installed. Every library resolves.
   The bundled libmpv plays H.264 with AAC, and HEVC, to the end, and opens

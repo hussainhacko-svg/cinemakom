@@ -130,7 +130,7 @@ Cinemakom then shows up in your app menu, or run `cinemakom`. Run the same comma
 
 Or download `cinemakom-<version>-linux-x64.AppImage`, make it executable and run it: `chmod +x cinemakom-*.AppImage && ./cinemakom-*.AppImage`. AppImage managers such as [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) and AppImageLauncher can update it, downloading only what changed.
 
-It runs on any 64-bit distro from 2022 on (glibc 2.35, such as Ubuntu 22.04, Debian 12, Fedora, Arch) and brings everything the player needs, so there's nothing else to install.
+It runs on any 64-bit distro from 2024 on (glibc 2.39, such as Ubuntu 24.04, Debian 13, Fedora 40, Arch) and brings everything the player needs, so there's nothing else to install.
 
 ### Windows
 Run `cinemakom-<version>-windows-x64-setup.exe`. It installs for your user, with no admin rights, and adds Cinemakom to the Start menu. To update, run the next version's installer: it installs over the last one and keeps your library. To remove it, use Settings → Apps → Installed apps. It asks before deleting your library, and never deletes your downloaded videos.
