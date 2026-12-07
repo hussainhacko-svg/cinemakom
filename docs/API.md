@@ -20,7 +20,7 @@ The reverse-engineered API that Cinemakom is built on. **This file is the source
   - 1,346 stream files of 260 titles probed at the CDN.
   - Four files downloaded whole and checked against their ETag: 49 MB, 710 MB in 8 ranges, 1.07 GB in 8 ranges, and a 26 KB subtitle.
   - Speed, parallel-connection and stalled-reader tests.
-  - Signed URLs watched across an expiry (in progress).
+  - Signed URLs watched across an expiry.
 - **Captured responses** in `test/fixtures/`. Re-capture them with `fvm dart run tool/capture_fixtures.dart`.
 - **Two repeatable live checks** that use the app's own code:
   - `fvm dart run tool/api_contract_check.dart` verifies every behaviour the code relies on. **Run it before each release and whenever data looks wrong.**
@@ -215,13 +215,13 @@ A series has **no separate record**. It is represented by its **first episode (S
 - **CDN:** `cdn.shabakaty.com` answers 302 to a `cndwN` node, which answers byte ranges with `206`. No headers are required. Some files (26 of 1,321) are sent as `binary/octet-stream`.
 - **Series:** request an **episode** ID.
 - **Signed URLs** carry `AWSAccessKeyId`, `Expires` and `Signature` (S3 query-string signing). Videos add `response-content-disposition`, always `attachment; filename="video.mp4"`. Subtitles add `response-cache-control=max-age=86400`.
-  - **A video URL is valid for up to 7 days, and the server hands out the same URL again and again until it expires.** It doesn't sign a new one per request. In the 2026-12-07 survey (1,346 files, cache bypassed), `Expires` lay 4.9 h to 164 h ahead.
+  - **A video URL is signed for exactly 7 days (604,800 s), and the server hands out the same URL again and again until about its expiry.** It doesn't sign a new one per request. In the 2026-12-07 survey (1,346 files, cache bypassed), `Expires` lay 4.9 h to 164 h ahead. What happens at the expiry is in *Signed URLs over an expiry* below.
     - The 1,346 URLs had only 280 distinct expiry minutes, and 967 of them expire at **21:00–21:59 UTC (00:00–00:59 Baghdad)**, spread over the next 7 days.
     - All files of one title shared one `Expires` for 163 of 260 titles.
-  - **Bypassing the API cache doesn't buy time.** At 16:06 UTC, 215 of 1,346 fresh URLs had **under 6 hours left** (minimum 4.9 h): all of them expired at 21:00–21:20 UTC that day.
-    - So `streams(fresh: true)` can return a URL with only hours, or less, left. `MediaRepository.minStreamValidity` (6 h) is a wish, not a guarantee.
+  - **Bypassing the API cache doesn't buy time.** At 16:06 UTC, 215 of 1,346 fresh URLs had **under 6 hours left** (minimum 4.9 h): all of them expired at 21:00–21:20 UTC that day. In the expiry watch, a cache-bypassed answer gave a URL with **39 s** left.
+    - So `streams(fresh: true)` can return a URL with only seconds left (39 s seen). `MediaRepository.minStreamValidity` (6 h) is a wish, not a guarantee.
     - When any URL expires within 6 h, `MediaRepository.streams` refetches past the cache, and the refetch can return the same URL.
-    - What the API hands out at and just after an expiry is being measured (2026-12-07, results to follow).
+    - What the API hands out at and just after an expiry: *Signed URLs over an expiry* below.
   - The API cache **can even serve URLs that expired hours ago**: 1 of 1,346 cached answers in the survey; 13 of 1,037 files in 2026-11. Whether those then fail depends on the CDN node (403 `AccessDenied` on some, 206 on others).
   - Players and downloads must call `streams()` again on a 403.
   - Never store stream URLs.
@@ -289,7 +289,7 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
 - Downloads ask for `Range: bytes=0-` from the start, which gets a `206` for the whole file. background_downloader sees a 206 and allows pause and resume; resuming adds its offset to that range.
 - Checked live on Linux (2026-11-19): pause at 11%, resume with a fresh signed URL, and the file finished at its exact size.
 - **Every node serves the same bytes.** One 1 MB range of one file fetched with one signed URL from all six nodes gave identical MD5s. Two files showed the same ETag and size on all six.
-- A paused or failed download is resumed with a fresh URL (`streams(fresh: true)`), which can be one with only hours left (Signed URLs, above).
+- A paused or failed download is resumed with a fresh URL (`streams(fresh: true)`), which can be one with only seconds left (Signed URLs, above).
 
 **The ETag is a checksum.** It's S3's, and it was checked on whole downloads. Counts are of all 1,346 survey files, every one reached (a failing node replaced by cndw1):
 - **Without a `-N` suffix** (682 files, up to 1,071 MB): the MD5 of the whole file. Checked: Friends S1E1 240p (49 MB) and a 26 KB subtitle.
@@ -370,11 +370,34 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
 - **The same signed URL works on another node.** All 49 failing files answered `206` on cndw1 and on cndw3, with the same path and query. One of them showed the same ETag and size on the five working nodes.
   - Later the same day, all 1,346 survey files, these 106 included, answered `206` once a `cdn` 503 or cndw2 was replaced by cndw1.
   - Two of them were downloaded whole that way and verified (Downloading video files, *In practice*).
+- **It lasted all evening.** The 106 files and 40 random files of older buckets were rechecked every 30 minutes, 10 rounds from 16:54 to 21:26 UTC, each with a fresh URL from the API:
+  - **cndw2 answered `503` every time:** 158 of 158 tries, for the 20 newest files it is given.
+  - **`cdn`'s 503 hits files at random:** 269 of 1,060 tries (25%) on the newest files, spread over them (103 of 106 got it at least once, none more than 7 times in 10).
+  - So 20 of the 106 never came through the normal path, 84 sometimes did, and 2 always did.
+  - The 40 older files came through all 400 times.
+- **The node stays the same for hours:** none of the 146 files was sent to another node in 4.5 hours, so a client can't wait for a redirect to a working node.
 - So for a 503:
   - From `cdn`: ask `cdn` again.
   - From a node: the same path and query on another `cndwN` gets the file.
   - The node is fixed per file, so following the redirect again only reaches the same broken node.
 - Older buckets: 0 failures in 1,240 files.
+
+**Signed URLs over an expiry (2026-12-07).** 12 files on all six nodes, whose URLs expired at 21:00:00–21:02:59 UTC, were checked about once a minute from 20:40 to 21:40 UTC. Each check made a cached API request, a cache-bypassed one, and a request for byte 0 with the original URL:
+- **Renewal happens in one batch, not at each URL's own expiry.**
+  - At 20:59:21–24, all 12 cache-bypassed answers still gave the old URL, with 39–215 s left.
+  - At 21:00:24–27, all 12 gave new URLs, including 8 whose old URL had 4–152 s left.
+- **A new URL is signed for exactly 7 days:** `Expires` = the request's time + 604,800 s.
+- **For 10–24 minutes after renewal, cache-bypassed requests get several different valid URLs.**
+  - Each file got 4–13 different new signatures, some signed anew on that request, some repeated from earlier ones.
+  - Then every answer settled on one URL, which lasted until the watch ended.
+  - Any of them works: never compare a URL with a stored one to decide whether it changed.
+- **The API cache kept serving the expired URL for up to 39 minutes:** 268 of 438 cached answers after the expiry, longer than its `max-age=1800`, alternating with new URLs.
+  - At 21:42 UTC, cached answers for 82 titles of the survey gave URLs that had expired 0–40 minutes earlier.
+- **An expired URL can still be served for a while:**
+  - All 438 requests with the 12 old URLs got `302` and `206`, up to 39 minutes after expiry, at byte 0.
+  - One more URL (cndw6) got `206` at every offset of its file 40 minutes after expiry.
+  - Of the 82 expired URLs from the cache, **17 got `403 AccessDenied`** at 25–40 minutes past expiry; 65 were served. The 403s were spread over five nodes and seven buckets; the same URL was refused or served alike at byte 0 and deep in the file.
+  - So an expired URL works or not, unpredictably. Never count on the grace: take a fresh URL before a run, and on a `403` take one again.
 
 **Not tested:** editing a signed URL (dropping or changing a parameter, or another file's path). The probe was refused, and it isn't needed: the app only uses URLs exactly as the API gives them.
 
@@ -610,12 +633,12 @@ It has no endpoint the website lacks that returns data. App IDs, keys and tokens
 - **Stalled readers:** a connection that makes no progress for more than 60 s (at most 70 s) is closed with a clean end of file, not an error. After 10 minutes it was silent instead, so a read timeout is needed.
 - **Speed:** about 4 MB/s per connection. Parallel ranges add up (about 20 MB/s with 4 connections), and 24 at once were all answered.
 - **Node failures:** the newest bucket gets 503s from `cdn` and from cndw2. The same URL works on another node, and every node serves identical bytes.
-- **URL lifetimes:** a video URL is reused until it expires, up to 7 days, and a cache-bypassed answer can have under 5 hours left. Subtitle URLs are signed fresh for 30 days on every request.
+- **URL lifetimes:** a video URL is signed for exactly 7 days and reused until about its expiry, so a cache-bypassed answer can have seconds left. Renewal comes in a batch, and for 10–24 minutes several valid URLs are handed out. The API cache serves expired URLs for up to 39 minutes, and nodes serve some expired URLs for a while (17 of 82 refused at 25–40 minutes). Subtitle URLs are signed fresh for 30 days on every request.
 - **Header-name casing on Android:** `HttpURLConnection`'s header map is case-insensitive (checked on the phone), so background_downloader's `headerFields["ETag"]` finds an `etag` too.
 - **The official app's downloads:** FileDownloader 1.7.7, one connection, 3 at once, Wi-Fi only, `If-Match` on resume, never a fresh URL.
 
 **Still open (low risk):**
-- Whether the 503s of `vascinc2-27-mp4` (§3, Node failures) last, or were a passing fault of 2026-12-07. Re-run the node check before relying on another node in code.
+- Whether the 503s of `vascinc2-27-mp4` (§3, Node failures) go away. They lasted at least from 16:06 to 21:26 UTC on 2026-12-07. Re-run the node check before building node failover, and again before relying on it.
 - Where the 4 MB/s per-connection cap comes from (the CDN or the network on the way), and whether it is the same on other ISPs.
 - Why `allVideoInfo` answers an empty 200 for a few series roots (e.g. 1184051) whose episodes still play. The app shows them as unavailable.
 - How often the API cache serves expired stream URLs. It was seen on 13 of 1,037 files (2026-11) and 1 of 1,346 (2026-12-07), and the repository handles it.
