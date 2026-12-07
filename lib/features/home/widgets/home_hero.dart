@@ -58,8 +58,10 @@ const _fadeOut = Interval(0, 0.5, curve: Curves.easeOut);
 const _fadeIn = Interval(0.5, 1, curve: Curves.easeOut);
 
 /// The carousel loops: its pages are endless, and page [_loopBase] is the
-/// first banner, so there's room to swipe back past it too.
-const _loopBase = 10000;
+/// first banner, so there's room to swipe back past it too. Kept small:
+/// at 10,000 the scroll offset (~8 million px) lost precision at some
+/// widths (1024 dp), and the page view's layout failed its check.
+const _loopBase = 100;
 
 /// The banner on endless page [page].
 int _bannerAt(int page, int count) => (page - _loopBase) % count;

@@ -145,7 +145,8 @@ void main() {
           .widget<PageView>(find.byType(PageView))
           .controller!
           .page!;
-      expect(page, greaterThan(10000));
+      // Six pages on from the loop's base (100, home_hero.dart).
+      expect(page, 106);
       expect(tester.getTopLeft(find.byType(PageView)), start);
     });
 

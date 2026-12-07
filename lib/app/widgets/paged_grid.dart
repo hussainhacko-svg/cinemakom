@@ -150,7 +150,10 @@ class PosterGridSliver extends StatelessWidget {
             crossAxisCount: columns,
             crossAxisSpacing: spacing,
             mainAxisSpacing: MarqueeSpace.l,
-            mainAxisExtent: PosterCard.heightFor(cellWidth),
+            mainAxisExtent: PosterCard.heightFor(
+              cellWidth,
+              MediaQuery.textScalerOf(context),
+            ),
           ),
           itemCount: items.length,
           itemBuilder: (context, i) {

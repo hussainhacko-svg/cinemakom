@@ -91,6 +91,8 @@ Use it sparingly. It is never a divider between every section.
 - **Navigation:** five destinations: **Home · Search · Library · Downloads · Settings** (*decision 2026-11-19*). Library holds Continue watching and Favorites. On Android TV the UI is separate, with top tabs instead (`docs/TV.md` §6–7).
   - Below 600 dp: bottom `NavigationBar` (`navBar`, height 72, top border `boothRaised`).
   - 600–1199 dp: `NavigationRail` (`navBar`, end border `boothRaised`), small mark at the top, labels under the icons.
+  - Shorter than 480 dp (a phone held sideways, ~360 dp): the phone and tablet rail leaves the mark out so all five tabs fit, and scrolls if a big text size still doesn't (`shortRailHeight`, *2026-12-07*: Settings fell off the bottom).
+- **Text sizes (phones):** every screen works up to Android's largest text size (2×), checked by `test/app/widgets/large_font_test.dart`. Poster rows and grids grow the text room under each poster with it (`PosterCard.heightFor`); a segmented control or a row that can't fit shrinks or wraps (`FittedBox` scale-down, `OverflowBar`) instead of overflowing. The logo never scales with the text size.
   - 1200 dp and up: extended rail, 232 wide, with the mark and CINEMAKOM at the top and labels beside the icons.
   - Active item: a `boothRaised` **pill** behind the icon (the built-in indicator, `indicatorColor` + stadium shape), with a `bulb` icon and label at weight 600. Inactive: `dust`, weight 500.
   - On Linux and Windows the rail is our own `DesktopRail` (`lib/app/shell/desktop_rail.dart`), drawn at the same sizes: Material's rail can't show the hand cursor or our hover (docs/DESKTOP.md §8.1). Tablets keep Material's.

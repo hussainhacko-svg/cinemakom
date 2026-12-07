@@ -23,8 +23,19 @@ class PosterCard extends ConsumerStatefulWidget {
   final MediaItem item;
   final VoidCallback onTap;
 
-  /// The card's height for a given width.
-  static double heightFor(double width) => width * 1.5 + posterTextHeight;
+  /// The card's height for a given width. With a bigger font ([scaler],
+  /// the user's text size) the two lines get the room they grow by: at
+  /// Android's "Large" (1.3×) they overflowed the fixed 44 dp by 3.
+  static double heightFor(
+    double width, [
+    TextScaler scaler = TextScaler.noScaling,
+  ]) {
+    // The title (label: 14 at 1.2) and "year · genre" (11 at 1.35).
+    final grow = (scaler.scale(14) - 14) * 1.2 + (scaler.scale(11) - 11) * 1.35;
+    return width * 1.5 +
+        posterTextHeight +
+        (grow > 0 ? grow.ceilToDouble() : 0);
+  }
 
   @override
   ConsumerState<PosterCard> createState() => _PosterCardState();

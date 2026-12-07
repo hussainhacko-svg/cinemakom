@@ -47,6 +47,10 @@ final _destinations = [
   _Destination(Icons.settings_outlined, (l) => l.navSettings),
 ];
 
+/// Below this height (dp) the phone and tablet rail leaves out the mark, so
+/// all five tabs fit a phone held sideways.
+const shortRailHeight = 480.0;
+
 /// The five-tab frame around every main screen. Each tab keeps its own back
 /// stack; tapping the active tab again returns it to its first screen.
 class AppShell extends ConsumerWidget {
@@ -117,6 +121,10 @@ class AppShell extends ConsumerWidget {
           ? const CinemakomLogo(markSize: 36)
           : const CinemakomMark(size: 36),
     );
+    // A phone held sideways (~360 dp tall) has no room for the mark and all
+    // five tabs: Settings fell off the bottom. Short windows drop the mark,
+    // and the rail scrolls if a big font still doesn't fit.
+    final short = MediaQuery.sizeOf(context).height < shortRailHeight;
     return Scaffold(
       body: Row(
         children: [
@@ -157,7 +165,8 @@ class AppShell extends ConsumerWidget {
                                 .copyWith(color: MarqueeColors.dust)
                                 .withWeight(FontWeight.w500)
                           : null,
-                      leading: leading,
+                      leading: short ? null : leading,
+                      scrollable: true,
                       destinations: [
                         for (final d in _destinations)
                           NavigationRailDestination(

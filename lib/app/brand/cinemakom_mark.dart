@@ -150,18 +150,21 @@ class CinemakomLogo extends StatelessWidget {
           ];
     return Semantics(
       label: 'Cinemakom',
+      // A logo keeps its size: the user's text size doesn't scale it.
       child: ExcludeSemantics(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CinemakomMark(size: markSize, semanticLabel: null),
-            SizedBox(width: markSize * 0.22),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: lines,
-            ),
-          ],
+        child: MediaQuery.withNoTextScaling(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CinemakomMark(size: markSize, semanticLabel: null),
+              SizedBox(width: markSize * 0.22),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: lines,
+              ),
+            ],
+          ),
         ),
       ),
     );
