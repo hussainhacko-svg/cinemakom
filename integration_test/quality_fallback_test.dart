@@ -1,11 +1,25 @@
-// The player on the real mpv engine (Linux and Windows) when the server
-// refuses a quality, as the CDN did for one film's 4K (a 503 for that file
-// only, 2026-12-07): it retries the same quality, then moves down one and
-// keeps playing at the same place. Offline: a 90 s clip made by ffmpeg (on
-// the PATH) and served from this machine, where each quality's file can
-// answer 503 or be cut mid-play.
+// The player on the real engine (mpv on Linux and Windows, ExoPlayer on
+// Android) when the server refuses a quality, as the CDN did for one film's
+// 4K (a 503 for that file only, 2026-12-07): it retries the same quality,
+// then moves down one and keeps playing at the same place. Offline: a 90 s
+// clip served from the device itself, where each quality's file can answer
+// 503 or be cut mid-play. On a computer ffmpeg (on the PATH) makes the clip.
 //
 //   fvm flutter test integration_test/quality_fallback_test.dart -d linux
+//
+// A phone has no ffmpeg: the test fetches the clip from this computer
+// (FALLBACK_CLIP, through adb reverse), and runs as a profile build (plain
+// http to the device itself; it replaces the installed app):
+//
+//   ffmpeg -f lavfi -i testsrc2=duration=90:size=1280x720:rate=25 \
+//     -f lavfi -i sine=frequency=440:duration=90 -shortest -c:v libx264 \
+//     -preset ultrafast -pix_fmt yuv420p -c:a aac build/fallback/clip.mp4
+//   tool/serve_video.py build/fallback/clip.mp4 &
+//   adb -s <phone> reverse tcp:8765 tcp:8765
+//   fvm flutter drive --profile --no-dds -d <phone> \
+//     --driver=test_driver/perf_driver.dart \
+//     --target=integration_test/quality_fallback_test.dart \
+//     --dart-define=FALLBACK_CLIP=http://127.0.0.1:8765/clip.mp4
 import 'dart:async';
 import 'dart:io';
 
@@ -34,6 +48,9 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 import '../test/helpers/fake_downloader.dart';
 import '../test/repositories/fake_api_client.dart';
 
+/// The clip's URL on the computer, for a device without ffmpeg.
+const clipUrl = String.fromEnvironment('FALLBACK_CLIP');
+
 const movie = PlaybackRequest(
   item: MediaItem(
     id: '7',
@@ -52,8 +69,9 @@ class ClipServer {
   /// Qualities whose file answers 503 (a small HTML page, like the CDN).
   final refused = <int>{};
 
-  /// Each quality's requests, refused ones included.
+  /// Each quality's requests, refused ones included, and the refused ones.
   final requests = <int, int>{};
+  final refusals = <int, int>{};
 
   /// Set to cut the responses still being sent, mid-file.
   bool cut = false;
@@ -81,6 +99,7 @@ class ClipServer {
     requests.update(height, (n) => n + 1, ifAbsent: () => 1);
     final res = r.response;
     if (refused.contains(height)) {
+      refusals.update(height, (n) => n + 1, ifAbsent: () => 1);
       res
         ..statusCode = 503
         ..headers.contentType = ContentType.html
@@ -176,7 +195,7 @@ Future<void> wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
-  MediaKit.ensureInitialized();
+  if (!Platform.isAndroid) MediaKit.ensureInitialized();
 
   late Directory media;
   late File clip;
@@ -185,14 +204,23 @@ void main() {
     clip = File('${media.path}/clip.mp4');
     // 90 s at 720p: big enough (tens of MB) that mpv's 20 s read-ahead
     // leaves most of it on the server, so a cut lands mid-file.
-    final r = await Process.run('ffmpeg', [
-      '-loglevel', 'error', '-y', //
-      '-f', 'lavfi', '-i', 'testsrc2=duration=90:size=1280x720:rate=25',
-      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=90',
-      '-shortest', '-c:v', 'libx264', '-preset', 'ultrafast',
-      '-pix_fmt', 'yuv420p', '-c:a', 'aac', clip.path,
-    ]);
-    if (r.exitCode != 0) fail('ffmpeg failed: ${r.stderr}');
+    if (clipUrl.isNotEmpty) {
+      // From the computer (a phone has no ffmpeg).
+      final http = HttpClient();
+      final res = await (await http.getUrl(Uri.parse(clipUrl))).close();
+      if (res.statusCode != 200) fail('$clipUrl: ${res.statusCode}');
+      await res.pipe(clip.openWrite());
+      http.close();
+    } else {
+      final r = await Process.run('ffmpeg', [
+        '-loglevel', 'error', '-y', //
+        '-f', 'lavfi', '-i', 'testsrc2=duration=90:size=1280x720:rate=25',
+        '-f', 'lavfi', '-i', 'sine=frequency=440:duration=90',
+        '-shortest', '-c:v', 'libx264', '-preset', 'ultrafast',
+        '-pix_fmt', 'yuv420p', '-c:a', 'aac', clip.path,
+      ]);
+      if (r.exitCode != 0) fail('ffmpeg failed: ${r.stderr}');
+    }
   });
   tearDownAll(() => media.deleteSync(recursive: true));
 
@@ -301,6 +329,8 @@ void main() {
     final took = await until('4K playing', () => playingAt(state(), 2160));
     expect(state().loweredFrom, isNull);
     expect(server.requests[1080], isNull);
+    // It was refused at least once after the first open: a retry played it.
+    expect(server.refusals[2160], greaterThanOrEqualTo(2));
     debugPrintLine(
       '4K back after retries: playing in '
       '${took.inMilliseconds} ms',
