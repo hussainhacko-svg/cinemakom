@@ -206,6 +206,7 @@ void main() {
         expect(engine.isDecoderError(e), isFalse, reason: e);
       }
       expect(engine.errorsStopPlayback, isTrue);
+      expect(engine.retriesFailedOpens, isTrue);
       expect(engine.supportsStyledSubtitles, isFalse);
     });
   });

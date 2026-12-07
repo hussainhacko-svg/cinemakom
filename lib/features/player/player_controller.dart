@@ -81,6 +81,16 @@ class PlayerController extends Notifier<PlayerState> {
   /// quality every delay in [recoveryDelays] is used, then playback fails.
   static const retriesBeforeLowering = 3;
 
+  /// The same, on an engine that retries a failed open itself
+  /// ([PlayerEngine.retriesFailedOpens], ExoPlayer): one fresh URL more is
+  /// still 8 requests for that quality, and 1080p comes after ~8 s, not ~20
+  /// (the owner's decision, 2026-12-08).
+  static const retriesBeforeLoweringSelfRetrying = 1;
+
+  int get _retriesBeforeLowering => engine.retriesFailedOpens
+      ? retriesBeforeLoweringSelfRetrying
+      : retriesBeforeLowering;
+
   /// Playing this far past a recovery resets the attempt count.
   static const recoveredAfter = Duration(seconds: 30);
 
@@ -671,7 +681,7 @@ class PlayerController extends Notifier<PlayerState> {
     // This quality had its retries: the next lower one, if there is one.
     final from = state.quality;
     final lowering =
-        _attempt >= retriesBeforeLowering &&
+        _attempt >= _retriesBeforeLowering &&
         nextQualityDown(state.sources, from) != null;
     if (!lowering && _attempt >= recoveryDelays.length) {
       _fail(PlayerFailure.playback);

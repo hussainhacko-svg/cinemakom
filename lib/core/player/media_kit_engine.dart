@@ -252,6 +252,9 @@ class MediaKitEngine implements PlayerEngine {
   @override
   bool get errorsStopPlayback => false;
 
+  @override
+  bool get retriesFailedOpens => false;
+
   /// mpv falls back to software decoding by itself (`hwdec=auto`), and its
   /// error text isn't parsed (PLAYER.md §13).
   @override

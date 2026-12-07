@@ -10,6 +10,7 @@ class FakeEngine implements PlayerEngine {
   FakeEngine({
     this.supportsStyledSubtitles = true,
     this.errorsStopPlayback = false,
+    this.retriesFailedOpens = false,
   });
 
   @override
@@ -19,6 +20,8 @@ class FakeEngine implements PlayerEngine {
   final bool supportsStyledSubtitles;
   @override
   final bool errorsStopPlayback;
+  @override
+  final bool retriesFailedOpens;
 
   @override
   bool isDecoderError(String error) => error.startsWith('decoder:');

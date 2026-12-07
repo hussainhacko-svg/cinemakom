@@ -50,6 +50,12 @@ abstract interface class PlayerEngine {
   /// it gets over by itself.
   bool get errorsStopPlayback;
 
+  /// Whether the engine retries a refused or failed open itself before it
+  /// reports the error. ExoPlayer does (3 more requests, 0, 1 and 2 s
+  /// apart), so the player gives a failing quality fewer retries of its own
+  /// (PlayerController.retriesBeforeLowering). mpv reports at once.
+  bool get retriesFailedOpens;
+
   /// Whether [error] (from [errors]) says the device couldn't decode the
   /// file, so a lower quality may play (PLAYER.md §6).
   bool isDecoderError(String error);

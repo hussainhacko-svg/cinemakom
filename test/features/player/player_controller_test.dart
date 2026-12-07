@@ -367,6 +367,30 @@ void main() {
     });
   });
 
+  test('an engine that retries opens itself gets one retry, then down', () {
+    fakeAsync((async) {
+      // ExoPlayer: each open already made 4 requests before its error.
+      final env = start(
+        async,
+        fake: FakeEngine(errorsStopPlayback: true, retriesFailedOpens: true),
+      );
+      failOpens(env, PlayerController.retriesBeforeLoweringSelfRetrying);
+      expect(env.state.quality!.height, 1080);
+      expect(env.freshRequests, 1);
+      env.engine.emitError('Failed to open https://cdn/x.mp4.');
+      env.flush();
+      expect(env.state.quality!.height, 720);
+      expect(env.state.loweredWhy, QualityDrop.stream);
+      // 720p gets the same single retry; 480p, the lowest, every delay.
+      failOpens(env, PlayerController.retriesBeforeLoweringSelfRetrying + 1);
+      expect(env.state.quality!.height, 480);
+      failOpens(env, PlayerController.recoveryDelays.length);
+      expect(env.state.phase, isNot(PlayerPhase.failed));
+      failOpens(env, 1);
+      expect(env.state.phase, PlayerPhase.failed);
+    });
+  });
+
   test('every quality gets its retries before playback fails', () {
     fakeAsync((async) {
       final env = start(async);

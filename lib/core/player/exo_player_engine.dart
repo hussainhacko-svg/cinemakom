@@ -82,6 +82,11 @@ class ExoPlayerEngine implements PlayerEngine {
   @override
   bool get errorsStopPlayback => true;
 
+  /// A 503 on open: 4 requests over ~3 s before the error (measured on the
+  /// OnePlus and the TCL, 2026-12-08).
+  @override
+  bool get retriesFailedOpens => true;
+
   /// ExoPlayer names the failing renderer, e.g. "MediaCodecVideoRenderer
   /// error, … format_supported=NO_EXCEEDS_CAPABILITIES" for a 4K file the
   /// phone can't decode.

@@ -48,6 +48,12 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 import '../test/helpers/fake_downloader.dart';
 import '../test/repositories/fake_api_client.dart';
 
+/// The player's retries of one quality before it moves down: fewer on
+/// ExoPlayer, which retries each refused open itself.
+final retries = Platform.isAndroid
+    ? PlayerController.retriesBeforeLoweringSelfRetrying
+    : PlayerController.retriesBeforeLowering;
+
 /// The clip's URL on the computer, for a device without ffmpeg.
 const clipUrl = String.fromEnvironment('FALLBACK_CLIP');
 
@@ -301,10 +307,7 @@ void main() {
     expect(s.loweredFrom?.height, 2160);
     expect(s.loweredWhy, QualityDrop.stream);
     // The first open and every retry asked the server for 4K.
-    expect(
-      server.requests[2160],
-      greaterThanOrEqualTo(1 + PlayerController.retriesBeforeLowering),
-    );
+    expect(server.requests[2160], greaterThanOrEqualTo(1 + retries));
     expect(server.requests[720], isNull);
     final at = controller().position.value;
     await wait(3000);
@@ -322,9 +325,13 @@ void main() {
     tester,
   ) async {
     server.refused.add(2160);
-    // Refused for the first open and the first two retries (0 s, then 2 s
-    // later); back before the third (5 s after that).
-    Timer(const Duration(seconds: 4), () => server.refused.remove(2160));
+    // mpv: refused for the first open and the first two retries (0 s, then
+    // 2 s later); back before the third (5 s after that). ExoPlayer: back
+    // during its own retries of the first open (0, 1 and 2 s apart).
+    Timer(
+      Duration(seconds: Platform.isAndroid ? 2 : 4),
+      () => server.refused.remove(2160),
+    );
     final state = open();
     final took = await until('4K playing', () => playingAt(state(), 2160));
     expect(state().loweredFrom, isNull);
@@ -382,10 +389,7 @@ void main() {
     );
     expect(state().error, PlayerFailure.playback);
     for (final h in [2160, 1080]) {
-      expect(
-        server.requests[h],
-        greaterThanOrEqualTo(1 + PlayerController.retriesBeforeLowering),
-      );
+      expect(server.requests[h], greaterThanOrEqualTo(1 + retries));
     }
     expect(
       server.requests[720],
