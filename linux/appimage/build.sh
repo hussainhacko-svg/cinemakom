@@ -97,14 +97,16 @@ step "Sources"
 mkdir -p /work/sources/build
 cp /opt/sources/* /work/sources/
 cp linux/appimage/Dockerfile linux/appimage/build.sh \
-  linux/appimage/bundle_libs.py linux/appimage/AppRun /work/sources/build/
+  linux/appimage/bundle_libs.py linux/appimage/AppRun \
+  linux/appimage/mpv-vaapi-drm.patch /work/sources/build/
 cat > /work/sources/README.txt <<README
 Cinemakom $label for Linux: the source of the libraries in the AppImage.
 
 These are the release archives they were built from (libplacebo: its git
 tag v7.387.0 with its submodules). build/Dockerfile says, for each one,
 where it comes from, its SHA-256 and the options it was built with: build
-it with "docker build" to get the same libraries. build.sh assembles the
+it with "docker build" to get the same libraries (mpv with
+mpv-vaapi-drm.patch applied, as the Dockerfile does). build.sh assembles the
 AppImage, bundle_libs.py picks the libraries it carries, and AppRun starts
 the app.
 

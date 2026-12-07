@@ -263,6 +263,23 @@ these ("Charging", then "Full"), not on battery as §3 decision 5 asks:
 - The player tests pass with the layer on (`player_test`,
   `player_engine_test`).
 
+**V3, the AppImage decodes without copies (2026-12-07).** The plugin gives
+mpv the GPU's render node (from EGL) and the AppImage's mpv is built with
+VA-API on DRM and the GL dmabuf interop (`mpv-vaapi-drm.patch`). The
+laptop, on battery, power-saver, the AppImage with the layer:
+
+| Laptop AppImage | Hitches a block (log) | Recorded, 240 fps, 21 s | Start | Seeks |
+|---|---|---|---|---|
+| Copy-back (`vaapi-copy`), V2 | 0–3 | (the video crawled) | 0.94–0.98 s | 0.26–1.26 s |
+| Zero-copy (`vaapi`) | 0–2, ~0.4 on average | 1, 2 | 0.59–0.63 s | 0.10–0.32 s |
+
+- Four runs, 0 dropped; the seek block 1–2. Still PulseAudio, so the delay
+  stays 33 ms until the PipeWire item.
+- On NVIDIA (this PC) nothing changes: `nvdec`, the node skipped. With it
+  not skipped, mpv started nvidia-vaapi-driver (installed here) through
+  the node, and one run in three crashed in FFmpeg freeing a frame; with
+  the skip, five runs and no crash.
+
 ## 7. Milestones
 
 ### V0: Measuring tools
@@ -285,7 +302,7 @@ these ("Charging", then "Full"), not on battery as §3 decision 5 asks:
 - [x] The laptop again **on battery**, power-saver: the same as plugged in (§6) *(2026-12-07)*
 
 ### V3: Finish the layer
-- [ ] The AppImage's mpv, zero-copy VA-API: mpv built with `vaapi` and `drm`, and media_kit_video giving the render API the GPU's render node (`MPV_RENDER_PARAM_DRM_DISPLAY_V2`); copy-back stays the fallback (§3 decision 6)
+- [x] The AppImage's mpv, zero-copy VA-API: mpv built with VA-API on DRM (`linux/appimage/mpv-vaapi-drm.patch`), and media_kit_video giving the render API the GPU's render node (`MPV_RENDER_PARAM_DRM_DISPLAY_V2`), not NVIDIA's; copy-back stays the fallback (§6) *(2026-12-07)*
 - [ ] The AppImage's mpv, PipeWire output: our own libpipewire client (and the modules and SPA plugins a client loads) in the Docker build, PulseAudio still the fallback; check it on a PulseAudio-only system too (§3 decision 6)
 - [ ] Then the laptop's AppImage against the system's mpv: ~0 hitches and delay 0 in the layer's log
 - [ ] Resizing and maximising: the subsurface follows the view's size and position without a frame of the wrong size; the video and UI move together, or at worst a frame apart

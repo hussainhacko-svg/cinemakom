@@ -42,6 +42,14 @@ upstream's. Nothing else changed:
   `video_output_uses_layer` keeps `texture_gl.cc`'s populate from rendering.
   `CMakeLists.txt` adds the files, enables C for the protocol code, and
   links `wayland-client` and `wayland-egl`. Marked `Cinemakom`.
+  - **VA-API on the render node (V3, 2026-12-07):** `video_output.cc` asks
+    EGL for the render node of the GPU behind Flutter's display
+    (`EGL_EXT_device_query`, `EGL_DRM_RENDER_NODE_FILE_EXT`), opens it and
+    passes it to mpv's renderer as `MPV_RENDER_PARAM_DRM_DISPLAY_V2`, next
+    to the Wayland display; it closes it after the renderer. mpv tries the
+    Wayland display first, so a system mpv is unchanged; the AppImage's has
+    no Wayland code and decodes without copies on the node. Skipped on
+    NVIDIA's driver (CUDA already; nvidia-vaapi-driver crashed the app).
   - **Frame scheduling (V2, 2026-12-07):** the thread draws each frame as
     mpv hands it over (`BLOCK_FOR_TARGET_TIME=0`) and waits for the GPU,
     picks the refresh to show it on (`frame_schedule.h`, plain C++, tested

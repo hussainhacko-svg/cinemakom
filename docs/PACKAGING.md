@@ -271,9 +271,16 @@ There is one Linux package (the owner's decision), so there's one thing to keep 
     It has no X11 or Wayland code: mpv 0.42's Wayland code needs
     libwayland 1.23, and Ubuntu 22.04 has 1.20.
   - **Hardware decoding:** NVIDIA decodes on the GPU and hands frames to
-    OpenGL without copies (CUDA; driver 530 or newer). Intel and AMD use
-    VA-API with copy-back (`vaapi-copy`): the GPU decodes, and each frame
-    passes through memory once. That's fine up to 4K on recent hardware.
+    OpenGL without copies (CUDA; driver 530 or newer). Intel and AMD do
+    too, through VA-API (since 2026-12-07, docs/PLAYER_PERF.md V3): the
+    video plugin asks EGL for the GPU's render node and gives it to mpv,
+    which opens its VA display there and hands frames to OpenGL as
+    dmabufs. `linux/appimage/mpv-vaapi-drm.patch` lets mpv build that
+    without its own DRM output (libdrm 2.4.114+, newer than 22.04's); the
+    sources tar carries it. Where EGL can't name a node, VA-API copies each
+    frame back through memory (`vaapi-copy`), as before: slower seeks and
+    more power, and with PulseAudio sound it hitched (PLAYER_PERF.md §6).
+    Not on NVIDIA's node (CUDA already; nvidia-vaapi-driver crashed it).
     Without either, mpv decodes in software (`hwdec=auto`).
   - **Only our libmpv may load.** media_kit opens `libmpv.so` by name,
     and where mpv is installed that's the system's copy, while the video

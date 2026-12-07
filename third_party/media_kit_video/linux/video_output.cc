@@ -13,8 +13,13 @@
 
 #include <epoxy/egl.h>
 #include <epoxy/glx.h>
+#include <fcntl.h>
 #include <gdk/gdkwayland.h>
 #include <gdk/gdkx.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "mpv/render_gl.h"
 
 // Cinemakom: Flutter's own EGL display, got as its Linux embedder gets it
 // (fl_opengl_manager.cc). EGL hands back the same EGLDisplay for the same
@@ -34,6 +39,54 @@ static EGLDisplay cinemakom_flutter_egl_display() {
     return EGL_NO_DISPLAY;
   }
   return egl_display;
+}
+
+// Cinemakom (docs/PLAYER_PERF.md V3): the DRM render node of the GPU behind
+// |egl_display|, opened, or -1. mpv decodes VA-API into that GPU's memory
+// and hands the frames to GL as they are (no copy back to the CPU) when it
+// can open a VA display. It tries the Wayland display first; the AppImage's
+// mpv has no Wayland code, so it opens one on this node instead. Asked of
+// EGL rather than guessed (renderD128 can be the other GPU of two). Not on
+// NVIDIA's driver: mpv decodes there through CUDA (nvdec) without a copy
+// already, and a VA display on the node starts nvidia-vaapi-driver where
+// it's installed; with it the app crashed once in three runs, in FFmpeg
+// freeing a frame (2026-12-07).
+#ifndef EGL_DRM_RENDER_NODE_FILE_EXT
+#define EGL_DRM_RENDER_NODE_FILE_EXT 0x3377  // EGL_EXT_device_drm_render_node
+#endif
+static int cinemakom_open_render_node(EGLDisplay egl_display) {
+  if (egl_display == EGL_NO_DISPLAY ||
+      !epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_EXT_device_query")) {
+    return -1;
+  }
+  EGLAttrib attrib = 0;
+  if (!eglQueryDisplayAttribEXT(egl_display, EGL_DEVICE_EXT, &attrib) ||
+      attrib == 0) {
+    return -1;
+  }
+  EGLDeviceEXT device = (EGLDeviceEXT)attrib;
+  const char* extensions = eglQueryDeviceStringEXT(device, EGL_EXTENSIONS);
+  if (extensions == NULL ||
+      strstr(extensions, "EGL_EXT_device_drm_render_node") == NULL) {
+    return -1;
+  }
+  const char* node =
+      eglQueryDeviceStringEXT(device, EGL_DRM_RENDER_NODE_FILE_EXT);
+  if (node == NULL) return -1;
+  const char* name = strrchr(node, '/');
+  gchar* link = g_strdup_printf("/sys/class/drm/%s/device/driver",
+                                name != NULL ? name + 1 : node);
+  gchar* driver = g_file_read_link(link, NULL);
+  const gboolean nvidia =
+      driver != NULL && g_str_has_suffix(driver, "/nvidia");
+  g_free(driver);
+  g_free(link);
+  if (nvidia) return -1;
+  int fd = open(node, O_RDWR | O_CLOEXEC);
+  if (fd >= 0) {
+    g_print("media_kit: VideoOutput: render node %s for VA-API.\n", node);
+  }
+  return fd;
 }
 
 struct _VideoOutput {
@@ -56,6 +109,9 @@ struct _VideoOutput {
   gboolean destroyed;
   gint block_for_target_time; /* Cinemakom: atomic, see the header. */
   VideoLayer* layer; /* Cinemakom: the video in its own subsurface, or NULL. */
+  /* Cinemakom: the render node mpv opens VA-API on, and what it's told. */
+  int render_fd;
+  mpv_opengl_drm_params_v2 drm_params;
 };
 
 G_DEFINE_TYPE(VideoOutput, video_output, G_TYPE_OBJECT)
@@ -120,6 +176,11 @@ static void video_output_dispose(GObject* object) {
     }
   }
   
+  // Cinemakom: after mpv's renderer, which used it.
+  if (self->render_fd >= 0) {
+    close(self->render_fd);
+    self->render_fd = -1;
+  }
   g_mutex_clear(&self->mutex);
   G_OBJECT_CLASS(video_output_parent_class)->dispose(object);
 }
@@ -146,6 +207,7 @@ static void video_output_init(VideoOutput* self) {
   self->destroyed = FALSE;
   self->block_for_target_time = 1;
   self->layer = NULL;
+  self->render_fd = -1;
   g_mutex_init(&self->mutex);
 }
 
@@ -261,6 +323,7 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
                   {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, (void*)&gl_init_params},
                   {MPV_RENDER_PARAM_INVALID, (void*)0},
                   {MPV_RENDER_PARAM_INVALID, (void*)0},
+                  {MPV_RENDER_PARAM_INVALID, (void*)0},
               };
               
               // VAAPI acceleration requires passing X11/Wayland display
@@ -271,6 +334,17 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
               } else if (GDK_IS_X11_DISPLAY(display)) {
                 params[2].type = MPV_RENDER_PARAM_X11_DISPLAY;
                 params[2].data = gdk_x11_display_get_xdisplay(display);
+              }
+              // Cinemakom: and the GPU's render node (above).
+              self->render_fd = cinemakom_open_render_node(self->egl_display);
+              if (self->render_fd >= 0) {
+                self->drm_params = mpv_opengl_drm_params_v2{
+                    -1, -1, -1, NULL, self->render_fd};
+                // The first free slot: mpv stops at the first empty one.
+                const int i =
+                    params[2].type == MPV_RENDER_PARAM_INVALID ? 2 : 3;
+                params[i].type = MPV_RENDER_PARAM_DRM_DISPLAY_V2;
+                params[i].data = &self->drm_params;
               }
               
               if (mpv_render_context_create(&self->render_context, self->handle, params) == 0) {
