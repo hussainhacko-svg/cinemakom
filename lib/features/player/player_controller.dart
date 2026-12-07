@@ -16,6 +16,7 @@ import '../../core/storage/preferences.dart';
 import '../../data/models/media_details.dart' show SkipRange;
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
+import '../../data/models/series_check.dart';
 import '../../data/models/watch_progress.dart';
 import '../../core/diagnostics/event_log.dart';
 import '../../core/diagnostics/memory.dart';
@@ -126,6 +127,13 @@ class PlayerController extends Notifier<PlayerState> {
   /// The last position known to play, for reopening after a failure.
   Duration _resumeAt = Duration.zero;
 
+  /// Players open now: background checks wait for them.
+  static int openCount = 0;
+
+  /// The video was already watched when it opened, and this viewing hasn't
+  /// been saved yet: a short look doesn't un-watch it (docs/WATCHED.md §3).
+  bool _alreadyWatched = false;
+
   /// A file opening at a later point (a quality switch, a resume, a
   /// recovery): until it gets there both engines report about 0 (mpv until
   /// the file has loaded, ExoPlayer until its seek), which would show the
@@ -190,6 +198,8 @@ class PlayerController extends Notifier<PlayerState> {
       (_, size) => unawaited(engine.setSubtitleScale(size.scale)),
     );
     ref.onDispose(_dispose);
+    openCount++;
+    ref.onDispose(() => openCount--);
     // The flight recorder: every change, with where playback was.
     logEvent(
       'player',
@@ -254,6 +264,7 @@ class PlayerController extends Notifier<PlayerState> {
     _introTimer?.cancel();
     _introsPinned.clear();
     _resumeAt = start ?? Duration.zero;
+    if (videoId != state.videoId || start == null) _alreadyWatched = false;
     position.value = _resumeAt;
     buffered.value = Duration.zero;
     subtitleLines.value = const [];
@@ -333,8 +344,10 @@ class PlayerController extends Notifier<PlayerState> {
       await preview,
       await episodes,
     );
-    final resumeAt = (await saved)?.resumeAt;
+    final progress = await saved;
+    final resumeAt = progress?.resumeAt;
     if (!_isCurrent(session)) return;
+    if (progress != null) _alreadyWatched = progress.isFinished;
     if (resumeAt != null) {
       _resumeAt = resumeAt;
       position.value = resumeAt;
@@ -344,6 +357,14 @@ class PlayerController extends Notifier<PlayerState> {
       return;
     }
 
+    // Offline, the list is only what was downloaded.
+    if (request.isSeries && local == null && loadedEpisodes.isNotEmpty) {
+      unawaited(
+        _library
+            .seenEpisodes(seriesId, episodeKeys(loadedEpisodes))
+            .catchError((Object _) {}),
+      );
+    }
     final settings = ref.read(settingsProvider);
     final quality = pickQuality(
       sources,
@@ -772,6 +793,8 @@ class PlayerController extends Notifier<PlayerState> {
       return;
     }
     final at = state.phase == PlayerPhase.ended ? duration : position.value;
+    if (_alreadyWatched && at < WatchProgress.resumeAfter) return;
+    _alreadyWatched = false;
     final item = request.item;
     final episode = state.episode;
     unawaited(

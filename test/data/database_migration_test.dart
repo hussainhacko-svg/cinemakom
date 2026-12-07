@@ -53,6 +53,20 @@ const _downloadsV3 =
     '"added_at" INTEGER NOT NULL, "completed_at" INTEGER NULL, '
     'PRIMARY KEY ("video_id"))';
 
+/// Schema 4's downloads table: schema 3's with the reliability fields.
+const _downloadsV4 = [
+  _downloadsV3,
+  'ALTER TABLE "downloads" ADD COLUMN "downloaded_bytes" INTEGER NOT NULL '
+      'DEFAULT 0',
+  'ALTER TABLE "downloads" ADD COLUMN "paused_by_user" INTEGER NOT NULL '
+      'DEFAULT 0 CHECK ("paused_by_user" IN (0, 1))',
+  'ALTER TABLE "downloads" ADD COLUMN "started_over" INTEGER NOT NULL '
+      'DEFAULT 0 CHECK ("started_over" IN (0, 1))',
+  'ALTER TABLE "downloads" ADD COLUMN "problem_detail" TEXT NULL',
+  'ALTER TABLE "downloads" ADD COLUMN "updated_at" INTEGER NULL',
+  'ALTER TABLE "downloads" ADD COLUMN "content_uri" TEXT NULL',
+];
+
 /// 2026-11-19 12:00 UTC, in drift's format (seconds since the epoch).
 const _t = 1795089600;
 
@@ -99,24 +113,26 @@ void main() {
     await db.close();
   });
 
-  test('a fresh install has the four tables at schema 4', () async {
+  test('a fresh install has the five tables at schema 5', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 5);
     expect(fresh.keys, [
       'continue_hidden',
       'downloads',
       'favorites',
+      'series_checks',
       'watch_history',
     ]);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 4);
+    expect(version.read<int>('user_version'), 5);
   });
 
   for (final (version, statements) in [
     (1, [_watchHistory]),
     (2, [_watchHistory, _favorites, _continueHidden]),
     (3, [_watchHistory, _favorites, _continueHidden, _downloadsV3]),
+    (4, [_watchHistory, _favorites, _continueHidden, ..._downloadsV4]),
   ]) {
     test(
       'schema $version upgrades to exactly what a fresh install has',
@@ -125,7 +141,7 @@ void main() {
         addTearDown(db.close);
         expect(await _shape(db), fresh);
         final v = await db.customSelect('PRAGMA user_version').getSingle();
-        expect(v.read<int>('user_version'), 4);
+        expect(v.read<int>('user_version'), 5);
       },
     );
   }

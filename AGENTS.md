@@ -16,6 +16,7 @@ The original Kotlin/Jetpack Compose Android app is at `../cinematy`. It is low-q
 - `docs/PACKAGING.md`: the desktop packaging plan (2026-11-24): where every file goes (XDG on Linux), and the Linux and Windows packages. **Read it before touching file locations or packaging.**
 - `docs/MEMORY.md`: the memory plan (2026-11-25): what the owner saw (memory not given back after a video closes), the targets, how to measure, and milestones M0–M3 as checkboxes. **Read it before changing caches, buffers, or how the player opens and closes.**
 - `docs/DESKTOP.md`: the desktop plan (2026-11-30): what the owner saw (no pointer cursor, ugly hover), the owner's decisions, the rules for hover, press, focus, cursors, row scrolling, shortcuts and the window, and milestones K0–K6 as checkboxes (K0–K2 done on Linux, K3 and K4 built, Windows checks deferred, next K5). **Read it before changing hover, clicks, scrolling, shortcuts or the window on Linux and Windows.**
+- `docs/WATCHED.md`: watched marks and the New episodes row (2026-12-08): how marks are dated so Play never jumps back, and when favorites are checked for new episodes. **Read it before changing the watch history, Continue watching or those checks.**
 - `docs/PLAN.md`: architecture, tech stack, feature list and build phases. Check which phase we're in before starting work, and tick items off in §4 as they're finished.
 
 ## Commands

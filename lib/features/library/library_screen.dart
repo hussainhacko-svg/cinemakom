@@ -10,6 +10,7 @@ import '../../app/widgets/paged_grid.dart';
 import '../../app/widgets/tab_page.dart';
 import '../../data/repositories/library_repository.dart';
 import 'library_providers.dart';
+import 'new_episodes_providers.dart';
 import 'widgets/continue_card.dart';
 
 enum _Shelf { continueWatching, favorites }
@@ -137,14 +138,20 @@ class _Favorites extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     final items = ref.watch(favoritesProvider).value;
     if (items == null) return const SizedBox.shrink();
     if (items.isEmpty) {
-      return _Empty(AppLocalizations.of(context).favoritesEmpty);
+      return _Empty(l10n.favoritesEmpty);
     }
+    final fresh = ref.watch(newEpisodesProvider);
     return CustomScrollView(
       slivers: [
-        PosterGridSliver(items: items, gutter: gutter),
+        PosterGridSliver(
+          items: items,
+          gutter: gutter,
+          noteOf: (item) => newEpisodesNote(l10n, fresh, item.id),
+        ),
         const SliverToBoxAdapter(child: SizedBox(height: MarqueeSpace.huge)),
       ],
     );

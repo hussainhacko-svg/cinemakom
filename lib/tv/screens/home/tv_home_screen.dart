@@ -12,6 +12,7 @@ import '../../../data/paging/media_sources.dart';
 import '../../../data/paging/paged_media.dart';
 import '../../../features/home/home_providers.dart';
 import '../../../features/library/library_providers.dart';
+import '../../../features/library/new_episodes_providers.dart';
 import '../../focus/tv_screen.dart';
 import '../../theme/tv_space.dart';
 import '../../tv_navigation.dart';
@@ -114,15 +115,43 @@ class TvHomeScreen extends ConsumerWidget {
               onPlay: (entry) => tvOpenPlayer(context, continueRequest(entry)),
             ),
           ),
+          const SliverToBoxAdapter(child: _NewEpisodes(order: 2)),
           SliverList.builder(
             itemCount: rows.length,
             itemBuilder: (_, i) => Padding(
               padding: const EdgeInsets.only(top: 18),
-              child: rows[i](2 + i),
+              child: rows[i](3 + i),
             ),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: TvSpace.safeV)),
         ],
+      ),
+    );
+  }
+}
+
+/// Favorite series that got episodes (docs/WATCHED.md §4). Opening one
+/// clears it. Hidden when empty.
+class _NewEpisodes extends ConsumerWidget {
+  const _NewEpisodes({required this.order});
+
+  final int order;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(newEpisodesCheckerProvider);
+    final items = ref.watch(newEpisodeSeriesProvider);
+    if (items.isEmpty) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
+    final fresh = ref.watch(newEpisodesProvider);
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: TvPosterRow(
+        order: order,
+        title: l10n.rowNewEpisodes,
+        items: items,
+        noteOf: (item) => newEpisodesNote(l10n, fresh, item.id),
+        onOpen: (item) => tvOpenTitle(context, item),
       ),
     );
   }

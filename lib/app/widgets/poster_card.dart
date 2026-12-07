@@ -18,10 +18,18 @@ const double posterTextHeight = 44;
 /// hover draws a `velvetStrong` ring and a `bulb` title (docs/DESKTOP.md §4).
 /// On desktop a right-click offers [titleMenu] (§5.7).
 class PosterCard extends ConsumerStatefulWidget {
-  const PosterCard({super.key, required this.item, required this.onTap});
+  const PosterCard({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.note,
+  });
 
   final MediaItem item;
   final VoidCallback onTap;
+
+  /// Shown in `bulb` instead of "year · genre" ("3 new episodes").
+  final String? note;
 
   /// The card's height for a given width.
   static double heightFor(double width) => width * 1.5 + posterTextHeight;
@@ -38,7 +46,8 @@ class _PosterCardState extends ConsumerState<PosterCard> {
     final text = MarqueeText.of(context);
     final item = widget.item;
     final title = context.titleOf(item);
-    final meta = context.cardMeta(item);
+    final note = widget.note;
+    final meta = note ?? context.cardMeta(item);
     final duration = stateDuration(context);
     return Pressable(
       onTap: widget.onTap,
@@ -87,7 +96,10 @@ class _PosterCardState extends ConsumerState<PosterCard> {
               meta,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: text.caption.copyWith(fontSize: 11),
+              style: text.caption.copyWith(
+                fontSize: 11,
+                color: note == null ? null : palette.bulb,
+              ),
             ),
           ],
         );

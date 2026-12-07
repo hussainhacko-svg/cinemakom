@@ -29,6 +29,7 @@ class MediaRow extends StatelessWidget {
     this.error,
     this.onRetry,
     this.onSeeAll,
+    this.noteOf,
   });
 
   final String title;
@@ -37,6 +38,9 @@ class MediaRow extends StatelessWidget {
   final Object? error;
   final VoidCallback? onRetry;
   final VoidCallback? onSeeAll;
+
+  /// A card's note, instead of its year and genre.
+  final String? Function(MediaItem item)? noteOf;
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +86,7 @@ class MediaRow extends StatelessWidget {
                   ? const _PosterPlaceholder()
                   : PosterCard(
                       item: items[i],
+                      note: noteOf?.call(items[i]),
                       onTap: () => openTitle(context, items[i]),
                     ),
             ),

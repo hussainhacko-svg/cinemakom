@@ -65,6 +65,24 @@ class ContinueHidden extends Table {
   Set<Column> get primaryKey => {titleId};
 }
 
+/// What is known about each favorite series' episodes, to tell when it gets
+/// a new one (docs/WATCHED.md §4). A favorite that is removed loses its row.
+@DataClassName('SeriesCheckRow')
+class SeriesChecks extends Table {
+  TextColumn get seriesId => text()();
+
+  /// JSON `[[season, episode], …]`.
+  TextColumn get known => text()();
+
+  /// The new ones among them, same format.
+  TextColumn get fresh => text()();
+  DateTimeColumn get checkedAt => dateTime()();
+  DateTimeColumn get foundAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {seriesId};
+}
+
 /// A downloaded (or downloading) movie or episode (PLAN.md Phase 6,
 /// docs/DOWNLOADS.md §5.3). The file's place is stored the way
 /// background_downloader names it: a base directory, a folder in it, and a
@@ -136,8 +154,10 @@ class Downloads extends Table {
 }
 
 /// The app's database: watch history, favorites, titles hidden from
-/// Continue watching, and downloads.
-@DriftDatabase(tables: [WatchHistory, Favorites, ContinueHidden, Downloads])
+/// Continue watching, downloads, and new-episode checks.
+@DriftDatabase(
+  tables: [WatchHistory, Favorites, ContinueHidden, Downloads, SeriesChecks],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(
@@ -154,8 +174,9 @@ class AppDatabase extends _$AppDatabase {
 
   /// 1: watch history (Phase 4). 2: favorites and hidden Continue titles.
   /// 3: downloads. 4: downloads reliability fields (DOWNLOADS.md §5.3).
+  /// 5: new-episode checks (WATCHED.md §4).
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -174,6 +195,7 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(downloads, downloads.updatedAt);
         await m.addColumn(downloads, downloads.contentUri);
       }
+      if (from < 5) await m.createTable(seriesChecks);
     },
   );
 }

@@ -22,7 +22,9 @@ import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../data/repositories/library_repository.dart';
 import '../downloads/download_actions.dart';
+import '../library/new_episodes_providers.dart';
 import '../library/widgets/favorite_button.dart';
+import '../library/widgets/watched_button.dart';
 import 'details_providers.dart';
 import 'play_target.dart';
 import 'title_menu.dart';
@@ -96,6 +98,7 @@ class DetailsScreen extends ConsumerWidget {
       );
     }
 
+    if (item.isSeries) ref.watch(seenEpisodesProvider(item.seriesId));
     return page(
       ListView(
         padding: const EdgeInsetsDirectional.only(bottom: MarqueeSpace.huge),
@@ -136,10 +139,25 @@ class DetailsScreen extends ConsumerWidget {
               initialSeason: args?.item.rootSeriesId != null
                   ? args?.item.season
                   : null,
-              trailing: (episode) =>
+              trailing: (episode) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  EpisodeWatchedButton(series: item, episode: episode),
                   EpisodeDownloadButton(series: item, episode: episode),
-              seasonAction: (season) =>
+                ],
+              ),
+              seasonAction: (season, shown) => Wrap(
+                spacing: MarqueeSpace.m,
+                runSpacing: MarqueeSpace.s,
+                children: [
                   SeasonDownloadButton(series: item, season: season),
+                  SeasonWatchedButton(
+                    series: item,
+                    season: season,
+                    shown: shown,
+                  ),
+                ],
+              ),
             ),
           if (record != null) CreditsRow(details: record, gutter: gutter),
           _MoreLikeThis(id: id),
@@ -218,6 +236,7 @@ class _Header extends ConsumerWidget {
         _PlayButton(item: item),
         FavoritePill(item: item),
         if (!item.isSeries) DownloadPill(item: item),
+        if (!item.isSeries) WatchedPill(item: item),
         if (trailer != null)
           OutlinedButton.icon(
             onPressed: () => _open(trailer),

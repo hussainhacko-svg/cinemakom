@@ -129,12 +129,16 @@ class PosterGridSliver extends StatelessWidget {
     required this.gutter,
     this.onBuild,
     this.onOpen,
+    this.noteOf,
   });
 
   final List<MediaItem> items;
   final double gutter;
   final void Function(int index)? onBuild;
   final ValueChanged<MediaItem>? onOpen;
+
+  /// A card's note, instead of its year and genre.
+  final String? Function(MediaItem item)? noteOf;
 
   @override
   Widget build(BuildContext context) => SliverPadding(
@@ -157,6 +161,7 @@ class PosterGridSliver extends StatelessWidget {
             onBuild?.call(i);
             return PosterCard(
               item: items[i],
+              note: noteOf?.call(items[i]),
               onTap: () {
                 onOpen?.call(items[i]);
                 openTitle(context, items[i]);

@@ -162,6 +162,7 @@ void main() {
       'Open',
       'Play',
       'Remove from favorites',
+      'Mark as watched',
       'Download',
     ]);
     await _choose(tester, 'Remove from favorites');
@@ -304,7 +305,13 @@ void main() {
     await _rightClickAt(tester, at);
     final menu = tester.getRect(_panel.first);
     expect(menu.topRight, at);
-    expect(_rows(tester), ['افتح', 'تشغيل', 'أزل من المفضلة', 'تنزيل']);
+    expect(_rows(tester), [
+      'افتح',
+      'تشغيل',
+      'أزل من المفضلة',
+      'وضع علامة تمت المشاهدة',
+      'تنزيل',
+    ]);
   }, variant: _desktop);
 
   testWidgets('the rows look like list rows: the hand, hover and press', (
@@ -462,7 +469,9 @@ void main() {
     expect(player.request.videoId, heroPlayRequest(item).videoId);
   }, variant: _desktop);
 
-  testWidgets('an episode row offers Play and Download', (tester) async {
+  testWidgets('an episode row offers Play, the watched marks and Download', (
+    tester,
+  ) async {
     await _app(tester);
     await _push(tester, '/home/title/4328');
     final row = find.text('Episode 1').first;
@@ -473,7 +482,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     await _rightClick(tester, row);
-    expect(_rows(tester), ['Play', 'Download']);
+    expect(_rows(tester), [
+      'Play',
+      'Mark as watched',
+      'Mark watched up to here',
+      'Download',
+    ]);
     await _choose(tester, 'Play');
     final player = tester.widget<PlayerScreen>(find.byType(PlayerScreen));
     expect(player.request.episode, isNotNull);

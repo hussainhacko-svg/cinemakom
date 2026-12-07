@@ -19,6 +19,8 @@ import '../../../data/repositories/library_repository.dart';
 import '../../../features/details/details_providers.dart';
 import '../../../features/details/episode_view.dart';
 import '../../../features/details/play_target.dart';
+import '../../../features/library/new_episodes_providers.dart';
+import '../../../features/library/watched_flow.dart';
 import '../../focus/tv_focusable.dart';
 import '../../focus/tv_screen.dart';
 import '../../focus/tv_zone.dart';
@@ -30,6 +32,7 @@ import '../../widgets/tv_downloads.dart';
 import '../../widgets/tv_focus_look.dart';
 import '../../widgets/tv_image.dart';
 import '../../widgets/tv_row.dart';
+import '../../widgets/tv_watched.dart';
 import 'tv_episodes.dart';
 
 /// Whether a link can open on this TV (a trailer needs the YouTube app):
@@ -95,6 +98,7 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
       );
     }
 
+    if (item.isSeries) ref.watch(seenEpisodesProvider(item.seriesId));
     final all = item.isSeries
         ? ref.watch(episodesProvider(item.seriesId)).value ?? const <Episode>[]
         : const <Episode>[];
@@ -112,6 +116,11 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
             season: _season,
             block: _block,
           );
+    // A mark doesn't move the panes to another season or block.
+    ref.listen(episodeMarksProvider, (_, _) {
+      _season = view?.season ?? _season;
+      _block = view?.block ?? _block;
+    });
 
     return TvScreen(
       order: 1,
@@ -154,6 +163,7 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
                 view: view,
                 watched: watched,
                 downloads: supportsDownloads,
+                marks: true,
                 onSelect: (season, block) {
                   if (season == view.season && block == view.block) return;
                   setState(() {
@@ -324,9 +334,10 @@ class _Actions extends ConsumerWidget {
                   : library.addFavorite(item);
             },
           ),
+          if (!item.isSeries) TvMovieWatchedButton(index: 3, item: item),
           if (canTrailer)
             TvButton(
-              index: 3,
+              index: 4,
               icon: Icons.smart_display_outlined,
               label: l10n.trailer,
               onSelect: () => launchUrl(

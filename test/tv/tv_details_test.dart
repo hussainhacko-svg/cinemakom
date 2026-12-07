@@ -7,6 +7,10 @@ import 'package:cinemakom/tv/tv_app.dart';
 import 'package:cinemakom/tv/tv_router.dart';
 
 import 'package:cinemakom/core/network/api_endpoints.dart';
+import 'package:cinemakom/core/platform/platform_info.dart';
+import 'package:cinemakom/data/models/media_item.dart';
+import 'package:cinemakom/data/models/playback_models.dart';
+import 'package:cinemakom/data/repositories/library_repository.dart';
 
 import '../fixture.dart';
 import '../helpers/app_harness.dart';
@@ -259,6 +263,78 @@ void main() {
     expect(tv.focused, person);
   });
 
+  testWidgets('Watched… marks up to an episode, and Undo takes it back', (
+    tester,
+  ) async {
+    final tv = await _pumpDetails(tester, episodes: _episodes(2, 4));
+    final library = ProviderScope.containerOf(
+      tester.element(find.byType(TvApp)),
+    ).read(libraryRepositoryProvider) as MemoryLibraryRepository;
+    await tv.down();
+    await tv.down(); // Season 2
+    await tv.right();
+    await tv.up();
+    await tv.right();
+    expect(tv.focused, 'Watched…');
+    await tv.ok();
+    expect(tv.focused, 'Mark season as watched');
+    await tv.down();
+    await tv.ok(); // up to…
+    await tv.down();
+    expect(tv.focused, startsWith('Episode 2'));
+    await tv.ok();
+    expect(library.rows.keys, {'1001', '1002', '1003', '1004', '2001', '2002'});
+    expect(find.text('6 episodes marked as watched'), findsOneWidget);
+    await tv.down();
+    expect(tv.focused, 'Undo');
+    await tv.ok();
+    expect(library.rows, isEmpty);
+    expect(tv.focused, 'Watched…');
+  });
+
+  testWidgets('Unwatching the season on screen keeps it and the focus', (
+    tester,
+  ) async {
+    final tv = await _pumpDetails(tester, episodes: _episodes(2, 4));
+    final library = ProviderScope.containerOf(
+      tester.element(find.byType(TvApp)),
+    ).read(libraryRepositoryProvider);
+    await library.markWatched(
+      const MediaItem(id: '4328', kind: VideoKind.series),
+      episodes: [
+        Episode(id: '1001', season: 1, episode: 1),
+        Episode(id: '2001', season: 2, episode: 1),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tv.down();
+    await tv.right();
+    await tv.up();
+    expect(tv.focused, 'Download season 2');
+    await tv.right();
+    await tv.ok();
+    await tv.press(LogicalKeyboardKey.arrowDown, times: 3);
+    expect(tv.focused, 'Mark season as unwatched');
+    await tv.ok();
+    await tv.ok();
+    expect(tv.focused, 'Watched…');
+    await tv.left();
+    expect(tv.focused, 'Download season 2');
+  });
+
+  testWidgets('Apple TV, without downloads, has Watched… too', (tester) async {
+    debugIsAppleTvOverride = true;
+    addTearDown(() => debugIsAppleTvOverride = null);
+    final tv = await _pumpDetails(tester, episodes: _episodes(1, 3));
+    await tv.down();
+    await tv.right();
+    expect(tv.focused, startsWith('Episode 1'));
+    await tv.up();
+    expect(tv.focused, 'Watched…');
+    await tv.down();
+    expect(tv.focused, startsWith('Episode 1'));
+  });
+
   testWidgets('No traps on a series page', (tester) async {
     final reached = await expectNoTraps(
       tester,
@@ -266,7 +342,7 @@ void main() {
       leftScreen: () => _exits.isNotEmpty,
       backChecks: 10,
     );
-    expect(reached, containsAll(['Play', 'Season 2']));
+    expect(reached, containsAll(['Play', 'Season 2', 'Watched…']));
     expect(reached.where((l) => l.startsWith('Download season ')), isNotEmpty);
   });
 
@@ -277,6 +353,6 @@ void main() {
       leftScreen: () => _exits.isNotEmpty,
       backChecks: 8,
     );
-    expect(reached, containsAll(['Play', 'Download']));
+    expect(reached, containsAll(['Play', 'Download', 'Mark as watched']));
   });
 }

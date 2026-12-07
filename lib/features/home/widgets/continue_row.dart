@@ -5,11 +5,11 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/widgets/row_scroller.dart';
 import '../../../app/widgets/section_header.dart';
-import '../../library/library_providers.dart';
+import '../../library/new_episodes_providers.dart';
 import '../../library/widgets/continue_card.dart';
 
 /// Home's Continue watching row (DESIGN.md §5 continue cards): the same
-/// list as the Library's ([continueEntriesProvider]). A tap plays where it
+/// list as the Library's, less the New episodes row ([homeContinueProvider]). A tap plays where it
 /// was left, or the next episode. Hidden when empty.
 class ContinueRow extends ConsumerWidget {
   const ContinueRow({super.key});
@@ -19,7 +19,7 @@ class ContinueRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final items = ref.watch(continueEntriesProvider).value ?? const [];
+    final items = ref.watch(homeContinueProvider);
     if (items.isEmpty) return const SizedBox.shrink();
     final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
     return Padding(

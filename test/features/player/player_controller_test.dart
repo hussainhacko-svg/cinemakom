@@ -703,6 +703,34 @@ void main() {
     });
   });
 
+  test('a short look at a watched video does not un-watch it', () {
+    fakeAsync((async) {
+      final library = MemoryLibraryRepository([
+        WatchProgress(
+          videoId: '7',
+          position: const Duration(minutes: 100),
+          duration: const Duration(minutes: 100),
+          updatedAt: DateTime(2026, 11, 19),
+          title: const LocalizedText(en: 'Movie'),
+        ),
+      ]);
+      final env = start(async, library: library);
+      env.engine.emitReady(
+        duration: const Duration(minutes: 100),
+        at: const Duration(seconds: 12),
+      );
+      env.controller.pause();
+      env.flush(const Duration(seconds: 10));
+      expect(library.rows['7']!.isFinished, isTrue);
+
+      env.engine.emitPosition(const Duration(seconds: 40));
+      env.controller.saveProgress();
+      env.flush();
+      expect(library.rows['7']!.position, const Duration(seconds: 40));
+      expect(library.rows['7']!.isFinished, isFalse);
+    });
+  });
+
   test('an episode is saved with its series, season and number', () {
     fakeAsync((async) {
       const series = PlaybackRequest(

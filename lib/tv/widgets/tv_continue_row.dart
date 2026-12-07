@@ -6,6 +6,7 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/media_text.dart';
 import '../../features/library/library_providers.dart';
+import '../../features/library/new_episodes_providers.dart';
 import '../focus/tv_focusable.dart';
 import '../focus/tv_zone.dart';
 import '../theme/tv_space.dart';
@@ -16,7 +17,7 @@ import 'tv_poster_card.dart';
 import 'tv_row.dart';
 
 /// Home's Continue watching row (the TV Home design), zone [order]: the
-/// same list as the Library's. OK plays where it was left, or the next
+/// same list as the Library's, less the New episodes row. OK plays where it was left, or the next
 /// episode. Hidden when empty. Removing one is in the Library (docs/TV.md
 /// §7.5), so every action stays a visible control (R6).
 ///
@@ -38,7 +39,7 @@ class TvContinueRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref.watch(continueEntriesProvider).value ?? const [];
+    final entries = ref.watch(homeContinueProvider);
     if (entries.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     // The title is inside the zone, so the page scrolls it, not the cards,

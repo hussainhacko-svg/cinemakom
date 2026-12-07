@@ -13,6 +13,7 @@ import '../../../app/widgets/media_text.dart';
 import '../../../app/widgets/row_scroller.dart';
 import '../../../app/widgets/section_header.dart';
 import '../../../data/models/playback_models.dart';
+import '../../library/watched_flow.dart';
 import '../details_providers.dart';
 import '../episode_view.dart';
 
@@ -62,9 +63,10 @@ class EpisodeList extends ConsumerStatefulWidget {
   /// docs/DESKTOP.md §5.7).
   final List<ContextMenuItem> Function(Episode episode)? menu;
 
-  /// Shown above the rows, for the season on screen (Details: Download
-  /// season).
-  final Widget Function(List<Episode> season)? seasonAction;
+  /// Shown above the rows, for the season on screen and the block of it
+  /// that is listed (Details: Download season and Watched…).
+  final Widget Function(List<Episode> season, List<Episode> shown)?
+  seasonAction;
 
   @override
   ConsumerState<EpisodeList> createState() => _EpisodeListState();
@@ -76,8 +78,15 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
   /// The picked block of the season; `null` follows the anchor episode.
   int? _block;
 
+  EpisodeView? _view;
+
   @override
   Widget build(BuildContext context) {
+    // A mark doesn't move the list to another season or block.
+    ref.listen(episodeMarksProvider, (_, _) {
+      _season = _view?.season ?? _season;
+      _block = _view?.block ?? _block;
+    });
     final l10n = AppLocalizations.of(context);
     final gutter = widget.gutter;
     final episodes = ref.watch(episodesProvider(widget.seriesId));
@@ -108,6 +117,7 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
         season: _season,
         block: _block,
       );
+      _view = view;
       final seasons = view.seasons;
       final season = view.season;
       final blocks = view.blocks;
@@ -180,7 +190,7 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
             const SizedBox(height: MarqueeSpace.m),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: action(view.inSeason),
+              child: action(view.inSeason, shown),
             ),
           ],
           const SizedBox(height: MarqueeSpace.m),
@@ -396,10 +406,13 @@ class _EpisodeRow extends StatelessWidget {
                   ),
                 ),
                 if (current)
+                  Icon(Icons.play_arrow, size: 22, color: context.palette.bulb),
+                if (trailing == null && finished && !current)
                   Icon(
-                    Icons.play_arrow,
-                    size: 22,
+                    Icons.check_circle_rounded,
+                    size: 20,
                     color: context.palette.bulb,
+                    semanticLabel: l10n.watched,
                   ),
                 ?trailing,
               ],

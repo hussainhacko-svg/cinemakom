@@ -181,6 +181,7 @@ Every error message goes in the ARB files.
 - *Built (M6):* `PlayerState.intro` (the range under the playhead) and `introPinned` change only when the playhead enters or leaves a range, so the button costs nothing per tick. A range is pinned once per load: seeking back into it shows the button with the controls only. The Up next card wins if both would show.
 
 ### 7.6 Resume and history (drift)
+- **A watched video opened again** stays watched until 30 s into the new viewing (WATCHED.md §3).
 - **Table `watch_history`:**
   - `videoId` (primary key: the movie or episode ID)
   - `seriesId` (null for movies), `season`, `episode`

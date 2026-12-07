@@ -51,6 +51,7 @@ class TvPosterRow extends StatelessWidget {
     this.loading = false,
     this.error,
     this.onRetry,
+    this.noteOf,
   });
 
   final int order;
@@ -61,6 +62,9 @@ class TvPosterRow extends StatelessWidget {
   final bool loading;
   final Object? error;
   final VoidCallback? onRetry;
+
+  /// A card's note, instead of its year and genre.
+  final String? Function(MediaItem item)? noteOf;
 
   static const double height =
       TvPoster.growRoom + TvPoster.cardHeight + TvSpace.safeV / 3;
@@ -120,6 +124,7 @@ class TvPosterRow extends StatelessWidget {
                 ? TvPosterCard(
                     index: i,
                     item: items[i],
+                    note: noteOf?.call(items[i]),
                     onSelect: () => onOpen(items[i]),
                   )
                 : TvSeeAllCard(index: i, onSelect: onSeeAll!);

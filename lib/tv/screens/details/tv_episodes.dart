@@ -20,6 +20,7 @@ import '../../widgets/tv_button.dart';
 import '../../widgets/tv_downloads.dart';
 import '../../widgets/tv_focus_look.dart';
 import '../../widgets/tv_row.dart';
+import '../../widgets/tv_watched.dart';
 
 /// Room beside each pane's list for a focus ring, which the list clips.
 const double _ringRoom = 8;
@@ -57,6 +58,7 @@ class TvEpisodes extends StatelessWidget {
     this.onPlay,
     this.currentId,
     this.downloads = true,
+    this.marks = false,
     this.initial = false,
     this.heading = true,
     this.height = defaultHeight,
@@ -79,6 +81,9 @@ class TvEpisodes extends StatelessWidget {
 
   /// Download season and each episode's download button.
   final bool downloads;
+
+  /// "Watched…" above the episodes, beside Download season (Details).
+  final bool marks;
 
   /// Focus starts on the episodes (at the anchor): the player's panel.
   final bool initial;
@@ -117,6 +122,10 @@ class TvEpisodes extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final entries = _entries();
+    // Row 0 is Download season and Watched…; episode i is row i + header,
+    // its play cell then (with downloads) its button.
+    final header = downloads || marks ? 1 : 0;
+    final columns = downloads ? 2 : 1;
     var selected = entries.indexWhere(
       (e) => e.season == view.season && e.block == view.block,
     );
@@ -182,19 +191,15 @@ class TvEpisodes extends StatelessWidget {
               // A new season or block starts on its anchor episode.
               key: ValueKey((view.season, view.block)),
               order: 1,
-              columns: downloads ? 2 : 1,
+              columns: columns,
               initial: initial,
-              // With downloads, row 0 is Download season and episode i
-              // is row i + 1, its play cell then its button.
-              initialIndex: downloads
-                  ? (anchorAt < 0 ? 0 : anchorAt) * 2 + 2
-                  : (anchorAt < 0 ? 0 : anchorAt),
+              initialIndex: ((anchorAt < 0 ? 0 : anchorAt) + header) * columns,
               pageWhole: true,
               keyline: 0,
               child: ListView.separated(
                 padding: EdgeInsetsDirectional.fromSTEB(_ringRoom, 8, outer, 8),
                 scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-                itemCount: shown.length + (downloads ? 1 : 0),
+                itemCount: shown.length + header,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, row) {
                   void play(Episode e) => onPlay != null
@@ -203,27 +208,38 @@ class TvEpisodes extends StatelessWidget {
                           context,
                           PlaybackRequest(item: series, episode: e),
                         );
+                  if (row < header) {
+                    return Wrap(
+                      spacing: 14,
+                      children: [
+                        if (downloads)
+                          _SeasonDownload(
+                            series: series,
+                            season: view.season,
+                            episodes: view.inSeason,
+                          ),
+                        if (marks)
+                          TvWatchedButton(
+                            index: downloads ? 1 : 0,
+                            series: series,
+                            all: all,
+                            season: view.inSeason,
+                            shown: shown,
+                          ),
+                      ],
+                    );
+                  }
+                  final i = row - header;
                   if (!downloads) {
                     return _EpisodeCell(
                       index: row,
-                      episode: shown[row],
-                      progress: watched[shown[row].id],
+                      episode: shown[i],
+                      progress: watched[shown[i].id],
                       numeralWidth: 18.0 * digits + 16,
-                      playing: shown[row].id == currentId,
-                      onSelect: () => play(shown[row]),
+                      playing: shown[i].id == currentId,
+                      onSelect: () => play(shown[i]),
                     );
                   }
-                  if (row == 0) {
-                    return Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: _SeasonDownload(
-                        series: series,
-                        season: view.season,
-                        episodes: view.inSeason,
-                      ),
-                    );
-                  }
-                  final i = row - 1;
                   return Row(
                     children: [
                       Expanded(

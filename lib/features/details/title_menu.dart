@@ -14,6 +14,8 @@ import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
+import '../library/watched_flow.dart';
+import '../library/widgets/watched_button.dart';
 import 'play_target.dart';
 
 /// A poster's or the hero's right-click menu on desktop (docs/DESKTOP.md
@@ -34,8 +36,12 @@ Future<List<ContextMenuItem>> titleMenu(
   final l10n = AppLocalizations.of(context);
   final library = ref.read(libraryRepositoryProvider);
   bool saved;
+  var watched = false;
   try {
     saved = await library.watchIsFavorite(item.seriesId).first;
+    if (!item.isSeries) {
+      watched = (await library.progress(item.id))?.isFinished ?? false;
+    }
   } on Object catch (e) {
     logEvent('menu', "can't read the favorite: $e");
     saved = false;
@@ -57,6 +63,10 @@ Future<List<ContextMenuItem>> titleMenu(
           ? library.removeFavorite(item.seriesId)
           : library.addFavorite(item),
     ),
+    if (!item.isSeries)
+      ContextMenuItem(watched ? l10n.markUnwatched : l10n.markWatched, () {
+        if (context.mounted) markMovie(context, ref, item, watched: !watched);
+      }),
     if (!item.isSeries)
       ContextMenuItem(
         downloadStateLabel(
@@ -114,8 +124,9 @@ Future<void> playTitle(
   );
 }
 
-/// An episode row's right-click menu (docs/DESKTOP.md §5.7): Play and
-/// Download (or what its download is doing).
+/// An episode row's right-click menu (docs/DESKTOP.md §5.7): Play, the
+/// watched marks (docs/WATCHED.md) and Download (or what its download is
+/// doing).
 List<ContextMenuItem> episodeMenu(
   BuildContext context,
   WidgetRef ref, {
@@ -125,8 +136,19 @@ List<ContextMenuItem> episodeMenu(
 }) {
   final l10n = AppLocalizations.of(context);
   final d = ref.read(downloadOfProvider(episode.id));
+  final watched = isWatched(
+    ref.read(seriesProgressProvider(series.seriesId)).value ?? const {},
+    episode,
+  );
   return [
     ContextMenuItem(l10n.play, onPlay),
+    ContextMenuItem(watched ? l10n.markUnwatched : l10n.markWatched, () {
+      if (!context.mounted) return;
+      markEpisodes(context, ref, series, [episode], watched: !watched);
+    }),
+    ContextMenuItem(l10n.markWatchedUpToHere, () {
+      if (context.mounted) markUpTo(context, ref, series, episode);
+    }),
     ContextMenuItem(
       downloadStateLabel(
         context,

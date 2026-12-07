@@ -6,6 +6,7 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../data/repositories/library_repository.dart';
 import '../../../features/library/library_providers.dart';
+import '../../../features/library/new_episodes_providers.dart';
 import '../../focus/tv_screen.dart';
 import '../../focus/tv_zone.dart';
 import '../../theme/tv_space.dart';
@@ -184,6 +185,7 @@ class _Favorites extends ConsumerWidget {
     if (items.isEmpty) {
       return SliverToBoxAdapter(child: TvEmpty(l10n.tvFavoritesEmpty));
     }
+    final fresh = ref.watch(newEpisodesProvider);
     return SliverPadding(
       padding: const EdgeInsetsDirectional.fromSTEB(
         TvSpace.safeH,
@@ -207,6 +209,7 @@ class _Favorites extends ConsumerWidget {
             child: TvPosterCard(
               index: i,
               item: items[i],
+              note: newEpisodesNote(l10n, fresh, items[i].id),
               onSelect: () => tvOpenTitle(context, items[i]),
             ),
           ),

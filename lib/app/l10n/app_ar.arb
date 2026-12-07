@@ -262,5 +262,21 @@
   "bugReportAttachLog": "إن أمكن، شارك سجل النشاط أيضًا (الإعدادات ← المساعدة ← سجل النشاط).",
   "settingsTheme": "المظهر",
   "themeMarquee": "ماركيه (ذهبي)",
-  "themeBordeaux": "بوردو (أحمر)"
+  "themeBordeaux": "بوردو (أحمر)",
+  "watched": "تمت المشاهدة",
+  "watchedMenu": "المشاهدة…",
+  "markWatched": "وضع علامة تمت المشاهدة",
+  "markUnwatched": "إزالة علامة المشاهدة",
+  "markSeasonWatched": "الموسم كله تمت مشاهدته",
+  "markSeasonUnwatched": "إزالة علامة المشاهدة عن الموسم",
+  "markWatchedUpTo": "تمت المشاهدة حتى الحلقة…",
+  "markWatchedUpToHere": "تمت المشاهدة حتى هنا",
+  "markedWatched": "تم وضع علامة المشاهدة",
+  "markedUnwatched": "تمت إزالة علامة المشاهدة",
+  "episodesMarkedWatched": "{count, plural, =0{تمت مشاهدتها من قبل} =1{تم وضع علامة المشاهدة على الحلقة} =2{تم وضع علامة المشاهدة على حلقتين} few{تم وضع علامة المشاهدة على {count} حلقات} other{تم وضع علامة المشاهدة على {count} حلقة}}",
+  "episodesMarkedUnwatched": "{count, plural, =0{لا توجد علامة مشاهدة} =1{تمت إزالة علامة المشاهدة عن الحلقة} =2{تمت إزالة علامة المشاهدة عن حلقتين} few{تمت إزالة علامة المشاهدة عن {count} حلقات} other{تمت إزالة علامة المشاهدة عن {count} حلقة}}",
+  "undo": "تراجع",
+  "rowNewEpisodes": "حلقات جديدة",
+  "newEpisodeCount": "{count, plural, =1{حلقة جديدة} =2{حلقتان جديدتان} few{{count} حلقات جديدة} other{{count} حلقة جديدة}}",
+  "markOneEpisode": "حلقة واحدة…"
 }

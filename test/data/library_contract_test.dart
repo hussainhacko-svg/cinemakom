@@ -7,8 +7,11 @@ import 'package:cinemakom/core/network/api_endpoints.dart' show VideoKind;
 import 'package:cinemakom/core/storage/database.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
+import 'package:cinemakom/data/models/playback_models.dart';
+import 'package:cinemakom/data/models/series_check.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
+import 'package:cinemakom/features/details/play_target.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -264,6 +267,212 @@ void _contract(String name, LibraryRepository Function() make) {
         await repo.removeFavorite('a');
         expect(await repo.watchFavorites().first, isEmpty);
         expect(await repo.watchIsFavorite('a').first, isFalse);
+      });
+    });
+
+    group('watched marks', () {
+      const series = MediaItem(
+        id: 's1',
+        title: LocalizedText(en: 'Series'),
+        kind: VideoKind.series,
+      );
+      // Two seasons of five: s1e1 … s2e5.
+      final all = [
+        for (final s in [1, 2])
+          for (var n = 1; n <= 5; n++)
+            Episode(id: 's${s}e$n', season: s, episode: n, duration: _min * 22),
+      ];
+      Episode ep(String id) => all.firstWhere((e) => e.id == id);
+      Future<String> next() async {
+        final watched = await repo.watchSeries('s1').first;
+        return playTarget(
+          series,
+          watched: watched,
+          episodes: all,
+        ).request.videoId;
+      }
+
+      Future<void> watching(String id, {bool done = false}) => repo.save(
+        _episode(
+          id,
+          's1',
+          season: ep(id).season,
+          episode: ep(id).episode,
+          position: done ? _min * 22 : _min * 5,
+        ),
+      );
+      Future<Set<String>> finished() async => {
+        for (final p in (await repo.watchSeries('s1').first).values)
+          if (p.isFinished) p.videoId,
+      };
+
+      test('the next episode is offered after the one marked', () async {
+        await repo.markWatched(series, episodes: [ep('s1e3')]);
+        expect(await next(), 's1e4');
+        final row = (await repo.watchContinue().first).single;
+        expect((row.videoId, row.isFinished), ('s1e3', true));
+        expect(row.title.en, 'Series');
+      });
+
+      test('a mark behind the current episode moves nothing', () async {
+        await watching('s2e2');
+        await repo.markWatched(series, episodes: [ep('s1e2')]);
+        await repo.markWatched(series, episodes: all.sublist(0, 5));
+        expect(await next(), 's2e2');
+        expect((await repo.watchContinue().first).single.videoId, 's2e2');
+        expect((await finished()).length, 5);
+      });
+
+      test('marking the current episode, or past it, moves on', () async {
+        await watching('s1e2');
+        await repo.markWatched(series, episodes: [ep('s1e2')]);
+        expect(await next(), 's1e3');
+        await repo.markWatched(series, episodes: all.sublist(0, 7));
+        expect(await next(), 's2e3');
+      });
+
+      test('filling the gaps before a finished newest episode', () async {
+        await watching('s1e4', done: true);
+        await repo.markWatched(series, episodes: all.sublist(0, 4));
+        expect(await next(), 's1e5');
+        expect((await finished()).length, 4);
+      });
+
+      test('rewatching an early one, then marking the season, goes on '
+          'after the season', () async {
+        await repo.markWatched(series, episodes: all.sublist(0, 5));
+        final later = DateTime.now().add(const Duration(minutes: 1));
+        final old = (await repo.progress('s1e1'))!;
+        await repo.save(
+          WatchProgress(
+            videoId: old.videoId,
+            seriesId: 's1',
+            season: 1,
+            episode: 1,
+            position: _min * 5,
+            duration: _min * 22,
+            updatedAt: later,
+            title: old.title,
+          ),
+        );
+        expect(await next(), 's1e1');
+        await repo.markWatched(series, episodes: all.sublist(0, 5));
+        expect(await next(), 's2e1');
+      });
+
+      test('unwatching the newest goes back to it', () async {
+        await repo.markWatched(series, episodes: all.sublist(0, 3));
+        await repo.markUnwatched('s1', ['s1e3']);
+        expect(await next(), 's1e3');
+        await repo.markUnwatched('s1', [for (final e in all) e.id]);
+        expect(await repo.watchSeries('s1').first, isEmpty);
+        expect(await repo.watchContinue().first, isEmpty);
+      });
+
+      test('a movie leaves Continue watching, and Undo brings it back '
+          'where it was', () async {
+        await repo.save(_movie('m'));
+        const movie = MediaItem(id: 'm', kind: VideoKind.movies);
+        final change = await repo.markWatched(movie);
+        expect(await repo.watchContinue().first, isEmpty);
+        expect((await repo.progress('m'))!.isFinished, isTrue);
+        await repo.restore(change);
+        final back = (await repo.watchContinue().first).single;
+        expect((back.position, back.isFinished), (_min * 10, false));
+      });
+
+      test('a movie of unknown length can be marked', () async {
+        await repo.markWatched(
+          const MediaItem(id: 'x', kind: VideoKind.movies),
+        );
+        expect((await repo.progress('x'))!.isFinished, isTrue);
+        expect(
+          (await repo.markWatched(
+            const MediaItem(id: 'x', kind: VideoKind.movies),
+          )).isEmpty,
+          isTrue,
+        );
+      });
+
+      test('Undo of a bulk mark restores every row', () async {
+        await watching('s1e2');
+        final change = await repo.markWatched(series, episodes: all);
+        expect((await finished()).length, 10);
+        await repo.restore(change);
+        expect((await repo.watchSeries('s1').first).keys, ['s1e2']);
+        expect(await next(), 's1e2');
+        final gone = await repo.markUnwatched('s1', ['s1e2']);
+        await repo.restore(gone);
+        expect((await repo.progress('s1e2'))!.position, _min * 5);
+      });
+
+      test('a mark does not bring back a hidden title', () async {
+        await watching('s1e1');
+        await repo.hideFromContinue('s1');
+        await repo.markWatched(series, episodes: all.sublist(0, 6));
+        expect(await repo.watchContinue().first, isEmpty);
+      });
+
+      test('1,100 episodes at once', () async {
+        final long = [
+          for (var n = 1; n <= 1100; n++)
+            Episode(id: 'op$n', season: 1, episode: n),
+        ];
+        await repo.markWatched(series, episodes: long.sublist(0, 1099));
+        final watched = await repo.watchSeries('s1').first;
+        expect(watched.length, 1099);
+        expect(
+          playTarget(series, watched: watched, episodes: long).request.videoId,
+          'op1100',
+        );
+      });
+    });
+
+    group('new-episode checks', () {
+      const series = MediaItem(id: 's1', kind: VideoKind.series);
+      Future<SeriesCheck?> check() async =>
+          (await repo.watchSeriesChecks().first)['s1'];
+
+      test('only favorites; the first answer is not news', () async {
+        expect(await repo.recordEpisodes('s1', {(1, 1)}), isFalse);
+        expect(await check(), isNull);
+        await repo.addFavorite(series);
+        expect(await repo.recordEpisodes('s1', {(1, 1), (1, 2)}), isFalse);
+        expect((await check())!.fresh, isEmpty);
+        expect(await repo.recordEpisodes('s1', {(1, 1), (1, 2), (1, 3)}), true);
+        final c = (await check())!;
+        expect(c.fresh, {(1, 3)});
+        expect(c.foundAt, isNotNull);
+        expect(await repo.recordEpisodes('s1', {(1, 3)}), isFalse);
+      });
+
+      test('an empty or short answer never makes old episodes new', () async {
+        await repo.addFavorite(series);
+        await repo.recordEpisodes('s1', const {});
+        await repo.recordEpisodes('s1', {(1, 1), (1, 2)});
+        await repo.recordEpisodes('s1', {(1, 1)});
+        await repo.recordEpisodes('s1', const {});
+        expect(await repo.recordEpisodes('s1', {(1, 1), (1, 2)}), isFalse);
+        expect((await check())!.fresh, isEmpty);
+      });
+
+      test('seeing the list clears it, with what it showed', () async {
+        await repo.addFavorite(series);
+        await repo.recordEpisodes('s1', {(1, 1)});
+        await repo.recordEpisodes('s1', {(1, 1), (1, 2)});
+        await repo.seenEpisodes('s1', {(1, 1), (1, 2), (1, 3)});
+        expect((await check())!.fresh, isEmpty);
+        expect(await repo.recordEpisodes('s1', {(1, 3)}), isFalse);
+      });
+
+      test('adding a favorite again keeps its check; removing it '
+          'forgets it', () async {
+        await repo.addFavorite(series);
+        await repo.recordEpisodes('s1', {(1, 1)});
+        await repo.addFavorite(series);
+        expect(await check(), isNotNull);
+        await repo.removeFavorite('s1');
+        expect(await check(), isNull);
       });
     });
 

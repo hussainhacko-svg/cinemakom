@@ -39,6 +39,7 @@ class TvPosterCard extends StatelessWidget {
     required this.item,
     required this.onSelect,
     this.onFocus,
+    this.note,
   });
 
   final int index;
@@ -46,14 +47,18 @@ class TvPosterCard extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback? onFocus;
 
+  /// Shown in `bulb` instead of "2023 · Drama" ("3 new episodes").
+  final String? note;
+
   @override
   Widget build(BuildContext context) {
     final text = MarqueeTvText.of(context);
     final title = context.titleOf(item);
-    final meta = context.cardMeta(item);
+    final note = this.note;
+    final meta = note ?? context.cardMeta(item);
     return TvFocusable(
       index: index,
-      label: title,
+      label: note == null ? title : '$title, $note',
       onSelect: onSelect,
       onFocus: onFocus,
       builder: (context, focused) => SizedBox(
@@ -95,7 +100,9 @@ class TvPosterCard extends StatelessWidget {
                 meta,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: text.caption,
+                style: note == null
+                    ? text.caption
+                    : text.caption.copyWith(color: context.palette.bulb),
               ),
           ],
         ),

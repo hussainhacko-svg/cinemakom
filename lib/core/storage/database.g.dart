@@ -3064,6 +3064,374 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
   }
 }
 
+class $SeriesChecksTable extends SeriesChecks
+    with TableInfo<$SeriesChecksTable, SeriesCheckRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SeriesChecksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _seriesIdMeta = const VerificationMeta(
+    'seriesId',
+  );
+  @override
+  late final GeneratedColumn<String> seriesId = GeneratedColumn<String>(
+    'series_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _knownMeta = const VerificationMeta('known');
+  @override
+  late final GeneratedColumn<String> known = GeneratedColumn<String>(
+    'known',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _freshMeta = const VerificationMeta('fresh');
+  @override
+  late final GeneratedColumn<String> fresh = GeneratedColumn<String>(
+    'fresh',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _checkedAtMeta = const VerificationMeta(
+    'checkedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> checkedAt = GeneratedColumn<DateTime>(
+    'checked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _foundAtMeta = const VerificationMeta(
+    'foundAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> foundAt = GeneratedColumn<DateTime>(
+    'found_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    seriesId,
+    known,
+    fresh,
+    checkedAt,
+    foundAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'series_checks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SeriesCheckRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('series_id')) {
+      context.handle(
+        _seriesIdMeta,
+        seriesId.isAcceptableOrUnknown(data['series_id']!, _seriesIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_seriesIdMeta);
+    }
+    if (data.containsKey('known')) {
+      context.handle(
+        _knownMeta,
+        known.isAcceptableOrUnknown(data['known']!, _knownMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_knownMeta);
+    }
+    if (data.containsKey('fresh')) {
+      context.handle(
+        _freshMeta,
+        fresh.isAcceptableOrUnknown(data['fresh']!, _freshMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_freshMeta);
+    }
+    if (data.containsKey('checked_at')) {
+      context.handle(
+        _checkedAtMeta,
+        checkedAt.isAcceptableOrUnknown(data['checked_at']!, _checkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_checkedAtMeta);
+    }
+    if (data.containsKey('found_at')) {
+      context.handle(
+        _foundAtMeta,
+        foundAt.isAcceptableOrUnknown(data['found_at']!, _foundAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {seriesId};
+  @override
+  SeriesCheckRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SeriesCheckRow(
+      seriesId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}series_id'],
+      )!,
+      known: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}known'],
+      )!,
+      fresh: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fresh'],
+      )!,
+      checkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}checked_at'],
+      )!,
+      foundAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}found_at'],
+      ),
+    );
+  }
+
+  @override
+  $SeriesChecksTable createAlias(String alias) {
+    return $SeriesChecksTable(attachedDatabase, alias);
+  }
+}
+
+class SeriesCheckRow extends DataClass implements Insertable<SeriesCheckRow> {
+  final String seriesId;
+
+  /// JSON `[[season, episode], …]`.
+  final String known;
+
+  /// The new ones among them, same format.
+  final String fresh;
+  final DateTime checkedAt;
+  final DateTime? foundAt;
+  const SeriesCheckRow({
+    required this.seriesId,
+    required this.known,
+    required this.fresh,
+    required this.checkedAt,
+    this.foundAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['series_id'] = Variable<String>(seriesId);
+    map['known'] = Variable<String>(known);
+    map['fresh'] = Variable<String>(fresh);
+    map['checked_at'] = Variable<DateTime>(checkedAt);
+    if (!nullToAbsent || foundAt != null) {
+      map['found_at'] = Variable<DateTime>(foundAt);
+    }
+    return map;
+  }
+
+  SeriesChecksCompanion toCompanion(bool nullToAbsent) {
+    return SeriesChecksCompanion(
+      seriesId: Value(seriesId),
+      known: Value(known),
+      fresh: Value(fresh),
+      checkedAt: Value(checkedAt),
+      foundAt: foundAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(foundAt),
+    );
+  }
+
+  factory SeriesCheckRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SeriesCheckRow(
+      seriesId: serializer.fromJson<String>(json['seriesId']),
+      known: serializer.fromJson<String>(json['known']),
+      fresh: serializer.fromJson<String>(json['fresh']),
+      checkedAt: serializer.fromJson<DateTime>(json['checkedAt']),
+      foundAt: serializer.fromJson<DateTime?>(json['foundAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'seriesId': serializer.toJson<String>(seriesId),
+      'known': serializer.toJson<String>(known),
+      'fresh': serializer.toJson<String>(fresh),
+      'checkedAt': serializer.toJson<DateTime>(checkedAt),
+      'foundAt': serializer.toJson<DateTime?>(foundAt),
+    };
+  }
+
+  SeriesCheckRow copyWith({
+    String? seriesId,
+    String? known,
+    String? fresh,
+    DateTime? checkedAt,
+    Value<DateTime?> foundAt = const Value.absent(),
+  }) => SeriesCheckRow(
+    seriesId: seriesId ?? this.seriesId,
+    known: known ?? this.known,
+    fresh: fresh ?? this.fresh,
+    checkedAt: checkedAt ?? this.checkedAt,
+    foundAt: foundAt.present ? foundAt.value : this.foundAt,
+  );
+  SeriesCheckRow copyWithCompanion(SeriesChecksCompanion data) {
+    return SeriesCheckRow(
+      seriesId: data.seriesId.present ? data.seriesId.value : this.seriesId,
+      known: data.known.present ? data.known.value : this.known,
+      fresh: data.fresh.present ? data.fresh.value : this.fresh,
+      checkedAt: data.checkedAt.present ? data.checkedAt.value : this.checkedAt,
+      foundAt: data.foundAt.present ? data.foundAt.value : this.foundAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SeriesCheckRow(')
+          ..write('seriesId: $seriesId, ')
+          ..write('known: $known, ')
+          ..write('fresh: $fresh, ')
+          ..write('checkedAt: $checkedAt, ')
+          ..write('foundAt: $foundAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(seriesId, known, fresh, checkedAt, foundAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SeriesCheckRow &&
+          other.seriesId == this.seriesId &&
+          other.known == this.known &&
+          other.fresh == this.fresh &&
+          other.checkedAt == this.checkedAt &&
+          other.foundAt == this.foundAt);
+}
+
+class SeriesChecksCompanion extends UpdateCompanion<SeriesCheckRow> {
+  final Value<String> seriesId;
+  final Value<String> known;
+  final Value<String> fresh;
+  final Value<DateTime> checkedAt;
+  final Value<DateTime?> foundAt;
+  final Value<int> rowid;
+  const SeriesChecksCompanion({
+    this.seriesId = const Value.absent(),
+    this.known = const Value.absent(),
+    this.fresh = const Value.absent(),
+    this.checkedAt = const Value.absent(),
+    this.foundAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SeriesChecksCompanion.insert({
+    required String seriesId,
+    required String known,
+    required String fresh,
+    required DateTime checkedAt,
+    this.foundAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : seriesId = Value(seriesId),
+       known = Value(known),
+       fresh = Value(fresh),
+       checkedAt = Value(checkedAt);
+  static Insertable<SeriesCheckRow> custom({
+    Expression<String>? seriesId,
+    Expression<String>? known,
+    Expression<String>? fresh,
+    Expression<DateTime>? checkedAt,
+    Expression<DateTime>? foundAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (seriesId != null) 'series_id': seriesId,
+      if (known != null) 'known': known,
+      if (fresh != null) 'fresh': fresh,
+      if (checkedAt != null) 'checked_at': checkedAt,
+      if (foundAt != null) 'found_at': foundAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SeriesChecksCompanion copyWith({
+    Value<String>? seriesId,
+    Value<String>? known,
+    Value<String>? fresh,
+    Value<DateTime>? checkedAt,
+    Value<DateTime?>? foundAt,
+    Value<int>? rowid,
+  }) {
+    return SeriesChecksCompanion(
+      seriesId: seriesId ?? this.seriesId,
+      known: known ?? this.known,
+      fresh: fresh ?? this.fresh,
+      checkedAt: checkedAt ?? this.checkedAt,
+      foundAt: foundAt ?? this.foundAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (seriesId.present) {
+      map['series_id'] = Variable<String>(seriesId.value);
+    }
+    if (known.present) {
+      map['known'] = Variable<String>(known.value);
+    }
+    if (fresh.present) {
+      map['fresh'] = Variable<String>(fresh.value);
+    }
+    if (checkedAt.present) {
+      map['checked_at'] = Variable<DateTime>(checkedAt.value);
+    }
+    if (foundAt.present) {
+      map['found_at'] = Variable<DateTime>(foundAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SeriesChecksCompanion(')
+          ..write('seriesId: $seriesId, ')
+          ..write('known: $known, ')
+          ..write('fresh: $fresh, ')
+          ..write('checkedAt: $checkedAt, ')
+          ..write('foundAt: $foundAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3071,6 +3439,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $FavoritesTable favorites = $FavoritesTable(this);
   late final $ContinueHiddenTable continueHidden = $ContinueHiddenTable(this);
   late final $DownloadsTable downloads = $DownloadsTable(this);
+  late final $SeriesChecksTable seriesChecks = $SeriesChecksTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3080,6 +3449,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     favorites,
     continueHidden,
     downloads,
+    seriesChecks,
   ];
 }
 
@@ -4534,6 +4904,215 @@ typedef $$DownloadsTableProcessedTableManager =
       DownloadRow,
       PrefetchHooks Function()
     >;
+typedef $$SeriesChecksTableCreateCompanionBuilder =
+    SeriesChecksCompanion Function({
+      required String seriesId,
+      required String known,
+      required String fresh,
+      required DateTime checkedAt,
+      Value<DateTime?> foundAt,
+      Value<int> rowid,
+    });
+typedef $$SeriesChecksTableUpdateCompanionBuilder =
+    SeriesChecksCompanion Function({
+      Value<String> seriesId,
+      Value<String> known,
+      Value<String> fresh,
+      Value<DateTime> checkedAt,
+      Value<DateTime?> foundAt,
+      Value<int> rowid,
+    });
+
+class $$SeriesChecksTableFilterComposer
+    extends Composer<_$AppDatabase, $SeriesChecksTable> {
+  $$SeriesChecksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get known => $composableBuilder(
+    column: $table.known,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fresh => $composableBuilder(
+    column: $table.fresh,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get foundAt => $composableBuilder(
+    column: $table.foundAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SeriesChecksTableOrderingComposer
+    extends Composer<_$AppDatabase, $SeriesChecksTable> {
+  $$SeriesChecksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get seriesId => $composableBuilder(
+    column: $table.seriesId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get known => $composableBuilder(
+    column: $table.known,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fresh => $composableBuilder(
+    column: $table.fresh,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get checkedAt => $composableBuilder(
+    column: $table.checkedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get foundAt => $composableBuilder(
+    column: $table.foundAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SeriesChecksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SeriesChecksTable> {
+  $$SeriesChecksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get seriesId =>
+      $composableBuilder(column: $table.seriesId, builder: (column) => column);
+
+  GeneratedColumn<String> get known =>
+      $composableBuilder(column: $table.known, builder: (column) => column);
+
+  GeneratedColumn<String> get fresh =>
+      $composableBuilder(column: $table.fresh, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get checkedAt =>
+      $composableBuilder(column: $table.checkedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get foundAt =>
+      $composableBuilder(column: $table.foundAt, builder: (column) => column);
+}
+
+class $$SeriesChecksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SeriesChecksTable,
+          SeriesCheckRow,
+          $$SeriesChecksTableFilterComposer,
+          $$SeriesChecksTableOrderingComposer,
+          $$SeriesChecksTableAnnotationComposer,
+          $$SeriesChecksTableCreateCompanionBuilder,
+          $$SeriesChecksTableUpdateCompanionBuilder,
+          (
+            SeriesCheckRow,
+            BaseReferences<_$AppDatabase, $SeriesChecksTable, SeriesCheckRow>,
+          ),
+          SeriesCheckRow,
+          PrefetchHooks Function()
+        > {
+  $$SeriesChecksTableTableManager(_$AppDatabase db, $SeriesChecksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SeriesChecksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SeriesChecksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SeriesChecksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> seriesId = const Value.absent(),
+                Value<String> known = const Value.absent(),
+                Value<String> fresh = const Value.absent(),
+                Value<DateTime> checkedAt = const Value.absent(),
+                Value<DateTime?> foundAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SeriesChecksCompanion(
+                seriesId: seriesId,
+                known: known,
+                fresh: fresh,
+                checkedAt: checkedAt,
+                foundAt: foundAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String seriesId,
+                required String known,
+                required String fresh,
+                required DateTime checkedAt,
+                Value<DateTime?> foundAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SeriesChecksCompanion.insert(
+                seriesId: seriesId,
+                known: known,
+                fresh: fresh,
+                checkedAt: checkedAt,
+                foundAt: foundAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SeriesChecksTable, SeriesCheckRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $SeriesChecksTable,
+                    SeriesCheckRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SeriesChecksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SeriesChecksTable,
+      SeriesCheckRow,
+      $$SeriesChecksTableFilterComposer,
+      $$SeriesChecksTableOrderingComposer,
+      $$SeriesChecksTableAnnotationComposer,
+      $$SeriesChecksTableCreateCompanionBuilder,
+      $$SeriesChecksTableUpdateCompanionBuilder,
+      (
+        SeriesCheckRow,
+        BaseReferences<_$AppDatabase, $SeriesChecksTable, SeriesCheckRow>,
+      ),
+      SeriesCheckRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4546,4 +5125,6 @@ class $AppDatabaseManager {
       $$ContinueHiddenTableTableManager(_db, _db.continueHidden);
   $$DownloadsTableTableManager get downloads =>
       $$DownloadsTableTableManager(_db, _db.downloads);
+  $$SeriesChecksTableTableManager get seriesChecks =>
+      $$SeriesChecksTableTableManager(_db, _db.seriesChecks);
 }

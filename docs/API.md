@@ -184,6 +184,7 @@ A series has **no separate record**. It is represented by its **first episode (S
   - `0010` → N & N + 1, a double episode (33 occurrences)
   - `0020` / `0100` → N & N + 1 & N + 2
   - Anything else → N.
+- **Nothing cheap says a series got an episode** (2026-12-08). `getVideosByIds` has no `updateDateTime`; `latestSeries` has it, but isn't sorted by it and lists series whose newest episode is months old. The new-episode check asks `videoSeason` per favorite (12–461 KB, 0.1–0.2 s; WATCHED.md §4).
 - **`videoSeasonNumber` can return `[]`** for a series that has episodes. `MediaRepository.seasons` then takes the seasons from the episodes.
 
 ### Images
