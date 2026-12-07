@@ -54,3 +54,6 @@ app.*.map.json
 .fvm/
 # Local release builds (tool/build_all.sh)
 /dist/
+
+# graphify knowledge graph (local)
+graphify-out/
