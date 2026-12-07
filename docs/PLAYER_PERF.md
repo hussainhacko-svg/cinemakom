@@ -14,8 +14,8 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
 > Wayland, no hitches on the laptop, raster p90 under 1 ms on this PC,
 > memory better; the owner watched a 4K film on the AppImage
 > `v2.0.0-145-g8a98fda` on this PC and the laptop and checked speed, styled
-> subtitles, Up next, the lock and Arabic over the video. **Left:** two
-> conveniences in V0's tools, and V5 (Windows), later.
+> subtitles, Up next, the lock and Arabic over the video. **Left:** V0's
+> power-state check in `tool/cadence_appimage.sh`, and V5 (Windows), later.
 
 ## 1. What the owner saw (2026-12-02)
 
@@ -88,6 +88,8 @@ tool/build_appimage.sh -o <dir> --label cadence -- \
   --dart-define=MEMORY_STREAM=http://127.0.0.1:8765/clip.mp4 \
   --dart-define=PERF_ROUNDS=1                            # a perf-test AppImage
 tool/cadence_appimage.sh <AppImage> <out dir> <name> [Hz]  # plays it, records 22 s
+CINEMAKOM_VIDEO_LAYER=0 tool/cadence_appimage.sh ...           # the same on the texture
+tool/cadence_appimage.sh --plain-mpv <clip> <out dir> <name> [Hz]  # plain mpv, recorded the same way
 tool/screen_cadence.py <out dir>/<name>.mp4 --numbered --rate <Hz> [--fps <fps>]
 tool/test_native.sh                 # the scheduler's tests (frame_schedule.h)
 ```
@@ -98,8 +100,9 @@ tool/test_native.sh                 # the scheduler's tests (frame_schedule.h)
   white 1).
 - **The recording:** `gpu-screen-recorder -w screen -f <Hz> -fm cfr`, on the
   laptop (Hyprland) and this PC (KDE; installed 2026-12-02). The app's
-  window must be in front: on this PC a KWin script raises it (memory note
-  "KDE window scripting").
+  window must be in front: on KDE `tool/cadence_appimage.sh` raises it
+  (the app's, or plain mpv's by its pid) with a KWin script just before
+  recording, and prints `KDE: window raised: <title>` or `not found`.
 - **The reader** (`tool/screen_cadence.py --numbered`): finds the bars on
   three rows (two must agree, so another window on the same row isn't
   misread), learns the two grey levels from each frame (recorders map them
@@ -111,7 +114,10 @@ tool/test_native.sh                 # the scheduler's tests (frame_schedule.h)
   dropped, decoder-dropped, late and mistimed frames, Flutter's raster
   times, stalls, start and seek times.
 - **Always against plain mpv** on the same machine and clip
-  (`mpv --hwdec=auto --start=1200 <clip>`, recorded the same way).
+  (`tool/cadence_appimage.sh --plain-mpv`: `mpv --hwdec=auto --start=1200
+  <clip>`, windowed, recorded the same way; its `plain mpv` line has
+  mpv's dropped, decoder-dropped and late frames and `hwdec-current`, from
+  mpv's IPC).
 - The A/B comes from one build: the layer is the default on Wayland, and
   `CINEMAKOM_VIDEO_LAYER=0` switches to the texture at run time.
 - **The layer on screen** (V3): the memory test's `layer` scenario
@@ -430,7 +436,7 @@ perf-test AppImage (zero-copy VA-API, PipeWire), the numbered clip:
 ### V0: Measuring tools
 - [x] `tool/cadence_clip.sh`, `tool/screen_cadence.py --numbered`, `tool/cadence_appimage.sh`, `MEMORY_VIDEO` for the memory test's title *(2026-12-02)*
 - [x] Baselines: the laptop (texture 24–42 hitches, plain mpv 0) and this PC (texture 28, plain mpv 36) *(2026-12-02)*
-- [ ] `tool/cadence_appimage.sh` raises the window on KDE by itself, and a `--plain-mpv` mode, so one command measures all three
+- [x] `tool/cadence_appimage.sh` raises the window on KDE by itself, and a `--plain-mpv` mode, so one command measures all three (the texture: `CINEMAKOM_VIDEO_LAYER=0`). Checked on this PC at 60 fps: plain mpv and the V4 AppImage both raised, 0 hitches, 0 skipped *(2026-12-07)*
 - [ ] The laptop's runs are on battery, power-saver (§3 decision 5): `tool/cadence_appimage.sh` prints the power state and refuses another unless asked
 - [x] Plain mpv again on the laptop on battery, power-saver: 0 hitches, 0 skipped, twice *(2026-12-06)*
 
