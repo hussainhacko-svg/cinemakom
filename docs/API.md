@@ -398,6 +398,20 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
   - One more URL (cndw6) got `206` at every offset of its file 40 minutes after expiry.
   - Of the 82 expired URLs from the cache, **17 got `403 AccessDenied`** at 25–40 minutes past expiry; 65 were served. The 403s were spread over five nodes and seven buckets; the same URL was refused or served alike at byte 0 and deep in the file.
   - So an expired URL works or not, unpredictably. Never count on the grace: take a fresh URL before a run, and on a `403` take one again.
+- **A slow download running across an expiry was sometimes cut; the cause isn't known.** Each run below read with `Range: bytes=0-` at a fixed rate (curl `--limit-rate`):
+
+  | URL | Node | Rate | Result |
+  |---|---|---|---|
+  | Expired during the run (started 5 min before) | cndw6 | 100 KB/s | Cut at 511 s, 52,410,839 bytes |
+  | Expired during the run (started 5 min before) | cndw2 | 100 KB/s | Cut at 614 s, 62,895,551 bytes |
+  | Expired 40 min before the run | cndw6 | 100 KB/s | Cut at 614 s, 62,894,009 bytes |
+  | The same expired URL, an hour later | cndw6 | 200 KB/s and 50 KB/s | Not cut in 780 s (stopped there) |
+  | Valid (another file) | cndw5 | 100 KB/s | Not cut in 1,200 s |
+  | Valid (other files) | cndw6, cndw2 | 100 KB/s | Not cut in 780 s (stopped there) |
+
+  - Every cut was a short body with no error: curl's exit 18, fewer bytes than the `206` promised.
+  - No rule fits all the runs: the same expired URL was cut once and not twice. Only expired URLs were ever cut.
+  - What a download needs either way: count the bytes against the `206`, resume a short body with a fresh URL, and verify the finished file (above).
 
 **Not tested:** editing a signed URL (dropping or changing a parameter, or another file's path). The probe was refused, and it isn't needed: the app only uses URLs exactly as the API gives them.
 
@@ -639,6 +653,7 @@ It has no endpoint the website lacks that returns data. App IDs, keys and tokens
 
 **Still open (low risk):**
 - Whether the 503s of `vascinc2-27-mp4` (§3, Node failures) go away. They lasted at least from 16:06 to 21:26 UTC on 2026-12-07. Re-run the node check before building node failover, and again before relying on it.
+- Why slow downloads with expired URLs were sometimes cut after 8–10 minutes (§3, Signed URLs over an expiry). Only 3 cuts in 9 long runs, all with expired URLs; it didn't reproduce on demand.
 - Where the 4 MB/s per-connection cap comes from (the CDN or the network on the way), and whether it is the same on other ISPs.
 - Why `allVideoInfo` answers an empty 200 for a few series roots (e.g. 1184051) whose episodes still play. The app shows them as unavailable.
 - How often the API cache serves expired stream URLs. It was seen on 13 of 1,037 files (2026-11) and 1 of 1,346 (2026-12-07), and the repository handles it.
