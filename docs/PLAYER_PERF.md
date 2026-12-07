@@ -14,8 +14,8 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
 > Wayland, no hitches on the laptop, raster p90 under 1 ms on this PC,
 > memory better; the owner watched a 4K film on the AppImage
 > `v2.0.0-145-g8a98fda` on this PC and the laptop and checked speed, styled
-> subtitles, Up next, the lock and Arabic over the video. **Left:** V0's
-> power-state check in `tool/cadence_appimage.sh`, and V5 (Windows), later.
+> subtitles, Up next, the lock and Arabic over the video. **Left:** V5
+> (Windows), later.
 
 ## 1. What the owner saw (2026-12-02)
 
@@ -72,6 +72,9 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
 7. **2026-12-07:** V3 starts with those AppImage fixes, before finishing
    the layer: the AppImage is what the owner watches with, and every later
    measurement then uses the final playback path.
+8. **2026-12-07:** no power-state check in `tool/cadence_appimage.sh`
+   (V0): the owner doesn't need it. Decision 5 still holds for the
+   laptop's runs; whoever measures notes the power state.
 
 ## 4. How we measure (exactly)
 
@@ -437,7 +440,7 @@ perf-test AppImage (zero-copy VA-API, PipeWire), the numbered clip:
 - [x] `tool/cadence_clip.sh`, `tool/screen_cadence.py --numbered`, `tool/cadence_appimage.sh`, `MEMORY_VIDEO` for the memory test's title *(2026-12-02)*
 - [x] Baselines: the laptop (texture 24–42 hitches, plain mpv 0) and this PC (texture 28, plain mpv 36) *(2026-12-02)*
 - [x] `tool/cadence_appimage.sh` raises the window on KDE by itself, and a `--plain-mpv` mode, so one command measures all three (the texture: `CINEMAKOM_VIDEO_LAYER=0`). Checked on this PC at 60 fps: plain mpv and the V4 AppImage both raised, 0 hitches, 0 skipped *(2026-12-07)*
-- [ ] The laptop's runs are on battery, power-saver (§3 decision 5): `tool/cadence_appimage.sh` prints the power state and refuses another unless asked
+- [x] ~~The laptop's runs are on battery, power-saver (§3 decision 5): `tool/cadence_appimage.sh` prints the power state and refuses another unless asked~~ Dropped (§3 decision 8) *(2026-12-07)*
 - [x] Plain mpv again on the laptop on battery, power-saver: 0 hitches, 0 skipped, twice *(2026-12-06)*
 
 ### V1: Prototype of the layer
