@@ -56,6 +56,7 @@ tool/test_native.sh                      # the video layer's frame scheduler tes
 tool/virtual_mouse.py at:960,540 click:left wait:2 click:side shot:/tmp/a.png  # real mouse events through /dev/uinput on Linux (Hyprland's cursor move and grim for at:/shot:), to check mouse handling on a real compositor (docs/DESKTOP.md §8.4)
 tool/tv_keep_awake.sh on|watch|off <tv-ip:port>  # keep a TV awake for unattended runs (no sleep or screensaver; watch reconnects adb and wakes it), then put its settings back
 fvm flutter build apk --release --split-per-abi  # APKs in build/app/outputs/flutter-apk/ (phones: app-arm64-v8a-release.apk)
+tool/android_smoke.py build/app/outputs/flutter-apk/app-arm64-v8a-release.apk -s <phone>  # the release APK on a real phone through adb and uiautomator: cold start, Home, a title, playback, every tab, landscape; fails on a crash, a Flutter error or an R8 symptom in logcat. --fresh wipes its data first, --replace uninstalls a test build. Run before each Android release
 tool/build_appimage.sh --install         # the Linux AppImage into dist/<git describe>/ (in Docker, Ubuntu 24.04: the AppImage runs on 2024's distros on; the first run builds FFmpeg and mpv, ~15 min), installed for this user to try
 tool/build_all.sh                        # every release this machine can build (Android APKs, the Linux AppImage) into dist/<git describe>/
 ```
