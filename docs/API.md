@@ -401,7 +401,7 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
     - 14 got `403 AccessDenied` in every round, from the first one (25–40 minutes past expiry).
     - The refused count grew slowly, from 17 to 27 of 82: 13 URLs went from served to refused, at different times.
     - 5 went from refused back to served, some more than once.
-    - The refused ones were spread over all six nodes and seven buckets. In every check, byte 0 and the deep byte got the same answer.
+    - The refused ones were spread over five nodes (all but cndw3) and eight buckets. In every check, byte 0 and the deep byte got the same answer.
     - So it isn't a time limit, and a URL's answer can change either way. No check failed with an error.
   - So an expired URL works or not, unpredictably. Never count on the grace: take a fresh URL before a run, and on a `403` take one again.
 - **A slow download running across an expiry was sometimes cut; the cause isn't known.** Each run below read with `Range: bytes=0-` at a fixed rate (curl `--limit-rate`):
