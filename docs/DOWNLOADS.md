@@ -593,3 +593,16 @@ Checks that need the phone, the TV or Windows, queued while the owner was away. 
 
   On the stand-in, a copy with one bit changed on the way (`/_corrupt`) was "Damaged" in 153 ms and deleted; nothing was asked of the server in the next 8 s; Download again fetched it whole (`bytes=0-` twice in all) and it verified.
 - **Speed:** about 220 MB/s on this PC, so a 16.84 GB 4K film takes about 75 s. On the phone and the TV, see §13.8 item 4.
+
+### 13.10 F3: the design *(2026-12-08, before the code)*
+
+What A's patches (§13.3) become in our copy of background_downloader, from reading its 9.6.8 code (`lib/src/chunk.dart`, `lib/src/desktop/parallel_download_isolate.dart`, `desktop_downloader.dart`, Kotlin `ParallelDownloadTaskRunner.kt`, `HoldingQueue.kt`):
+
+1. **The size by `GET` 0-0** (patch 1): the parent's first request is a `GET` with `Range: bytes=0-0` and the task's headers (so `If-Match` too: a changed file is a `412` before any chunk starts), not `HEAD` (`403` on the nodes). The size is the `Content-Range` total; a `206` with it counts as range support. The spike's two patches, in Dart and Kotlin.
+2. **Chunks don't count in the holding queue** (patch 2): a `chunk`-group task always starts; `maxConcurrent` counts parents only. With rule 11 the app runs one download at a time (`maxRunning` 1) and its 4 chunks run beside it. Dart `_advanceQueue`, Kotlin `HoldingQueue`.
+3. **Chunk files beside the destination** (patch 3): a chunk downloads into our `.partial` folder like any task and finishes as `.<file name>.<n>.chunk` in the destination's folder (hidden: a leading dot), never the temporary folder. The join appends chunks 2–4 to chunk 1 (each deleted once appended), then renames chunk 1 to the file: finishing needs the file's size plus one chunk, and the rename is in one folder.
+4. **The URL refresh on chunks** (patch 4): a chunk task gets the parent's `options` (our `Auth` hook) and the parent's metadata (the quality) in its own metadata; `refreshSignedUrl` reads a chunk's parent ID and quality, and keeps the chunk's own node and `Range`.
+5. **One switch, off until it's proven**: `BackgroundFileDownloader(chunks:)` and the repository's `ParallelDownloadTask` path. With `chunks: 1` (the default until F4 proves recovery with ranges) nothing changes: one task, two at a time, as today. With 4 it's one download at a time in 4 ranges. Android stays at 1 until the phone has run F3 and F4's checks (§13.8): Kotlin patches 1–4 are written and compiled, not run.
+6. **Not in F3** (F4): a chunk's final failure keeping the others' bytes (today it cancels them and the parent fails with no resume data), the app killed mid-download (today it starts over), the janitor knowing chunk files, `KeptResumeStore`'s second format. F3 proves the straight path: start, finish, join, check, and the speed.
+
+**Done when (F3):** on Linux, a real 1080p film downloads in 4 ranges through the real repository, at least 3× faster than one connection, joins by appending, and verifies (F2); the holding queue starts the 4 chunks with one parent; the URL refresh runs on chunks. On the phone: the same, with the screen off (§13.3 item 7), queued in §13.8.
