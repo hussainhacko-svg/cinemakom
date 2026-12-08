@@ -29,7 +29,13 @@ const server = String.fromEnvironment(
 );
 const only = String.fromEnvironment('F0_ONLY');
 // kill1: start downloads and kill the process at 30%; kill2: what is left.
+// kill: both in one install: the first launch is kill1 (it leaves a marker),
+// a relaunch (`adb shell am start`, no reinstall) is kill2.
 const phase = String.fromEnvironment('F0_PHASE');
+// Bytes per second a connection for the parallel cases and their baseline.
+const slowRate = 1000000;
+// The big case's bytes per second a connection (empty: the server's own).
+const bigRate = String.fromEnvironment('F0_BIG_RATE');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +46,7 @@ void main() {
   late Directory dir;
   late String partial;
   late Map<String, dynamic> meta;
+  var killedBefore = false;
   final run = DateTime.now().millisecondsSinceEpoch;
 
   setUpAll(() async {
@@ -49,6 +56,7 @@ void main() {
     dir = Directory(p.join(base, phase.isEmpty ? 'f0-$run' : 'f0-kill'))
       ..createSync(recursive: true);
     partial = p.join(dir.path, '.partial');
+    killedBefore = File(p.join(dir.path, '.killed')).existsSync();
     Directory(partial).createSync();
     await fd.configure(
       androidConfig: [
@@ -64,6 +72,18 @@ void main() {
     );
     fd.updates.listen((u) => updates.add((clock.elapsed, u)));
     await fd.start();
+    if (Platform.isAndroid) {
+      // Granted from the PC (adb shell pm grant … POST_NOTIFICATIONS), so the
+      // notifications can be counted with dumpsys.
+      for (var i = 0; i < 120; i++) {
+        if (await fd.permissions.status(PermissionType.notifications) ==
+            PermissionStatus.granted) {
+          break;
+        }
+        if (i == 0) debugPrint('F0 waiting for the notification permission');
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
     meta = jsonDecode((await http.get(Uri.parse('$server/_meta'))).body);
     debugPrint('F0 meta $meta dir ${dir.path}');
   });
@@ -78,9 +98,10 @@ void main() {
     String name, {
     int retries = 0,
     Map<String, String> extra = const {},
+    String query = '',
   }) => DownloadTask(
     taskId: '$name-$run',
-    url: '$server/$mode/$name-$run',
+    url: '$server/$mode/$name-$run$query',
     headers: {'Range': 'bytes=0-', ...extra},
     baseDirectory: BaseDirectory.root,
     directory: dir.path,
@@ -382,7 +403,7 @@ void main() {
   /// The most GETs the node was serving at once (from its log).
   int maxConcurrent(List<dynamic> log) {
     // Each transfer lasts (end - start + 1) / rate seconds.
-    final rate = meta['rate'] as num? ?? 1;
+    const rate = slowRate;
     final spans = [
       for (final e in log)
         if (e['port'] == 'node' &&
@@ -404,7 +425,7 @@ void main() {
   ParallelDownloadTask ptask(String name, {int retries = 0}) =>
       ParallelDownloadTask(
         taskId: '$name-$run',
-        url: '$server/ok/$name-$run',
+        url: '$server/ok/$name-$run?rate=$slowRate',
         headers: {'Range': 'bytes=0-', 'If-Match': meta['etag'] as String},
         chunks: 4,
         baseDirectory: BaseDirectory.root,
@@ -462,13 +483,20 @@ void main() {
   /// Samples where the chunk files are every 100 ms until stopped: the most
   /// bytes seen in each folder, and when chunk files were first and last
   /// seen outside the partial folder (the finished chunks, before the join).
-  ({Future<Map<String, Object?>> Function() stop}) sampleChunks() {
+  ({Future<Map<String, Object?>> Function() stop}) sampleChunks({
+    String? dest,
+  }) {
     var running = true;
     final most = <String, int>{};
-    Duration? firstOut, lastOut;
+    Duration? firstOut, lastOut, destSeen;
+    var mostTotal = 0;
     final done = () async {
       final dirs = await chunkDirs();
       while (running) {
+        if (dest != null && destSeen == null && File(dest).existsSync()) {
+          destSeen = clock.elapsed;
+        }
+        var total = 0;
         for (final d in dirs) {
           if (!Directory(d).existsSync()) continue;
           var bytes = 0;
@@ -482,12 +510,21 @@ void main() {
               }
             }
           }
+          total += bytes;
           if (bytes > (most[d] ?? 0)) most[d] = bytes;
           if (bytes > 0 && d != partial) {
             firstOut ??= clock.elapsed;
             lastOut = clock.elapsed;
           }
         }
+        if (dest != null && File(dest).existsSync()) {
+          try {
+            total += File(dest).lengthSync();
+          } on Object {
+            // Gone meanwhile.
+          }
+        }
+        if (total > mostTotal) mostTotal = total;
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
     }();
@@ -501,6 +538,8 @@ void main() {
               ? null
               : (lastOut! - firstOut!).inMilliseconds / 1000,
           'finishedChunksFirstSeenAt': firstOut?.inMilliseconds,
+          'destinationFirstSeenAt': destSeen?.inMilliseconds,
+          'mostBytesAtOnce': mostTotal,
         };
       },
     );
@@ -536,7 +575,7 @@ void main() {
     const name = 'single';
     if (skip(name)) return;
     await resetServer();
-    final t = task('ok', name);
+    final t = task('ok', name, query: '?rate=$slowRate');
     final started = clock.elapsed;
     expect(await fd.enqueue(t), isTrue);
     final s = await finalOf(t.taskId, seconds: 180);
@@ -563,6 +602,9 @@ void main() {
       seconds: 300,
     );
     final log = await serverLog();
+    await fd.configure(
+      globalConfig: [(Config.holdingQueue, (null, null, null))],
+    );
     await report(name, t.taskId, {
       ...mapped(s),
       'maxConcurrent': maxConcurrent(log),
@@ -591,13 +633,17 @@ void main() {
       ],
     };
     await fd.cancelTasksWithIds([a.taskId, b.taskId]);
+    await fd.configure(
+      globalConfig: [(Config.holdingQueue, (null, null, null))],
+    );
     await report(name, a.taskId, out);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   // --- 4: the process killed mid-download (desktop; F0_PHASE) -------------
 
   test('4 kill1: killed at 30%', () async {
-    if (phase != 'kill1') return;
+    if (phase != 'kill1' && !(phase == 'kill' && !killedBefore)) return;
+    File(p.join(dir.path, '.killed')).writeAsStringSync('$run');
     await resetServer();
     final par = ptask('killpar');
     final one = task('ok', 'killone');
@@ -616,7 +662,8 @@ void main() {
   });
 
   test('4 kill2: what is left after the kill', () async {
-    if (phase != 'kill2') return;
+    if (phase != 'kill2' && !(phase == 'kill' && killedBefore)) return;
+    File(p.join(dir.path, '.killed')).deleteSync();
     await Future<void>.delayed(const Duration(seconds: 8));
     final records = await fd.database.allRecords();
     final live = await fd.allTasks(allGroups: true);
@@ -646,6 +693,49 @@ void main() {
     out['filesAfter'] = await chunkFiles();
     debugPrint('F0RESULT ${jsonEncode(out)}');
   });
+
+  // --- 4b: the join of a big file (F0_ONLY=big; server started with --file)
+
+  test('4b a big file in four ranges: the join', () async {
+    if (skip('big')) return;
+    await resetServer();
+    final dest = p.join(dir.path, 'big.mp4');
+    final t = ParallelDownloadTask(
+      taskId: 'big-$run',
+      url: '$server/ok/big-$run${bigRate.isEmpty ? '' : '?rate=$bigRate'}',
+      headers: {'Range': 'bytes=0-', 'If-Match': meta['etag'] as String},
+      chunks: 4,
+      baseDirectory: BaseDirectory.root,
+      directory: dir.path,
+      filename: 'big.mp4',
+      updates: Updates.statusAndProgress,
+      allowPause: true,
+      retries: 3,
+    );
+    final started = clock.elapsed;
+    final sampler = sampleChunks(dest: dest);
+    expect(await fd.enqueue(t), isTrue);
+    final s = await until(
+      'done',
+      () => switch (lastStatus(t.taskId)) {
+        final s? when s.status.isFinalState => s,
+        _ => null,
+      },
+      seconds: 3000,
+    );
+    final completeAt = of(t.taskId).last.$1;
+    final samples = await sampler.stop();
+    final f = File(dest);
+    final hashed = Stopwatch()..start();
+    final got = f.existsSync()
+        ? (await md5.bind(f.openRead()).first).toString()
+        : null;
+    final seen = samples['destinationFirstSeenAt'] as int?;
+    debugPrint(
+      'F0RESULT ${jsonEncode({'test': 'big', 'platform': Platform.operatingSystem, 'status': s.status.name, 'exception': s.exception?.description, 'size': f.existsSync() ? f.lengthSync() : null, 'sizeOk': f.existsSync() && f.lengthSync() == meta['size'], 'md5Ok': got == meta['md5'], 'hashSeconds': hashed.elapsedMilliseconds / 1000, 'seconds': (completeAt - started).inMilliseconds / 1000, 'joinSeconds': seen == null ? null : (completeAt.inMilliseconds - seen) / 1000, ...samples})}',
+    );
+    if (f.existsSync()) f.deleteSync();
+  }, timeout: const Timeout(Duration(minutes: 55)));
 
   // --- 5: the live CDN (F0_ONLY=live), Friends S1E1 1080p, 709 MB ----------
 
@@ -740,7 +830,7 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 30)));
 
   tearDownAll(() {
-    if (phase == 'kill1') return;
+    if (phase == 'kill1' || phase == 'kill') return;
     try {
       dir.deleteSync(recursive: true);
     } on Object {

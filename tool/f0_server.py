@@ -19,6 +19,9 @@ Node paths are /<mode>/<anything>; the mode decides how it misbehaves:
   changed     the ETag is "v1" on the first request of this path, "v2" after
   fail503     503 from HAProxy, like a broken node
 
+A ?rate=<bytes/s> query overrides --rate for that request. --file serves a
+file from disk instead of the random bytes (for big files).
+
 Every request is logged (method, path, Range, If-Match, the header names);
 GET /_log on the front returns the log as JSON, /_reset clears it and the
 per-path counters. Throttled to --rate bytes per second per connection.
@@ -28,6 +31,7 @@ per-path counters. Throttled to --rate bytes per second per connection.
 import argparse
 import hashlib
 import json
+import mmap
 import random
 import re
 import socket
@@ -179,8 +183,11 @@ class Node(BaseHTTPRequestHandler):
         self.send_header('Content-Disposition',
                          'attachment; filename="video.mp4"')
         self.end_headers()
+        q = dict(kv.split('=', 1) for kv in self.path.partition('?')[2].split('&')
+                 if '=' in kv)
+        rate = float(q.get('rate', ARGS.rate))
         sent = 0
-        chunk = 64 * 1024
+        chunk = 256 * 1024
         began = time.monotonic()
         try:
             while sent < send:
@@ -205,7 +212,7 @@ class Node(BaseHTTPRequestHandler):
                 piece = DATA[start + sent:start + sent + min(chunk, send - sent)]
                 self.wfile.write(piece)
                 sent += len(piece)
-                due = began + sent / ARGS.rate
+                due = began + sent / rate
                 if due > time.monotonic():
                     time.sleep(due - time.monotonic())
             self.wfile.flush()
@@ -230,8 +237,13 @@ def main():
     p.add_argument('--size-mib', type=int, default=32)
     p.add_argument('--rate', type=float, default=4_000_000)
     p.add_argument('--host', default='127.0.0.1')
+    p.add_argument('--file', help='serve this file instead (memory-mapped)')
     ARGS = p.parse_args()
-    DATA = random.Random(20261208).randbytes(ARGS.size_mib << 20)
+    if ARGS.file:
+        f = open(ARGS.file, 'rb')
+        DATA = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    else:
+        DATA = random.Random(20261208).randbytes(ARGS.size_mib << 20)
     ETAG = '"' + hashlib.md5(DATA).hexdigest() + '"'
     front = ThreadingHTTPServer((ARGS.host, ARGS.port), Front)
     node = ThreadingHTTPServer((ARGS.host, ARGS.port + 1), Node)

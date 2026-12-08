@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds too (integration tests on a phone or TV): plain http to
+         a local test server through adb reverse (docs/DOWNLOADS.md §13.6).
+         Release builds keep Android's default, https only. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>
