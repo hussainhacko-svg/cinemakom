@@ -244,8 +244,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(downloader.canceled, ['run']);
 
+    // The series' menu: its page or delete all; delete still asks.
     await tester.longPress(find.text('Friends'));
     await tester.pumpAndSettle();
+    expect(find.text('Go to series'), findsOneWidget);
+    await tester.tap(find.text('Delete all episodes'));
+    await tester.pumpAndSettle();
+    expect(store.rows.keys, contains('e1'));
     await tester.tap(find.text('Delete all episodes'));
     await _io(tester);
     expect(store.rows.keys, isNot(contains('e1')));
@@ -482,22 +487,46 @@ void main() {
     expect(find.byType(DetailsScreen), findsNothing);
   });
 
-  testWidgets("an episode's Go to series opens the series' page", (
+  testWidgets("a series' page is one Go to series, not one per episode", (
     tester,
   ) async {
     await pumpApp(
       tester,
       downloads: MemoryDownloadStore([
         _row('e1', titleId: '4328', title: 'Friends', season: 1, episode: 1),
+        _row('e2', titleId: '4328', title: 'Friends', season: 1, episode: 2),
+        // Unfinished: shown on its own under Downloading, so its menu links.
+        _row(
+          'e3',
+          titleId: '4328',
+          title: 'Friends',
+          season: 1,
+          episode: 3,
+          status: DownloadStatus.paused,
+          pausedByUser: true,
+          downloadedBytes: 1024,
+        ),
       ]),
     );
     await _openDownloads(tester);
-    await tester.tap(find.text('Friends'));
+    await tester.longPress(find.text('Season 1 · Episode 3'));
     await tester.pumpAndSettle();
+    expect(find.text('Go to series'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // The finished episodes' own screen: no link in an episode's menu...
+    await tester.tap(find.textContaining('2 episodes'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SavedSeriesScreen), findsOneWidget);
     await tester.longPress(find.text('Season 1 · Episode 1'));
     await tester.pumpAndSettle();
-    expect(find.text('Go to movie'), findsNothing);
-    await tester.tap(find.text('Go to series'));
+    expect(find.text('Details'), findsOneWidget);
+    expect(find.text('Go to series'), findsOneWidget); // the screen's button
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    // ...but one button for the series.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Go to series'));
     await tester.pumpAndSettle();
     expect(find.byType(DetailsScreen), findsOneWidget);
   });

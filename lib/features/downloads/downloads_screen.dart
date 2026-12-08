@@ -8,6 +8,7 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/navigation.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
+import '../../app/widgets/choice_picker.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/media_image.dart';
 import '../../app/widgets/media_text.dart';
@@ -343,15 +344,16 @@ class _TitleRow extends ConsumerWidget {
           ? showDownloadMenu(context, ref, first)
           : openPlayer(context, first.request),
       onMenu: series
-          ? () => confirmDeleteTitle(
-              context,
-              ref,
-              first.titleId,
-              context.titleOf(first.item),
-            )
+          ? () => _seriesMenu(context, ref, first)
           : () => showDownloadMenu(context, ref, first),
       menu: series
           ? () => [
+              ContextMenuItem(
+                AppLocalizations.of(context).downloadGoToSeries,
+                () {
+                  if (context.mounted) openTitle(context, first.item);
+                },
+              ),
               ContextMenuItem(
                 AppLocalizations.of(context).downloadDeleteAll,
                 () {
@@ -414,6 +416,32 @@ class _TitleRow extends ConsumerWidget {
 }
 
 /// One series' downloaded episodes, in order, each playing offline.
+/// A downloaded series' row menu (a long press): its page, or delete all
+/// its episodes.
+Future<void> _seriesMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Download first,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final title = context.titleOf(first.item);
+  final open = await showChoicePicker<bool?>(
+    context,
+    title: title,
+    selected: null,
+    choices: [
+      Choice(true, l10n.downloadGoToSeries),
+      Choice(false, l10n.downloadDeleteAll),
+    ],
+  );
+  if (!context.mounted || open == null) return;
+  if (open) {
+    openTitle(context, first.item);
+  } else {
+    await confirmDeleteTitle(context, ref, first.titleId, title);
+  }
+}
+
 class SavedSeriesScreen extends ConsumerWidget {
   const SavedSeriesScreen({super.key, required this.titleId});
 
@@ -467,15 +495,34 @@ class SavedSeriesScreen extends ConsumerWidget {
                             return _Row(
                               posterUrl: d.posterUrl,
                               onTap: () => missing
-                                  ? showDownloadMenu(context, ref, d)
+                                  ? showDownloadMenu(
+                                      context,
+                                      ref,
+                                      d,
+                                      titleLink: false,
+                                    )
                                   : openPlayer(context, d.request),
-                              onMenu: () => showDownloadMenu(context, ref, d),
-                              menu: () => downloadContextMenu(context, ref, d),
+                              onMenu: () => showDownloadMenu(
+                                context,
+                                ref,
+                                d,
+                                titleLink: false,
+                              ),
+                              menu: () => downloadContextMenu(
+                                context,
+                                ref,
+                                d,
+                                titleLink: false,
+                              ),
                               trailing: [
                                 IconButton(
                                   tooltip: l10n.downloadDelete,
-                                  onPressed: () =>
-                                      showDownloadMenu(context, ref, d),
+                                  onPressed: () => showDownloadMenu(
+                                    context,
+                                    ref,
+                                    d,
+                                    titleLink: false,
+                                  ),
                                   icon: const Icon(Icons.more_horiz_rounded),
                                 ),
                               ],
@@ -514,23 +561,38 @@ class SavedSeriesScreen extends ConsumerWidget {
                     ),
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          if (await confirmDeleteTitle(
-                                context,
-                                ref,
-                                titleId,
-                                title,
-                              ) &&
-                              context.mounted) {
-                            context.pop();
-                          }
-                        },
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                        ),
-                        label: Text(l10n.downloadDeleteAll),
+                      child: Wrap(
+                        spacing: MarqueeSpace.s,
+                        runSpacing: MarqueeSpace.s,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                openTitle(context, episodes.first.item),
+                            icon: const Icon(
+                              Icons.info_outline_rounded,
+                              size: 18,
+                            ),
+                            label: Text(l10n.downloadGoToSeries),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              if (await confirmDeleteTitle(
+                                    context,
+                                    ref,
+                                    titleId,
+                                    title,
+                                  ) &&
+                                  context.mounted) {
+                                context.pop();
+                              }
+                            },
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                            ),
+                            label: Text(l10n.downloadDeleteAll),
+                          ),
+                        ],
                       ),
                     ),
                   ),

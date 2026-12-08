@@ -161,12 +161,14 @@ Future<void> showInFolder(String filePath) async {
 /// another app (Android), details, its title's page, or delete a finished
 /// one; Download again or Remove when its file was removed outside the app;
 /// pause, resume or try again, details, its title's page, and cancel an
-/// unfinished one.
+/// unfinished one. Without [titleLink] (a series' own screen, which has one
+/// "Go to series" for all its episodes) there's no link to the title's page.
 List<Choice<_Action>> _downloadChoices(
   BuildContext context,
   WidgetRef ref,
-  Download d,
-) {
+  Download d, {
+  bool titleLink = true,
+}) {
   final l10n = AppLocalizations.of(context);
   final missing = ref.read(isDownloadMissingProvider(d.videoId));
   final goToTitle = Choice(
@@ -177,14 +179,14 @@ List<Choice<_Action>> _downloadChoices(
     if (d.status == DownloadStatus.complete && missing) ...[
       Choice(_Action.redownload, l10n.downloadAgain),
       Choice(_Action.details, l10n.downloadDetails),
-      goToTitle,
+      if (titleLink) goToTitle,
       Choice(_Action.remove, l10n.downloadRemove),
     ] else if (d.status == DownloadStatus.complete) ...[
       Choice(_Action.play, l10n.play),
       if (isDesktop) Choice(_Action.showInFolder, l10n.downloadShowInFolder),
       if (isTouchMobile) Choice(_Action.openWith, l10n.downloadOpenWith),
       Choice(_Action.details, l10n.downloadDetails),
-      goToTitle,
+      if (titleLink) goToTitle,
       Choice(_Action.delete, l10n.downloadDelete),
     ] else ...[
       if (d.status == DownloadStatus.running ||
@@ -196,7 +198,7 @@ List<Choice<_Action>> _downloadChoices(
           d.status == DownloadStatus.failed ? l10n.retry : l10n.downloadResume,
         ),
       Choice(_Action.details, l10n.downloadDetails),
-      goToTitle,
+      if (titleLink) goToTitle,
       Choice(_Action.cancel, l10n.downloadCancel),
     ],
   ];
@@ -207,8 +209,9 @@ List<Choice<_Action>> _downloadChoices(
 Future<void> showDownloadMenu(
   BuildContext context,
   WidgetRef ref,
-  Download d,
-) async {
+  Download d, {
+  bool titleLink = true,
+}) async {
   final l10n = AppLocalizations.of(context);
   final action = await showChoicePicker<_Action?>(
     context,
@@ -219,7 +222,7 @@ Future<void> showDownloadMenu(
           ])
         : context.titleOf(d.item),
     selected: null,
-    choices: _downloadChoices(context, ref, d),
+    choices: _downloadChoices(context, ref, d, titleLink: titleLink),
   );
   if (!context.mounted || action == null) return;
   await _runDownloadAction(context, ref, d, action);
@@ -230,9 +233,10 @@ Future<void> showDownloadMenu(
 List<ContextMenuItem> downloadContextMenu(
   BuildContext context,
   WidgetRef ref,
-  Download d,
-) => [
-  for (final c in _downloadChoices(context, ref, d))
+  Download d, {
+  bool titleLink = true,
+}) => [
+  for (final c in _downloadChoices(context, ref, d, titleLink: titleLink))
     ContextMenuItem(c.label, () {
       if (context.mounted) _runDownloadAction(context, ref, d, c.value);
     }),
