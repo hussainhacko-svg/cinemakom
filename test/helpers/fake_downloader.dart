@@ -153,4 +153,13 @@ class FakeDownloader implements Downloader {
   Future<String> pathOf(FileSpot spot) async => spot.baseDirectory == 'root'
       ? p.join(spot.directory, spot.fileName)
       : p.join(root, spot.baseDirectory, spot.directory, spot.fileName);
+
+  /// The paths [openWith] was asked to open.
+  final opened = <String>[];
+
+  @override
+  Future<bool> openWith(String filePath) async {
+    opened.add(filePath);
+    return true;
+  }
 }

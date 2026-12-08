@@ -322,6 +322,10 @@ class DownloadsRepository {
   /// The absolute path where [d]'s video file lives (or will live).
   Future<String> filePath(Download d) => _downloader.pathOf(_spot(d));
 
+  /// Hands [d]'s finished file to another app (Android's "Open with").
+  Future<bool> openWith(Download d) async =>
+      _downloader.openWith(await filePath(d));
+
   /// The running downloads' progress, by video ID.
   Stream<Map<String, DownloadProgress>> watchProgress() {
     StreamSubscription<void>? changes;

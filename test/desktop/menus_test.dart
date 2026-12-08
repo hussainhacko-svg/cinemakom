@@ -547,6 +547,7 @@ void main() {
       'Play',
       'Show in folder',
       'Details',
+      'Go to movie',
       'Delete download',
     ]);
     await _choose(tester, 'Delete download');

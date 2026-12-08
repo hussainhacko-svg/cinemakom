@@ -300,12 +300,12 @@ Future<void> tvDownloadMenu(
     case _Action.details:
       final path = await repo.filePath(d);
       if (!context.mounted) return;
-      final sizes = downloadSizesLabel(l10n, d, progress);
+      final sizes = downloadDetailSize(l10n, d, progress);
       final lines = [
         missing
             ? l10n.downloadFileRemoved
             : tvDownloadStatus(l10n, d, progress),
-        ?sizes,
+        context.joinMeta([d.quality, ?sizes]),
         if (d.problemDetail case final detail? when detail.isNotEmpty) detail,
         path,
       ];

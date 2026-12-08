@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 // The one exception to core not reaching into data: the URL refresh runs in
 // the engine's callback isolate and needs the streams endpoint and parser.
 import '../../data/repositories/download_url_refresh.dart';
+import '../diagnostics/event_log.dart';
 import '../platform/platform_info.dart';
 import 'downloader.dart';
 import 'kept_resume_store.dart';
@@ -473,6 +474,18 @@ class BackgroundFileDownloader implements Downloader {
     directory: spot.directory,
     filename: spot.fileName,
   ).filePath();
+
+  @override
+  Future<bool> openWith(String filePath) async {
+    try {
+      // Android: ACTION_VIEW through the library's FileProvider, which covers
+      // the public Movies folder (docs/DOWNLOADS.md §5.6).
+      return await _fd.openFile(filePath: filePath, mimeType: 'video/mp4');
+    } on Object catch (e) {
+      logEvent('downloads', 'open with failed: ${e.runtimeType}');
+      return false;
+    }
+  }
 }
 
 /// Before a run of a download whose signed URL is about to expire, asks the

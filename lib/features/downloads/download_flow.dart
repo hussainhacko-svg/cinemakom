@@ -170,6 +170,20 @@ String? downloadSizesLabel(
   return l10n.downloadOf(formatBytes(l10n, done), formatBytes(l10n, total));
 }
 
+/// Details' size line: the file's size once [d] is finished ("110 MB"),
+/// otherwise what is saved of what ("12 MB of 110 MB", [downloadSizesLabel]).
+String? downloadDetailSize(
+  AppLocalizations l10n,
+  Download d,
+  DownloadProgress? progress,
+) {
+  if (d.status != DownloadStatus.complete) {
+    return downloadSizesLabel(l10n, d, progress);
+  }
+  final total = downloadDoneBytes(d, progress);
+  return total > 0 ? formatBytes(l10n, total) : null;
+}
+
 /// What downloads take on disk (§5.7): finished files (not those removed
 /// outside the app, in [missing]) and what unfinished ones saved, or the
 /// engine's temp files ([tempBytes]) when those say more.

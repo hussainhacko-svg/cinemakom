@@ -572,6 +572,30 @@
   "@downloadDetailProgress": {
     "description": "Label for downloaded bytes in the download details dialog"
   },
+  "downloadDetailSize": "Size",
+  "@downloadDetailSize": {
+    "description": "Label for a finished download's file size in the download details dialog"
+  },
+  "downloadDetailQuality": "Quality",
+  "@downloadDetailQuality": {
+    "description": "Label for the downloaded quality (e.g. 1080p) in the download details dialog"
+  },
+  "downloadGoToMovie": "Go to movie",
+  "@downloadGoToMovie": {
+    "description": "Download menu action: opens the downloaded movie's page"
+  },
+  "downloadGoToSeries": "Go to series",
+  "@downloadGoToSeries": {
+    "description": "Download menu action: opens the page of the series a downloaded episode belongs to"
+  },
+  "downloadOpenWith": "Open with…",
+  "@downloadOpenWith": {
+    "description": "Android action: hands the downloaded video to another app (the system's Open with list)"
+  },
+  "downloadOpenWithFailed": "No app can open this video",
+  "@downloadOpenWithFailed": {
+    "description": "Shown when Open with finds no app for the downloaded video"
+  },
   "downloadClose": "Close",
   "@downloadClose": {
     "description": "Closes the download details dialog"

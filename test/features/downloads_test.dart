@@ -8,6 +8,7 @@ import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
+import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:cinemakom/features/downloads/downloads_screen.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -451,6 +452,80 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Storage full:'), findsOneWidget);
     expect(downloader.enqueued, isEmpty);
+  });
+
+  testWidgets("a finished download's Details shows its size, not progress, "
+      'and Go to movie opens its page', (tester) async {
+    await pumpApp(tester, downloads: MemoryDownloadStore([_row('3119279')]));
+    await _openDownloads(tester);
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    expect(find.text('Size'), findsOneWidget);
+    expect(find.text('2.0 GB'), findsOneWidget);
+    expect(find.text('Progress'), findsNothing);
+    expect(find.textContaining('GB of'), findsNothing);
+    expect(find.text('Quality'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go to movie'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsScreen), findsOneWidget);
+    // Inside the Downloads tab: the nav bar stays and back returns.
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsScreen), findsNothing);
+  });
+
+  testWidgets("an episode's Go to series opens the series' page", (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      downloads: MemoryDownloadStore([
+        _row('e1', titleId: '4328', title: 'Friends', season: 1, episode: 1),
+      ]),
+    );
+    await _openDownloads(tester);
+    await tester.tap(find.text('Friends'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Season 1 · Episode 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Go to movie'), findsNothing);
+    await tester.tap(find.text('Go to series'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsScreen), findsOneWidget);
+  });
+
+  testWidgets('on a phone, a finished download offers Open with, not '
+      'Show in folder, and hands over its file', (tester) async {
+    final downloader = FakeDownloader();
+    await pumpApp(
+      tester,
+      downloader: downloader,
+      downloads: MemoryDownloadStore([_row('3119279')]),
+    );
+    await _openDownloads(tester);
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show in folder'), findsNothing);
+    await tester.tap(find.text('Open with…'));
+    await tester.pumpAndSettle();
+    expect(downloader.opened, [p.join(_dir, '3119279.mp4')]);
+
+    // Details offers it too.
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open with…'));
+    await tester.pumpAndSettle();
+    expect(downloader.opened, hasLength(2));
   });
 
   testWidgets('a removed file shows "File removed" on its Details button '

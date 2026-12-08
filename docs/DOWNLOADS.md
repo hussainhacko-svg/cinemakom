@@ -253,7 +253,9 @@ Configured **per task** (`configureNotificationForTask`), so the total size and 
 
 - Each row shows its state with the saved bytes: "Downloading · 3.6 of 27 GB · 9.8 MB/s · 26 min left", "Paused · 3.6 of 27 GB", "Waiting for connection · 3.6 of 27 GB", "Stopped: storage full · 3.6 of 27 GB", "File removed".
 - The bar shows the saved fraction in every state (dimmed when not running).
-- A long press (phone) or the menu (TV) gives **Details**: the reason, the engine's description, the file path, and **Show in folder** on desktop.
+- A long press (phone), a right-click or the "…" button (desktop), or the menu (TV) gives **Details**: the reason, the engine's description, the quality, the file path, and the size. A finished download shows its **Size** ("110 MB"); only an unfinished one shows **Progress** ("12 MB of 110 MB"). *(2026-12-08: a finished one showed "Progress · 110 MB of 110 MB".)*
+- A finished download's file: **Show in folder** on desktop; **Open with…** on phones (2026-12-08, the owner's choice), which hands the video to another app through Android's "Open with" list (background_downloader's `openFile`, its FileProvider covers `Movies/Cinemakom`). Android has no standard "show this file in its folder", so there is none on phones. The TV has neither.
+- **Go to movie** / **Go to series** (2026-12-08) opens the title's page inside the Downloads tab, in every state, from the same menu (phone and desktop). The TV's Downloads screen already links each title.
 - Pause works on waiting items too (§5.2).
 - The storage line from §5.7.
 - TV: the same states through `tv_downloads_screen.dart` / `tv_downloads.dart`, labels from the shared layout-free files (AGENTS.md TV rules).

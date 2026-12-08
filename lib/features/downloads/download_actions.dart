@@ -139,7 +139,9 @@ enum _Action {
   pause,
   resume,
   showInFolder,
+  openWith,
   details,
+  goToTitle,
   cancel,
   delete,
   remove,
@@ -155,9 +157,10 @@ Future<void> showInFolder(String filePath) async {
   }
 }
 
-/// What can be done with [d]: play, show in folder (desktop), details or
-/// delete a finished one; Download again or Remove when its file was removed
-/// outside the app; pause, resume or try again, details, and cancel an
+/// What can be done with [d]: play, show in folder (desktop) or open with
+/// another app (Android), details, its title's page, or delete a finished
+/// one; Download again or Remove when its file was removed outside the app;
+/// pause, resume or try again, details, its title's page, and cancel an
 /// unfinished one.
 List<Choice<_Action>> _downloadChoices(
   BuildContext context,
@@ -166,15 +169,22 @@ List<Choice<_Action>> _downloadChoices(
 ) {
   final l10n = AppLocalizations.of(context);
   final missing = ref.read(isDownloadMissingProvider(d.videoId));
+  final goToTitle = Choice(
+    _Action.goToTitle,
+    d.isEpisode ? l10n.downloadGoToSeries : l10n.downloadGoToMovie,
+  );
   return [
     if (d.status == DownloadStatus.complete && missing) ...[
       Choice(_Action.redownload, l10n.downloadAgain),
       Choice(_Action.details, l10n.downloadDetails),
+      goToTitle,
       Choice(_Action.remove, l10n.downloadRemove),
     ] else if (d.status == DownloadStatus.complete) ...[
       Choice(_Action.play, l10n.play),
       if (isDesktop) Choice(_Action.showInFolder, l10n.downloadShowInFolder),
+      if (isTouchMobile) Choice(_Action.openWith, l10n.downloadOpenWith),
       Choice(_Action.details, l10n.downloadDetails),
+      goToTitle,
       Choice(_Action.delete, l10n.downloadDelete),
     ] else ...[
       if (d.status == DownloadStatus.running ||
@@ -186,6 +196,7 @@ List<Choice<_Action>> _downloadChoices(
           d.status == DownloadStatus.failed ? l10n.retry : l10n.downloadResume,
         ),
       Choice(_Action.details, l10n.downloadDetails),
+      goToTitle,
       Choice(_Action.cancel, l10n.downloadCancel),
     ],
   ];
@@ -246,8 +257,12 @@ Future<void> _runDownloadAction(
       await resumeDownload(context, ref, d);
     case _Action.showInFolder:
       await showInFolder(await repo.filePath(d));
+    case _Action.openWith:
+      await _openWith(context, ref, d);
     case _Action.details:
       await showDownloadDetails(context, ref, d);
+    case _Action.goToTitle:
+      openTitle(context, d.item);
     case _Action.cancel:
     case _Action.remove:
       await repo.delete(d.videoId);
@@ -355,8 +370,17 @@ Future<bool> _confirmSwitch(
   return _fits(context, ref, d, bytes: bytes);
 }
 
-/// Shows a download's reason, engine message, saved progress and file path
-/// (docs/DOWNLOADS.md §5.10).
+/// Hands [d]'s finished file to another app (Android's "Open with"), and
+/// says so when no app can open it.
+Future<void> _openWith(BuildContext context, WidgetRef ref, Download d) async {
+  final opened = await ref.read(downloadsRepositoryProvider).openWith(d);
+  if (!opened && context.mounted) {
+    _say(context, AppLocalizations.of(context).downloadOpenWithFailed);
+  }
+}
+
+/// Shows a download's reason, engine message, quality, size (or saved
+/// progress while unfinished) and file path (docs/DOWNLOADS.md §5.10).
 Future<void> showDownloadDetails(
   BuildContext context,
   WidgetRef ref,
@@ -368,7 +392,9 @@ Future<void> showDownloadDetails(
   final progress = ref.read(progressOfProvider(d.videoId));
   final path = await repo.filePath(d);
   if (!context.mounted) return;
-  final sizes = downloadSizesLabel(l10n, d, progress);
+  final sizes = downloadDetailSize(l10n, d, progress);
+  final finished = d.status == DownloadStatus.complete;
+  final missing = ref.read(isDownloadMissingProvider(d.videoId));
   await showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
@@ -395,8 +421,17 @@ Future<void> showDownloadDetails(
               Text(detail, style: text.caption),
               const SizedBox(height: MarqueeSpace.m),
             ],
+            Text(l10n.downloadDetailQuality, style: text.caption),
+            const SizedBox(height: 2),
+            Text(d.quality, style: text.body),
+            const SizedBox(height: MarqueeSpace.m),
             if (sizes != null) ...[
-              Text(l10n.downloadDetailProgress, style: text.caption),
+              Text(
+                finished
+                    ? l10n.downloadDetailSize
+                    : l10n.downloadDetailProgress,
+                style: text.caption,
+              ),
               const SizedBox(height: 2),
               Text(sizes, style: text.body),
               const SizedBox(height: MarqueeSpace.m),
@@ -408,10 +443,15 @@ Future<void> showDownloadDetails(
         ),
       ),
       actions: [
-        if (isDesktop && d.status == DownloadStatus.complete)
+        if (isDesktop && finished && !missing)
           TextButton(
             onPressed: () => showInFolder(path),
             child: Text(l10n.downloadShowInFolder),
+          ),
+        if (isTouchMobile && finished && !missing)
+          TextButton(
+            onPressed: () => _openWith(context, ref, d),
+            child: Text(l10n.downloadOpenWith),
           ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
