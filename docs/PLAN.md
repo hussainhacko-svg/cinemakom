@@ -276,6 +276,8 @@ Each phase ends with something that runs. **Every phase is tested on Android and
 
 ### Phase 6: Downloads *(built 2026-11-19, to check on the phone)*
 > **2026-11-21:** downloads fail on the phone (stuck "Paused", false "no connection", Retry can't continue, 11.5 GB of stray partial files). The fix is planned in [`DOWNLOADS.md`](DOWNLOADS.md) (milestones D0–D7), which replaces the phone check below.
+>
+> **2026-12-08:** the downloads deep dive (API.md §3, *Downloading video files*) found what the CDN allows: ranges, `If-Match`, a checksum for every file (proven on 100 whole files), other nodes on a `503`. Phase 2 of downloads, faster (4 ranges) and verified, is planned in [`DOWNLOADS.md`](DOWNLOADS.md) §13 (milestones F0–F6), not started.
 
 - background_downloader for video plus subtitle, with the headers.
 - Progress, speed, pause/resume/cancel, notifications on mobile.
