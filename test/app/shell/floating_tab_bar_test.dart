@@ -131,7 +131,12 @@ void main() {
     expect(bar, const Rect.fromLTRB(16, 844 - 12 - 64, 390 - 16, 844 - 12));
     final material = tester.widget<Material>(_capsule);
     expect(material.color, MarqueeColors.booth);
-    expect((material.shape! as StadiumBorder).side.color, MarqueeColors.velvet);
+    final shape = material.shape! as RoundedSuperellipseBorder;
+    expect(shape.side.color, MarqueeColors.velvet);
+    expect(shape.borderRadius, const BorderRadius.all(Radius.circular(32)));
+    // The pill and its focus ring: continuous corners too.
+    final pill = tester.widget<DecoratedBox>(_pill).decoration;
+    expect((pill as ShapeDecoration).shape, FloatingTabBar.pillShape);
     // Five equal slots across the capsule, each a whole touch target.
     final slots = [for (final tab in _tabs) tester.getRect(findTab(tab))];
     for (final r in slots) {

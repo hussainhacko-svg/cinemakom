@@ -53,6 +53,14 @@ class FloatingTabBar extends StatelessWidget {
   /// 32). Its slot less two half-gaps wide.
   static const pillHeight = 48.0;
 
+  /// The pill's shape. The capsule and the pill have continuous corners
+  /// (a rounded superellipse, as Apple draws them): the curve eases out of
+  /// the straight edge instead of a circle's sudden bend (owner,
+  /// 2026-12-08; the bar only for now).
+  static const pillShape = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(pillHeight / 2)),
+  );
+
   /// The space between the pill and the capsule, on every side.
   static const gap = (height - pillHeight) / 2;
 
@@ -85,7 +93,8 @@ class FloatingTabBar extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: maxWidth),
           child: Material(
             color: MarqueeColors.booth,
-            shape: const StadiumBorder(
+            shape: const RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.all(Radius.circular(height / 2)),
               side: BorderSide(color: MarqueeColors.velvet),
             ),
             child: SizedBox(
@@ -109,7 +118,7 @@ class FloatingTabBar extends StatelessWidget {
                             key: ValueKey('tab-pill'),
                             decoration: ShapeDecoration(
                               color: MarqueeColors.boothRaised,
-                              shape: StadiumBorder(),
+                              shape: pillShape,
                             ),
                           ),
                         ),
@@ -195,7 +204,7 @@ class _Tab extends StatelessWidget {
               width: pillWidth,
               height: FloatingTabBar.pillHeight,
               foregroundDecoration: ShapeDecoration(
-                shape: StadiumBorder(
+                shape: FloatingTabBar.pillShape.copyWith(
                   side: BorderSide(
                     color: s.focused
                         ? MarqueeColors.bulb
