@@ -99,8 +99,13 @@ final class DesktopDownloader._internal() extends BaseDownloader {
   }
 
   /// Advance the queue if it's not empty and there is room in the run queue
+  ///
+  /// Cinemakom (docs/DOWNLOADS.md §13.10 patch 2): a chunk of a
+  /// [ParallelDownloadTask] always starts, and only other tasks count
+  /// against [maxConcurrent]: otherwise a parallel download gets one chunk at
+  /// a time, and two parents fill every slot and wait forever (F0, §13.6).
   void _advanceQueue() {
-    while (_running.length < maxConcurrent && _queue.isNotEmpty) {
+    while (_queue.isNotEmpty) {
       final task = _getNextTask();
       if (task != null) {
         _running.add(task);
@@ -131,12 +136,23 @@ final class DesktopDownloader._internal() extends BaseDownloader {
     }
   }
 
+  /// Tasks running that count against [maxConcurrent]: not chunks.
+  int get _runningParents => _running.fold(
+    0,
+    (n, task) => task.group == BaseDownloader.chunkGroup ? n : n + 1,
+  );
+
   /// Returns a [Task] to run, or null if no suitable task is available
   Task? _getNextTask() {
     final tasksThatHaveToWait = <Task>[];
     while (_queue.isNotEmpty) {
       final task = _queue.removeFirst();
-      if (_numActiveWithHostname(task.hostName) < maxConcurrentByHost &&
+      if (task.group == BaseDownloader.chunkGroup) {
+        _queue.addAll(tasksThatHaveToWait); // put back in queue
+        return task;
+      }
+      if (_runningParents < maxConcurrent &&
+          _numActiveWithHostname(task.hostName) < maxConcurrentByHost &&
           _numActiveWithGroup(task.group) < maxConcurrentByGroup) {
         _queue.addAll(tasksThatHaveToWait); // put back in queue
         return task;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -24,9 +25,38 @@ class BackgroundFileDownloader implements Downloader {
   /// [retries]: how often a dropped connection is retried before the task
   /// fails (docs/DOWNLOADS.md §5.1, §5.5: the library's maximum, 10,
   /// exponential 2 s to 512 s). Tests lower it.
-  BackgroundFileDownloader({this.retries = 10});
+  ///
+  /// [chunks]: ranges per download (docs/DOWNLOADS.md §13.10). 1, the
+  /// default, is one task a download, two downloads at a time. More is one
+  /// download at a time (rule 11) as a `ParallelDownloadTask` of that many
+  /// ranges, through our patches to the library; off until F4 proves its
+  /// recovery, and on Android until the phone has run it (§13.8).
+  BackgroundFileDownloader({this.retries = 10, int chunks = 1})
+    : assert(chunks >= 1),
+      _chunks = chunks;
 
   final int retries;
+
+  /// Ranges per download started from now on (see the constructor).
+  int get chunks => _chunks;
+  int _chunks;
+  int _maxRunning = 2;
+
+  /// Changes [chunks] for downloads started from now on, and the holding
+  /// queue's limit with it (rule 11). One engine per process, so the tests
+  /// that compare ranges with one connection switch it here.
+  Future<void> setChunks(int n) async {
+    assert(n >= 1);
+    _chunks = n;
+    if (_started) {
+      await _fd.configure(globalConfig: [(Config.holdingQueue, _queueLimit)]);
+    }
+  }
+
+  /// Rule 11: in ranges, one download at a time (its chunks don't count:
+  /// our patch to the holding queue).
+  (int, int?, int?) get _queueLimit =>
+      (_chunks > 1 ? 1 : _maxRunning, null, null);
 
   // background_downloader is one engine per process, and it takes its
   // storage only on its first construction: every instance shares both.
@@ -57,10 +87,11 @@ class BackgroundFileDownloader implements Downloader {
     if (_started) return;
     _started = true;
     _partialDir = partialDir;
+    _maxRunning = maxRunning;
     await _storage.loadMirror();
     await _fd.configure(
       globalConfig: [
-        (Config.holdingQueue, (maxRunning, null, null)),
+        (Config.holdingQueue, _queueLimit),
         (Config.checkAvailableSpace, spaceReserveMb),
       ],
       // Multi-GB files: keep partial files on the same external volume as
@@ -262,22 +293,38 @@ class BackgroundFileDownloader implements Downloader {
     }
   }
 
-  DownloadTask _task(DownloadJob job) => DownloadTask(
-    taskId: job.taskId,
-    url: job.url,
-    headers: job.headers,
-    baseDirectory: _base(job.spot.baseDirectory),
-    directory: job.spot.directory,
-    filename: job.spot.fileName,
-    displayName: job.displayName,
-    updates: Updates.statusAndProgress,
-    retries: retries,
-    metaData: job.quality ?? '',
-    options: refreshOptions(job.url, job.quality),
-    // Pausable (also across Android's 9-minute work limit) and, with a
-    // notification, a user-initiated transfer on Android 14+.
-    transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
-  );
+  DownloadTask _task(DownloadJob job) => chunks > 1
+      ? ParallelDownloadTask(
+          taskId: job.taskId,
+          url: job.url,
+          chunks: chunks,
+          headers: job.headers,
+          baseDirectory: _base(job.spot.baseDirectory),
+          directory: job.spot.directory,
+          filename: job.spot.fileName,
+          displayName: job.displayName,
+          updates: Updates.statusAndProgress,
+          retries: retries,
+          metaData: job.quality ?? '',
+          options: refreshOptions(job.url, job.quality),
+          transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
+        )
+      : DownloadTask(
+          taskId: job.taskId,
+          url: job.url,
+          headers: job.headers,
+          baseDirectory: _base(job.spot.baseDirectory),
+          directory: job.spot.directory,
+          filename: job.spot.fileName,
+          displayName: job.displayName,
+          updates: Updates.statusAndProgress,
+          retries: retries,
+          metaData: job.quality ?? '',
+          options: refreshOptions(job.url, job.quality),
+          // Pausable (also across Android's 9-minute work limit) and, with a
+          // notification, a user-initiated transfer on Android 14+.
+          transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
+        );
 
   /// The engine's `Auth` hook as a URL refresh before **every** run of a
   /// signed URL (its own retries, rescheduled tasks, resumes): the "token"
@@ -510,22 +557,58 @@ class BackgroundFileDownloader implements Downloader {
 /// `Auth` hook from native code, in a background isolate on Android: top
 /// level, an entry point, no app state. Any problem keeps the old URL; the
 /// app's own 403 handling is the fallback.
+///
+/// A range of a download in ranges (a `chunk` task, §13.10 patch 4) is
+/// asked for by its parent's ID and quality, from its own metadata, and
+/// keeps its own `Range` and node.
+///
+/// It runs in the engine's isolate, so it can't write the activity log; in
+/// debug builds the engine reports each run's refresh ("onAuth", our patch
+/// in `isolate.dart`) through its own logger.
 @pragma('vm:entry-point')
 Future<Task?> refreshSignedUrl(Task task) async {
   if (task is! DownloadTask || task.metaData.isEmpty) return null;
   try {
+    final (videoId, quality) = refreshKey(task);
+    if (videoId == null || quality == null || quality.isEmpty) return null;
     final url = await freshDownloadUrl(
-      task.taskId,
-      task.metaData,
+      videoId,
+      quality,
     ).timeout(const Duration(seconds: 20));
     if (url == null) return null;
     final next = onSameNode(url, task.url);
     return task.copyWith(
       url: next,
-      options: BackgroundFileDownloader.refreshOptions(next, task.metaData),
+      options: BackgroundFileDownloader.refreshOptions(next, quality),
     );
   } on Object {
     return null;
+  }
+}
+
+/// background_downloader's group for the ranges of a `ParallelDownloadTask`
+/// (`BaseDownloader.chunkGroup`, not exported; a test pins it).
+const chunkGroup = 'chunk';
+
+/// The download a task's URL belongs to: its ID and quality, or a chunk's
+/// parent's (background_downloader writes the parent into a chunk's
+/// metadata as JSON; our patch adds the parent's own metadata, the quality).
+@visibleForTesting
+(String?, String?) refreshKey(Task task) {
+  if (task.group != chunkGroup) {
+    return (task.taskId, task.metaData);
+  }
+  try {
+    final meta = jsonDecode(task.metaData);
+    if (meta is! Map) return (null, null);
+    final parent = meta['parentTaskId'];
+    final quality = meta['parentMetaData'];
+    return (
+      parent is String ? parent : null,
+      quality is String ? quality : null,
+    );
+  } on FormatException {
+    return (null, null);
   }
 }
 

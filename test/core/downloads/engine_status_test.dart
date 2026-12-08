@@ -358,6 +358,55 @@ void main() {
     });
   });
 
+  // docs/DOWNLOADS.md §13.10 patches 3 and 4, on a real chunk task.
+  group('ranges (chunk tasks)', () {
+    final parent = ParallelDownloadTask(
+      taskId: '4328',
+      url: 'https://cndw1.shabakaty.com/b/f.mp4?Expires=1&Signature=s',
+      chunks: 4,
+      filename: 'Friends 240p.mp4',
+      baseDirectory: BaseDirectory.root,
+      directory: '/videos/Friends',
+      headers: const {'If-Match': '"abc"', 'Range': 'bytes=0-'},
+      metaData: '240p',
+      options: BackgroundFileDownloader.refreshOptions(
+        'https://cndw1.shabakaty.com/b/f.mp4?Expires=1&Signature=s',
+        '240p',
+      ),
+    );
+    final chunk = Chunk(
+      parentTask: parent,
+      url: parent.url,
+      filename: '.Friends 240p.mp4.2.chunk',
+      fromByte: 100,
+      toByte: 199,
+    ).task;
+
+    test('the group our code looks for is the library\'s', () {
+      expect(chunk.group, chunkGroup);
+    });
+
+    test('a chunk lives beside the file, with the parent\'s options and its '
+        'own range', () {
+      expect(chunk.baseDirectory, BaseDirectory.root);
+      expect(chunk.directory, parent.directory);
+      expect(chunk.options?.auth, isNotNull, reason: 'the URL refresh');
+      expect(chunk.headers['Range'], 'bytes=100-199');
+      expect(chunk.headers['If-Match'], '"abc"');
+    });
+
+    test('the URL refresh asks for the parent\'s video and quality', () {
+      expect(refreshKey(chunk), ('4328', '240p'));
+      expect(refreshKey(parent), ('4328', '240p'));
+    });
+
+    test('a chunk without the parent\'s metadata is left alone', () {
+      final bare = chunk.copyWith(metaData: '{"parentTaskId": "4328"}');
+      expect(refreshKey(bare), ('4328', null));
+      expect(refreshKey(chunk.copyWith(metaData: 'not json')), (null, null));
+    });
+  });
+
   // Our engine patch (third_party/README.md): these end the retries at once.
   group('retryCantChange', () {
     test('a 4xx (but 408 and 429) and a 503 end the retries', () {

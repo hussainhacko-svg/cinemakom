@@ -35,7 +35,13 @@ class Chunk {
          url: url,
          filename: filename,
          headers: {...parentTask.headers, 'Range': 'bytes=$fromByte-$toByte'},
-         baseDirectory: BaseDirectory.temporary,
+         // Cinemakom (docs/DOWNLOADS.md §13.10 patches 3 and 4): beside the
+         // parent's file, never the temporary folder (RAM on Linux, internal
+         // storage on Android), and with the parent's options (the app's
+         // URL refresh) and metadata.
+         baseDirectory: parentTask.baseDirectory,
+         directory: parentTask.directory,
+         options: parentTask.options,
          group: BaseDownloader.chunkGroup,
          updates: updatesBasedOnParent(parentTask),
          retries: parentTask.retries,
@@ -44,6 +50,7 @@ class Chunk {
          requiresWiFi: parentTask.requiresWiFi,
          metaData: jsonEncode({
            'parentTaskId': parentTask.taskId,
+           'parentMetaData': parentTask.metaData,
            'from': fromByte,
            'to': toByte,
          }),

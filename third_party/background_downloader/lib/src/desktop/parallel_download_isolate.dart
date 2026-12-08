@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../chunk.dart';
@@ -72,8 +73,16 @@ Future<void> doParallelDownloadTask(
   if (!isResume) {
     try {
       // start the download by creating [Chunk]s and enqueuing chunk tasks
-      final response = await DesktopDownloader.httpClientForUrl(task.url)
-          .head(Uri.parse(task.url), headers: task.headers)
+      // Cinemakom (docs/DOWNLOADS.md §13.10 patch 1): the CDN refuses HEAD
+      // (403) and never sends Accept-Ranges, so ask for one byte by GET,
+      // with the task's headers (If-Match too), and read its headers.
+      final probe = http.Request('GET', Uri.parse(task.url))
+        ..headers.addAll(task.headers)
+        ..headers['Range'] = 'bytes=0-0';
+      final streamed = await DesktopDownloader.httpClientForUrl(task.url)
+          .send(probe)
+          .timeout(requestTimeout);
+      final response = await http.Response.fromStream(streamed)
           .timeout(requestTimeout);
       if (isCanceled) {
         await processStatusUpdateInIsolate(task, TaskStatus.canceled, sendPort);
@@ -393,28 +402,40 @@ void pauseAllChunkTasks(SendPort sendPort) {
 }
 
 /// Stitch all chunks together into one file, per the [parentTask]
+///
+/// Cinemakom (docs/DOWNLOADS.md §13.10 patch 3): the chunks are beside the
+/// destination, so the first is the file: the others are appended to it,
+/// each deleted once appended, and it's renamed into place. Finishing needs
+/// the file's size plus one chunk, never twice the file.
 Future<TaskStatus> stitchChunks() async {
   IOSink? outStream;
-  File? outFile;
   var completed = false;
   try {
     final destPath = await parentTask.filePath();
     await verifyTaskDestinationPath(parentTask, destPath);
     await Directory(p.dirname(destPath)).create(recursive: true);
-    outFile = File(destPath);
-    if (await outFile.exists()) {
-      await outFile.delete();
+    final sorted = chunks.sorted((a, b) => a.fromByte - b.fromByte);
+    final first = File(await sorted.first.task.filePath());
+    if (!await first.exists()) {
+      throw const FileSystemException('Missing chunk file');
     }
-    outStream = outFile.openWrite();
-    for (final chunk in chunks.sorted((a, b) => a.fromByte - b.fromByte)) {
+    outStream = first.openWrite(mode: FileMode.append);
+    for (final chunk in sorted.skip(1)) {
       final inFile = File(await chunk.task.filePath());
       if (!await inFile.exists()) {
         throw const FileSystemException('Missing chunk file');
       }
       await outStream.addStream(inFile.openRead());
+      await outStream.flush();
       await inFile.delete();
     }
-    await outStream.flush();
+    await outStream.close();
+    outStream = null;
+    final outFile = File(destPath);
+    if (await outFile.exists()) {
+      await outFile.delete();
+    }
+    await first.rename(destPath);
     completed = true;
   } catch (e) {
     logError(parentTask, e.toString());
@@ -422,21 +443,14 @@ Future<TaskStatus> stitchChunks() async {
     return TaskStatus.failed;
   } finally {
     await outStream?.close();
-    if (!completed && outFile != null) {
-      try {
-        if (await outFile.exists()) {
-          await outFile.delete();
+    if (!completed) {
+      for (final chunk in chunks) {
+        try {
+          final file = File(await chunk.task.filePath());
+          await file.delete();
+        } on FileSystemException {
+          // ignore
         }
-      } on FileSystemException {
-        // ignore
-      }
-    }
-    for (final chunk in chunks) {
-      try {
-        final file = File(await chunk.task.filePath());
-        await file.delete();
-      } on FileSystemException {
-        // ignore
       }
     }
   }
@@ -456,9 +470,15 @@ List<Chunk> createChunks(
   if (requestedChunks <= 0) {
     throw StateError('Number of chunks must be greater than 0');
   }
+  // Cinemakom (§13.10 patch 1): the probe asked for one byte, so the size is
+  // the Content-Range total, and a 206 with it means ranges work.
+  final contentRange = RegExp(r'bytes \d+-\d+/(\d+)')
+      .firstMatch(headers['content-range'] ?? '');
   final int contentLength;
   try {
-    contentLength = getContentLength(headers, task);
+    contentLength = contentRange != null
+        ? int.parse(contentRange.group(1)!)
+        : getContentLength(headers, task);
   } on StateError {
     throw StateError(
       'Server does not provide content length - cannot chunk download. '
@@ -472,11 +492,13 @@ List<Chunk> createChunks(
     );
   }
   parallelDownloadContentLength = contentLength;
-  final acceptsRanges = headers.entries.any(
-    (element) =>
-        element.key.toLowerCase() == 'accept-ranges' &&
-        element.value.toLowerCase() == 'bytes',
-  );
+  final acceptsRanges =
+      contentRange != null ||
+      headers.entries.any(
+        (element) =>
+            element.key.toLowerCase() == 'accept-ranges' &&
+            element.value.toLowerCase() == 'bytes',
+      );
   if (!acceptsRanges) {
     throw StateError('Server does not accept ranges - cannot chunk download');
   }
@@ -494,7 +516,8 @@ List<Chunk> createChunks(
         return Chunk(
           parentTask: task,
           url: task.urls[i % task.urls.length],
-          filename: generateSecureTempFilename('chunk_'),
+          // Cinemakom (§13.10 patch 3): beside the destination, hidden.
+          filename: '.${task.filename}.$i.chunk',
           fromByte: from,
           toByte: to,
         );

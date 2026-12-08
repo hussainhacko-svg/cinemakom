@@ -2528,8 +2528,17 @@ final noMediaFolderProvider = Provider<NoMediaFolder>(
   (ref) => const NoMediaFolder(),
 );
 
+/// Ranges per download (docs/DOWNLOADS.md §13.10): 1 until F4 proves their
+/// recovery; a test build turns them on with
+/// `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=4`.
+const downloadRanges = int.fromEnvironment(
+  'CINEMAKOM_DOWNLOAD_RANGES',
+  defaultValue: 1,
+);
+
 final downloaderProvider = Provider<Downloader>(
-  (ref) => BackgroundFileDownloader(),
+  (ref) =>
+      BackgroundFileDownloader(chunks: downloadRanges < 1 ? 1 : downloadRanges),
 );
 
 /// Downloads for the whole app session (never disposed: it follows the

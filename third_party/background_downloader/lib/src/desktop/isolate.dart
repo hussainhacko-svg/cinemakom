@@ -454,6 +454,12 @@ Future<Task> getModifiedTask(Task task) async {
     // refresh token if needed
     if (auth.isTokenExpired() && auth.onAuthCallback != null) {
       authTask = await auth.onAuthCallback?.call(task);
+      // Cinemakom (docs/DOWNLOADS.md §13.10 patch 4): which runs got a fresh
+      // URL (the host only: a URL's query is a signed token).
+      log.finest(
+        'onAuth ${task.taskId} (${task.group}): '
+        '${authTask == null ? 'kept the URL' : 'a URL at ${Uri.parse(authTask.url).host}'}',
+      );
     }
     authTask ??= task; // either original or newly authorized
     final newAuth = authTask.options?.auth;

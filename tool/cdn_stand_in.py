@@ -13,7 +13,9 @@ real one fails, on demand.
 
 The file is random bytes (--size-mib, a fixed seed per version). Each
 connection is throttled to --rate bytes per second (?rate= overrides it for
-one request).
+one request; ?slowFrom=<byte>&slowRate=<bytes/s> throttles an answer that
+starts at or past that byte to slowRate instead: the last of a download's
+ranges finishes after the others).
 
 Control (GET on the front; each answers JSON):
   /_meta                    size, etag, md5 of the file now, the node origins
@@ -247,6 +249,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Server', 'ATS/9.2.3')
         self.end_headers()
         rate = float(q.get('rate', ARGS.rate))
+        if 'slowFrom' in q and start >= int(q['slowFrom']):
+            rate = float(q.get('slowRate', rate))
         limit = end - start + 1
         if cut:
             limit = min(limit, cut[0])

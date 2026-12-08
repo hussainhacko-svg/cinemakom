@@ -88,8 +88,8 @@ BSD-3-Clause, `LICENSE`), without its example app, tests, test server,
 `doc/`, upstream's agent and test notes, and its iOS code (Apple platforms
 aren't supported, AGENTS.md).
 
-**Changed:** one Android function, and the retries on both platforms.
-Everything else is upstream's:
+**Changed:** one Android function, the retries, and downloads in ranges
+(`ParallelDownloadTask`) on both platforms. Everything else is upstream's:
 
 - **A resume that fails before reading anything keeps its partial file**
   (2026-12-07, docs/DOWNLOADS.md): in `DownloadTaskRunner.kt`,
@@ -117,3 +117,23 @@ Everything else is upstream's:
   (`processStatusUpdateInIsolate`); the same rule in Kotlin in
   `TaskRunner.kt`, before the final `processStatusUpdate`, so the
   notification shows the failure too. Marked `Cinemakom`.
+
+- **Downloads in ranges that work on our CDN** (2026-12-08,
+  docs/DOWNLOADS.md §13.10, F3), in Dart (`chunk.dart`,
+  `desktop/parallel_download_isolate.dart`, `desktop/desktop_downloader.dart`,
+  `desktop/isolate.dart`, `background_downloader.dart`) and Kotlin
+  (`ParallelDownloadTaskRunner.kt`, `HoldingQueue.kt`):
+  1. The size by `GET` with `Range: bytes=0-0` (and the task's headers),
+     from the `Content-Range` total, which also counts as range support:
+     the CDN answers `HEAD` with 403 and never sends `Accept-Ranges`.
+  2. A chunk always starts and holds no slot in the holding queue:
+     `maxConcurrent` counts parents only (before, a parent got one chunk at
+     a time, and two parents filled every slot and waited forever).
+  3. Chunks are `.<file name>.<n>.chunk` beside the destination, in the
+     parent's `baseDirectory` and `directory` (not the temporary folder or
+     app documents), and the join appends the others to the first and
+     renames it: the file's size plus one chunk, never twice the file.
+  4. A chunk gets the parent's `options` (the app's URL refresh) and the
+     parent's `metaData` as `parentMetaData` in its own; on desktop each
+     run's `onAuth` is logged (`log.finest`, the host only).
+  `Chunk` is exported for the app's tests. Marked `Cinemakom`.
