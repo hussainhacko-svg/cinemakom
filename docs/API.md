@@ -21,6 +21,11 @@ The reverse-engineered API that Cinemakom is built on. **This file is the source
   - Four files downloaded whole and checked against their ETag: 49 MB, 710 MB in 8 ranges, 1.07 GB in 8 ranges, and a 26 KB subtitle.
   - Speed, parallel-connection and stalled-reader tests.
   - Signed URLs watched across an expiry.
+- **Checksum proof (2026-12-08, §3 "The ETag is a checksum"):**
+  - The headers of all 3,636 stream files of 691 movies (four catalog orders).
+  - 100 of them (78.5 GB) downloaded whole in 4 parallel ranges and checked by every rule.
+  - Four of them damaged on purpose, eight ways each, and checked again.
+  - The 21 files no node serves, rechecked on every node.
 - **Captured responses** in `test/fixtures/`. Re-capture them with `fvm dart run tool/capture_fixtures.dart`.
 - **Two repeatable live checks** that use the app's own code:
   - `fvm dart run tool/api_contract_check.dart` verifies every behaviour the code relies on. **Run it before each release and whenever data looks wrong.**
@@ -291,24 +296,35 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
 - **Every node serves the same bytes.** One 1 MB range of one file fetched with one signed URL from all six nodes gave identical MD5s. Two files showed the same ETag and size on all six.
 - A paused or failed download is resumed with a fresh URL (`streams(fresh: true)`), which can be one with only seconds left (Signed URLs, above).
 
-**The ETag is a checksum.** It's S3's, and it was checked on whole downloads. Counts are of all 1,346 survey files, every one reached (a failing node replaced by cndw1):
-- **Without a `-N` suffix** (682 files, up to 1,071 MB): the MD5 of the whole file. Checked: Friends S1E1 240p (49 MB) and a 26 KB subtitle.
-- **With `-N`** (664 files): an S3 multipart upload of N parts. The ETag is the MD5 of the parts' binary MD5s, one after the other, plus `-N`. The part size is one of two:
-  - **32 MiB:** 462 files, buckets `vascin15-mp4` to `vascin24-mp4`, `Last-Modified` February–May 2024. Files of up to about 200 MiB in these buckets are single-part. Checked: Friends S1E1 1080p, 709,533,626 bytes, `-22`.
-  - **1 GiB:** 202 files, the 2025–2026 uploads in `vascin24-mp4`, `vascin24-mp4-4k`, `vascinc2-27-mp4` and `vascinc2-27-mp4-4k`. Single-part up to 1 GiB. Checked: 3161219 720p, 1,074,031,672 bytes, `-2`.
-  - Every multipart ETag in the survey fits exactly one of the two sizes; none fits both and none fits neither.
-- **`x-amz-meta-md5chksum`, the whole file's MD5 in base64, comes with some multipart files:**
-  - 322 of the 462 files with 32 MiB parts carry it; none of the 1 GiB-part files or the single-part files do.
-  - Checked on two whole downloads, where the decoded header equalled the file's MD5:
-    - Friends S1E1 1080p: `/zgtd3upFKAVVhld4a3b4Q==` = `ff382d77…01e1`.
-    - 323579 240p: 210,215,420 bytes.
+**The ETag is a checksum.** It's S3's, and it was checked on whole downloads. Counts are from the 2026-12-08 survey: every stream file of 691 movies, taken from four catalog orders (newest, oldest, most viewed, newest release; two pages of 99 each). That is 3,636 files, of which 3,615 were reached (a failing node replaced by another; the 21 no node serves are in *Node failures*, below). The earlier 1,346-file survey (2026-12-07) gave the same picture.
+- **Without a `-N` suffix** (1,468 files, up to 1,073.6 MB, just under 1 GiB): the MD5 of the whole file.
+- **With `-N`** (2,147 files): an S3 multipart upload of N parts. The ETag is the MD5 of the parts' binary MD5s, one after the other, plus `-N`. The part size is one of two:
+  - **32 MiB:** 1,543 files, buckets `vascin15-mp4` to `vascin24-mp4` (and `vascin18`), `Last-Modified` February–May 2024. Files under about 200 MiB in these buckets are single-part; the smallest multipart one is 209.8 MB.
+  - **1 GiB:** 604 files, the uploads from December 2024 on (`Last-Modified` 2024-12-23 to 2026-12-02), in `vascin24-mp4`, `vascin24-mp4-4k`, `vascinc2-27-mp4` and `vascinc2-27-mp4-4k`. Single-part up to 1 GiB.
+  - **The part size can be told from the size alone.** Tried against 14 common part sizes (5, 8, 10, 15, 16, 25, 32, 50, 64, 100, 128, 256 and 512 MiB, and 1 GiB), every one of the 2,147 multipart ETags has a part count that fits exactly one of them: 32 MiB for 1,543, 1 GiB for 604. None fits two and none fits none.
+- **`x-amz-meta-md5chksum`, the whole file's MD5 in base64, comes with some multipart files:** 1,014 of the 1,543 files with 32 MiB parts carry it; none of the 1 GiB-part files or the single-part files do. Example, Friends S1E1 1080p: `/zgtd3upFKAVVhld4a3b4Q==` = `ff382d77…01e1`.
 - **So every finished download can be verified**, which nothing does yet:
-  1. No `-N` in the ETag: the ETag is the file's MD5.
-  2. Otherwise, if `x-amz-meta-md5chksum` is present: it is the file's MD5, in base64.
-  3. Otherwise: compute the multipart ETag with 32 MiB parts and with 1 GiB parts, and accept if either matches.
+  1. The size must equal the size the server gave (the `Content-Range` total).
+  2. No `-N` in the ETag: the ETag is the file's MD5.
+  3. Otherwise, if `x-amz-meta-md5chksum` is present: it is the file's MD5, in base64. (The multipart ETag holds too.)
+  4. Otherwise: the multipart ETag, with the part size its `-N` fits (32 MiB or 1 GiB).
 
-  A mismatch means a corrupt file, not a wrong guess: every file in the survey fits one of these rules.
-- Hashing reads the whole file once, which takes about as long as copying it.
+  A file passes when its size is right and the checks that apply to it match. A multipart file fails the rule for the *other* part size by construction (the 32 MiB rule on a 1 GiB-part file, and the reverse): that rule doesn't apply, so it says nothing about the file. An ETag of another form (none seen) can't be checked, so such a file is unverified, not damaged.
+- **Proof that good files pass** (2026-12-08): **100 files, 78.5 GB, downloaded whole** and checked by those rules. Up to 3 files from each of the 37 groups of the survey (bucket × ETag kind × with or without `md5chksum`), all 14 reachable buckets, 14.6 MB to 16.84 GB, 240p to 2160p. Each was downloaded in 4 parallel ranges with `If-Match`, through the URLs the API gave (one 16.84 GB 4K file had a range time out and resumed). **All 100 passed. Every check that applied matched; none disagreed:**
+
+  | ETag kind | Files | Checks that matched |
+  |---|---|---|
+  | Single-part (MD5) | 33 | size, ETag = MD5 |
+  | 32 MiB parts, with `md5chksum` | 31 | size, `md5chksum` = MD5, multipart ETag |
+  | 32 MiB parts, without | 29 | size, multipart ETag |
+  | 1 GiB parts | 7 | size, multipart ETag |
+
+- **Proof that damaged files fail** (2026-12-08): the smallest file of each kind, downloaded whole (single-part 16675 240p, 14.6 MB; 32 MiB parts with `md5chksum` 18970 240p, 209.8 MB; 32 MiB parts without 15689 720p, 1,078 MB; 1 GiB parts 3161219 720p, 1,074 MB). Each passed as downloaded, then copies of it were damaged eight ways. **Every damaged copy failed every check, on all four files:**
+  - one bit changed in the first byte, the middle byte or the last byte (size right, checksum wrong);
+  - 1 MiB of zeros in the middle, or over the last 1 MiB: what a preallocated file looks like where bytes were never written (size right, checksum wrong);
+  - 1 byte short, or 1 MiB short;
+  - 1 byte too long.
+- **Speed:** hashing reads the whole file once. Python's `hashlib`, on one core of this PC from a warm disk cache, did about 280 MB/s over the 100 files (66 s for the 16.84 GB file), working out every check in the same single pass.
 - Both multipart checks were made on files put together from **8 parallel ranges**: ranged parallel downloads come out byte-exact.
 - **In practice, end to end** (2026-12-07, a Python client using only the URLs the API gave). Two files of the failing bucket (Node failures, below) each went through every step:
   - the normal path failed;
@@ -381,6 +397,11 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
   - From a node: the same path and query on another `cndwN` gets the file.
   - The node is fixed per file, so following the redirect again only reaches the same broken node.
 - Older buckets: 0 failures in 1,240 files.
+- **Files no node serves (2026-12-08).** In the 3,636-file survey (Downloading video files, *The ETag is a checksum*), 21 files couldn't be reached at all. Rechecked at 02:24 UTC with fresh URLs from the API: `cdn` answered `302` for each, and **all six nodes answered `503` for all 21** (126 of 126). These are every file the survey found in their buckets:
+  - all 16 files in `vascin14-mp4`, the lower qualities (240p–720p) of 8 movies;
+  - all 5 files of movie 782, one in each of the old buckets `mp4-240`, `mp4-360`, `mp4-480`, `mp4-720` and `mp4-1080`.
+
+  The API still lists them like any other file. 8 of the 9 movies have other qualities that play (e.g. 843: 240p, 360p and 720p fail, 480p and 1080p work). **Movie 782 has none.** So a `503` from every node means the file is gone, not that the network is down: a download must say this quality isn't available and offer another, not retry forever.
 
 **Signed URLs over an expiry (2026-12-07).** 12 files on all six nodes, whose URLs expired at 21:00:00–21:02:59 UTC, were checked about once a minute from 20:40 to 21:40 UTC. Each check made a cached API request, a cache-bypassed one, and a request for byte 0 with the original URL:
 - **Renewal happens in one batch, not at each URL's own expiry.**
@@ -647,7 +668,8 @@ It has no endpoint the website lacks that returns data. App IDs, keys and tokens
 - **How the CDN serves files:** a `302` from `cdn` to one fixed node per file. The nodes are ATS caches of S3-style storage, on HTTP/1.1.
 - **Ranges:** single ranges only. `416` carries the size. `HEAD` gets `403`. `Accept-Ranges` is never sent.
 - **Conditional requests:** `If-Match` works (412 on a change). `If-Range` is ignored.
-- **Integrity:** the ETag is the MD5, or the S3 multipart ETag with 32 MiB or 1 GiB parts. Some files also carry `x-amz-meta-md5chksum`. Checked on whole files, two of them resumed with `If-Match` from another node.
+- **Integrity (2026-12-08):** the ETag is the MD5, or the S3 multipart ETag with 32 MiB or 1 GiB parts (the part count tells which). Some files also carry `x-amz-meta-md5chksum`. 100 whole files (78.5 GB, every bucket and kind) all passed, and damaged copies of four (one bit changed, zeros, short, long) all failed.
+- **Files no node serves:** 21 of 3,636 (`vascin14-mp4` and the old `mp4-*` buckets) answer `503` on all six nodes, still on 2026-12-08. One movie (782) has no quality left.
 - **Idle connections:** closed by the node at 10 s. `dart:io`, dio and Android's `HttpURLConnection` notice it and reconnect (checked).
 - **A whole 3 GB file over 8 parallel ranges:** 120 s, checksum exact.
 - **Stalled readers:** a connection that makes no progress for more than 60 s (at most 70 s) is closed with a clean end of file, not an error. After 10 minutes it was silent instead, so a read timeout is needed.
