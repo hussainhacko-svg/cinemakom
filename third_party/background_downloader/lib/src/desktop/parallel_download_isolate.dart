@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../chunk.dart';
@@ -72,8 +73,15 @@ Future<void> doParallelDownloadTask(
   if (!isResume) {
     try {
       // start the download by creating [Chunk]s and enqueuing chunk tasks
-      final response = await DesktopDownloader.httpClientForUrl(task.url)
-          .head(Uri.parse(task.url), headers: task.headers)
+      // Cinemakom F0 spike: the CDN refuses HEAD (403) and never sends
+      // Accept-Ranges, so ask for one byte by GET and read its headers.
+      final probe = http.Request('GET', Uri.parse(task.url))
+        ..headers.addAll(task.headers)
+        ..headers['Range'] = 'bytes=0-0';
+      final streamed = await DesktopDownloader.httpClientForUrl(task.url)
+          .send(probe)
+          .timeout(requestTimeout);
+      final response = await http.Response.fromStream(streamed)
           .timeout(requestTimeout);
       if (isCanceled) {
         await processStatusUpdateInIsolate(task, TaskStatus.canceled, sendPort);
@@ -456,9 +464,15 @@ List<Chunk> createChunks(
   if (requestedChunks <= 0) {
     throw StateError('Number of chunks must be greater than 0');
   }
+  // Cinemakom F0 spike: the probe asked for one byte, so the size is the
+  // Content-Range total, and a 206 with it means ranges work.
+  final contentRange = RegExp(r'bytes \d+-\d+/(\d+)')
+      .firstMatch(headers['content-range'] ?? '');
   final int contentLength;
   try {
-    contentLength = getContentLength(headers, task);
+    contentLength = contentRange != null
+        ? int.parse(contentRange.group(1)!)
+        : getContentLength(headers, task);
   } on StateError {
     throw StateError(
       'Server does not provide content length - cannot chunk download. '
@@ -472,11 +486,13 @@ List<Chunk> createChunks(
     );
   }
   parallelDownloadContentLength = contentLength;
-  final acceptsRanges = headers.entries.any(
-    (element) =>
-        element.key.toLowerCase() == 'accept-ranges' &&
-        element.value.toLowerCase() == 'bytes',
-  );
+  final acceptsRanges =
+      contentRange != null ||
+      headers.entries.any(
+        (element) =>
+            element.key.toLowerCase() == 'accept-ranges' &&
+            element.value.toLowerCase() == 'bytes',
+      );
   if (!acceptsRanges) {
     throw StateError('Server does not accept ranges - cannot chunk download');
   }

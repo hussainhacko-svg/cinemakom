@@ -104,3 +104,10 @@ upstream's:
   except after a 416. The next resume still checks the 206, the
   Content-Range and the ETag, and drops the file if they don't match.
   Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.
+
+**Temporary, the F0 spike** (2026-12-08, docs/DOWNLOADS.md §13.6): in
+`ParallelDownloadTaskRunner.kt` and `lib/src/desktop/parallel_download_isolate.dart`,
+the size probe is a `GET` with `Range: bytes=0-0` instead of `HEAD`, and a `206`
+with `Content-Range` counts as range support. The app doesn't use
+`ParallelDownloadTask` yet. Marked `Cinemakom F0 spike`; F0 removes them or
+replaces them with the real change.

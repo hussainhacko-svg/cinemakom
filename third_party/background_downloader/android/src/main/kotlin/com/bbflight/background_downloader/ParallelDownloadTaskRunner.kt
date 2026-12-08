@@ -44,7 +44,10 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
         
         canRunInForeground = true
         runInForeground = notificationConfig?.running != null
-        connection.requestMethod = "HEAD"
+        // Cinemakom F0 spike: the CDN refuses HEAD (403) and never sends
+        // Accept-Ranges, so ask for one byte by GET and read its headers.
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("Range", "bytes=0-0")
         val result = super.connectAndProcess(connection)
         BDPlugin.parallelDownloadTaskWorkers.remove(task.taskId)
         return result
@@ -425,14 +428,20 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
         if (requestedChunks <= 0) {
             throw IllegalStateException("Number of chunks must be greater than 0")
         }
+        // Cinemakom F0 spike: the probe asked for one byte, so the size is the
+        // Content-Range total, and a 206 with it means ranges work.
+        val contentRange = headers.entries.firstOrNull {
+            it.key?.equals("content-range", ignoreCase = true) == true
+        }?.value?.firstOrNull()?.let { Regex("bytes \\d+-\\d+/(\\d+)").find(it) }
         try {
-            val contentLength = getContentLength(headers, task)
+            val contentLength = contentRange?.groupValues?.get(1)?.toLong()
+                ?: getContentLength(headers, task)
             if (contentLength <= 0) {
                 throw IllegalStateException("Server does not provide content length - cannot chunk download. If you know the length, set Range or Known-Content-Length header")
             }
             parallelDownloadContentLength = contentLength
             context.updateEstimatedNetworkBytes(contentLength, 0L)
-            try {
+            if (contentRange == null) try {
                 headers.entries
                     .first { it.key.equals("accept-ranges", ignoreCase = true) && it.value.firstOrNull()?.equals("bytes", ignoreCase = true) == true }
             } catch (_: NoSuchElementException) {
