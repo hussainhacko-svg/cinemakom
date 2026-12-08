@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/marquee_colors.dart';
@@ -49,17 +47,22 @@ class FloatingTabBar extends StatelessWidget {
   /// navigation bar).
   static const bottomMargin = MarqueeSpace.m;
 
-  /// The pill behind the current icon: 48 tall, and 64 wide where the slot
-  /// has room (8 dp narrower than its slot on a small phone).
+  /// The pill behind the current icon: 48 tall and [gap] in from every
+  /// side of the capsule (top, bottom, and the ends at the first and last
+  /// tab), so its rounding is concentric with the capsule's (radius 24 in
+  /// 32). Its slot less two half-gaps wide.
   static const pillHeight = 48.0;
-  static const pillMaxWidth = 64.0;
+
+  /// The space between the pill and the capsule, on every side.
+  static const gap = (height - pillHeight) / 2;
 
   /// How long the pill takes to glide to the next tab (DESIGN.md §3: a
   /// page change), none with `disableAnimations`.
   static const glide = Duration(milliseconds: 250);
 
-  /// Space between the capsule's edge and the first and last slot.
-  static const _inner = MarqueeSpace.s;
+  /// Space between the capsule's edge and the first and last slot: half
+  /// the gap, the slot gives the other half.
+  static const _inner = gap / 2;
 
   /// The widest the capsule gets: a phone held sideways keeps it centred
   /// at about its upright size.
@@ -92,7 +95,7 @@ class FloatingTabBar extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, box) {
                     final slot = box.maxWidth / destinations.length;
-                    final pill = math.min(pillMaxWidth, slot - MarqueeSpace.s);
+                    final pill = slot - gap;
                     return Stack(
                       children: [
                         AnimatedPositionedDirectional(

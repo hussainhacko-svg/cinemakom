@@ -135,12 +135,46 @@ void main() {
     // Five equal slots across the capsule, each a whole touch target.
     final slots = [for (final tab in _tabs) tester.getRect(findTab(tab))];
     for (final r in slots) {
-      expect(r.width, moreOrLessEquals((390 - 32 - 16) / 5));
+      expect(r.width, moreOrLessEquals((390 - 32 - 8) / 5));
       expect(r.height, 64);
     }
-    expect(slots.first.left, bar.left + 8);
-    expect(slots.last.right, bar.right - 8);
+    expect(slots.first.left, bar.left + 4);
+    expect(slots.last.right, bar.right - 4);
   });
+
+  for (final (name, width, height, language) in [
+    ('a 360 dp phone', 360.0, 804.0, 'en'),
+    ('a 430 dp phone', 430.0, 932.0, 'en'),
+    ('a phone held sideways', 844.0, 390.0, 'en'),
+    ('Arabic', 390.0, 844.0, 'ar'),
+  ]) {
+    testWidgets('the pill is 8 dp from the capsule on every side ($name)', (
+      tester,
+    ) async {
+      // Concentric with the capsule: radius 24 in 32, an even 8 dp around
+      // it at the first and last tab (owner, 2026-12-08).
+      await pumpApp(
+        tester,
+        width: width,
+        height: height,
+        store: MemoryPreferenceStore({PreferenceKeys.language: language}),
+      );
+      final tabs = language == 'ar' ? _tabsAr : _tabs;
+      final bar = tester.getRect(_capsule);
+      for (final tab in [tabs.first, tabs.last]) {
+        await tapTab(tester, tab);
+        final pill = tester.getRect(_pill);
+        expect(pill.top - bar.top, 8, reason: '$tab top');
+        expect(bar.bottom - pill.bottom, 8, reason: '$tab bottom');
+        final outer = (tab == tabs.first) == (language == 'en')
+            ? pill.left - bar.left
+            : bar.right - pill.right;
+        expect(outer, moreOrLessEquals(8), reason: '$tab end');
+        expect(pill.height / 2, 24);
+        expect(bar.height / 2, 32);
+      }
+    });
+  }
 
   testWidgets('no names, only icons; a tap switches tabs', (tester) async {
     await pumpApp(tester);
@@ -173,8 +207,8 @@ void main() {
       expect(_iconColor(tester, tab), MarqueeColors.dust, reason: tab);
     }
     final pill = tester.getRect(_pill);
-    // 390 dp: each slot is 68.4, the pill 8 narrower.
-    expect(pill.width, moreOrLessEquals(60.4));
+    // 390 dp: each slot is 70, the pill 8 narrower.
+    expect(pill.width, moreOrLessEquals(62));
     expect(pill.height, 48);
     expect(pill.center, tester.getCenter(findTab('Home')));
     final box = tester.widget<DecoratedBox>(_pill);
@@ -328,8 +362,8 @@ void main() {
       final r = tester.getRect(findTab(tab));
       expect(r.left >= bar.left && r.right <= bar.right, isTrue, reason: tab);
     }
-    // 360 dp: each slot is 62, the pill 8 narrower.
-    expect(tester.getSize(_pill).width, moreOrLessEquals(54.4));
+    // 360 dp: each slot is 64, the pill 8 narrower.
+    expect(tester.getSize(_pill).width, moreOrLessEquals(56));
   });
 
   testWidgets('Arabic puts Home at the right', (tester) async {
