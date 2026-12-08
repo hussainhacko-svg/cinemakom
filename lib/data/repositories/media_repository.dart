@@ -24,7 +24,10 @@ class MediaRepository {
   final DateTime Function() _clock;
 
   /// When stream URLs expire sooner than this, they are refetched past the
-  /// API cache. Long enough for a whole film or most downloads.
+  /// API cache. This only picks between the cache and a fresh answer: a
+  /// URL's lifetime is never trusted, since even a fresh one can have
+  /// seconds left (docs/API.md §3). Downloads ask for a new URL before every
+  /// run and on a 403, the player on a 403 (docs/DOWNLOADS.md §13.2 rule 16).
   static const Duration minStreamValidity = Duration(hours: 6);
 
   /// `null` when the server has no usable record for [id].

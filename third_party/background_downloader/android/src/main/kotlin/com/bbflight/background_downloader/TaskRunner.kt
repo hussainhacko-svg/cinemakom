@@ -631,6 +631,17 @@ open class TaskRunner(
                     } else {
                         status
                     }
+                    // Cinemakom: an HTTP answer a retry can't change (a 4xx but
+                    // 408 and 429, or a 503: a CDN node down for this file)
+                    // ends the retries, so the app acts on it at once
+                    // (docs/DOWNLOADS.md §13, F1). Dart does the same.
+                    val code = taskException?.httpResponseCode ?: -1
+                    if (finalStatus == TaskStatus.failed &&
+                        taskException?.type == ExceptionType.httpResponse &&
+                        ((code in 400..499 && code != 408 && code != 429) || code == 503)
+                    ) {
+                        task.retriesRemaining = 0
+                    }
                     processStatusUpdate(
                         task,
                         finalStatus,

@@ -59,6 +59,7 @@ class DriftDownloadStore implements DownloadStore {
     updatedAt: r.updatedAt,
     completedAt: r.completedAt,
     contentUri: r.contentUri,
+    etag: r.etag,
   );
 
   static List<DownloadedSubtitle> _subtitles(String json) {
@@ -129,6 +130,7 @@ class DriftDownloadStore implements DownloadStore {
           updatedAt: Value(d.updatedAt),
           completedAt: Value(d.completedAt),
           contentUri: Value(d.contentUri),
+          etag: Value(d.etag),
         ),
       );
 

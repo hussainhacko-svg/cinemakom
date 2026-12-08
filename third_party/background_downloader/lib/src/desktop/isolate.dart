@@ -296,6 +296,10 @@ Future<void> processStatusUpdateInIsolate(
   TaskStatus status,
   SendPort sendPort,
 ) async {
+  // Cinemakom: no retries for an answer a retry can't change.
+  if (status == TaskStatus.failed && retryCantChange(taskException)) {
+    task.retriesRemaining = 0;
+  }
   final retryNeeded = status == TaskStatus.failed && task.retriesRemaining > 0;
   // if task is in final state, process a final progressUpdate
   // A 'failed' progress update is only provided if

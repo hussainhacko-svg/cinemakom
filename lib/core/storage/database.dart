@@ -131,6 +131,11 @@ class Downloads extends Table {
   /// MediaStore content URI on Android, if finishing used MediaStore.
   TextColumn get contentUri => text().nullable()();
 
+  /// The file's ETag (quotes included) when its download started: every
+  /// request sends it as `If-Match`, so a file that changed on the server is
+  /// never glued to the old one (docs/DOWNLOADS.md §13.2 rule 13).
+  TextColumn get etag => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {videoId};
 }
@@ -154,8 +159,9 @@ class AppDatabase extends _$AppDatabase {
 
   /// 1: watch history (Phase 4). 2: favorites and hidden Continue titles.
   /// 3: downloads. 4: downloads reliability fields (DOWNLOADS.md §5.3).
+  /// 5: the download's ETag (DOWNLOADS.md §13, F1).
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -174,6 +180,7 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(downloads, downloads.updatedAt);
         await m.addColumn(downloads, downloads.contentUri);
       }
+      if (from < 5 && from >= 3) await m.addColumn(downloads, downloads.etag);
     },
   );
 }

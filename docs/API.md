@@ -403,6 +403,12 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
 
   The API still lists them like any other file. 8 of the 9 movies have other qualities that play (e.g. 843: 240p, 360p and 720p fail, 480p and 1080p work). **Movie 782 has none.** So a `503` from every node means the file is gone, not that the network is down: a download must say this quality isn't available and offer another, not retry forever.
 
+**How the app reaches a file (2026-12-08, docs/DOWNLOADS.md §13 F1).** Before every download, resume, restart and quality switch, `ApiClient.probeStream` (`lib/core/network`, the only place that builds node URLs, `cdn.dart`) asks for byte 0 (`Range: bytes=0-0`, `If-Match` when a download already has an ETag, redirects not followed):
+- `cdn`'s `302` names the file's node, which is asked first; a `503` from `cdn` skips straight to the nodes (any node serves the file, above), instead of asking `cdn` again.
+- Then each node in a fixed order, cndw1, cndw3, cndw4, cndw5, cndw6, cndw2, skipping the one already asked: the first `206` gives the URL the engine downloads from (the node's, same path and query), the size (`Content-Range`), the ETag and `x-amz-meta-md5chksum`. A `412` means the file changed; any other answer is final (a `403` or `404` isn't asked of other nodes).
+- **A `503` from every node is "gone"**: the download fails at once with "not available", in seconds, never retried.
+- Live (2026-12-08): movie 3161351 at 240p (`vascinc2-27-mp4`, 155,710,174 bytes) got `503` at cndw2 on every run and was downloaded byte-exact from cndw1 (MD5 = ETag), the engine never connecting to cndw2. A probe of 133 of the newest files found the same ETag kinds as the survey (plain MD5 and `-N`); none sent `x-amz-meta-md5chksum`.
+
 **Signed URLs over an expiry (2026-12-07).** 12 files on all six nodes, whose URLs expired at 21:00:00–21:02:59 UTC, were checked about once a minute from 20:40 to 21:40 UTC. Each check made a cached API request, a cache-bypassed one, and a request for byte 0 with the original URL:
 - **Renewal happens in one batch, not at each URL's own expiry.**
   - At 20:59:21–24, all 12 cache-bypassed answers still gave the old URL, with 39–215 s left.

@@ -44,6 +44,8 @@ dependencies:
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
   background_downloader: ^9.6.6
+  # MD5 of finished downloads (docs/DOWNLOADS.md §13, F1's checks, F2).
+  crypto: ^3.0.8
   intl: ^0.20.3
   screen_brightness: ^2.1.11
   volume_controller: ^3.7.1

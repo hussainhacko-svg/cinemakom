@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import '../diagnostics/event_log.dart';
 import 'api_endpoints.dart';
 import 'api_exception.dart';
+import 'cdn.dart';
 
 /// The single HTTP client for the Cinemana API.
 ///
@@ -18,6 +19,7 @@ class ApiClient {
     void Function(String message)? log,
     int maxConcurrent = 6,
     this.retryDelay = const Duration(milliseconds: 500),
+    this.nodes = cdnNodes,
   }) : _dio = dio ?? createDio(log: log),
        _slots = _Slots(maxConcurrent);
 
@@ -60,6 +62,10 @@ class ApiClient {
 
   /// Wait before the single retry of a failed GET.
   final Duration retryDelay;
+
+  /// The CDN's nodes, in the order [probeStream] tries them ([cdnNodes];
+  /// tests pass local servers).
+  final List<String> nodes;
 
   /// Sends [request] and returns the decoded JSON (a `List`, `Map`, scalar or
   /// `null` for an empty body). Throws [ApiException] on any failure.
@@ -208,6 +214,118 @@ class ApiClient {
       return null;
     } finally {
       // Dio reads the body itself; only cancelling closes the connection.
+      headersOnly.cancel();
+      _slots.release();
+    }
+  }
+
+  /// Asks for the first byte of the stream at [url] and finds a node that
+  /// serves it (docs/DOWNLOADS.md §13.2 rules 13 and 14): the front's `302`
+  /// names the file's node; when it or the front answers `503`, the same
+  /// path and query is tried on the other [nodes] in order. With [ifMatch]
+  /// (an ETag), a file that changed answers `412`: [ProbeChanged].
+  ///
+  /// Only headers are read, as in [contentLength]. Never throws.
+  Future<StreamProbe> probeStream(String url, {String? ifMatch}) async {
+    final place = logPlace(url);
+    final origin = originOf(url);
+    final isNode = nodes.any((n) => originOf(onNode(url, n)) == origin);
+    final order = <String>[];
+    final tried = <String>[];
+    if (isNode) {
+      order.add(url);
+    } else {
+      switch (await _firstByte(url, ifMatch)) {
+        case (final int status, final Headers headers)
+            when status == 301 ||
+                status == 302 ||
+                status == 303 ||
+                status == 307 ||
+                status == 308:
+          final location = headers.value('location');
+          if (location == null) return const ProbeFailed('redirect, no place');
+          order.add(Uri.parse(url).resolve(location).toString());
+        case (503, _):
+          // The front is down for this file: any node serves it.
+          tried.add(origin);
+        case (final int status, final Headers headers):
+          return _probeAnswer(url, status, headers, const [], place);
+        case final String reason:
+          return ProbeFailed(reason);
+      }
+    }
+    for (final n in nodes) {
+      final candidate = onNode(url, n);
+      if (!order.any((o) => originOf(o) == originOf(candidate))) {
+        order.add(candidate);
+      }
+    }
+    for (final candidate in order) {
+      switch (await _firstByte(candidate, ifMatch)) {
+        case (503, _):
+          tried.add(originOf(candidate));
+        case (final int status, final Headers headers):
+          return _probeAnswer(candidate, status, headers, tried, place);
+        case final String reason:
+          return ProbeFailed(reason);
+      }
+    }
+    logEvent('net', 'probe $place: 503 from every node (${order.length})');
+    return const ProbeGone();
+  }
+
+  static StreamProbe _probeAnswer(
+    String url,
+    int status,
+    Headers headers,
+    List<String> tried,
+    String place,
+  ) {
+    if (status == 412) return const ProbeChanged();
+    if (status != 200 && status != 206) {
+      logEvent('net', 'probe $place: HTTP $status at ${Uri.parse(url).host}');
+      return ProbeRefused(status);
+    }
+    final range = headers.value('content-range');
+    final total = range == null
+        ? int.tryParse(headers.value('content-length') ?? '')
+        : int.tryParse(range.split('/').last);
+    if (tried.isNotEmpty) {
+      logEvent(
+        'net',
+        'probe $place: 503 at ${[for (final t in tried) Uri.parse(t).host].join(", ")}'
+            ', served by ${Uri.parse(url).host}',
+      );
+    }
+    return ProbeServed(
+      url: url,
+      size: total,
+      etag: headers.value('etag'),
+      md5: headers.value('x-amz-meta-md5chksum'),
+      tried: List.unmodifiable(tried),
+    );
+  }
+
+  /// One `GET` of byte 0 of [url], redirects not followed: its status and
+  /// headers, or why there was no answer. The body is never read.
+  Future<Object> _firstByte(String url, String? ifMatch) async {
+    await _slots.acquire();
+    final headersOnly = CancelToken();
+    try {
+      final response = await _dio.get<ResponseBody>(
+        url,
+        cancelToken: headersOnly,
+        options: Options(
+          headers: {'Range': 'bytes=0-0', 'If-Match': ?ifMatch},
+          responseType: ResponseType.stream,
+          followRedirects: false,
+          validateStatus: (_) => true,
+        ),
+      );
+      return (response.statusCode ?? 0, response.headers);
+    } on DioException catch (e) {
+      return '${e.type.name}${e.error == null ? "" : ": ${e.error.runtimeType}"}';
+    } finally {
       headersOnly.cancel();
       _slots.release();
     }

@@ -107,6 +107,7 @@ class Download {
     this.updatedAt,
     this.completedAt,
     this.contentUri,
+    this.etag,
   });
 
   /// The movie or episode, and the downloader's task ID.
@@ -153,6 +154,10 @@ class Download {
   final DateTime? updatedAt;
   final DateTime? completedAt;
   final String? contentUri;
+
+  /// The file's ETag when the download started, sent as `If-Match` (§13
+  /// rule 13). `null` when the CDN sent none or couldn't be asked.
+  final String? etag;
 
   bool get isEpisode => season != null && episode != null;
 
@@ -224,6 +229,8 @@ class Download {
     List<DownloadedSubtitle>? subtitles,
     String? contentUri,
     bool clearContentUri = false,
+    String? etag,
+    bool clearEtag = false,
   }) => Download(
     videoId: videoId,
     titleId: titleId,
@@ -254,6 +261,7 @@ class Download {
     updatedAt: updatedAt ?? this.updatedAt,
     completedAt: completedAt ?? this.completedAt,
     contentUri: clearContentUri ? null : (contentUri ?? this.contentUri),
+    etag: clearEtag ? null : (etag ?? this.etag),
   );
 
   @override

@@ -5,6 +5,7 @@ import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/downloads/connectivity_monitor.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
+import 'package:cinemakom/core/network/cdn.dart';
 import 'package:cinemakom/core/storage/database.dart';
 import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
@@ -2107,6 +2108,338 @@ void main() {
       expect((d.status, d.pausedByUser), (DownloadStatus.paused, true));
       expect(env.downloader.resumed, isEmpty);
     });
+  });
+
+  // docs/DOWNLOADS.md §13.2 rules 13 and 14: every download starts from the
+  // node that serves its file, with its ETag as If-Match.
+  group('F1: nodes, If-Match and files that changed', () {
+    const etag = '"0f15c4ad66dd65211872bad0ba44f937"';
+    const newEtag = '"3bf6f0c0c360c2a8331202cb1d08cad8-2"';
+
+    /// A node URL with the same path and query as the front's [url].
+    String at(String url, String node) => onNode(url, node);
+
+    /// A CDN where each probe gets [answer] (of the URL and If-Match).
+    Env cdn(
+      StreamProbe Function(String url, String? ifMatch) answer, {
+      Duration serverRetryBaseDelay = const Duration(seconds: 2),
+    }) => Env(
+      serverRetryBaseDelay: serverRetryBaseDelay,
+      routes: [
+        FakeApiClient.path(
+          'probe:',
+          (ApiRequest r) => answer(
+            r.path.substring('probe:'.length),
+            r.query['ifMatch'] as String?,
+          ),
+        ),
+      ],
+    );
+
+    Future<void> drop(Env e) async {
+      e.repo.dispose();
+      e.connectivity.close();
+      e.dir.deleteSync(recursive: true);
+    }
+
+    test('a new download comes from the node that serves it, with If-Match, '
+        'its size and ETag saved', () async {
+      final e = cdn(
+        (url, _) => ProbeServed(
+          url: at(url, 'cndw1.shabakaty.com'),
+          size: 155710174,
+          etag: etag,
+          tried: const ['https://cndw2.shabakaty.com'],
+        ),
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      final source = await e.source('720p');
+      await e.repo.download(movie, source: source);
+      final job = e.downloader.enqueued.single;
+      expect(Uri.parse(job.url).host, 'cndw1.shabakaty.com');
+      expect(Uri.parse(job.url).query, Uri.parse(source.url).query);
+      expect(job.headers['If-Match'], etag);
+      expect(job.headers['Range'], 'bytes=0-');
+      final d = (await e.store.get(movie.id))!;
+      expect((d.etag, d.totalBytes), (etag, 155710174));
+      final log = EventLog.instance.recent.map((x) => x.message).join('\n');
+      expect(log, contains('node=cndw1.shabakaty.com (503 at cndw2'));
+      expect(log, isNot(contains('Signature')));
+      expect(e.api.probes.single.$2, isNull, reason: 'no ETag yet');
+    });
+
+    test('without a probe (offline), the front\'s URL and no If-Match, as '
+        'before', () async {
+      await env.start();
+      final source = await env.source('720p');
+      await env.repo.download(movie, source: source);
+      final job = env.downloader.enqueued.single;
+      expect(job.url, source.url);
+      expect(job.headers.containsKey('If-Match'), isFalse);
+      expect((await env.store.get(movie.id))!.etag, isNull);
+    });
+
+    test('a file no node serves fails at once: not available, nothing '
+        'queued, nothing retried', () async {
+      final e = cdn((_, _) => const ProbeGone());
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      await e.settle();
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.failed);
+      expect(d.problem, DownloadProblem.unavailable);
+      expect(e.downloader.enqueued, isEmpty);
+      expect(
+        DownloadsRepository.passingProblems,
+        isNot(contains(DownloadProblem.unavailable)),
+        reason: 'never continued by itself',
+      );
+    });
+
+    test('Resume asks with the saved ETag and continues from the node that '
+        'serves it now', () async {
+      final e = cdn(
+        (url, ifMatch) => ProbeServed(
+          url: at(
+            url,
+            ifMatch == null ? 'cndw2.shabakaty.com' : 'cndw3.shabakaty.com',
+          ),
+          size: 1000,
+          etag: etag,
+        ),
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      e.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.4, expectedBytes: 1000),
+      );
+      await e.settle();
+      e.downloader.send(
+        const DownloaderStatus('3119279', DownloaderState.failed),
+      );
+      await e.settle();
+      await e.repo.resume(movie.id);
+      expect(e.api.probes.last.$2, etag);
+      final (id, url) = e.downloader.resumed.single;
+      expect(id, movie.id);
+      expect(Uri.parse(url).host, 'cndw3.shabakaty.com');
+      final d = (await e.store.get(movie.id))!;
+      expect((d.downloadedBytes, d.startedOver, d.etag), (400, false, etag));
+    });
+
+    test('Resume finds the file changed (412): starts over at once with the '
+        'new file, and says so', () async {
+      final e = cdn(
+        (url, ifMatch) => ifMatch == etag
+            ? const ProbeChanged()
+            : ProbeServed(
+                url: at(url, 'cndw5.shabakaty.com'),
+                size: 2000,
+                etag: newEtag,
+              ),
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.store.put(
+        Download(
+          videoId: movie.id,
+          titleId: movie.id,
+          title: movie.title,
+          quality: '720p',
+          baseDirectory: 'root',
+          directory: e.dir.path,
+          fileName: 'Eve of Destruction 720p.mp4',
+          status: DownloadStatus.failed,
+          problem: DownloadProblem.network,
+          totalBytes: 1000,
+          downloadedBytes: 400,
+          etag: etag,
+          addedAt: DateTime(2026, 12, 8),
+        ),
+      );
+      final outcome = await e.repo.resume(movie.id);
+      expect(outcome, isA<ResumeStarted>());
+      expect((outcome as ResumeStarted).startedOver, isTrue);
+      expect(e.downloader.resumed, isEmpty, reason: 'never glued on');
+      expect(e.downloader.canceled, contains(movie.id));
+      final job = e.downloader.enqueued.single;
+      expect(job.headers['If-Match'], newEtag);
+      expect(Uri.parse(job.url).host, 'cndw5.shabakaty.com');
+      final d = (await e.store.get(movie.id))!;
+      expect(
+        (d.downloadedBytes, d.startedOver, d.etag, d.totalBytes),
+        (0, true, newEtag, 2000),
+      );
+    });
+
+    test('the engine gets 412 mid-download: starts over once with the new '
+        'file; a second 412 fails', () async {
+      var current = etag;
+      final e = cdn(
+        (url, ifMatch) => ifMatch != null && ifMatch != current
+            ? const ProbeChanged()
+            : ProbeServed(
+                url: at(url, 'cndw4.shabakaty.com'),
+                size: 900,
+                etag: current,
+              ),
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      e.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.5, expectedBytes: 900),
+      );
+      await e.settle();
+      current = newEtag; // The file changes on the server.
+      e.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          httpCode: 412,
+          detail: 'Precondition Failed',
+        ),
+      );
+      await e.settle();
+      expect(e.downloader.enqueued, hasLength(2));
+      expect(e.downloader.enqueued.last.headers['If-Match'], newEtag);
+      expect(e.downloader.resumed, isEmpty);
+      var d = (await e.store.get(movie.id))!;
+      expect(
+        (d.status, d.startedOver, d.etag, d.downloadedBytes),
+        (DownloadStatus.queued, true, newEtag, 0),
+      );
+
+      e.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          httpCode: 412,
+        ),
+      );
+      await e.settle();
+      d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.failed);
+      expect(e.downloader.enqueued, hasLength(2));
+    });
+
+    test(
+      'the engine gets 503 from its node: continues from another node',
+      () async {
+        var down = <String>{};
+        final e = cdn(
+          (url, _) => ProbeServed(
+            url: at(
+              url,
+              down.contains('cndw2.shabakaty.com')
+                  ? 'cndw1.shabakaty.com'
+                  : 'cndw2.shabakaty.com',
+            ),
+            size: 900,
+            etag: etag,
+            tried: [
+              if (down.contains('cndw2.shabakaty.com'))
+                'https://cndw2.shabakaty.com',
+            ],
+          ),
+          serverRetryBaseDelay: Duration.zero,
+        );
+        addTearDown(() => drop(e));
+        await e.start();
+        await e.repo.download(movie, source: await e.source('720p'));
+        expect(
+          Uri.parse(e.downloader.enqueued.single.url).host,
+          'cndw2.shabakaty.com',
+        );
+        down = {'cndw2.shabakaty.com'};
+        e.downloader.send(
+          const DownloaderStatus(
+            '3119279',
+            DownloaderState.failed,
+            httpCode: 503,
+          ),
+        );
+        await e.settle();
+        await e.settle();
+        final (_, url) = e.downloader.resumed.single;
+        expect(Uri.parse(url).host, 'cndw1.shabakaty.com');
+        expect(e.api.probes.last.$2, etag);
+      },
+    );
+
+    test('the engine gets 503 and no node serves the file any more: not '
+        'available, at once', () async {
+      var gone = false;
+      final e = cdn(
+        (url, _) => gone
+            ? const ProbeGone()
+            : ProbeServed(
+                url: at(url, 'cndw2.shabakaty.com'),
+                size: 900,
+                etag: etag,
+              ),
+        serverRetryBaseDelay: Duration.zero,
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      gone = true;
+      e.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          httpCode: 503,
+        ),
+      );
+      await e.settle();
+      await e.settle();
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.failed);
+      expect(d.problem, DownloadProblem.unavailable);
+      expect(e.downloader.resumed, isEmpty);
+    });
+
+    test(
+      'another quality starts from its own node with its own ETag',
+      () async {
+        final e = cdn(
+          (url, _) => ProbeServed(
+            url: at(url, 'cndw6.shabakaty.com'),
+            size: 777,
+            etag: newEtag,
+          ),
+        );
+        addTearDown(() => drop(e));
+        await e.start();
+        await e.store.put(
+          Download(
+            videoId: movie.id,
+            titleId: movie.id,
+            title: movie.title,
+            quality: '2160p',
+            baseDirectory: 'root',
+            directory: e.dir.path,
+            fileName: 'm 2160p.mp4',
+            status: DownloadStatus.failed,
+            problem: DownloadProblem.network,
+            totalBytes: 10000,
+            downloadedBytes: 3000,
+            etag: etag,
+            addedAt: DateTime(2026, 11, 21),
+          ),
+        );
+        final gone = await e.repo.resume(movie.id) as ResumeQualityGone;
+        await e.repo.resume(movie.id, switchTo: gone.fallback);
+        final job = e.downloader.enqueued.single;
+        expect(Uri.parse(job.url).host, 'cndw6.shabakaty.com');
+        expect(job.headers['If-Match'], newEtag);
+        final d = (await e.store.get(movie.id))!;
+        expect((d.quality, d.etag, d.totalBytes), ('1080p', newEtag, 777));
+      },
+    );
   });
 
   group('DriftDownloadStore', () {

@@ -88,8 +88,8 @@ BSD-3-Clause, `LICENSE`), without its example app, tests, test server,
 `doc/`, upstream's agent and test notes, and its iOS code (Apple platforms
 aren't supported, AGENTS.md).
 
-**Changed: Android only**, one function. The Dart code and desktop are
-upstream's:
+**Changed:** one Android function, and the retries on both platforms.
+Everything else is upstream's:
 
 - **A resume that fails before reading anything keeps its partial file**
   (2026-12-07, docs/DOWNLOADS.md): in `DownloadTaskRunner.kt`,
@@ -104,3 +104,16 @@ upstream's:
   except after a 416. The next resume still checks the 206, the
   Content-Range and the ETag, and drops the file if they don't match.
   Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.
+
+- **No retries for an answer a retry can't change** (2026-12-08,
+  docs/DOWNLOADS.md §13, F1): a final HTTP answer of 4xx (but 408 and 429)
+  or 503 sets the task's `retriesRemaining` to 0, so it fails at once and
+  the app acts on it: a fresh URL on a 403, starting over on a 412 (the
+  file changed, `If-Match`), another CDN node on a 503. Before, a 412 was
+  retried with the same stale `If-Match`, and a node's 503 on the same
+  node, for up to 17 minutes (F0, §13.6). `retryCantChange` in
+  `exceptions.dart` (exported), used by `base_downloader.dart`
+  (`processStatusUpdate`) and `desktop/isolate.dart`
+  (`processStatusUpdateInIsolate`); the same rule in Kotlin in
+  `TaskRunner.kt`, before the final `processStatusUpdate`, so the
+  notification shows the failure too. Marked `Cinemakom`.

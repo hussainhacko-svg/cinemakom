@@ -971,6 +971,11 @@ abstract base class BaseDownloader {
     // has retriesRemaining > 0: those are always sent here, and are
     // intercepted to hold the task and reschedule in the near future
     final task = update.task;
+    // Cinemakom: no retries for an answer a retry can't change.
+    if (update.status == TaskStatus.failed &&
+        retryCantChange(update.exception)) {
+      task.retriesRemaining = 0;
+    }
     if (update.status == TaskStatus.failed && task.retriesRemaining > 0) {
       _emitStatusUpdate(TaskStatusUpdate(task, TaskStatus.waitingToRetry));
       _emitProgressUpdate(TaskProgressUpdate(task, progressWaitingToRetry));

@@ -9,6 +9,8 @@
 //     fvm flutter test integration_test/downloads_recovery_test.dart -d linux
 import 'dart:io';
 
+import 'package:background_downloader/background_downloader.dart'
+    show Config, FileDownloader;
 import 'package:cinemakom/core/downloads/background_file_downloader.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:cinemakom/core/network/api_client.dart';
@@ -88,14 +90,15 @@ void main() {
     final saved = lastFraction();
     debugPrint('[recovery] paused at ${(saved * 100).toStringAsFixed(1)}%');
 
-    // A URL nothing answers: with no retries left the failure is final, and
-    // background_downloader clears the resume data. (The CDN doesn't always
-    // check signatures, so a broken one wouldn't fail: docs/API.md §3.)
+    // A proxy nothing answers: with no retries left the failure is final,
+    // and background_downloader clears the resume data. (Not a URL nothing
+    // answers: the engine gets a fresh URL before every run, docs/DOWNLOADS.md
+    // rule 16, so a dead one is replaced and the download just finishes.)
     events.clear();
-    final refused = Uri.parse(source.url)
-        .replace(scheme: 'https', host: '127.0.0.1', port: 1)
-        .toString();
-    expect(await engine.resume(videoId, refused), isTrue);
+    await FileDownloader().configure(
+      globalConfig: [(Config.proxy, ('127.0.0.1', 1))],
+    );
+    expect(await engine.resume(videoId, source.url), isTrue);
     final failed = await until(
       'failed',
       () => events
@@ -106,6 +109,7 @@ void main() {
     debugPrint('[recovery] failed: HTTP ${failed.httpCode} ${failed.detail}');
     // Still continuable: the app kept it.
     expect(await engine.canResume(videoId), isTrue);
+    await FileDownloader().configure(globalConfig: [(Config.proxy, false)]);
 
     events.clear();
     expect(await engine.resume(videoId, source.url), isTrue);

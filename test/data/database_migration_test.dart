@@ -3,8 +3,8 @@
 // current one with its rows intact, and end up exactly like a fresh install.
 //
 // The CREATE TABLE statements are what drift made at each version, dumped
-// from the commits that shipped them: schema 1 (1e313d5), 2 (16b028e) and
-// 3 (615e734).
+// from the commits that shipped them: schema 1 (1e313d5), 2 (16b028e),
+// 3 (615e734) and 4 (71b7b2c, the last before F1).
 
 import 'dart:io';
 
@@ -53,6 +53,27 @@ const _downloadsV3 =
     '"added_at" INTEGER NOT NULL, "completed_at" INTEGER NULL, '
     'PRIMARY KEY ("video_id"))';
 
+/// Schema 4's downloads table (DOWNLOADS.md §5.3), before the ETag.
+const _downloadsV4 =
+    'CREATE TABLE "downloads" ("video_id" TEXT NOT NULL, '
+    '"title_id" TEXT NOT NULL, "season" INTEGER NULL, '
+    '"episode" INTEGER NULL, "episode_last" INTEGER NULL, '
+    '"finale" INTEGER NOT NULL DEFAULT 0 CHECK ("finale" IN (0, 1)), '
+    '"title_en" TEXT NULL, "title_ar" TEXT NULL, "poster_url" TEXT NULL, '
+    '"kind" TEXT NULL, "year" INTEGER NULL, "duration_ms" INTEGER NULL, '
+    '"quality" TEXT NOT NULL, "base_directory" TEXT NOT NULL, '
+    '"directory" TEXT NOT NULL, "file_name" TEXT NOT NULL, '
+    '"subtitles" TEXT NOT NULL DEFAULT \'[]\', "total_bytes" INTEGER NULL, '
+    '"downloaded_bytes" INTEGER NOT NULL DEFAULT 0, "status" TEXT NOT NULL, '
+    '"paused_by_user" INTEGER NOT NULL DEFAULT 0 '
+    'CHECK ("paused_by_user" IN (0, 1)), '
+    '"started_over" INTEGER NOT NULL DEFAULT 0 '
+    'CHECK ("started_over" IN (0, 1)), '
+    '"problem" TEXT NULL, "problem_detail" TEXT NULL, '
+    '"added_at" INTEGER NOT NULL, "updated_at" INTEGER NULL, '
+    '"completed_at" INTEGER NULL, "content_uri" TEXT NULL, '
+    'PRIMARY KEY ("video_id"))';
+
 /// 2026-11-19 12:00 UTC, in drift's format (seconds since the epoch).
 const _t = 1795089600;
 
@@ -99,10 +120,10 @@ void main() {
     await db.close();
   });
 
-  test('a fresh install has the four tables at schema 4', () async {
+  test('a fresh install has the four tables at schema 5', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 5);
     expect(fresh.keys, [
       'continue_hidden',
       'downloads',
@@ -110,13 +131,14 @@ void main() {
       'watch_history',
     ]);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 4);
+    expect(version.read<int>('user_version'), 5);
   });
 
   for (final (version, statements) in [
     (1, [_watchHistory]),
     (2, [_watchHistory, _favorites, _continueHidden]),
     (3, [_watchHistory, _favorites, _continueHidden, _downloadsV3]),
+    (4, [_watchHistory, _favorites, _continueHidden, _downloadsV4]),
   ]) {
     test(
       'schema $version upgrades to exactly what a fresh install has',
@@ -125,7 +147,7 @@ void main() {
         addTearDown(db.close);
         expect(await _shape(db), fresh);
         final v = await db.customSelect('PRAGMA user_version').getSingle();
-        expect(v.read<int>('user_version'), 4);
+        expect(v.read<int>('user_version'), 5);
       },
     );
   }
@@ -197,6 +219,8 @@ void main() {
     expect(e7.problemDetail, isNull);
     expect(e7.updatedAt, isNull);
     expect(e7.contentUri, isNull);
+    // New in schema 5.
+    expect(e7.etag, isNull);
 
     final m1 = (await store.get('m1'))!;
     expect(m1.status, DownloadStatus.failed);
@@ -215,6 +239,31 @@ void main() {
     final again = (await store.get('m1'))!;
     expect((again.downloadedBytes, again.pausedByUser), (1234, true));
     expect(again.contentUri, 'content://media/1');
+  });
+
+  test('schema 4: a download in progress keeps everything and gains no '
+      'ETag; one can be written', () async {
+    final db = _installed(4, [
+      _watchHistory,
+      _favorites,
+      _continueHidden,
+      _downloadsV4,
+      "INSERT INTO downloads VALUES ('m2', 'm2', NULL, NULL, NULL, 0, "
+          "'Dune', NULL, NULL, 'movies', 2021, NULL, '1080p', 'root', "
+          "'/movies/Dune (2021)', 'Dune 1080p.mp4', '[]', 3000000000, "
+          "1500000000, 'paused', 1, 0, NULL, NULL, $_t, $_t, NULL, NULL)",
+    ]);
+    addTearDown(db.close);
+    final store = DriftDownloadStore(db);
+    final m2 = (await store.get('m2'))!;
+    expect(m2.status, DownloadStatus.paused);
+    expect(
+      (m2.downloadedBytes, m2.totalBytes, m2.pausedByUser),
+      (1500000000, 3000000000, true),
+    );
+    expect(m2.etag, isNull);
+    await store.put(m2.copyWith(etag: '"0f15c4ad66dd65211872bad0ba44f937"'));
+    expect((await store.get('m2'))!.etag, '"0f15c4ad66dd65211872bad0ba44f937"');
   });
 
   test('an upgrade runs once: reopening the upgraded file changes nothing', () async {

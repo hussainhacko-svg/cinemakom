@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:cinemakom/core/network/api_client.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_exception.dart';
+import 'package:cinemakom/core/network/cdn.dart';
 import 'package:dio/dio.dart';
 
 import '../fixture.dart';
@@ -17,6 +18,9 @@ class FakeApiClient implements ApiClient {
 
   @override
   Duration get retryDelay => Duration.zero;
+
+  @override
+  List<String> get nodes => cdnNodes;
   final requests = <ApiRequest>[];
 
   /// A route matching requests whose path starts with [prefix].
@@ -60,6 +64,25 @@ class FakeApiClient implements ApiClient {
       return null;
     }
   }
+
+  /// Answered by a route for the path `probe:<url>` (a [StreamProbe], or a
+  /// function of the `If-Match` it was given, the request's `ifMatch`
+  /// query); without one, the probe failed, as offline. Records each call.
+  @override
+  Future<StreamProbe> probeStream(String url, {String? ifMatch}) async {
+    probes.add((url, ifMatch));
+    try {
+      final value = await fetch(
+        ApiRequest('probe:$url', query: {'ifMatch': ?ifMatch}),
+      );
+      return value is StreamProbe ? value : const ProbeFailed('not a probe');
+    } on Object {
+      return const ProbeFailed('no fake route');
+    }
+  }
+
+  /// Every [probeStream] call: the URL and its `If-Match`.
+  final probes = <(String, String?)>[];
 
   /// Writes what a route answers for [url] to [path].
   @override

@@ -103,3 +103,16 @@ final class TaskHttpException(super.description, final int httpResponseCode)
   String toString() =>
       '$exceptionType, response code $httpResponseCode: $description';
 }
+
+/// Cinemakom: whether [exception] is an HTTP answer a retry can't change: a
+/// 4xx but 408 (timeout) and 429 (too many requests), or a 503 (a CDN node
+/// that is down for this file). Such a failure ends a task's retries at
+/// once, so the app can act on it: a fresh URL, another node, or starting
+/// over (docs/DOWNLOADS.md §13, F1). Retrying them only waited (up to 17
+/// minutes with 10 retries) for the same answer.
+bool retryCantChange(TaskException? exception) {
+  if (exception is! TaskHttpException) return false;
+  final code = exception.httpResponseCode;
+  return (code >= 400 && code < 500 && code != 408 && code != 429) ||
+      code == 503;
+}

@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 // the engine's callback isolate and needs the streams endpoint and parser.
 import '../../data/repositories/download_url_refresh.dart';
 import '../diagnostics/event_log.dart';
+import '../network/cdn.dart';
 import '../platform/platform_info.dart';
 import 'downloader.dart';
 import 'kept_resume_store.dart';
@@ -106,7 +107,12 @@ class BackgroundFileDownloader implements Downloader {
     final isSpace =
         exception is TaskFileSystemException &&
         _spaceErrors.any(description.contains);
-    final isTimedOut = description.contains('timed out');
+    // The OS or the engine stopped the task ("Task timed out", Android's
+    // work limit). A connection that went silent is a network error, on
+    // desktop ("Connection timed out", the 60 s read timeout) as on Android
+    // (`SocketTimeoutException`), so both continue the same way
+    // (docs/DOWNLOADS.md §13.6 point 1).
+    final isTimedOut = description.contains('task timed out');
     final isNetwork =
         exception is TaskConnectionException ||
         networkErrors.any(description.contains);
@@ -273,21 +279,31 @@ class BackgroundFileDownloader implements Downloader {
     transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
   );
 
-  /// The engine's `Auth` hook as a URL refresh: it compares the "token"
-  /// expiry, [downloadUrlRefreshMargin] before the URL's `Expires`, before
-  /// every run (its own retries, rescheduled tasks, resumes) and only then
-  /// calls [refreshSignedUrl]. No access parameters: the URL is left as is.
+  /// The engine's `Auth` hook as a URL refresh before **every** run of a
+  /// signed URL (its own retries, rescheduled tasks, resumes): the "token"
+  /// always counts as expired, so the engine calls [refreshSignedUrl] each
+  /// time. A URL's `Expires` can't be trusted (docs/DOWNLOADS.md §13.2 rule
+  /// 16, API.md §3 *Signed URLs over an expiry*). No access parameters: the
+  /// URL is left as is.
   @visibleForTesting
   static TaskOptions? refreshOptions(String url, String? quality) {
-    final expires = signedUrlExpiry(url);
-    if (expires == null || quality == null || quality.isEmpty) return null;
+    if (signedUrlExpiry(url) == null || quality == null || quality.isEmpty) {
+      return null;
+    }
     return TaskOptions(
       auth: Auth(
-        accessTokenExpiryTime: expires.subtract(downloadUrlRefreshMargin),
+        accessTokenExpiryTime: alwaysExpired,
         onAuth: refreshSignedUrl,
       ),
     );
   }
+
+  /// What [refreshOptions] gives as the URL's "token" expiry: long past.
+  @visibleForTesting
+  static final alwaysExpired = DateTime.fromMillisecondsSinceEpoch(
+    0,
+    isUtc: true,
+  );
 
   /// Keeps the resume data a final failure cleared (see [KeptResumeStore]).
   /// Only a partial file on disk can be continued.
@@ -488,11 +504,12 @@ class BackgroundFileDownloader implements Downloader {
   }
 }
 
-/// Before a run of a download whose signed URL is about to expire, asks the
-/// API for a fresh one in the same quality (docs/DOWNLOADS.md §5.5). Called
-/// by background_downloader's `Auth` hook from native code, in a background
-/// isolate on Android: top level, an entry point, no app state. Any problem
-/// keeps the old URL; the app's own 403 handling is the fallback.
+/// Before each run of a download, asks the API for a fresh URL in the same
+/// quality (docs/DOWNLOADS.md §5.5, §13.2 rule 16), on the node the task
+/// was downloading from ([onSameNode]). Called by background_downloader's
+/// `Auth` hook from native code, in a background isolate on Android: top
+/// level, an entry point, no app state. Any problem keeps the old URL; the
+/// app's own 403 handling is the fallback.
 @pragma('vm:entry-point')
 Future<Task?> refreshSignedUrl(Task task) async {
   if (task is! DownloadTask || task.metaData.isEmpty) return null;
@@ -502,9 +519,10 @@ Future<Task?> refreshSignedUrl(Task task) async {
       task.metaData,
     ).timeout(const Duration(seconds: 20));
     if (url == null) return null;
+    final next = onSameNode(url, task.url);
     return task.copyWith(
-      url: url,
-      options: BackgroundFileDownloader.refreshOptions(url, task.metaData),
+      url: next,
+      options: BackgroundFileDownloader.refreshOptions(next, task.metaData),
     );
   } on Object {
     return null;
