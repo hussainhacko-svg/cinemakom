@@ -321,7 +321,23 @@ The rail and Material's bottom bar gave way to the owner's new navigation (DESIG
 
 ### 8.11 The mouse wheel glides (2026-12-08)
 
-The owner: "scrolling using the mouse feels awful on desktop" (phones and the touchpad were fine). Flutter moves a list by a whole notch at once (`ScrollPosition.pointerScroll`), with no motion between. `SmoothWheel` (`lib/app/widgets/smooth_wheel.dart`, around every page in `app.dart`) keeps Flutter's choice of what scrolls and how far (nested rows, Shift for sideways, the ends, page snapping) and changes only the motion: before a frame shows the jump, the list goes back and glides there (each frame covers the same share of what's left, `settle` 40 ms: 95 % in about 120 ms). Notches during a glide add up to their sum. Only a mouse wheel: the touchpad's gestures and other wheel listeners (the player's volume) are unchanged. The glide doesn't block the pointer, so hover keeps working; a drag, the scroll bar or a key replaces it. Tests: `test/app/widgets/smooth_wheel_test.dart`. Left: the owner's check on the laptop and this PC, and the desktop frame times (§8.7) under the glide.
+The owner: "scrolling using the mouse feels awful on desktop" (phones and the touchpad were fine). Flutter moves a list by a whole notch at once (`ScrollPosition.pointerScroll`), with no motion between. `SmoothWheel` (`lib/app/widgets/smooth_wheel.dart`, around every page in `app.dart`) keeps Flutter's choice of what scrolls and how far (nested rows, Shift for sideways, the ends, page snapping) and changes only the motion: before a frame shows the jump, the list goes back and glides there. Notches during a glide add up to their sum. Only a mouse wheel: the touchpad's gestures and other wheel listeners (the player's volume) are unchanged. The glide doesn't block the pointer, so hover keeps working; a drag, the scroll bar or a key replaces it.
+
+**Second round (same day).** The owner: better, "but still not as smooth as I want it to be", on the laptop and this PC. Measured frame by frame, in the app (a profile probe recording each frame's position) and off the screen (`tool/screen_motion.py` on a recording, with real wheel events through uinput):
+
+- **A frame stood still at every notch.** Flutter ends the running glide on each notch, and the new one's first frame moved 0 px. In a fast spin (12 notches 40 ms apart) 11 of 43 frames stood still; slow notches (120 ms) had one per notch, on both machines.
+- **The speed jumped at every notch.** Each frame covered a share of what was left (`settle` 40 ms), so each notch started at full speed and died away: 27, 18, 12, 8, 5, 3, 0, then 27 again. The eye reads that as a lurch per notch.
+- **Flutter draws 60 frames a second on Linux, whatever the screen.** Its Linux embedder has no vsync: frames come from a fixed 60 Hz timer (`VsyncWaiterFallback`), presented without waiting for the screen. On this PC's 200 Hz screen the app measured exactly 16.67 ms between frames (Firefox on the same screen: 200 fps). On the laptop's 60 Hz screen the timer and the screen drift apart, so now and then a frame is shown twice. This is the same cause as the video hitch (docs/PLAYER_PERF.md §2); the video escaped it through its own layer, the rest of the UI can't without a different engine.
+
+Now the glide is Firefox's for the wheel (`ScrollAnimationBezierPhysics`, its default settings): each notch starts a curve from where the list is shown, at the speed it is already moving, to the new end, easing out into it. A curve lasts twice the recent time between notches, from 50 to 150 ms: quick notches are snappy, slow ones are easy to follow, a run of notches is one steady motion. Positions come from the frame's time, so every frame moves.
+
+| | still frames, fast spin | still frames, slow notches | frame-to-frame speed |
+|---|---|---|---|
+| Before (b358304), laptop | 11 of 46 | 1 per notch | 30, 20, 13, 8, 6, 4, 0, 30 … |
+| Now, laptop | 0 of 33 | 0 | 14, 13, 12, 11, 10, 8, 8, 12, 13, 14 … |
+| Now, this PC | 0 of 32 | 0 | the same |
+
+(In-app probe, 60 Hz frames. On screen the laptop agrees: slow notches show no repeated frame. A fast spin into rows not yet built still shows 1 to 4 repeated frames as the new rows and posters come in; over rows already built, none.) Tests: `test/app/widgets/smooth_wheel_test.dart` (every frame moves while notches come and the speed never halves or doubles from one frame to the next; quick notches settle sooner than slow ones; both fail on the first version). Left: the owner's check on the laptop and this PC; the owner's decision on the 60 Hz limit; the desktop frame times (§8.7) under the glide.
 
 ## 9. Risks
 

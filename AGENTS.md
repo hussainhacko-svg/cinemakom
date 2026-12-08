@@ -55,6 +55,7 @@ tool/cadence_appimage.sh [--plain-mpv] <test AppImage | clip> <out> <name> [Hz] 
 tool/screen_cadence.py rec.mp4 --numbered [--rate Hz] [--fps fps]  # how long each video frame stayed on screen, skipped and out-of-order frames (a 4 next to a 1 is a hitch at 60 Hz)
 tool/test_native.sh                      # the video layer's frame scheduler tests (C++, third_party/media_kit_video/linux/test; CI runs them)
 tool/virtual_mouse.py at:960,540 click:left wait:2 click:side shot:/tmp/a.png  # real mouse events through /dev/uinput on Linux (Hyprland's cursor move and grim for at:/shot:), to check mouse handling on a real compositor (docs/DESKTOP.md §8.4)
+tool/screen_motion.py rec.mp4 X Y W H [--rate Hz]  # how a list moved on screen, refresh by refresh, from a recording of the wheel scrolling (a . between moves is a frame that stood still; docs/DESKTOP.md §8.11)
 tool/tv_keep_awake.sh on|watch|off <tv-ip:port>  # keep a TV awake for unattended runs (no sleep or screensaver; watch reconnects adb and wakes it), then put its settings back
 fvm flutter build apk --release --split-per-abi  # APKs in build/app/outputs/flutter-apk/ (phones: app-arm64-v8a-release.apk)
 tool/android_smoke.py build/app/outputs/flutter-apk/app-arm64-v8a-release.apk -s <phone>  # the release APK on a real phone through adb and uiautomator: cold start, Home, a title, playback, every tab, landscape; fails on a crash, a Flutter error or an R8 symptom in logcat. --fresh wipes its data first, --replace uninstalls a test build. Run before each Android release
