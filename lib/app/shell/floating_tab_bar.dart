@@ -3,14 +3,19 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/marquee_colors.dart';
-import '../theme/marquee_text.dart';
 import '../widgets/pressable.dart';
 
 /// The phone's tab bar (DESIGN.md §5, decided 2026-12-08): a `booth`
 /// capsule floating over the page, 16 dp in from the sides and 12 dp above
-/// the bottom edge (and the system's navigation bar). The current tab is a
-/// `boothRaised` pill with its icon and name in `bulb`; the others are
-/// `dust` icons, each with its name as a tooltip and for screen readers.
+/// the bottom edge (and the system's navigation bar), with five icons in
+/// equal slots that never move. A `boothRaised` pill sits behind the
+/// current tab's `bulb` icon and glides to the next one when the tab
+/// changes; the others are `dust`. The names are tooltips (a long press)
+/// and what screen readers say.
+///
+/// No ripple: the gliding pill is the tap's answer. (The first version
+/// grew the current tab to show its name; a tap's ripple was sized to the
+/// small tab it started on, and the growing names made every icon move.)
 ///
 /// It's the Scaffold's `bottomNavigationBar` with `extendBody`, so the page
 /// scrolls on under it and around it; pages leave [height] plus the system
@@ -44,6 +49,18 @@ class FloatingTabBar extends StatelessWidget {
   /// navigation bar).
   static const bottomMargin = MarqueeSpace.m;
 
+  /// The pill behind the current icon: 48 tall, and 64 wide where the slot
+  /// has room (8 dp narrower than its slot on a small phone).
+  static const pillHeight = 48.0;
+  static const pillMaxWidth = 64.0;
+
+  /// How long the pill takes to glide to the next tab (DESIGN.md §3: a
+  /// page change), none with `disableAnimations`.
+  static const glide = Duration(milliseconds: 250);
+
+  /// Space between the capsule's edge and the first and last slot.
+  static const _inner = MarqueeSpace.s;
+
   /// The widest the capsule gets: a phone held sideways keeps it centred
   /// at about its upright size.
   static const maxWidth = 440.0;
@@ -51,6 +68,7 @@ class FloatingTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.paddingOf(context).bottom;
+    final still = MediaQuery.disableAnimationsOf(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         sideMargin,
@@ -73,31 +91,46 @@ class FloatingTabBar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: _inner),
                 child: LayoutBuilder(
                   builder: (context, box) {
-                    // The room the current tab's name has: the bar less the
-                    // other tabs and the current pill's icon and padding. A
-                    // name wider than this (a big font on a small phone)
-                    // shrinks to fit instead of overflowing.
-                    final nameRoom = math.max(
-                      0.0,
-                      box.maxWidth -
-                          (destinations.length - 1) * _Tab.width -
-                          _Tab.chrome,
-                    );
-                    return Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    final slot = box.maxWidth / destinations.length;
+                    final pill = math.min(pillMaxWidth, slot - MarqueeSpace.s);
+                    return Stack(
                       children: [
-                        for (var i = 0; i < destinations.length; i++)
-                          _Tab(
-                            icon: destinations[i].icon,
-                            label: destinations[i].label,
-                            index: i,
-                            count: destinations.length,
-                            selected: i == selectedIndex,
-                            busy: i == busyIndex,
-                            busyLabel: busyLabel,
-                            nameRoom: nameRoom,
-                            onTap: () => onSelected(i),
+                        AnimatedPositionedDirectional(
+                          duration: still ? Duration.zero : glide,
+                          curve: Curves.easeOutCubic,
+                          start: selectedIndex * slot + (slot - pill) / 2,
+                          top: (height - pillHeight) / 2,
+                          width: pill,
+                          height: pillHeight,
+                          child: const DecoratedBox(
+                            key: ValueKey('tab-pill'),
+                            decoration: ShapeDecoration(
+                              color: MarqueeColors.boothRaised,
+                              shape: StadiumBorder(),
+                            ),
                           ),
+                        ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < destinations.length; i++)
+                              SizedBox(
+                                width: slot,
+                                height: height,
+                                child: _Tab(
+                                  icon: destinations[i].icon,
+                                  label: destinations[i].label,
+                                  index: i,
+                                  count: destinations.length,
+                                  selected: i == selectedIndex,
+                                  busy: i == busyIndex,
+                                  busyLabel: busyLabel,
+                                  pillWidth: pill,
+                                  still: still,
+                                  onTap: () => onSelected(i),
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
                     );
                   },
@@ -109,15 +142,10 @@ class FloatingTabBar extends StatelessWidget {
       ),
     );
   }
-
-  /// Space between the capsule's edge and the first and last tab.
-  static const _inner = 6.0;
 }
 
-/// One tab. Changing tabs takes 250 ms (DESIGN.md §5): the old tab's name
-/// folds away as the new one's unfolds, the pill fades across and the
-/// icons slide to their new places, all on one curve, so the bar's width
-/// stays shared out the whole way. None with `disableAnimations`.
+/// One tab: its slot is the touch target; its icon fades between `dust`
+/// and `bulb` as the pill comes and goes.
 class _Tab extends StatelessWidget {
   const _Tab({
     required this.icon,
@@ -127,7 +155,8 @@ class _Tab extends StatelessWidget {
     required this.selected,
     required this.busy,
     required this.busyLabel,
-    required this.nameRoom,
+    required this.pillWidth,
+    required this.still,
     required this.onTap,
   });
 
@@ -138,38 +167,15 @@ class _Tab extends StatelessWidget {
   final bool selected;
   final bool busy;
   final String? busyLabel;
-  final double nameRoom;
+  final double pillWidth;
+  final bool still;
   final VoidCallback onTap;
-
-  /// The pill's height.
-  static const height = 48.0;
-
-  /// The width of the other tabs: the least touch target (DESIGN.md §3),
-  /// so the current tab's name fits whole on a 360 dp phone ("Downloads"
-  /// was shrunk to fit with 48).
-  static const width = 44.0;
-
-  /// The current pill around its name: the padding, the icon, the gap,
-  /// and the keyboard's focus ring on each side (a 2 dp border, clear until
-  /// focused, which Ink pads its child by).
-  static const chrome = _ring + _start + _icon + _gap + _end + _ring;
-
-  static const _ring = 2.0;
-
-  static const _start = MarqueeSpace.m;
-  static const _end = MarqueeSpace.l;
-  static const _icon = 22.0;
-  static const _gap = MarqueeSpace.s;
-
-  static const _duration = Duration(milliseconds: 250);
 
   @override
   Widget build(BuildContext context) {
-    final text = MarqueeText.of(context);
     final position = MaterialLocalizations.of(context)
         .tabLabel(tabIndex: index + 1, tabCount: count);
     final name = busy && busyLabel != null ? '$label, $busyLabel' : label;
-    final still = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       selected: selected,
       child: Tooltip(
@@ -179,84 +185,43 @@ class _Tab extends StatelessWidget {
           onTap: onTap,
           label: '$name\n$position',
           borderRadius: pillRadius,
-          builder: (context, s) => TweenAnimationBuilder<double>(
-            tween: Tween(end: selected ? 1 : 0),
-            duration: still ? Duration.zero : _duration,
-            curve: Curves.easeOutCubic,
-            builder: (context, t, _) {
-              final fg = Color.lerp(MarqueeColors.dust, MarqueeColors.bulb, t)!;
-              Widget glyph = Icon(icon, size: _icon, color: fg);
-              if (busy && !selected) glyph = _withDot(glyph);
-              // Ink, not a decorated box: the pill paints on the bar's
-              // Material, so a tap's ripple shows over the current tab too.
-              return ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minWidth: width,
-                  minHeight: height,
-                  maxHeight: height,
-                ),
-                child: Ink(
-                  decoration: ShapeDecoration(
-                    color: MarqueeColors.boothRaised.withValues(alpha: t),
-                    shape: StadiumBorder(
-                      side: BorderSide(
-                        color: s.focused
-                            ? MarqueeColors.bulb
-                            : MarqueeColors.bulb.withAlpha(0),
-                        width: _ring,
-                      ),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      start: _start * t,
-                      end: _end * t,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        glyph,
-                        if (t > 0) ...[
-                          SizedBox(width: _gap * t),
-                          _name(text, fg, t),
-                        ],
-                      ],
-                    ),
+          ripple: false,
+          builder: (context, s) => Center(
+            // The keyboard's ring, where the pill is or would be.
+            child: Container(
+              width: pillWidth,
+              height: FloatingTabBar.pillHeight,
+              foregroundDecoration: ShapeDecoration(
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: s.focused
+                        ? MarqueeColors.bulb
+                        : MarqueeColors.bulb.withAlpha(0),
+                    width: 2,
                   ),
                 ),
-              );
-            },
+              ),
+              alignment: Alignment.center,
+              child: TweenAnimationBuilder<Color?>(
+                tween: ColorTween(
+                  end: selected
+                      ? MarqueeColors.bulb
+                      : s.hovered
+                      ? MarqueeColors.cream
+                      : MarqueeColors.dust,
+                ),
+                duration: still ? Duration.zero : FloatingTabBar.glide,
+                curve: Curves.easeOutCubic,
+                builder: (context, color, _) {
+                  final glyph = Icon(icon, size: 22, color: color);
+                  return busy && !selected ? _withDot(glyph) : glyph;
+                },
+              ),
+            ),
           ),
         ),
       ),
     );
-  }
-
-  /// The name, [t] of its width, fading in with it.
-  Widget _name(MarqueeText text, Color fg, double t) {
-    Widget name = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: nameRoom),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          label,
-          maxLines: 1,
-          softWrap: false,
-          style: text.label.copyWith(color: fg.withValues(alpha: t)),
-        ),
-      ),
-    );
-    if (t < 1) {
-      name = ClipRect(
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          widthFactor: t,
-          child: name,
-        ),
-      );
-    }
-    return name;
   }
 
   Widget _withDot(Widget glyph) => Stack(

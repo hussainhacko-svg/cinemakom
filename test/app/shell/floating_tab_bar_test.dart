@@ -9,7 +9,6 @@ import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/theme/marquee_colors.dart';
-import 'package:cinemakom/app/theme/marquee_text.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/download.dart';
@@ -18,7 +17,6 @@ import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/home/home_screen.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -66,16 +64,22 @@ Future<void> _push(WidgetTester tester, String location) async {
   await tester.pumpAndSettle();
 }
 
-/// The names the tabs show: only the current one shows its name.
-List<String> _shownNames(WidgetTester tester) => [
-  for (final e
-      in find
-          .descendant(
-            of: find.byType(FloatingTabBar),
-            matching: find.byType(Text),
-          )
-          .evaluate())
-    (e.widget as Text).data!,
+/// The pill behind the current tab.
+final _pill = find.byKey(const ValueKey('tab-pill'));
+
+/// The colour of [tab]'s icon.
+Color? _iconColor(WidgetTester tester, String tab) => tester
+    .widget<Icon>(
+      find.descendant(of: findTab(tab), matching: find.byType(Icon)),
+    )
+    .color;
+
+/// Where each tab's icon is.
+List<Offset> _icons(WidgetTester tester, List<String> tabs) => [
+  for (final tab in tabs)
+    tester.getCenter(
+      find.descendant(of: findTab(tab), matching: find.byType(Icon)),
+    ),
 ];
 
 /// Scrolls every vertical list on screen to its end, then checks that no
@@ -116,20 +120,6 @@ Future<void> _expectEndClear(WidgetTester tester, String page) async {
 }
 
 void main() {
-  // The real fonts: the test font draws every letter a square, so whether
-  // a name fits proves nothing with it.
-  setUpAll(() async {
-    Future<ByteData> bytes(String file) async =>
-        ByteData.sublistView(await File('assets/fonts/$file').readAsBytes());
-    await (FontLoader(
-      MarqueeFonts.ui,
-    )..addFont(bytes('IBMPlexSans-Variable.ttf'))).load();
-    await (FontLoader(MarqueeFonts.uiArabic)
-          ..addFont(bytes('IBMPlexSansArabic-Regular.ttf'))
-          ..addFont(bytes('IBMPlexSansArabic-Medium.ttf'))
-          ..addFont(bytes('IBMPlexSansArabic-SemiBold.ttf')))
-        .load();
-  });
   setUp(() => _dir = Directory.systemTemp.createTempSync('floating-bar'));
   tearDown(() => _dir.deleteSync(recursive: true));
 
@@ -142,20 +132,25 @@ void main() {
     final material = tester.widget<Material>(_capsule);
     expect(material.color, MarqueeColors.booth);
     expect((material.shape! as StadiumBorder).side.color, MarqueeColors.velvet);
-    // Every tab is at least 44 wide and 48 tall, inside the capsule.
-    for (final tab in _tabs) {
-      final r = tester.getRect(findTab(tab));
-      expect(r.height, greaterThanOrEqualTo(48), reason: tab);
-      expect(r.width, greaterThanOrEqualTo(44), reason: tab);
-      expect(bar.contains(r.center), isTrue, reason: tab);
+    // Five equal slots across the capsule, each a whole touch target.
+    final slots = [for (final tab in _tabs) tester.getRect(findTab(tab))];
+    for (final r in slots) {
+      expect(r.width, moreOrLessEquals((390 - 32 - 16) / 5));
+      expect(r.height, 64);
     }
+    expect(slots.first.left, bar.left + 8);
+    expect(slots.last.right, bar.right - 8);
   });
 
-  testWidgets('only the current tab shows its name; a tap switches tabs', (
-    tester,
-  ) async {
+  testWidgets('no names, only icons; a tap switches tabs', (tester) async {
     await pumpApp(tester);
-    expect(_shownNames(tester), ['Home']);
+    expect(
+      find.descendant(
+        of: find.byType(FloatingTabBar),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
     for (final (tab, title) in [
       ('Search', 'SEARCH'),
       ('Library', 'LIBRARY'),
@@ -163,42 +158,55 @@ void main() {
       ('Settings', 'SETTINGS'),
     ]) {
       await tapTab(tester, tab);
-      expect(_shownNames(tester), [tab]);
       expect(find.text(title), findsOneWidget, reason: tab);
     }
     await tapTab(tester, 'Home');
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
-  testWidgets('changing tabs animates: one name folds as the other unfolds', (
+  testWidgets('the current icon is bulb on a boothRaised pill, 48 tall', (
     tester,
   ) async {
     await pumpApp(tester);
-    final home = tester.getRect(findTab('Home'));
-    final settings = tester.getRect(findTab('Settings'));
+    expect(_iconColor(tester, 'Home'), MarqueeColors.bulb);
+    for (final tab in _tabs.skip(1)) {
+      expect(_iconColor(tester, tab), MarqueeColors.dust, reason: tab);
+    }
+    final pill = tester.getRect(_pill);
+    // 390 dp: each slot is 68.4, the pill 8 narrower.
+    expect(pill.width, moreOrLessEquals(60.4));
+    expect(pill.height, 48);
+    expect(pill.center, tester.getCenter(findTab('Home')));
+    final box = tester.widget<DecoratedBox>(_pill);
+    expect(
+      (box.decoration as ShapeDecoration).color,
+      MarqueeColors.boothRaised,
+    );
+  });
+
+  testWidgets('the pill glides to the next tab; the icons never move', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final icons = _icons(tester, _tabs);
+    final from = tester.getCenter(_pill).dx;
+    final to = tester.getCenter(findTab('Settings')).dx;
     await tester.tap(findTab('Settings'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 80));
-    // Halfway: both names show part of their width, and the tabs are on
-    // their way.
-    expect(_shownNames(tester), ['Home', 'Settings']);
-    final midHome = tester.getRect(findTab('Home'));
-    final midSettings = tester.getRect(findTab('Settings'));
-    expect(midHome.width, lessThan(home.width));
-    expect(midHome.width, greaterThan(44));
-    expect(midSettings.width, greaterThan(settings.width));
-    // Never wider than the bar on the way.
-    final bar = tester.getRect(_capsule);
-    expect(midSettings.right, lessThanOrEqualTo(bar.right));
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(_shownNames(tester), ['Settings']);
-    expect(tester.getRect(findTab('Home')).width, 44);
+    await tester.pump(const Duration(milliseconds: 100));
+    final mid = tester.getCenter(_pill).dx;
+    expect(mid, greaterThan(from));
+    expect(mid, lessThan(to));
+    expect(_icons(tester, _tabs), icons);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.getCenter(_pill).dx, to);
+    expect(_iconColor(tester, 'Settings'), MarqueeColors.bulb);
+    expect(_iconColor(tester, 'Home'), MarqueeColors.dust);
+    expect(_icons(tester, _tabs), icons);
     await tester.pumpAndSettle();
   });
 
-  testWidgets('no animation when the system turns animations off', (
-    tester,
-  ) async {
+  testWidgets('no glide when the system turns animations off', (tester) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
@@ -206,30 +214,24 @@ void main() {
     await tester.tap(findTab('Settings'));
     await tester.pump();
     await tester.pump();
-    expect(_shownNames(tester), ['Settings']);
+    expect(
+      tester.getCenter(_pill).dx,
+      tester.getCenter(findTab('Settings')).dx,
+    );
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the current tab is a boothRaised pill in bulb', (tester) async {
+  testWidgets('a tap draws no ripple: the pill is the answer', (tester) async {
     await pumpApp(tester);
-    final label = tester.widget<Text>(
-      find.descendant(
-        of: find.byType(FloatingTabBar),
-        matching: find.text('Home'),
-      ),
+    final wells = find.descendant(
+      of: find.byType(FloatingTabBar),
+      matching: find.byType(InkWell),
     );
-    expect(label.style!.color, MarqueeColors.bulb);
-    final ink = tester.widget<Ink>(
-      find.ancestor(of: find.text('Home'), matching: find.byType(Ink)),
-    );
-    expect(
-      (ink.decoration! as ShapeDecoration).color,
-      MarqueeColors.boothRaised,
-    );
-    final icon = tester.widget<Icon>(
-      find.descendant(of: findTab('Search'), matching: find.byType(Icon)),
-    );
-    expect(icon.color, MarqueeColors.dust);
+    expect(wells, findsNWidgets(5));
+    for (final w in tester.widgetList<InkWell>(wells)) {
+      expect(w.splashFactory, NoSplash.splashFactory);
+      expect(w.highlightColor, Colors.transparent);
+    }
   });
 
   testWidgets('screen readers hear every tab, and which one is current', (
@@ -317,77 +319,30 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
   });
 
-  for (final (language, tabs) in [('en', _tabs), ('ar', _tabsAr)]) {
-    testWidgets('on a 360 dp phone every name shows at full size ($language)', (
-      tester,
-    ) async {
-      // "Downloads" was shrunk to fit when the other tabs were 48 wide (seen
-      // on the OnePlus, 360 dp, 2026-12-08).
-      await pumpApp(
-        tester,
-        width: 360,
-        height: 804,
-        store: MemoryPreferenceStore({PreferenceKeys.language: language}),
-      );
-      for (final tab in tabs) {
-        await tapTab(tester, tab);
-        final fitted = find.descendant(
-          of: find.byType(FloatingTabBar),
-          matching: find.byType(FittedBox),
-        );
-        final name = tester.renderObject<RenderBox>(
-          find.descendant(of: fitted, matching: find.text(tab)),
-        );
-        expect(
-          tester.getSize(fitted).width,
-          moreOrLessEquals(name.size.width, epsilon: 0.01),
-          reason: '$tab is drawn smaller than its size',
-        );
-      }
-    });
-
-    testWidgets('at 2× text every tab fits the bar ($language)', (
-      tester,
-    ) async {
-      tester.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      // A small phone: 360 dp wide.
-      await pumpApp(
-        tester,
-        width: 360,
-        height: 740,
-        store: MemoryPreferenceStore({PreferenceKeys.language: language}),
-      );
-      for (final tab in tabs) {
-        await tapTab(tester, tab);
-        final bar = tester.getRect(_capsule);
-        for (final other in tabs) {
-          final r = tester.getRect(findTab(other));
-          expect(
-            r.left >= bar.left && r.right <= bar.right,
-            isTrue,
-            reason: '$other with $tab current',
-          );
-        }
-        final name = tester.getRect(
-          find.descendant(
-            of: find.byType(FloatingTabBar),
-            matching: find.text(tab),
-          ),
-        );
-        expect(name.width, greaterThan(0), reason: tab);
-      }
-    });
-  }
+  testWidgets('a small phone at 2× text: the slots still fit', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpApp(tester, width: 360, height: 740);
+    final bar = tester.getRect(_capsule);
+    for (final tab in _tabs) {
+      final r = tester.getRect(findTab(tab));
+      expect(r.left >= bar.left && r.right <= bar.right, isTrue, reason: tab);
+    }
+    // 360 dp: each slot is 62, the pill 8 narrower.
+    expect(tester.getSize(_pill).width, moreOrLessEquals(54.4));
+  });
 
   testWidgets('Arabic puts Home at the right', (tester) async {
     await pumpApp(
       tester,
       store: MemoryPreferenceStore({PreferenceKeys.language: 'ar'}),
     );
-    final home = tester.getRect(findTab('الرئيسية'));
-    final settings = tester.getRect(findTab('الإعدادات'));
-    expect(home.left, greaterThan(settings.left));
+    final slots = [for (final tab in _tabsAr) tester.getRect(findTab(tab))];
+    for (var i = 1; i < slots.length; i++) {
+      expect(slots[i].left, lessThan(slots[i - 1].left), reason: _tabsAr[i]);
+    }
+    // The pill on Home, at the right.
+    expect(tester.getCenter(_pill), tester.getCenter(findTab(_tabsAr.first)));
   });
 
   testWidgets('an empty page is centred in what the bar leaves', (

@@ -51,7 +51,7 @@ void main() {
 
       expect(store.values[PreferenceKeys.language], 'ar');
       expect(find.byType(HomeScreen), findsOneWidget);
-      expect(find.text('الرئيسية'), findsOneWidget);
+      expect(findTab('الرئيسية'), findsOneWidget);
       expect(directionAt(tester, find.byType(HomeScreen)), TextDirection.rtl);
     });
 
