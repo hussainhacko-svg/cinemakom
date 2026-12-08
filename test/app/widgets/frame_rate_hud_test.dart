@@ -1,6 +1,7 @@
 // The frame rate over every page (docs/DESKTOP.md §8.11): off by default,
-// a burst of frames summed up on screen and in the activity log, and
-// nothing drawn when nothing moves.
+// a burst of frames summed up on screen and in the activity log, a pause
+// in which nothing moved apart from a late frame, and nothing drawn when
+// nothing moves.
 
 import 'package:cinemakom/app/l10n/app_localizations.dart';
 import 'package:cinemakom/app/widgets/frame_rate_hud.dart';
@@ -10,6 +11,34 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Something that moves while [moving] is on: it asks for every frame.
+class _Mover extends StatefulWidget {
+  const _Mover({super.key});
+
+  @override
+  State<_Mover> createState() => _MoverState();
+}
+
+class _MoverState extends State<_Mover> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 1),
+  );
+
+  set moving(bool on) => on ? _c.repeat() : _c.stop();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+}
+
+final _mover = GlobalKey<_MoverState>();
+
 Future<void> _pump(WidgetTester tester, {required bool show}) =>
     tester.pumpWidget(
       MaterialApp(
@@ -17,32 +46,46 @@ Future<void> _pump(WidgetTester tester, {required bool show}) =>
         supportedLocales: AppLocalizations.supportedLocales,
         home: FrameRateHud(
           show: show,
-          child: const ColoredBox(color: Color(0xFF000000)),
+          child: _Mover(key: _mover),
         ),
       ),
     );
 
-/// Frames at these times (ms), each built in 2 ms and drawn in 5 ms, as
-/// the engine reports them.
-void _report(List<double> at) {
-  SchedulerBinding.instance.platformDispatcher.onReportTimings!([
-    for (final ms in at)
+const _frame = Duration(microseconds: 16667);
+
+/// [n] frames while something moves; each reported to the engine's
+/// frame times as built in 2 ms and drawn in 5 ms.
+Future<void> _frames(
+  WidgetTester tester,
+  int n, {
+  Duration gap = _frame,
+}) async {
+  for (var i = 0; i < n; i++) {
+    await tester.pump(gap);
+    final at = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    final us = at.inMicroseconds;
+    SchedulerBinding.instance.platformDispatcher.onReportTimings?.call([
       FrameTiming(
-        vsyncStart: (ms * 1000).round(),
-        buildStart: (ms * 1000).round(),
-        buildFinish: (ms * 1000).round() + 2000,
-        rasterStart: (ms * 1000).round() + 2000,
-        rasterFinish: (ms * 1000).round() + 7000,
-        rasterFinishWallTime: (ms * 1000).round() + 7000,
+        vsyncStart: us,
+        buildStart: us,
+        buildFinish: us + 2000,
+        rasterStart: us + 2000,
+        rasterFinish: us + 7000,
+        rasterFinishWallTime: us + 7000,
       ),
-  ]);
+    ]);
+  }
 }
 
+Iterable<String> get _perfLines => EventLog.instance.recent
+    .where((e) => e.tag == 'perf')
+    .map((e) => e.message);
+
 void main() {
-  // The frames' clock, in microseconds.
-  var clock = 0;
-  setUp(() => FrameRateHud.now = () => clock);
-  tearDown(() => clock = 0);
+  setUp(
+    () => FrameRateHud.now = () =>
+        SchedulerBinding.instance.currentSystemFrameTimeStamp.inMicroseconds,
+  );
 
   testWidgets('hidden unless asked for', (tester) async {
     await _pump(tester, show: false);
@@ -54,22 +97,14 @@ void main() {
   testWidgets('a burst: its fps, frame gaps, work and wheel, on screen '
       'and in the log', (tester) async {
     await _pump(tester, show: true);
-    // A notch before the burst, long before: not part of it.
-    clock = -2000000;
-    await tester.sendEventToBinding(
-      const PointerScrollEvent(
-        position: Offset(100, 100),
-        scrollDelta: Offset(0, 200),
-      ),
-    );
-    clock = 0;
     await tester.sendEventToBinding(
       const PointerScrollEvent(
         position: Offset(100, 100),
         scrollDelta: Offset(0, 80),
       ),
     );
-    clock = 40000;
+    _mover.currentState!.moving = true;
+    await _frames(tester, 20);
     await tester.sendEventToBinding(
       const PointerScrollEvent(
         timeStamp: Duration(milliseconds: 40),
@@ -77,11 +112,16 @@ void main() {
         scrollDelta: Offset(0, 80),
       ),
     );
-    // 60 fps, but one frame shown twice (33.3 ms).
-    _report([for (var i = 0; i < 30; i++) i * 16.667, 30 * 16.667 + 16.667]);
-    await tester.pump();
-    // 30 gaps over 516.7 ms.
-    expect(find.text('58 fps · screen 60 Hz'), findsOneWidget);
+    // One frame shown twice (33.3 ms), then on at 60 fps.
+    await _frames(tester, 1, gap: _frame * 2);
+    await _frames(tester, 9);
+    _mover.currentState!.moving = false;
+    await tester.pump(const Duration(seconds: 2));
+    expect(_perfLines, hasLength(1));
+    expect(_perfLines.single, contains('17×'));
+    expect(_perfLines.single, contains('33×1, 1 late'));
+    expect(_perfLines.single, contains('wheel 2 events of 80.0 px'));
+    expect(find.textContaining('fps · screen'), findsOneWidget);
     expect(
       find.textContaining('16.7 ms apart, longest 33.3 · 1 late'),
       findsOneWidget,
@@ -91,28 +131,39 @@ void main() {
       find.text('Wheel: 2 events of 80.0 px, 40.0 ms apart'),
       findsOneWidget,
     );
+  });
 
-    // The burst ends after a quiet spell: one log line.
+  testWidgets('a pause between two strokes is no slow frame', (tester) async {
+    await _pump(tester, show: true);
+    _mover.currentState!.moving = true;
+    await _frames(tester, 12);
+    // Nothing moves for 150 ms, then it moves again.
+    _mover.currentState!.moving = false;
+    await tester.pump(_frame);
+    await tester.pump(const Duration(milliseconds: 150));
+    _mover.currentState!.moving = true;
+    await _frames(tester, 12);
+    _mover.currentState!.moving = false;
     await tester.pump(const Duration(seconds: 2));
-    final lines = EventLog.instance.recent.where((e) => e.tag == 'perf');
-    expect(lines, hasLength(1));
-    expect(lines.single.message, contains('31 frames'));
-    expect(lines.single.message, contains('17×29 33×1, 1 late'));
-    expect(lines.single.message, contains('wheel 2 events of 80.0 px'));
+    final line = _perfLines.single;
+    expect(line, contains('60.0 fps'));
+    // The 150 ms is a pause (so is the wait before the first move), not a
+    // late frame.
+    expect(line, contains('gaps ms 17×23, 0 late, 2 pauses'));
   });
 
   testWidgets('a lone frame (its own update) is no burst: nothing changes', (
     tester,
   ) async {
     await _pump(tester, show: true);
-    _report([0, 16.667, 33.333]);
+    _mover.currentState!.moving = true;
+    await _frames(tester, 5);
+    _mover.currentState!.moving = false;
     await tester.pump(const Duration(seconds: 2));
-    _report([5000]);
+    // The summary's own frame.
+    await tester.pump();
     await tester.pump(const Duration(seconds: 2));
-    expect(
-      EventLog.instance.recent.where((e) => e.tag == 'perf'),
-      hasLength(1),
-    );
+    expect(_perfLines, hasLength(1));
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 }

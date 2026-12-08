@@ -339,7 +339,24 @@ Now the glide is Firefox's for the wheel (`ScrollAnimationBezierPhysics`, its de
 
 (In-app probe, 60 Hz frames. On screen the laptop agrees: slow notches show no repeated frame. A fast spin into rows not yet built still shows 1 to 4 repeated frames as the new rows and posters come in; over rows already built, none.) Tests: `test/app/widgets/smooth_wheel_test.dart` (every frame moves while notches come and the speed never halves or doubles from one frame to the next; quick notches settle sooner than slow ones; both fail on the first version). Left: the owner's check on the laptop and this PC; the owner's decision on the 60 Hz limit; the desktop frame times (§8.7) under the glide.
 
-**The frame rate on screen (2026-12-08).** The owner, after the second round: "still feels bad on both machines … can you put the fps on the window at all times". Settings → Help → **Frame rate on screen** (off by default, saved) shows a small panel over every page (`FrameRateHud`, `lib/app/widgets/frame_rate_hud.dart`). It reads the engine's own frame times (`FrameTiming`), so it shows what the app drew, not what the screen showed, and costs nothing per frame. Each burst of frames (a scroll, a glide, an animation; frames less than 250 ms apart) shows its frames per second next to the screen's refresh rate, the usual and longest time between frames and how many came late (over 1.5 times the usual), the longest build and raster, and what the wheel sent (events, pixels each, time between). Each burst is also a `perf` line in the activity log (with the count of each frame gap), so a run can be read afterwards. Release builds get frame times once a second, so the panel trails by up to a second. First reading on this PC: wheel scrolls at **60.0 fps on the 200 Hz screen, 0 late frames, build ≤ 5 ms, raster ≤ 5 ms**: the app keeps up; what it can't do here is draw more than Flutter's 60 Hz timer asks for.
+**The frame rate on screen (2026-12-08).** The owner, after the second round: "still feels bad on both machines … can you put the fps on the window at all times". Settings → Help → **Frame rate on screen** (off by default, saved) shows a small panel over every page (`FrameRateHud`, `lib/app/widgets/frame_rate_hud.dart`). It notes each frame the app draws (its time, and whether it already asked for the next one, as an animation under way does) and takes the engine's frame times (`FrameTiming`) for how long each took, so it shows what the app drew, not what the screen showed, and costs next to nothing. Each burst of frames (a scroll, a glide, an animation; frames less than 250 ms apart) shows its frames per second **while something moved**, next to the screen's refresh rate; the usual and longest time between frames and how many came late (over 1.5 times the usual); the longest build and raster; and what the wheel sent (events, pixels each, time between). A pause in which nothing moved is no late frame: the log counts those pauses apart. Each burst is also a `perf` line in the activity log (with the count of each frame gap), so a run can be read afterwards. Release builds get frame times once a second, so build and raster trail by up to a second.
+
+**Third round: "between 46 and 54 fps when scrolling" (same evening).** The owner's own scrolls in the log showed holes of 50 to 233 ms between frames while building and drawing took 5 ms. A trace of the profile app under real wheel events (the VM timeline over the service protocol) settled it: in every hole the UI thread did nothing and no frame was asked for until the next wheel event. They were pauses, not stalls, and the first panel counted them as late frames. Two things came out of it:
+
+- **The glide stopped between strokes.** A finger turns the wheel in strokes (a few quick notches, a lift, again). After quick notches Firefox's curve lasted its 50 ms shortest, so the list stopped dead before each stroke and started again: measured with exact notch and frame times, a third of the frames stood still mid-scroll. Glides now last 150 to 200 ms (Chrome glides 100 to 200 ms). With the same patterns:
+
+| | still frames, strokes | frame-to-frame speed change, strokes / uneven / steady fast / steady slow |
+|---|---|---|
+| 50–150 ms (before) | 26 of 68 | 0.52 / 0.33 / 0.18 / 0.12 |
+| 100–200 ms | 11 of 68 | 0.34 / 0.20 / 0.05 / 0.07 |
+| **150–200 ms (now)** | **0 of 68** | **0.21 / 0.11 / 0.13 / 0.07** |
+| a spring, 25 rad/s | 0 of 68 | 0.21 / 0.12 / 0.05 / 0.18, but 300 ms behind the last notch |
+
+  (Speed change: the mean change in pixels moved from one frame to the next, over the mean.) It settles about 140 ms after the last notch. Test: strokes flow into one motion (fails on 50–150).
+- **The panel now counts only frames that were wanted**, as above. On the release build with real wheel events on this PC, strokes, fast spins and slow notches all read 60.0 fps, 0 late.
+
+So on Linux the app draws every frame Flutter's 60 Hz timer gives it. What is left is that timer: 60 fps on the 200 Hz screen, and frames that don't land evenly on the laptop's 60 Hz refreshes. Only our own engine build can change it (the owner's decision, open).
+
 
 ## 9. Risks
 

@@ -14,13 +14,13 @@ import 'package:material_ui/material_ui.dart';
 /// sideways, the ends, a page's snapping) and changes only the motion: the
 /// list goes back to where it was and glides to where the notch put it.
 ///
-/// The glide is Firefox's for the wheel (`ScrollAnimationBezierPhysics`,
-/// its default settings): each notch starts a curve from where the list is
-/// shown, **at the speed it's already moving**, to the new end, and the
-/// curve eases out into it. A curve lasts twice the time between the last
-/// notches, from [shortest] to [longest]: quick notches glide quickly
-/// (snappy) and slow ones take longer (easy to follow), and a run of
-/// notches becomes one steady motion instead of a lurch per notch.
+/// The glide is Firefox's curve for the wheel (`ScrollAnimationBezierPhysics`):
+/// each notch starts a curve from where the list is shown, **at the speed
+/// it's already moving**, to the new end, and the curve eases out into it.
+/// A curve lasts twice the time between the last notches, from [shortest]
+/// to [longest]. Firefox's own 50 ms shortest stops the list between the
+/// strokes of a finger on the wheel (a third of the frames stood still);
+/// from 150 ms the strokes flow into one motion (§8.11).
 /// Positions come from the frame's time, so every frame moves (none is lost
 /// when a notch comes) at any frame rate. Notches add up: it glides on to
 /// their sum, never losing distance.
@@ -33,10 +33,11 @@ class SmoothWheel extends StatefulWidget {
 
   final Widget child;
 
-  /// The shortest and longest a glide takes (Firefox's
-  /// `general.smoothScroll.mouseWheel.duration{Min,Max}MS`).
-  static const shortest = Duration(milliseconds: 50);
-  static const longest = Duration(milliseconds: 150);
+  /// The shortest and longest a glide takes (measured against strokes,
+  /// steady and uneven notches, docs/DESKTOP.md §8.11; Firefox has 50 and
+  /// 150, Chrome 100 to 200).
+  static const shortest = Duration(milliseconds: 150);
+  static const longest = Duration(milliseconds: 200);
 
   /// A glide lasts this many times the recent time between notches
   /// (Firefox's `durationToIntervalRatio`, 200 %).

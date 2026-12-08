@@ -155,6 +155,43 @@ void main() {
     }
   });
 
+  testWidgets('strokes of quick notches (a finger turning the wheel, '
+      'lifting, turning again) flow into one motion', (tester) async {
+    await _pumpPage(tester);
+    final page = _position(tester, _page);
+    page.jumpTo(0);
+    // Four strokes of 4 notches 18 ms apart, 140 ms between strokes.
+    final notches = [
+      for (var s = 0; s < 4; s++)
+        for (var n = 0; n < 4; n++) Duration(milliseconds: s * 194 + n * 18),
+    ];
+    const frame = Duration(microseconds: 16667);
+    final moved = <double>[];
+    var clock = Duration.zero;
+    var shown = 0.0;
+    var next = 0;
+    await tester.pump();
+    while (next < notches.length) {
+      while (next < notches.length && notches[next] <= clock) {
+        await _notch(
+          tester,
+          const Offset(400, 500),
+          dy: 50,
+          timeStamp: notches[next++],
+        );
+      }
+      await tester.pump(frame);
+      clock += frame;
+      moved.add(page.pixels - shown);
+      shown = page.pixels;
+    }
+    // Every frame from the first notch to the last moves (with the old
+    // 50 ms glides a third stood still between strokes).
+    expect(moved, everyElement(greaterThan(0.5)), reason: '$moved');
+    await tester.pumpAndSettle();
+    expect(page.pixels, 800, reason: 'nothing lost');
+  });
+
   testWidgets('after quick notches it settles sooner than after slow '
       'ones (snappy, and slow ones are easy to follow)', (tester) async {
     // Frames from the last notch until it stops.
@@ -171,11 +208,12 @@ void main() {
       return moved.length - (3 * gapMs / 16.667).ceil();
     }
 
-    // Twice the gap: 80 ms (5 frames); slow ones get the longest, 150 ms.
+    // Quick ones get the shortest, 150 ms (9 frames); slow ones twice
+    // their gap, up to the longest, 200 ms (12 frames).
     final quick = await tail(40);
     final slow = await tail(120);
-    expect(quick, inInclusiveRange(4, 6));
-    expect(slow, inInclusiveRange(8, 10));
+    expect(quick, inInclusiveRange(8, 10));
+    expect(slow, inInclusiveRange(11, 13));
   });
 
   testWidgets('it stops at the ends', (tester) async {
