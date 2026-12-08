@@ -9,6 +9,7 @@ import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/features/downloads/download_flow.dart';
 import 'package:cinemakom/tv/tv_app.dart';
 import 'package:cinemakom/core/platform/full_screen.dart';
+import 'package:cinemakom/core/platform/storage_space.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
@@ -26,6 +27,7 @@ import 'fake_log_actions.dart';
 import '../features/player/fake_engine.dart';
 import '../repositories/fake_api_client.dart';
 import 'fake_downloader.dart';
+import 'fake_no_media_folder.dart';
 
 typedef Route = (bool Function(ApiRequest), Object? Function(ApiRequest));
 
@@ -94,7 +96,8 @@ FakeApiClient fixtureApi([List<Route> overrides = const []]) => FakeApiClient([
 
 /// Pumps the whole app at [width]×[height] dp on [store] (English chosen by
 /// default) with [api] behind every repository, no network images, and
-/// [engine] (a [FakeEngine]) instead of media_kit.
+/// [engine] (a [FakeEngine]) instead of media_kit. [noMedia] stands in for
+/// the download folder's `.nomedia` (docs/DOWNLOADS.md §5.6a).
 Future<void> pumpApp(
   WidgetTester tester, {
   MemoryPreferenceStore? store,
@@ -110,6 +113,7 @@ Future<void> pumpApp(
   bool tv = false,
   int? freeSpace,
   FakeLogActions? logActions,
+  NoMediaFolder? noMedia,
 }) async {
   // The TV UI draws at 960 × 540 dp, ratio 2 (docs/TV.md §6.1, the TCL).
   if (tv) {
@@ -152,6 +156,7 @@ Future<void> pumpApp(
         bugReportInfoProvider.overrideWith(
           (ref) async => (version: '1.0.0 (1)', device: 'Test device'),
         ),
+        noMediaFolderProvider.overrideWithValue(noMedia ?? FakeNoMediaFolder()),
         downloadRootProvider.overrideWithValue(
           () async => (
             baseDirectory: 'root',

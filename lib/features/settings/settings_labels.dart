@@ -26,3 +26,8 @@ String rotationLabel(AppLocalizations l10n, ScreenRotation r) => switch (r) {
   ScreenRotation.portrait => l10n.rotationPortrait,
   ScreenRotation.auto => l10n.rotationAuto,
 };
+
+String galleryLabel(AppLocalizations l10n, DownloadsInGallery g) => switch (g) {
+  DownloadsInGallery.show => l10n.galleryShowDownloads,
+  DownloadsInGallery.hide => l10n.galleryHideDownloads,
+};

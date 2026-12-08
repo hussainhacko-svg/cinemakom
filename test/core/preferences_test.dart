@@ -13,6 +13,8 @@ void main() {
       expect(settings.defaultSubtitle, SubtitlePreference.arabic);
       expect(settings.subtitleSize, SubtitleSize.medium);
       expect(settings.screenRotation, ScreenRotation.auto);
+      // Downloads show in the gallery until the user hides them.
+      expect(settings.downloadsInGallery, DownloadsInGallery.show);
     });
 
     test('reads stored values', () {
@@ -23,8 +25,10 @@ void main() {
           PreferenceKeys.defaultSubtitle: 'off',
           PreferenceKeys.subtitleSize: 'large',
           PreferenceKeys.screenRotation: 'portrait',
+          PreferenceKeys.downloadsInGallery: 'hide',
         }),
       );
+      expect(settings.downloadsInGallery, DownloadsInGallery.hide);
       expect(settings.language, AppLanguage.arabic);
       expect(settings.defaultQuality, PreferredQuality.p1080);
       expect(settings.defaultSubtitle, SubtitlePreference.off);
@@ -40,6 +44,7 @@ void main() {
           PreferenceKeys.defaultSubtitle: 42,
           PreferenceKeys.subtitleSize: 'huge',
           PreferenceKeys.screenRotation: 'sideways',
+          PreferenceKeys.downloadsInGallery: true,
         }),
       );
       expect(settings, const AppSettings());
@@ -67,6 +72,7 @@ void main() {
       await notifier.setDefaultSubtitle(SubtitlePreference.english);
       await notifier.setSubtitleSize(SubtitleSize.small);
       await notifier.setScreenRotation(ScreenRotation.portrait);
+      await notifier.setDownloadsInGallery(DownloadsInGallery.hide);
 
       expect(
         container.read(settingsProvider),
@@ -76,6 +82,7 @@ void main() {
           defaultSubtitle: SubtitlePreference.english,
           subtitleSize: SubtitleSize.small,
           screenRotation: ScreenRotation.portrait,
+          downloadsInGallery: DownloadsInGallery.hide,
         ),
       );
       expect(store.values, {
@@ -84,6 +91,7 @@ void main() {
         PreferenceKeys.defaultSubtitle: 'english',
         PreferenceKeys.subtitleSize: 'small',
         PreferenceKeys.screenRotation: 'portrait',
+        PreferenceKeys.downloadsInGallery: 'hide',
       });
       // A restart reads back the same settings.
       expect(readSettings(store), container.read(settingsProvider));

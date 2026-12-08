@@ -58,3 +58,47 @@ Future<void> scanMediaFile(String path) async {
     // Best effort.
   }
 }
+
+/// The download folder's `.nomedia` file on Android, which keeps the
+/// folder out of the gallery, video apps and media pickers
+/// (docs/DOWNLOADS.md §5.6a). From Android 11 the app may only write it
+/// with the user's grant for the folder, asked on Android's folder screen.
+/// Tests stand in for it.
+class NoMediaFolder {
+  const NoMediaFolder();
+
+  /// `direct` (the app writes the folder itself), `granted` (the user let
+  /// it), `needed` (Android's folder screen must ask first); `null` off
+  /// Android or when the platform can't answer.
+  Future<String?> access(String dir) async {
+    if (!isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<String>('noMediaAccess', {
+        'path': dir,
+      });
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Adds ([hidden]) or removes `.nomedia` in [dir] and has MediaScanner
+  /// look at the folder again. With [ask], opens Android's folder screen
+  /// when the grant is missing. Answers `same`, `changed`, `needs-access`,
+  /// `cancelled`, `wrong-folder` or `failed: …`; `null` off Android.
+  Future<String?> set(
+    String dir, {
+    required bool hidden,
+    bool ask = false,
+  }) async {
+    if (!isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<String>('setNoMedia', {
+        'path': dir,
+        'hidden': hidden,
+        'ask': ask,
+      });
+    } on Object catch (e) {
+      return 'failed: ${e.runtimeType}';
+    }
+  }
+}

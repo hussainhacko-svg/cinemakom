@@ -738,6 +738,69 @@
   "@settingsDownloadFolderNote": {
     "description": "Under the download folder row"
   },
+  "settingsDownloadsInGallery": "Gallery and video apps",
+  "@settingsDownloadsInGallery": {
+    "description": "Settings row (Android phones and tablets): whether downloaded videos show in the gallery, video apps and file pickers"
+  },
+  "galleryShowDownloads": "Show downloads",
+  "@galleryShowDownloads": {
+    "description": "Gallery and video apps choice: downloads are listed there (the default)"
+  },
+  "galleryHideDownloads": "Hide downloads",
+  "@galleryHideDownloads": {
+    "description": "Gallery and video apps choice: downloads are kept out of them"
+  },
+  "galleryAccessTitle": "Allow the download folder",
+  "@galleryAccessTitle": {
+    "description": "Dialog before Android's folder screen, when the user hides or shows downloads in the gallery (Android 11+)"
+  },
+  "galleryAccessIntro": "Android needs your OK for the {folder} folder. On the next screen:",
+  "@galleryAccessIntro": {
+    "description": "Dialog before Android's folder screen (Android 11+): the line above the steps",
+    "placeholders": {"folder": {"type": "String", "example": "Movies/Cinemakom"}}
+  },
+  "galleryAccessStepStay": "Don't open any folder.",
+  "@galleryAccessStepStay": {"description": "Step 1 on Android's folder screen: it already shows the right folder"},
+  "galleryAccessStepUse": "Tap this button at the bottom:",
+  "@galleryAccessStepUse": {"description": "Step 2; Android's button is shown under it"},
+  "galleryAccessUseFolderButton": "USE THIS FOLDER",
+  "@galleryAccessUseFolderButton": {"description": "Android's own button on its folder screen, exactly as Android shows it in this language"},
+  "galleryAccessStepAllow": "Then tap:",
+  "@galleryAccessStepAllow": {"description": "Step 3; Android's button is shown under it"},
+  "galleryAccessAllowButton": "ALLOW",
+  "@galleryAccessAllowButton": {"description": "Android's own button in its 'Allow … to access files' prompt, exactly as Android shows it in this language"},
+  "galleryAccessOnce": "You only do this once.",
+  "@galleryAccessOnce": {"description": "Under the steps"},
+  "galleryAccessNotNow": "Not now",
+  "@galleryAccessNotNow": {
+    "description": "Dialog button: don't open Android's folder screen; downloads stay shown"
+  },
+  "galleryNotAllowed": "Downloads still show in the gallery: the folder wasn't allowed.",
+  "@galleryNotAllowed": {
+    "description": "Message when the user left Android's folder screen without allowing the folder"
+  },
+  "galleryWrongFolder": "That was another folder. Allow {folder} instead.",
+  "@galleryWrongFolder": {
+    "description": "Message when the user allowed a different folder on Android's folder screen",
+    "placeholders": {"folder": {"type": "String", "example": "Movies/Cinemakom"}}
+  },
+  "galleryStillHidden": "Downloads are still hidden: the folder wasn't allowed.",
+  "@galleryStillHidden": {
+    "description": "Message when the user left Android's folder screen without allowing the folder, while showing downloads again"
+  },
+  "galleryHideFailed": "Couldn't hide downloads. Try again.",
+  "@galleryHideFailed": {
+    "description": "Message when hiding downloads from the gallery failed"
+  },
+  "galleryShowFailed": "Couldn't show downloads. Try again.",
+  "@galleryShowFailed": {
+    "description": "Message when showing downloads in the gallery again failed"
+  },
+  "settingsDownloadsInGalleryNote": "Hidden downloads stay in {folder} and play here as before. The gallery, video apps and photo pickers stop listing them; file managers still show them.",
+  "@settingsDownloadsInGalleryNote": {
+    "description": "Under the Gallery and video apps row (Android phones and tablets)",
+    "placeholders": {"folder": {"type": "String", "example": "Movies/Cinemakom"}}
+  },
   "sizeGb": "{size} GB",
   "@sizeGb": {
     "description": "A file size in gigabytes",

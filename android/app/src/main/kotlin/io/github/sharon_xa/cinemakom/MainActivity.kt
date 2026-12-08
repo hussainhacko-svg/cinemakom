@@ -3,6 +3,7 @@ package io.github.sharon_xa.cinemakom
 import android.Manifest
 import android.app.UiModeManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -17,6 +18,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
+import android.provider.DocumentsContract
 import android.view.Display
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -119,6 +121,27 @@ open class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                // Settings → Downloads → Gallery and video apps
+                // (docs/DOWNLOADS.md §5.6a). Off the main thread: it walks
+                // the folder and talks to the documents provider.
+                "noMediaAccess" -> {
+                    val dir = File(call.argument<String>("path")!!)
+                    background(result) { noMedia.access(dir) }
+                }
+                "setNoMedia" -> {
+                    val dir = File(call.argument<String>("path")!!)
+                    val hidden = call.argument<Boolean>("hidden")!!
+                    val ask = call.argument<Boolean>("ask") ?: false
+                    background(result) {
+                        val answer = noMedia.set(dir, hidden)
+                        if (answer == NoMedia.NEEDS_ACCESS && ask) {
+                            runOnUiThread { askForFolder(dir, hidden, result) }
+                            null
+                        } else {
+                            answer
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -126,6 +149,78 @@ open class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             CONNECTIVITY_CHANNEL,
         ).setStreamHandler(ConnectivityStreamHandler(applicationContext))
+    }
+
+    private val noMedia by lazy { NoMedia(applicationContext) }
+
+    /** The folder grant being asked for, answered in [onActivityResult]. */
+    private var pendingFolder: Triple<File, Boolean, MethodChannel.Result>? =
+        null
+
+    /**
+     * Runs [work] on a thread of its own and answers [result] with what it
+     * returns; `null` means [work] answers later itself.
+     */
+    private fun background(result: MethodChannel.Result, work: () -> String?) {
+        Thread({
+            val answer = try {
+                work()
+            } catch (e: Exception) {
+                "failed: ${e.javaClass.simpleName}"
+            }
+            if (answer != null) runOnUiThread { result.success(answer) }
+        }, "cinemakom-nomedia").start()
+    }
+
+    /**
+     * Android's folder screen, opened at [dir], so the user can let the app
+     * write `.nomedia` there (scoped storage refuses it otherwise).
+     */
+    private fun askForFolder(
+        dir: File,
+        hidden: Boolean,
+        result: MethodChannel.Result,
+    ) {
+        pendingFolder?.third?.success(NoMedia.CANCELLED)
+        pendingFolder = Triple(dir, hidden, result)
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            noMedia.documentUri(dir)?.let {
+                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, it)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, FOLDER_REQUEST)
+        } catch (e: Exception) {
+            pendingFolder = null
+            result.success("failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != FOLDER_REQUEST) return
+        val (dir, hidden, result) = pendingFolder ?: return
+        pendingFolder = null
+        val tree = data?.data
+        if (resultCode != RESULT_OK || tree == null) {
+            result.success(NoMedia.CANCELLED)
+            return
+        }
+        background(result) {
+            if (!noMedia.isTreeOf(tree, dir)) return@background NoMedia.WRONG_FOLDER
+            contentResolver.takePersistableUriPermission(
+                tree,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+            noMedia.set(dir, hidden)
+        }
     }
 
     private fun isTvDevice(): Boolean {
@@ -177,6 +272,7 @@ open class MainActivity : FlutterActivity() {
     companion object {
         private const val PLATFORM_CHANNEL = "io.github.sharon_xa.cinemakom/platform"
         private const val CONNECTIVITY_CHANNEL = "io.github.sharon_xa.cinemakom/connectivity"
+        private const val FOLDER_REQUEST = 4207
     }
 }
 

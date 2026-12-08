@@ -29,6 +29,8 @@ The goal: **a download the user starts always finishes**, whether the app is ope
 | 10 | **Split files by patching background_downloader's `ParallelDownloadTask`** in our copy (§13.3 A) *(2026-12-08)*. If F0 shows it can't work on the phone, fall back to 4 ordinary tasks (§13.3 B). | It keeps one task, one notification and one progress per download, so everything in §4 and §5 still holds. |
 | 11 | **A damaged file is never downloaded again by itself** *(2026-12-08)*: it shows "Damaged" with a Download again button, and nothing more is downloaded without a tap. | The user decides about their data. A fault on the server can't use it up over and over. |
 | 12 | **Every finished file is verified** against its checksum (§13.2 rule 12) *(2026-12-08)*, whatever its size and however it was downloaded. | No file is ever called finished without proof. |
+| 13 | **Downloads can be hidden from the gallery on Android phones and tablets** *(2026-12-08)*: Settings → Downloads → Gallery and video apps, **shown by default**. Hiding puts a `.nomedia` file in `Movies/Cinemakom`; the files stay where they are (§5.6a). Not on Linux and Windows (no gallery scans the folder), and not offered on the TV. | A downloaded series fills the gallery and every photo or video picker. Shown by default so an update hides nothing people expect to find. |
+| 14 | **On Android 11 and later, hiding asks for the folder once** through Android's own folder screen *(2026-12-08)*, not for "All files access". | Android refuses the app's own `.nomedia` in `Movies/` (§5.6a). A grant for one folder is the smallest permission that works; "All files access" is a scary prompt, and Google Play restricts it. |
 
 ## 3. What is wrong today (root causes)
 
@@ -191,7 +193,7 @@ D3 tests all of this against the real plugin on Linux (cut the network mid-downl
 
 | Platform | Partial file | Finished file | Visible to the user |
 |---|---|---|---|
-| Android 11+ (API 30+) | Spike (D5): the external app folder `Android/data/<pkg>/files/.partial`, on the same volume as `Movies` | **`/storage/emulated/0/Movies/Cinemakom/<Title>/<file>.mp4`** and its subtitles, written by path (scoped storage allows apps to create media files in `Movies/`). Indexed by MediaStore when the file closes | File managers, video players, gallery |
+| Android 11+ (API 30+) | Spike (D5): the external app folder `Android/data/<pkg>/files/.partial`, on the same volume as `Movies` | **`/storage/emulated/0/Movies/Cinemakom/<Title>/<file>.mp4`** and its subtitles, written by path (scoped storage allows apps to create media files in `Movies/`). Indexed by MediaStore when the file closes | File managers, video players, gallery (unless hidden, §5.6a) |
 | Android 10 (API 29) | same | same, with `requestLegacyExternalStorage` | same |
 | Android 7–9 (API 24–28) | same | same, after asking for `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion="28"`). If refused, the app folder, as today | same |
 | Android TV | same as the phone | `Movies/Cinemakom` | TV file managers |
@@ -207,6 +209,35 @@ D3 tests all of this against the real plugin on Linux (cut the network mid-downl
 **Existing downloads** (from Phase 6, in `Android/data/<pkg>/files/Downloads`): on the first start after the update, move the finished ones to `Movies/Cinemakom` (a rename on the same volume). The row keeps whichever path worked, so nothing breaks if the move fails. Unfinished ones are restarted (they're broken anyway, §3).
 
 **Uninstall:** files in `Movies/Cinemakom` stay. That's intended, the owner wants the files to belong to the user. After a reinstall the old files aren't in the new database and aren't owned by the new install. The app ignores them (no media permission requested). Re-downloading the same title writes `… (2).mp4`.
+
+### 5.6a Hidden from the gallery (Android phones and tablets) *(2026-12-08, decisions 13 and 14)*
+
+**Settings → Downloads → Gallery and video apps:** *Show downloads* (the default) or *Hide downloads*, with a note under it: hidden downloads stay in `Movies/Cinemakom` and play in the app as before; the gallery, video apps and photo pickers stop listing them; file managers still show them. Phones and tablets only (`isTouchMobile`); the TV and computers don't have the row.
+
+**How:** an empty `.nomedia` file in `Movies/Cinemakom`. MediaStore then gives every file under it `media_type=0`, so nothing that lists media from MediaStore (Google Photos, the OnePlus gallery, the system photo and video picker, apps' attachment pickers) sees them. The app asks MediaScanner to look at the folder and every file in it right after (`NoMedia.rescan`), so the change shows at once, not at the next full scan. Showing deletes the file and rescans the same way.
+
+**Who may write `.nomedia`:**
+- **Android 7–10:** the app, by path (Android 10 through `requestLegacyExternalStorage`, 7–9 with the storage permission downloads already need).
+- **Android 11 and later:** not the app. Scoped storage refuses an app's non-media file in `Movies/`: `createNewFile` failed with `IOException: Operation not permitted` (2026-12-08, OnePlus CPH2423, Android 15, release APK). It goes through the documents provider instead, with the user's grant for the folder (`ACTION_OPEN_DOCUMENT_TREE`, opened at `Movies/Cinemakom`, kept with `takePersistableUriPermission`). Before Android's folder screen, a dialog walks through it for someone who has never seen it (the owner asked for instructions a confused user can follow, 2026-12-08): one line on why, then three numbered steps: *Don't open any folder*, *Tap this button at the bottom:* and *Then tap:*, each with Android's button drawn under it with Android's own words (**USE THIS FOLDER**, **ALLOW**; in Arabic **استخدام هذا المجلد**, **السماح**, read off the OnePlus's folder screen with only that app switched to Arabic), and "You only do this once". The grant lasts, so it's asked once. If the user backs out or picks another folder, the app says so, changes nothing, and the message has **Try again**, which shows the steps again.
+
+**Rules:**
+- The setting is saved **only once the folder is as asked**. A refusal, another folder or a failure leaves it as it was and says why, with Try again (`GalleryChange`, `gallery_flow.dart`).
+- Hidden is checked again, without asking, at each start and before each finished download is indexed: a `Movies/Cinemakom` the user deleted comes back without its `.nomedia`. Shown is only applied when the user changes the setting, so the app never deletes a `.nomedia` the user put there.
+- On Android 11+ without the grant, Show asks for the folder too: Android may not let the app see a `.nomedia` it didn't write, so it can't tell the folder is already shown. This is the reinstall case: Auto Backup brings the setting back (PLAN.md §8, item 6) but not the grant.
+- One change at a time, in the order asked (`_galleryChain`); each applies the value it was asked with.
+- Every change is logged (`gallery hide: changed`, `gallery show: same`, `… needs-access`, `… cancelled`, `… wrong-folder`, `… failed: …`).
+
+**Checked on the phone** (release APK, OnePlus CPH2423, Android 15, 2026-12-08):
+- A `.nomedia` put there by adb, then a rescan: the episode went from `media_type=3` to `0` and left the video collection. Removed: back to `3`. So Android 15 honours `.nomedia` in `Movies/`.
+- In the app: Hide → the dialog → Android's folder screen opened at `Movies › Cinemakom` → *Use this folder* → *Allow*. `.nomedia` was created, the episode and its subtitles went to `media_type=0`, the video collection had 0 Cinemakom entries, and the setting said Hide.
+- The system video picker (Google Photos' picker): with Hide, the newest video listed was one of the owner's; with Show, the 1:15:14 Cinemakom episode was first.
+- While hidden: the episode plays in the app from disk; *Open with → MX Player* plays it; a new download (Friends S01E09, 44 MB) finished hidden (`media_type=0`); deleting it removed the file and its folder and kept `.nomedia`; a cold start asked nothing and kept Hide.
+- Show removed `.nomedia` through the grant and the episode was back (`media_type=3`). Hide and Show again from the Arabic UI, without the dialog (the grant was kept): both worked.
+- The release smoke test (`tool/android_smoke.py`) passed on the same APK.
+
+**Not checked on a device:** Android 7–10 (the direct path); leaving Android's folder screen without allowing, or allowing another folder (the widget and repository tests cover both; once allowed, the grant can't be taken back from adb without wiping the app's data); a tablet (the same code and Settings row as the phone). The step-by-step dialog itself was checked with real fonts at phone size on Linux, in English and Arabic at 1× and 2× text (the phone keeps its grant, so it doesn't show the dialog again); other Android versions and makers may word their buttons a little differently.
+
+**Limits:** file managers still list the files, and so does a video player set to ignore `.nomedia` (VLC and MX Player have such a setting). That's the user's choice in that app.
 
 ### 5.7 Cleanup (`DownloadsJanitor`, a small class beside the repository)
 
@@ -277,7 +308,10 @@ lib/data/repositories/
   downloads_janitor.dart           # cleanup §5.7 (pure file logic, unit-tested on a temp folder)
   download_store.dart              # schema 4 columns §5.3
   download_paths.dart              # where files go per platform §5.6, names, migration of old downloads
+lib/core/platform/storage_space.dart  # NoMediaFolder: the .nomedia channel §5.6a
 lib/features/downloads/            # rows with saved bytes, Details, storage line
+lib/features/settings/gallery_flow.dart  # Gallery and video apps: the dialog, the grant, saving only on success §5.6a
+android/app/src/main/kotlin/.../NoMedia.kt  # .nomedia by path or through the folder grant, the rescan §5.6a
 lib/tv/...                         # same states on TV
 android/app/src/main/AndroidManifest.xml  # foreground service, permissions (§5.1, §5.6)
 ios/Runner/Info.plist              # Files app keys (§5.6)
@@ -330,6 +364,8 @@ Order: D0 → D1 → D2 → D3 → D4 → D5 → D6 → D7. D2 to D4 don't need 
 
 **The queue (unit, 2026-11-24):** a Resume, a new download's subtitles, a quality switch's size, a re-download and the permission dialog each hang while another download's Pause goes through at once; two Resumes at once start one; a Pause during an automatic retry's fetch wins; subtitles that arrive after a delete go with their folder.
 
+**Hidden from the gallery (§5.6a):** the repository (`hidden from the gallery` group, `FakeNoMediaFolder`): shown by default never touches the folder; hidden at start makes `.nomedia` and makes it again before a finished file is indexed; a refusal, another folder or no grant changes nothing and a finished download doesn't try; changes asked one after another apply in order. Settings (`widget_test.dart`, `Gallery and video apps`): hide and show with the grant (no dialog); on Android 11+ the dialog shows the three steps with Android's buttons, Not now, a refusal and another folder each leave the setting as it was with their message, Try again shows the steps again, and allowing saves it; Show without the grant asks too (the reinstall case); the note and dialog fit in Arabic at 2× text; computers have no row. Preferences: the default, reading and saving.
+
 **Recovery on Linux (`integration_test/downloads_recovery_test.dart`, live CDN):** a final failure, then Retry continues from the saved bytes; a URL about to expire is replaced before the run starts. Needs `WAYLAND_DISPLAY`/`DISPLAY` set in a shell without them.
 
 ## 10. Phone checklist (release APK, OnePlus, Android 15)
@@ -349,6 +385,7 @@ Logcat runs during all of it (`adb logcat | grep -E '\[downloads\]|BackgroundDow
 11. The first start after updating from the Phase 6 build: the 11.5 GB of strays are removed, and finished downloads moved to `Movies/Cinemakom` still play.
 12. TV (TCL): one movie download with the app in the background, then offline play.
 13. One download longer than 6 hours with the app in the background (Android 15's limit, §12), or a 4K title on a throttled network: it finishes, or stops and continues from its bytes when the app is opened.
+14. *(2026-12-08 ✅, §5.6a)* Settings → Downloads → Hide downloads: the folder screen once, then the gallery and the system video picker drop the downloads; they still play in the app and through Open with; a new download finishes hidden; Show brings them back. In English and Arabic.
 
 ## 11. Libraries considered *(2026-11-21)*
 

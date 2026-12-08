@@ -18,12 +18,14 @@ import '../../core/platform/platform_info.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/repositories/downloads_repository.dart'
     show defaultDesktopFolder;
+import 'gallery_flow.dart';
 import 'report_flow.dart';
 import 'settings_labels.dart';
 import 'widgets/settings_group.dart';
 
 /// Settings: language, screen rotation (phones and tablets), default
-/// quality, subtitles and subtitle size, help (DESIGN.md §8).
+/// quality, subtitles and subtitle size, downloads (the folder on desktop,
+/// the gallery on Android phones and tablets), help (DESIGN.md §8).
 /// Changes apply at once and are saved.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -76,6 +78,10 @@ class SettingsScreen extends ConsumerWidget {
     ];
     final rotations = [
       for (final r in ScreenRotation.values) Choice(r, rotationLabel(l10n, r)),
+    ];
+    final galleryChoices = [
+      for (final g in DownloadsInGallery.values)
+        Choice(g, galleryLabel(l10n, g)),
     ];
     final sizes = [
       for (final s in SubtitleSize.values)
@@ -188,6 +194,38 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 child: Text(
                   l10n.settingsDownloadFolderNote,
+                  style: text.caption,
+                ),
+              ),
+            ],
+            // Android phones and tablets: downloads go to Movies/Cinemakom,
+            // which the gallery lists (docs/DOWNLOADS.md §5.6a).
+            if (isTouchMobile) ...[
+              const SizedBox(height: MarqueeSpace.xxl),
+              SettingsGroup(
+                title: l10n.settingsDownloads,
+                rows: [
+                  SettingsRow(
+                    label: l10n.settingsDownloadsInGallery,
+                    value: galleryLabel(l10n, settings.downloadsInGallery),
+                    onTap: () => pick(
+                      l10n.settingsDownloadsInGallery,
+                      galleryChoices,
+                      settings.downloadsInGallery,
+                      (value) => changeDownloadsInGallery(context, ref, value),
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  top: MarqueeSpace.s,
+                  start: MarqueeSpace.xs,
+                ),
+                child: Text(
+                  l10n.settingsDownloadsInGalleryNote(
+                    context.isolate(downloadFolderLabel),
+                  ),
                   style: text.caption,
                 ),
               ),

@@ -4,11 +4,13 @@ import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/features/home/home_screen.dart';
 import 'package:cinemakom/features/onboarding/language_screen.dart';
 import 'package:cinemakom/features/settings/settings_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers/app_harness.dart';
+import 'helpers/fake_no_media_folder.dart';
 
 void main() {
   test('Arabic and English are both supported', () {
@@ -196,6 +198,180 @@ void main() {
       expect(find.text('Portrait only'), findsOneWidget);
       expect(store.values[PreferenceKeys.screenRotation], 'portrait');
       expect(calls.last, ['DeviceOrientation.portraitUp']);
+    });
+
+    // docs/DOWNLOADS.md §5.6a: Android phones and tablets only.
+    group('Gallery and video apps', () {
+      Future<void> choose(WidgetTester tester, String choice) async {
+        await tester.tap(find.text('Gallery and video apps'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(choice).last);
+        await tester.pumpAndSettle();
+      }
+
+      Future<(MemoryPreferenceStore, FakeNoMediaFolder)> open(
+        WidgetTester tester, {
+        bool granted = true,
+      }) async {
+        final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
+        final noMedia = FakeNoMediaFolder()..granted = granted;
+        await pumpApp(tester, store: store, noMedia: noMedia);
+        await openSettings(tester);
+        await tester.scrollUntilVisible(find.text('Show downloads'), 200);
+        return (store, noMedia);
+      }
+
+      testWidgets('shown by default; hidden, then shown again', (tester) async {
+        final (store, noMedia) = await open(tester);
+        expect(find.text('Gallery and video apps'), findsOneWidget);
+        expect(find.textContaining('Movies/Cinemakom'), findsOneWidget);
+
+        await choose(tester, 'Hide downloads');
+        expect(find.text('Hide downloads'), findsOneWidget);
+        expect(store.values[PreferenceKeys.downloadsInGallery], 'hide');
+        // Allowed already (or Android 10 and older): no dialog.
+        expect(find.text('Allow the download folder'), findsNothing);
+        expect(noMedia.calls.map((c) => c.$2), [true]);
+
+        await choose(tester, 'Show downloads');
+        expect(store.values[PreferenceKeys.downloadsInGallery], 'show');
+        expect(noMedia.calls.map((c) => c.$2), [true, false]);
+      });
+
+      testWidgets('Android 11+: says why, then asks for the folder; saved '
+          'only once allowed', (tester) async {
+        final (store, noMedia) = await open(tester, granted: false);
+
+        await choose(tester, 'Hide downloads');
+        expect(find.text('Allow the download folder'), findsOneWidget);
+        // The three steps, with Android's buttons as Android shows them.
+        expect(find.text("Don't open any folder."), findsOneWidget);
+        expect(find.text('USE THIS FOLDER'), findsOneWidget);
+        expect(find.text('ALLOW'), findsOneWidget);
+        await tester.tap(find.text('Not now'));
+        await tester.pumpAndSettle();
+        expect(noMedia.asked, 0);
+        expect(store.values[PreferenceKeys.downloadsInGallery], isNull);
+        expect(find.text('Show downloads'), findsOneWidget);
+
+        noMedia.answer = 'cancelled';
+        await choose(tester, 'Hide downloads');
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(noMedia.asked, 1);
+        expect(
+          find.text(
+            "Downloads still show in the gallery: the folder wasn't allowed.",
+          ),
+          findsOneWidget,
+        );
+        expect(store.values[PreferenceKeys.downloadsInGallery], isNull);
+        // Try again walks through the steps once more.
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
+        expect(find.text('Allow the download folder'), findsOneWidget);
+        await tester.tap(find.text('Not now'));
+        await tester.pumpAndSettle();
+
+        noMedia.answer = 'wrong-folder';
+        await choose(tester, 'Hide downloads');
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('That was another folder. Allow Movies/Cinemakom instead.'),
+          findsOneWidget,
+        );
+        expect(store.values[PreferenceKeys.downloadsInGallery], isNull);
+
+        noMedia.answer = 'granted';
+        await choose(tester, 'Hide downloads');
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+        expect(noMedia.asked, 3);
+        expect(store.values[PreferenceKeys.downloadsInGallery], 'hide');
+        expect(find.text('Hide downloads'), findsOneWidget);
+
+        // Allowed now: showing and hiding again need no dialog.
+        await choose(tester, 'Show downloads');
+        await choose(tester, 'Hide downloads');
+        expect(find.text('Allow the download folder'), findsNothing);
+        expect(noMedia.asked, 3);
+        expect(store.values[PreferenceKeys.downloadsInGallery], 'hide');
+      });
+    });
+
+    // A reinstall: Auto Backup brought Hide back, not the folder grant.
+    testWidgets('Show without the grant asks for the folder too', (
+      tester,
+    ) async {
+      final store = MemoryPreferenceStore({
+        PreferenceKeys.language: 'en',
+        PreferenceKeys.downloadsInGallery: 'hide',
+      });
+      final noMedia = FakeNoMediaFolder()..granted = false;
+      await pumpApp(tester, store: store, noMedia: noMedia);
+      await openSettings(tester);
+      await tester.scrollUntilVisible(find.text('Hide downloads'), 200);
+
+      noMedia.answer = 'cancelled';
+      await tester.tap(find.text('Gallery and video apps'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show downloads'));
+      await tester.pumpAndSettle();
+      expect(find.text('Allow the download folder'), findsOneWidget);
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text("Downloads are still hidden: the folder wasn't allowed."),
+        findsOneWidget,
+      );
+      expect(store.values[PreferenceKeys.downloadsInGallery], 'hide');
+
+      noMedia.answer = 'granted';
+      await tester.tap(find.text('Gallery and video apps'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show downloads'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(noMedia.asked, 2);
+      expect(store.values[PreferenceKeys.downloadsInGallery], 'show');
+    });
+
+    testWidgets('the folder note and dialog fit in Arabic at 2× text', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final store = MemoryPreferenceStore({PreferenceKeys.language: 'ar'});
+      final noMedia = FakeNoMediaFolder()..granted = false;
+      await pumpApp(tester, store: store, noMedia: noMedia);
+      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await tester.pumpAndSettle();
+      final row = find.text('المعرض وتطبيقات الفيديو');
+      await tester.scrollUntilVisible(row, 200);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Movies/Cinemakom'), findsOneWidget);
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إخفاء التنزيلات'));
+      await tester.pumpAndSettle();
+      expect(find.text('السماح بمجلد التنزيلات'), findsOneWidget);
+      // The buttons stay on screen and work, however long the text.
+      await tester.tap(find.text('متابعة'));
+      await tester.pumpAndSettle();
+      expect(noMedia.asked, 1);
+      expect(store.values[PreferenceKeys.downloadsInGallery], 'hide');
+    });
+
+    testWidgets('computers have no gallery setting', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await pumpApp(tester, width: 1280, height: 800);
+      await openSettings(tester);
+      expect(find.text('Gallery and video apps'), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('settings survive a restart', (tester) async {
