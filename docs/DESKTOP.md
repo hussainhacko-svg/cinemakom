@@ -319,6 +319,10 @@ The rail and Material's bottom bar gave way to the owner's new navigation (DESIG
 - **On the laptop** (Hyprland, a release bundle on its own XDG folders, `vmouse.py` and `wtype`): hover on a tab and the gear (its tooltip), `/` then typing showing the results, Ctrl+1 and Tab ringing the bar's tabs, clicks on a tab and the field: as designed, except the ✕ stop above (fixed).
 - **Tests:** `test/app/shell/top_bar_test.dart` (geometry, each state, Search in the bar, room from 600 to 1920 dp at 1× and 2× text in both languages, the ring, the bar staying put while the page scrolls, tablets) and the desktop tests above.
 
+### 8.11 The mouse wheel glides (2026-12-08)
+
+The owner: "scrolling using the mouse feels awful on desktop" (phones and the touchpad were fine). Flutter moves a list by a whole notch at once (`ScrollPosition.pointerScroll`), with no motion between. `SmoothWheel` (`lib/app/widgets/smooth_wheel.dart`, around every page in `app.dart`) keeps Flutter's choice of what scrolls and how far (nested rows, Shift for sideways, the ends, page snapping) and changes only the motion: before a frame shows the jump, the list goes back and glides there (each frame covers the same share of what's left, `settle` 40 ms: 95 % in about 120 ms). Notches during a glide add up to their sum. Only a mouse wheel: the touchpad's gestures and other wheel listeners (the player's volume) are unchanged. The glide doesn't block the pointer, so hover keeps working; a drag, the scroll bar or a key replaces it. Tests: `test/app/widgets/smooth_wheel_test.dart`. Left: the owner's check on the laptop and this PC, and the desktop frame times (§8.7) under the glide.
+
 ## 9. Risks
 
 - **Wayland cursors.** Settled (§8.1): the app never asked for the hand, and GTK draws it on Hyprland when asked.

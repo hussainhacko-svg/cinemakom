@@ -15,6 +15,7 @@ import 'l10n/app_localizations.dart';
 import 'router.dart';
 import 'shell/mouse_back.dart';
 import 'splash_screen.dart';
+import 'widgets/smooth_wheel.dart';
 import 'theme/marquee_theme.dart';
 
 const _localizationsDelegates = [
@@ -69,7 +70,8 @@ class CinemakomApp extends ConsumerWidget {
             // The router's own Back, as Android's: a dialog first, then the
             // tab's page. Not the binding's, which quits at the first page.
             onBack: () => ref.read(routerProvider).routerDelegate.popRoute(),
-            child: child!,
+            // Every page and dialog: the mouse wheel glides.
+            child: SmoothWheel(child: child!),
           ),
         ),
       ),
