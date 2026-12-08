@@ -74,7 +74,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       StatefulShellRoute.indexedStack(
-        builder: (_, _, shell) => AppShell(navigationShell: shell),
+        builder: (_, state, shell) =>
+            AppShell(navigationShell: shell, location: state.uri.path),
         branches: [
           _branch(AppRoutes.home, const HomeScreen(), routes: _browse),
           _branch(AppRoutes.search, const SearchScreen(), routes: _browse),

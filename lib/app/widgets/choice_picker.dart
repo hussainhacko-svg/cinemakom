@@ -29,7 +29,7 @@ Future<T?> showChoicePicker<T>(
     choices: choices,
     selected: selected,
   );
-  if (MediaQuery.sizeOf(context).width < Breakpoints.rail) {
+  if (MediaQuery.sizeOf(context).width < Breakpoints.wide) {
     return showModalBottomSheet<T>(
       context: context,
       useRootNavigator: true,

@@ -11,7 +11,8 @@ import 'package:cinemakom/tv/tv_app.dart';
 import 'package:cinemakom/core/platform/full_screen.dart';
 import 'package:cinemakom/core/platform/storage_space.dart';
 import 'package:cinemakom/app/app.dart';
-import 'package:cinemakom/app/shell/desktop_rail.dart';
+import 'package:cinemakom/app/shell/top_bar.dart';
+import 'package:cinemakom/app/widgets/pressable.dart';
 import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
@@ -185,23 +186,44 @@ TextDirection directionAt(WidgetTester tester, Finder finder) =>
     Directionality.of(tester.element(finder));
 
 /// The navigation tab named [label], whatever the layout: on the phone's
-/// floating bar only the current tab shows its name (the others have it as
-/// a tooltip); on a rail it is the tab's text. Evaluated when called, so
-/// call it where the tap happens.
+/// floating bar a tab is an icon with its name as a tooltip; on the top bar
+/// a text tab or a round button (Settings, and Search in a narrow window)
+/// whose spoken label starts with its name. Search in a wide top bar is its
+/// field. Evaluated when called, so call it where the tap happens.
 Finder findTab(String label) {
-  final bar = find.descendant(
+  final floating = find.descendant(
     of: find.byType(FloatingTabBar),
     // material_ui's Tooltip, which flutter_test's find.byTooltip doesn't
     // know.
     matching: find.byWidgetPredicate((w) => w is Tooltip && w.message == label),
   );
-  if (bar.evaluate().isNotEmpty) return bar;
-  for (final rail in [find.byType(DesktopRail), find.byType(NavigationRail)]) {
-    final tab = find.descendant(of: rail, matching: find.text(label));
-    if (tab.evaluate().isNotEmpty) return tab;
-  }
+  if (floating.evaluate().isNotEmpty) return floating;
+  final top = find.descendant(
+    of: find.byType(TopBar),
+    matching: find.byWidgetPredicate(
+      (w) =>
+          w is Pressable &&
+          (w.label?.startsWith('$label\n') == true ||
+              w.label?.startsWith('$label, ') == true),
+    ),
+  );
+  if (top.evaluate().isNotEmpty) return top;
+  final field = find.byKey(const ValueKey('top-bar-search'));
+  if (field.evaluate().isNotEmpty && _isSearch(label)) return field;
   return find.text(label);
 }
+
+bool _isSearch(String label) => label == 'Search' || label == 'البحث';
+
+/// The page's own scroll view: the first vertical one (on desktop the top
+/// bar's search field, a horizontal one, comes before the page).
+Finder get pageScroll => find
+    .byWidgetPredicate(
+      (w) =>
+          w is Scrollable &&
+          axisDirectionToAxis(w.axisDirection) == Axis.vertical,
+    )
+    .first;
 
 /// Taps the navigation tab named [label] ([findTab]) and settles.
 Future<void> tapTab(WidgetTester tester, String label) async {

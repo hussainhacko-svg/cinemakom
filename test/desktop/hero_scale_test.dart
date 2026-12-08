@@ -35,7 +35,9 @@ void main() {
       // The hero's content: its width less the two gutters.
       final hero = tester.getSize(find.byType(HomeHero)).width;
       final size = heroTitleSizeFor(hero - 2 * 48);
-      expect(size, width > 2000 ? greaterThan(100) : lessThan(50));
+      // 57 px at 1280 since the top bar replaced the rail (2026-12-08):
+      // the banner has the rail's 232 dp more.
+      expect(size, width > 2000 ? greaterThan(100) : inInclusiveRange(50, 60));
       expect(_titleSizes(tester), {size});
       expect(
         tester

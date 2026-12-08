@@ -4,7 +4,6 @@
 
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
-import 'package:cinemakom/app/shell/desktop_rail.dart';
 import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/app/widgets/media_row.dart';
 import 'package:cinemakom/app/widgets/poster_card.dart';
@@ -117,6 +116,8 @@ void _expectEveryRowScrolls(WidgetTester tester, String screen) {
   );
   expect(rows, findsWidgets, reason: '$screen has no rows');
   for (final row in rows.evaluate()) {
+    // A one-line text field scrolls its own text (the top bar's search).
+    if (row.findAncestorWidgetOfExactType<EditableText>() != null) continue;
     final ok = find
         .ancestor(
           of: find.byElementPredicate((e) => e == row),
@@ -195,6 +196,13 @@ void main() {
           devicePixelRatio: 1,
         );
         _expectEveryRowScrolls(tester, 'Home');
+        // Down past the hero: Continue and the poster rows.
+        await tester.drag(
+          find.byType(CustomScrollView).first,
+          const Offset(0, -400),
+        );
+        await tester.pumpAndSettle();
+        _expectEveryRowScrolls(tester, 'Home, scrolled');
         expect(
           find.byType(DesktopRowScroller),
           findsAtLeastNWidgets(3),
@@ -234,11 +242,7 @@ void main() {
         of: find.text('FEATURED'),
         matching: find.byType(MediaRow),
       );
-      await tester.scrollUntilVisible(
-        featured,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.scrollUntilVisible(featured, 200, scrollable: pageScroll);
       await tester.pumpAndSettle();
       final row = find.descendant(
         of: featured,
@@ -262,8 +266,9 @@ void main() {
       await mouse.up();
       await tester.pumpAndSettle();
       // 1280 wide: 140 dp posters 12 apart behind 48 dp gutters, in the
-      // 1047 dp beside the extended rail, so six whole ones in view.
-      expect(position.pixels, 6 * (140 + 12));
+      // whole window (the top bar left it all to the page): seven whole
+      // ones in view.
+      expect(position.pixels, 7 * (140 + 12));
       final lefts = tester
           .widgetList<PosterCard>(
             find.descendant(of: row, matching: find.byType(PosterCard)),
@@ -298,8 +303,7 @@ void main() {
 
     testWidgets('closes a dialog first', (tester) async {
       await pumpApp(tester, width: 1280, height: 800, devicePixelRatio: 1);
-      await tester.tap(find.text('Settings').first);
-      await tester.pumpAndSettle();
+      await tapTab(tester, 'Settings');
       await tester.tap(find.text('Language'));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
@@ -357,20 +361,19 @@ void main() {
           height: 1080,
           devicePixelRatio: 1,
         );
-        await tester.tap(find.byIcon(Icons.download_outlined).first);
-        await tester.pumpAndSettle();
+        await tapTab(tester, arabic ? 'التنزيلات' : 'Downloads');
         final row = find.byWidgetPredicate(
           (w) => w is Material && w.color == MarqueeColors.booth,
         );
         expect(row, findsWidgets);
-        final rail = tester.getRect(find.byType(DesktopRail));
         final (left, right) = edges(tester, row.first);
         expect(right - left, MarqueeSpace.readingWidth);
-        // The gutter from the rail: the start edge.
+        // The gutter from the window's start edge (the top bar left the
+        // page the whole width).
         if (arabic) {
-          expect(right, rail.left - 48);
+          expect(right, 1920 - 48);
         } else {
-          expect(left, rail.right + 48);
+          expect(left, 48);
         }
       }, variant: _desktop);
     }
@@ -388,8 +391,7 @@ void main() {
     testWidgets('Settings is at most 640 wide, and the wheel scrolls it '
         'beside the groups too', (tester) async {
       await pumpApp(tester, width: 1920, height: 600, devicePixelRatio: 1);
-      await tester.tap(find.byIcon(Icons.settings_outlined).first);
-      await tester.pumpAndSettle();
+      await tapTab(tester, 'Settings');
       final group = find.byType(SettingsGroup).first;
       expect(tester.getSize(group).width, SettingsScreen.maxWidth);
       final list = tester.state<ScrollableState>(find.byType(Scrollable).last);
@@ -420,17 +422,13 @@ void main() {
           height: 1080,
           devicePixelRatio: 1,
         );
-        await tester.tap(find.byIcon(Icons.settings_outlined).first);
-        await tester.pumpAndSettle();
-        final rail = tester.getRect(find.byType(DesktopRail));
-        final page = arabic
-            ? Rect.fromLTRB(0, 0, rail.left, 1080)
-            : Rect.fromLTRB(rail.right, 0, 1920, 1080);
+        await tapTab(tester, arabic ? 'الإعدادات' : 'Settings');
+        const page = Rect.fromLTRB(0, 0, 1920, 1080);
         final group = tester.getRect(find.byType(SettingsGroup).first);
         expect(group.width, SettingsScreen.maxWidth);
         expect(group.center.dx, closeTo(page.center.dx, 0.5));
         // The title starts where the groups do, on the reading side.
-        // The page's title, not the rail's label.
+        // The page's title, not the bar's tooltip.
         final title = tester.getRect(
           find.descendant(
             of: find.byType(TabPage),

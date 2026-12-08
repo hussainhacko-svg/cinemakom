@@ -1,11 +1,11 @@
 // The keyboard on desktop (docs/DESKTOP.md §5.4, K4): the standard keys,
-// the Tab order (the rail, then the page), and the focus ring for the
+// the Tab order (the bar, then the page), and the focus ring for the
 // keyboard only.
 
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/shell/desktop_keys.dart';
-import 'package:cinemakom/app/shell/desktop_rail.dart';
+import 'package:cinemakom/app/shell/top_bar.dart';
 import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/app/widgets/error_view.dart';
 import 'package:cinemakom/app/widgets/poster_card.dart';
@@ -94,9 +94,11 @@ Future<void> _altLeft(WidgetTester tester) async {
 
 BuildContext? get _focused => FocusManager.instance.primaryFocus?.context;
 
+/// Search's field: the top bar's, or the page's in a narrow window.
 bool _inSearchField() =>
     DesktopKeys.typing &&
-    _focused!.findAncestorWidgetOfExactType<SearchScreen>() != null;
+    (_focused!.findAncestorWidgetOfExactType<SearchScreen>() != null ||
+        _focused!.findAncestorWidgetOfExactType<TopBar>() != null);
 
 /// Whether the focused item shows [label].
 bool _focusShows(String label) => find
@@ -107,8 +109,7 @@ bool _focusShows(String label) => find
     .evaluate()
     .isNotEmpty;
 
-bool _inRail() =>
-    _focused?.findAncestorWidgetOfExactType<DesktopRail>() != null;
+bool _inBar() => _focused?.findAncestorWidgetOfExactType<TopBar>() != null;
 
 /// What the focused item is called (its button label).
 String _focusLabel() {
@@ -280,8 +281,7 @@ void main() {
       expect(await _key(tester, LogicalKeyboardKey.f5), isFalse);
       expect(asked(), before);
 
-      await tester.tap(find.byIcon(Icons.home_outlined).first);
-      await tester.pumpAndSettle();
+      await tapTab(tester, 'Home');
       expect(find.byType(ErrorView), findsOneWidget);
       expect(await _key(tester, LogicalKeyboardKey.f5), isTrue);
       expect(asked(), before + 1);
@@ -332,26 +332,29 @@ void main() {
 
   group('Tab', () {
     for (final language in ['en', 'ar']) {
-      testWidgets('starts at the rail, then the page from the top '
+      testWidgets('starts at the bar, then the page from the top '
           '($language)', (tester) async {
         await _app(tester, language: language);
-        final rail = <String>[];
+        // The bar's tabs, its search field (passed through, not opened),
+        // then Settings.
+        final bar = <String>[];
         for (var i = 0; i < 5; i++) {
           await _key(tester, LogicalKeyboardKey.tab);
-          expect(_inRail(), isTrue, reason: 'stop $i');
-          rail.add(_focusLabel().split(' ').first);
+          expect(_inBar(), isTrue, reason: 'stop $i');
+          bar.add(_inSearchField() ? 'field' : _focusLabel().split(' ').first);
         }
         expect(
-          rail,
+          bar,
           language == 'ar'
-              ? ['الرئيسية', 'البحث', 'مكتبتي', 'التنزيلات', 'الإعدادات']
-              : ['Home', 'Search', 'Library', 'Downloads', 'Settings'],
+              ? ['الرئيسية', 'مكتبتي', 'التنزيلات', 'field', 'الإعدادات']
+              : ['Home', 'Library', 'Downloads', 'field', 'Settings'],
         );
+        expect(_location(tester), '/home', reason: 'Tab opened nothing');
 
         // The hero's banner, its Play and Favorite, the first row's "See
         // all", then its posters along the reading direction.
         await _key(tester, LogicalKeyboardKey.tab);
-        expect(_inRail(), isFalse);
+        expect(_inBar(), isFalse);
         expect(_focused!.findAncestorWidgetOfExactType<PageView>(), isNotNull);
         final banner = _focusRect(tester);
         await _key(tester, LogicalKeyboardKey.tab);
@@ -377,14 +380,14 @@ void main() {
           }
         }
 
-        // Back past the start of the page: the rail's last tab.
+        // Back past the start of the page: the bar's last stop.
         for (var i = 0; i < 8; i++) {
           await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
           await tester.pumpAndSettle();
         }
-        expect(_inRail(), isTrue);
+        expect(_inBar(), isTrue);
         expect(
           _focusLabel(),
           startsWith(language == 'ar' ? 'الإعدادات' : 'Settings'),
@@ -413,14 +416,19 @@ void main() {
         var rows = 0;
         while (true) {
           await _key(tester, LogicalKeyboardKey.tab);
-          if (_inRail()) break;
+          if (_inBar()) break;
           final r = _focusRect(tester);
           // Down the page, not the screen: once the page scrolls, each new
           // stop is brought in at the bottom, where the last one was. (A
           // Windows download folder, longer, wraps in the test font and
           // makes Settings scroll.)
-          final top =
-              r.top + (Scrollable.maybeOf(_focused!)?.position.pixels ?? 0);
+          final page = Scrollable.maybeOf(_focused!);
+          final pageTop = page == null
+              ? 0.0
+              : (page.context.findRenderObject()! as RenderBox)
+                    .localToGlobal(Offset.zero)
+                    .dy;
+          final top = r.top - pageTop + (page?.position.pixels ?? 0);
           expect(top, greaterThan(last), reason: _focusLabel());
           expect(r.top, greaterThanOrEqualTo(0));
           expect(r.bottom, lessThanOrEqualTo(height));
@@ -428,7 +436,7 @@ void main() {
           if (_focused!.findAncestorWidgetOfExactType<SettingsRow>() != null) {
             rows++;
           }
-          expect(rows, lessThan(30), reason: 'it comes round to the rail');
+          expect(rows, lessThan(30), reason: 'it comes round to the bar');
         }
         expect(rows, greaterThanOrEqualTo(8));
       }, variant: _desktop);
@@ -457,40 +465,34 @@ void main() {
       }
     }, variant: _desktop);
 
-    testWidgets('switching tabs from the page leaves no ring on the rail '
+    testWidgets('switching tabs from the page leaves no ring on the bar '
         '(found on the laptop)', (tester) async {
       await _app(tester);
-      // Through the rail into the page, so the rail's tabs were focused.
+      // Through the bar into the page, so the bar's tabs were focused.
       for (var i = 0; i < 6; i++) {
         await _key(tester, LogicalKeyboardKey.tab);
       }
-      expect(_inRail(), isFalse);
+      expect(_inBar(), isFalse);
       await _ctrl(tester, LogicalKeyboardKey.keyF);
       await _key(tester, LogicalKeyboardKey.escape);
       await _ctrl(tester, LogicalKeyboardKey.digit1);
-      expect(_inRail(), isFalse, reason: 'the focus fell on a rail tab');
+      expect(_inBar(), isFalse, reason: 'the focus fell on a bar tab');
       await _ctrl(tester, LogicalKeyboardKey.digit3);
       await _ctrl(tester, LogicalKeyboardKey.digit1);
-      expect(_inRail(), isFalse);
-      // Nothing in particular has it: Tab starts at the rail.
+      expect(_inBar(), isFalse);
+      // Nothing in particular has it: Tab starts at the bar.
       await _key(tester, LogicalKeyboardKey.tab);
       expect(_focusLabel(), startsWith('Home'));
 
-      // The same with clicks on the rail, from a poster with the focus.
+      // The same with clicks on the bar, from a poster with the focus.
       for (var i = 0; i < 5; i++) {
         await _key(tester, LogicalKeyboardKey.tab);
       }
-      expect(_inRail(), isFalse);
+      expect(_inBar(), isFalse);
       for (final tab in ['Library', 'Home']) {
-        await tester.tap(
-          find.descendant(
-            of: find.byType(DesktopRail),
-            matching: find.text(tab),
-          ),
-          kind: PointerDeviceKind.mouse,
-        );
+        await tester.tap(findTab(tab), kind: PointerDeviceKind.mouse);
         await tester.pumpAndSettle();
-        expect(_inRail(), isFalse, reason: 'after a click on $tab');
+        expect(_inBar(), isFalse, reason: 'after a click on $tab');
       }
     }, variant: _desktop);
 
@@ -540,7 +542,7 @@ void main() {
     testWidgets('Enter opens what has the focus; back brings the focus back '
         'to it', (tester) async {
       await _app(tester);
-      // The rail's five tabs, the banner, Play, Favorite, "See all", and
+      // The bar's five stops, the banner, Play, Favorite, "See all", and
       // the first poster.
       for (var i = 0; i < 10; i++) {
         await _key(tester, LogicalKeyboardKey.tab);
@@ -559,19 +561,15 @@ void main() {
   });
 
   group('the focus ring', () {
-    bool ringOnRailTab(WidgetTester tester, IconData icon) {
-      final box = tester.widget<AnimatedContainer>(
-        find.ancestor(
-          of: find.descendant(
-            of: find.byType(DesktopRail),
-            matching: find.byIcon(icon),
-          ),
-          matching: find.byType(AnimatedContainer),
-        ),
+    bool ringOn(WidgetTester tester, String tab) {
+      final box = tester.widget<Container>(
+        find
+            .descendant(of: findTab(tab), matching: find.byType(Container))
+            .first,
       );
       final side =
           ((box.foregroundDecoration! as ShapeDecoration).shape
-                  as StadiumBorder)
+                  as RoundedSuperellipseBorder)
               .side;
       return side.color == MarqueeColors.bulb;
     }
@@ -580,7 +578,7 @@ void main() {
         'back with the next key', (tester) async {
       await _app(tester);
       await _key(tester, LogicalKeyboardKey.tab);
-      expect(ringOnRailTab(tester, Icons.home_outlined), isTrue);
+      expect(ringOn(tester, 'Home'), isTrue);
       expect(
         FocusManager.instance.highlightMode,
         FocusHighlightMode.traditional,
@@ -595,11 +593,11 @@ void main() {
       await mouse.up();
       await tester.pumpAndSettle();
       expect(FocusManager.instance.highlightMode, FocusHighlightMode.touch);
-      expect(ringOnRailTab(tester, Icons.home_outlined), isFalse);
-      expect(_inRail(), isTrue);
+      expect(ringOn(tester, 'Home'), isFalse);
+      expect(_inBar(), isTrue);
 
       await _key(tester, LogicalKeyboardKey.tab);
-      expect(ringOnRailTab(tester, Icons.search), isTrue);
+      expect(ringOn(tester, 'Library'), isTrue);
     }, variant: _desktop);
 
     testWidgets('a click never shows one', (tester) async {
@@ -607,7 +605,7 @@ void main() {
       await tester.tap(find.text('Library'), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(FocusManager.instance.highlightMode, FocusHighlightMode.touch);
-      expect(ringOnRailTab(tester, Icons.video_library_outlined), isFalse);
+      expect(ringOn(tester, 'Library'), isFalse);
     }, variant: _desktop);
   });
 }

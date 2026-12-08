@@ -1,4 +1,5 @@
 import 'package:cinemakom/app/shell/floating_tab_bar.dart';
+import 'package:cinemakom/app/shell/top_bar.dart';
 import 'package:cinemakom/app/brand/cinemakom_mark.dart';
 import 'package:cinemakom/app/l10n/app_localizations.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
@@ -87,28 +88,25 @@ void main() {
       expect(find.byType(HomeScreen), findsOneWidget);
     });
 
-    for (final (width, layout) in [
-      (390.0, 'bar'),
-      (800.0, 'rail'),
-      (1300.0, 'extended rail'),
+    for (final (width, top) in [
+      (390.0, false),
+      (800.0, true),
+      (1300.0, true),
     ]) {
-      testWidgets('uses a $layout at $width dp', (tester) async {
+      testWidgets('uses the ${top ? 'top bar' : 'floating bar'} at $width dp', (
+        tester,
+      ) async {
         await pumpApp(
           tester,
           store: MemoryPreferenceStore({PreferenceKeys.language: 'en'}),
           width: width,
         );
-        final rail = find.byType(NavigationRail);
-        switch (layout) {
-          case 'bar':
-            expect(find.byType(FloatingTabBar), findsOneWidget);
-            expect(rail, findsNothing);
-          case 'rail':
-            expect(find.byType(FloatingTabBar), findsNothing);
-            expect(tester.widget<NavigationRail>(rail).extended, isFalse);
-          default:
-            expect(tester.widget<NavigationRail>(rail).extended, isTrue);
-        }
+        expect(
+          find.byType(FloatingTabBar),
+          top ? findsNothing : findsOneWidget,
+        );
+        expect(find.byType(TopBar), top ? findsOneWidget : findsNothing);
+        expect(find.byType(NavigationRail), findsNothing);
       });
     }
   });

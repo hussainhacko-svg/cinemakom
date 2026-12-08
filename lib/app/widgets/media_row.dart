@@ -14,7 +14,7 @@ import 'section_header.dart';
 
 /// Poster width in horizontal rows.
 double rowPosterWidth(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= Breakpoints.rail ? 140 : 112;
+    MediaQuery.sizeOf(context).width >= Breakpoints.wide ? 140 : 112;
 
 /// A titled horizontal row of posters (DESIGN.md §5).
 ///

@@ -124,11 +124,6 @@ ThemeData buildMarqueeTheme({
   final mouse = desktop ?? isDesktop;
   const c = MarqueeColors.night;
 
-  WidgetStateProperty<T> selected<T>(T on, T off) =>
-      WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? on : off,
-      );
-
   const scheme = ColorScheme(
     brightness: Brightness.dark,
     primary: MarqueeColors.bulb,
@@ -180,46 +175,6 @@ ThemeData buildMarqueeTheme({
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: text.sectionTitle,
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: MarqueeColors.navBar,
-      height: 72,
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      // The active tab sits on a boothRaised pill (DESIGN.md §5).
-      indicatorColor: MarqueeColors.boothRaised,
-      indicatorShape: pill,
-      iconTheme: selected(
-        const IconThemeData(color: MarqueeColors.bulb, size: 22),
-        const IconThemeData(color: MarqueeColors.dust, size: 22),
-      ),
-      labelTextStyle: selected(
-        text.navLabel
-            .copyWith(color: MarqueeColors.bulb)
-            .withWeight(FontWeight.w600),
-        text.navLabel.copyWith(color: MarqueeColors.dust),
-      ),
-    ),
-    navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: MarqueeColors.navBar,
-      elevation: 0,
-      indicatorColor: MarqueeColors.boothRaised,
-      indicatorShape: pill,
-      useIndicator: true,
-      selectedIconTheme: const IconThemeData(
-        color: MarqueeColors.bulb,
-        size: 22,
-      ),
-      unselectedIconTheme: const IconThemeData(
-        color: MarqueeColors.dust,
-        size: 22,
-      ),
-      selectedLabelTextStyle: text.navLabel
-          .copyWith(color: MarqueeColors.bulb)
-          .withWeight(FontWeight.w600),
-      unselectedLabelTextStyle: text.navLabel.copyWith(
-        color: MarqueeColors.dust,
-      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style:

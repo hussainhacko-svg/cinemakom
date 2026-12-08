@@ -302,9 +302,9 @@ void main() {
       'Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb',
       'Supercalifragilisticexpialidocious',
     };
-    // Content widths: 1280, 1440, 1920 and 2560 windows with the extended
-    // rail, and a 2560 monitor at 125 %.
-    for (final content in [952.0, 1112.0, 1592.0, 1720.0, 2232.0]) {
+    // Content widths: 1280, 1440, 1920 and 2560 windows under the top bar
+    // (the window less two 48 dp gutters), and a 2560 monitor at 125 %.
+    for (final content in [1184.0, 1344.0, 1824.0, 1952.0, 2464.0]) {
       final column = content * 0.4 - MarqueeSpace.xxxl;
       final size = heroTitleSizeFor(content);
       HeroTitleFit fit(String title) {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/l10n/app_localizations.dart';
@@ -28,6 +29,69 @@ final progressOfProvider = Provider.autoDispose
     .family<DownloadProgress?, String>(
       (ref, videoId) => ref.watch(downloadProgressProvider).value?[videoId],
     );
+
+/// The downloads the navigation shows as busy: running or waiting their
+/// turn (DESIGN.md §5: the phone's dot, the top bar's ring).
+bool isActiveDownload(Download d) =>
+    d.status == DownloadStatus.running || d.status == DownloadStatus.queued;
+
+/// Whether anything is downloading or waiting to.
+final downloadingProvider = Provider<bool>(
+  (ref) => ref.watch(
+    downloadsProvider.select(
+      (all) => all.value?.any(isActiveDownload) ?? false,
+    ),
+  ),
+);
+
+/// How far the active downloads are, together, 0–1, by bytes; `null` when
+/// none is active. A download whose size isn't known yet counts by its
+/// fraction alone, as if it were the average size of the others.
+@visibleForTesting
+double? activeDownloadsFraction(
+  Iterable<Download> all,
+  Map<String, DownloadProgress> progress,
+) {
+  final active = all.where(isActiveDownload).toList();
+  if (active.isEmpty) return null;
+  final sized = <(double done, double total)>[];
+  final unsized = <double>[];
+  for (final d in active) {
+    final live = progress[d.videoId];
+    final total = d.totalBytes ?? live?.expectedBytes;
+    final fraction = live?.fraction ?? d.savedFraction;
+    if (total == null || total <= 0) {
+      unsized.add(fraction.clamp(0.0, 1.0));
+    } else {
+      sized.add((fraction.clamp(0.0, 1.0) * total, total.toDouble()));
+    }
+  }
+  final average = sized.isEmpty
+      ? 1.0
+      : sized.fold(0.0, (a, s) => a + s.$2) / sized.length;
+  var done = 0.0;
+  var total = 0.0;
+  for (final (d, t) in sized) {
+    done += d;
+    total += t;
+  }
+  for (final f in unsized) {
+    done += f * average;
+    total += average;
+  }
+  return total <= 0 ? 0 : (done / total).clamp(0.0, 1.0);
+}
+
+/// [activeDownloadsFraction] of the downloads now, in whole percent, so a
+/// watcher rebuilds once a percent instead of on every progress event.
+final downloadingPercentProvider = Provider<int?>((ref) {
+  final all = ref.watch(downloadsProvider).value ?? const <Download>[];
+  final progress =
+      ref.watch(downloadProgressProvider).value ??
+      const <String, DownloadProgress>{};
+  final f = activeDownloadsFraction(all, progress);
+  return f == null ? null : (f * 100).floor();
+});
 
 /// Whether [videoId] is a finished download whose file was removed outside
 /// the app (docs/DOWNLOADS.md §5.8).

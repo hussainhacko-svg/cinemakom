@@ -63,7 +63,7 @@ lib/
     navigation.dart             # openTitle / openGenre / openList: push a page inside the current tab
     catalog_providers.dart      # apiLanguageProvider, genresProvider, categoryLanguagesProvider
     splash_screen.dart          # mark + BulbLoader, retry when startup fails
-    shell/app_shell.dart        # bottom bar / rail / extended rail by width (Breakpoints)
+    shell/app_shell.dart        # the floating tab bar (phones) or the top bar (desktop, tablets) (nav_layout.dart)
     widgets/                    # shared UI: TabPage, SubPageHeader/BackPill, MediaImage, PosterCard, MediaRow/SourceRow,
                                 # PagedGridSlivers, ErrorView, SectionHeader, Segmented/FilterPill, BulbLoader,
                                 # showChoicePicker, media_text.dart (titles, metadata, durations, episode labels)
@@ -140,7 +140,7 @@ Key rules:
 Product rules (AGENTS.md): **zero censorship** (always the unrestricted level, no parental features) and **no ratings of any kind** (no scores, no likes, no "Top rated", no rating filters). Every feature below is backed by an endpoint verified in `docs/API.md`.
 
 ### 4.1 Core
-- [x] **App shell:** five tabs: **Home, Search, Library, Downloads, Settings**. Phones (under 600 dp on the short side, upright or sideways) have the floating tab bar (2026-12-08); otherwise `NavigationRail` at 600 dp and up, extended rail with the logo at 1200 dp and up (the top bar for desktop and tablets is planned, DESIGN.md §5). The active tab has a pill indicator (`docs/DESIGN.md` §5).
+- [x] **App shell:** five tabs: **Home, Search, Library, Downloads, Settings**. Phones (under 600 dp on the short side, upright or sideways) have the floating tab bar; desktop windows and tablets from 600 dp the top bar, with Search as a field in it and the bar sliding away on scroll (both 2026-12-08, DESIGN.md §5; before, a bottom `NavigationBar` and a `NavigationRail`). The active tab has a pill indicator.
   - *Decision (2026-11-19):* Search gets its own tab, and Continue watching and Favorites share the Library tab. This replaces the earlier Continue and Favorites tabs; Continue watching also stays a Home row.
 - [x] **Home:** hero carousel from `banner` (wide covers), curated video groups, Featured, Latest movies, Latest series, Most watched (`views_desc`), New releases by year (`r_desc`), Recently added (`desc`), and genre rows. Load the above-the-fold sections first and the rest after.
 - [x] **Genre detail:** infinitely scrolling grid (30 per page, offset paging that stops on a short page) with sort, kind (movies or series) and audio-language chips. Use `fallbackGenres` when the genre lists fail to load.
@@ -241,7 +241,7 @@ Each phase ends with something that runs. **Every phase is tested on Android and
 - [x] In-app splash: the mark with the marquee-bulb loader (`BulbLoader`, `docs/DESIGN.md` §4), shown while `appStartupProvider` loads, with a retry if startup fails.
 - [x] First-launch language picker (English or Arabic), shown once before Home and saved to preferences. It starts on the device language and previews the pick live.
 - [x] Preferences (`lib/core/storage/preferences.dart`: `settingsProvider` on shared_preferences) and the Settings screen. The Questions and answers row comes in Phase 7, the app version in Phase 8.
-- [x] Responsive navigation: bar below 600 dp, rail from 600, extended rail with the logo from 1200.
+- [x] Responsive navigation: the floating tab bar on phones, the top bar from 600 dp (2026-12-08; it replaced the bottom bar and the rails).
 - [x] **Done when:** a fresh install asks for the language, you can switch tabs, change the language live, and settings survive a restart. Checked by the widget tests, `integration_test/screenshots_test.dart` on Linux and the Android emulator, and a real force-stop and relaunch on the emulator.
 
 ### Phase 3: Browsing ✅ *(done 2026-11-19)*

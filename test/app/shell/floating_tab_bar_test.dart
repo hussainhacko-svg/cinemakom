@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/shell/floating_tab_bar.dart';
+import 'package:cinemakom/app/shell/top_bar.dart';
 import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
@@ -343,7 +344,7 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: 32 * 3);
     addTearDown(tester.view.resetPadding);
     await tester.pumpAndSettle();
-    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(TopBar), findsNothing);
     final bar = tester.getRect(_capsule);
     expect(bar.width, FloatingTabBar.maxWidth);
     expect(bar.center.dx, 844 / 2);
@@ -352,10 +353,10 @@ void main() {
     expect(find.text('Language'), findsWidgets);
   });
 
-  testWidgets('a tablet keeps its rail', (tester) async {
+  testWidgets('a tablet has the top bar instead', (tester) async {
     await pumpApp(tester, width: 1024, height: 768);
     expect(find.byType(FloatingTabBar), findsNothing);
-    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(TopBar), findsOneWidget);
   });
 
   testWidgets('a small phone at 2× text: the slots still fit', (tester) async {

@@ -17,7 +17,8 @@ abstract final class MarqueeColors {
   /// Selected or hovered rows, pressed surfaces.
   static const boothRaised = Color(0xFF2C221A);
 
-  /// Bottom bar and navigation rail.
+  /// Material's low surface (`surfaceContainerLow`). It was the bottom bar
+  /// and the rail until the floating bar and the top bar (2026-12-08).
   static const navBar = Color(0xFF1B1510);
 
   /// Dividers, outlines, progress tracks.

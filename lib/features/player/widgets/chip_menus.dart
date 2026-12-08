@@ -26,7 +26,7 @@ Future<T?> showPlayerMenu<T>(
   double width = 340,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
-  if (MediaQuery.sizeOf(context).width < Breakpoints.rail) {
+  if (MediaQuery.sizeOf(context).width < Breakpoints.wide) {
     return showModalBottomSheet<T>(
       context: context,
       useRootNavigator: true,

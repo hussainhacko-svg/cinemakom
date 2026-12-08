@@ -25,8 +25,8 @@ class OpenSearchIntent extends Intent {
 }
 
 /// Tab when nothing in particular has the focus (at the start, after a
-/// tab switch or leaving a text field): the rail's first tab. Also round
-/// the rail when the page has nothing to stop on (an empty Downloads),
+/// tab switch or leaving a text field): the bar's first tab. Also round
+/// the bar when the page has nothing to stop on (an empty Downloads),
 /// instead of stopping on the page itself, where nothing shows.
 class _TabIntent extends Intent {
   const _TabIntent({required this.forward});
@@ -116,23 +116,24 @@ class DesktopKeys extends StatefulWidget {
         _TypingRetryIntent(),
   };
 
-  /// Marks [child] as the rail, where Tab starts (the rail, then the page,
-  /// docs/DESKTOP.md K4). Outside [DesktopKeys], or off desktop, [child].
-  static Widget rail({required Widget child}) => Builder(
+  /// Marks [child] as the top bar, where Tab starts (the bar, then the
+  /// page, docs/DESKTOP.md K4). Outside [DesktopKeys], or off desktop,
+  /// [child].
+  static Widget bar({required Widget child}) => Builder(
     builder: (context) {
       final node = context
-          .dependOnInheritedWidgetOfExactType<_RailScope>()
+          .dependOnInheritedWidgetOfExactType<_BarScope>()
           ?.node;
       if (node == null) return child;
       return Focus(focusNode: node, skipTraversal: true, child: child);
     },
   );
 
-  /// Marks [child] as the page beside the rail.
+  /// Marks [child] as the page under the bar.
   static Widget page({required Widget child}) => Builder(
     builder: (context) {
       final node = context
-          .dependOnInheritedWidgetOfExactType<_RailScope>()
+          .dependOnInheritedWidgetOfExactType<_BarScope>()
           ?.page;
       if (node == null) return child;
       return Focus(focusNode: node, skipTraversal: true, child: child);
@@ -141,11 +142,11 @@ class DesktopKeys extends StatefulWidget {
 
   /// Before a tab switch: if the focus is in the page, which is about to
   /// hide, it moves to the page area itself. Otherwise Flutter hands it to
-  /// whatever had it last outside the page, such as a rail tab Tab went
+  /// whatever had it last outside the page, such as a bar tab Tab went
   /// through long before, and a ring shows there. Tab then starts at the
-  /// rail. A rail tab with the focus (Enter on it) keeps it.
+  /// bar. A bar tab with the focus (Enter on it) keeps it.
   static void leavePage(BuildContext context) {
-    final page = context.getInheritedWidgetOfExactType<_RailScope>()?.page;
+    final page = context.getInheritedWidgetOfExactType<_BarScope>()?.page;
     if (page != null) _leave(page);
   }
 
@@ -167,7 +168,7 @@ class DesktopKeys extends StatefulWidget {
 }
 
 class _DesktopKeysState extends State<DesktopKeys> {
-  final _rail = FocusNode(debugLabel: 'rail', skipTraversal: true);
+  final _bar = FocusNode(debugLabel: 'bar', skipTraversal: true);
 
   /// Inside the tabs, under the keys: the focus when nothing else has it.
   final _anchor = FocusNode(debugLabel: 'tabs', skipTraversal: true);
@@ -180,7 +181,7 @@ class _DesktopKeysState extends State<DesktopKeys> {
 
   final _page = FocusNode(debugLabel: 'page', skipTraversal: true);
 
-  List<FocusNode> get _railTabs => _rail.traversalDescendants.toList();
+  List<FocusNode> get _barStops => _bar.traversalDescendants.toList();
 
   void _leavePage() => DesktopKeys._leave(_page);
 
@@ -190,7 +191,7 @@ class _DesktopKeysState extends State<DesktopKeys> {
 
   /// Where Tab (or Shift+Tab) goes instead of Flutter's next, if anywhere.
   FocusNode? _tabTarget(bool forward) {
-    final tabs = _railTabs;
+    final tabs = _barStops;
     if (tabs.isEmpty) return null;
     final focus = FocusManager.instance.primaryFocus;
     if (forward && _nothingFocused) return tabs.first;
@@ -213,7 +214,7 @@ class _DesktopKeysState extends State<DesktopKeys> {
 
   @override
   void dispose() {
-    _rail.dispose();
+    _bar.dispose();
     _page.dispose();
     _anchor.dispose();
     if (isDesktop) {
@@ -313,8 +314,8 @@ class _DesktopKeysState extends State<DesktopKeys> {
         },
         // Something in the tabs has the focus from the start, so the keys
         // work before anything was clicked.
-        child: _RailScope(
-          node: _rail,
+        child: _BarScope(
+          node: _bar,
           page: _page,
           child: Focus(focusNode: _anchor, autofocus: true, child: child),
         ),
@@ -348,8 +349,8 @@ class _Action<T extends Intent> extends Action<T> {
   }
 }
 
-class _RailScope extends InheritedWidget {
-  const _RailScope({
+class _BarScope extends InheritedWidget {
+  const _BarScope({
     required this.node,
     required this.page,
     required super.child,
@@ -359,6 +360,6 @@ class _RailScope extends InheritedWidget {
   final FocusNode page;
 
   @override
-  bool updateShouldNotify(_RailScope old) =>
+  bool updateShouldNotify(_BarScope old) =>
       node != old.node || page != old.page;
 }

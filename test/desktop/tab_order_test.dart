@@ -1,12 +1,12 @@
-// Tab on every screen (docs/DESKTOP.md K4): the rail, then the page from
-// the top, along the reading direction, every stop in sight, and round
-// to the rail at the end.
+// Tab on every screen (docs/DESKTOP.md K4): the top bar, then the page
+// from the top, along the reading direction, every stop in sight, and
+// round to the bar at the end.
 
 import 'dart:io';
 
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
-import 'package:cinemakom/app/shell/desktop_rail.dart';
+import 'package:cinemakom/app/shell/top_bar.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/download.dart';
@@ -43,9 +43,9 @@ Download _download(String id) {
   );
 }
 
-bool _inRail() =>
+bool _inBar() =>
     FocusManager.instance.primaryFocus?.context
-        ?.findAncestorWidgetOfExactType<DesktopRail>() !=
+        ?.findAncestorWidgetOfExactType<TopBar>() !=
     null;
 
 Future<void> _tab(WidgetTester tester) async {
@@ -53,7 +53,7 @@ Future<void> _tab(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Tabs from the rail's first tab round to it again, checking each stop
+/// Tabs from the bar's first stop round to it again, checking each stop
 /// in the page; how many stops the page had.
 Future<int> _walk(
   WidgetTester tester,
@@ -62,7 +62,7 @@ Future<int> _walk(
 }) async {
   for (var i = 0; i < 5; i++) {
     await _tab(tester);
-    expect(_inRail(), isTrue, reason: '$screen: rail tab $i');
+    expect(_inBar(), isTrue, reason: '$screen: bar stop $i');
   }
   var stops = 0;
   double? lastY;
@@ -70,7 +70,7 @@ Future<int> _walk(
   while (true) {
     await _tab(tester);
     final focus = FocusManager.instance.primaryFocus!;
-    if (_inRail()) break;
+    if (_inBar()) break;
     stops++;
     expect(stops, lessThan(400), reason: "$screen never comes round");
     final where = '$screen, stop $stops (${focus.debugLabel})';
@@ -83,9 +83,15 @@ Future<int> _walk(
     expect(rect.bottom, lessThanOrEqualTo(800.5), reason: where);
     expect(rect.left, greaterThanOrEqualTo(-0.5), reason: where);
     expect(rect.right, lessThanOrEqualTo(1280.5), reason: where);
-    // Down the page: where it sits in the page, scrolled or not.
+    // Down the page: where it sits in the page, scrolled or not, from the
+    // page's own top (the top bar sliding away moves the page up).
     final page = Scrollable.maybeOf(c, axis: Axis.vertical);
-    final y = rect.top + (page?.position.pixels ?? 0);
+    final pageTop = page == null
+        ? 0.0
+        : (page.context.findRenderObject()! as RenderBox)
+              .localToGlobal(Offset.zero)
+              .dy;
+    final y = rect.top - pageTop + (page?.position.pixels ?? 0);
     final x = rtl ? -rect.right : rect.left;
     if (lastY != null) {
       // Side by side (a row, or Play beside Favorite) or further down.
@@ -144,7 +150,7 @@ void main() {
     }
   }
 
-  testWidgets('an empty page: round the rail, no stop on the page itself', (
+  testWidgets('an empty page: round the bar, no stop on the page itself', (
     tester,
   ) async {
     await pumpApp(tester, width: 1280, height: 800, devicePixelRatio: 1);
@@ -155,7 +161,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
-    expect(_inRail(), isTrue);
+    expect(_inBar(), isTrue);
     expect(
       FocusManager.instance.primaryFocus!.context!
           .findAncestorWidgetOfExactType<Semantics>()

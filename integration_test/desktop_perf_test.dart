@@ -93,7 +93,7 @@ void main() {
         .descendant(of: firstRow, matching: find.byType(PosterCard))
         .first;
     final posterX = tester.getCenter(firstPoster).dx + 60;
-    // The page's gutter, between the rail and the posters.
+    // The page's gutter, between the window's edge and the posters.
     final gutterX = tester.getRect(firstPoster).left - 12;
     final y = size.height / 2;
 
