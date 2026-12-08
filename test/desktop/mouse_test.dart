@@ -377,7 +377,7 @@ void main() {
 
     testWidgets('a phone keeps the whole width', (tester) async {
       await pumpApp(tester, downloads: MemoryDownloadStore([_download('a')]));
-      await tester.tap(find.text('Downloads').last);
+      await tester.tap(findTab('Downloads'));
       await tester.pumpAndSettle();
       final row = find.byWidgetPredicate(
         (w) => w is Material && w.color == MarqueeColors.booth,

@@ -140,7 +140,7 @@ Key rules:
 Product rules (AGENTS.md): **zero censorship** (always the unrestricted level, no parental features) and **no ratings of any kind** (no scores, no likes, no "Top rated", no rating filters). Every feature below is backed by an endpoint verified in `docs/API.md`.
 
 ### 4.1 Core
-- [x] **App shell:** five tabs: **Home, Search, Library, Downloads, Settings**. Bottom `NavigationBar` below 600 dp width, `NavigationRail` at 600 dp and up, extended rail with the logo at 1200 dp and up. The active tab has a pill indicator (`docs/DESIGN.md` §5).
+- [x] **App shell:** five tabs: **Home, Search, Library, Downloads, Settings**. Phones (under 600 dp on the short side, upright or sideways) have the floating tab bar (2026-12-08); otherwise `NavigationRail` at 600 dp and up, extended rail with the logo at 1200 dp and up (the top bar for desktop and tablets is planned, DESIGN.md §5). The active tab has a pill indicator (`docs/DESIGN.md` §5).
   - *Decision (2026-11-19):* Search gets its own tab, and Continue watching and Favorites share the Library tab. This replaces the earlier Continue and Favorites tabs; Continue watching also stays a Home row.
 - [x] **Home:** hero carousel from `banner` (wide covers), curated video groups, Featured, Latest movies, Latest series, Most watched (`views_desc`), New releases by year (`r_desc`), Recently added (`desc`), and genre rows. Load the above-the-fold sections first and the rest after.
 - [x] **Genre detail:** infinitely scrolling grid (30 per page, offset paging that stops on a short page) with sort, kind (movies or series) and audio-language chips. Use `fallbackGenres` when the genre lists fail to load.

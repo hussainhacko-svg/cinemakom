@@ -1,3 +1,4 @@
+import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/core/diagnostics/event_log.dart';
@@ -98,7 +99,7 @@ void main() {
 
     expect(find.byType(PlayerScreen), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(FloatingTabBar), findsNothing);
     expect(engine.opened.single.source.uri, contains('cdn.shabakaty.com'));
 
     engine.emitReady();

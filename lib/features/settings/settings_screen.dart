@@ -22,6 +22,7 @@ import 'gallery_flow.dart';
 import 'report_flow.dart';
 import 'settings_labels.dart';
 import 'widgets/settings_group.dart';
+import '../../app/widgets/page_end.dart';
 
 /// Settings: language, screen rotation (phones and tablets), default
 /// quality, subtitles and subtitle size, downloads (the folder on desktop,
@@ -99,7 +100,7 @@ class SettingsScreen extends ConsumerWidget {
         builder: (context, insets) => ListView(
           padding: insets.copyWith(
             top: MarqueeSpace.s,
-            bottom: MarqueeSpace.huge,
+            bottom: pageEndSpace(context),
           ),
           children: [
             SettingsGroup(

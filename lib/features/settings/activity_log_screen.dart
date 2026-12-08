@@ -9,6 +9,7 @@ import '../../app/widgets/reading_width.dart';
 import '../../core/diagnostics/event_log.dart';
 import '../../core/platform/platform_info.dart';
 import 'activity_log_flow.dart';
+import '../../app/widgets/page_end.dart';
 
 /// Settings → Help → Activity log (phones and computers): what the app did
 /// recently, and a way to hand it over. The TV has its own
@@ -81,7 +82,7 @@ class ActivityLogScreen extends ConsumerWidget {
                 ),
               ),
               SliverPadding(
-                padding: insets.copyWith(bottom: MarqueeSpace.huge),
+                padding: insets.copyWith(bottom: pageEndSpace(context)),
                 sliver: SliverList.builder(
                   itemCount: entries.length,
                   itemBuilder: (_, i) => LogEntryLine(entries[i]),

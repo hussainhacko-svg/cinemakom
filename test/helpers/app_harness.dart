@@ -11,6 +11,8 @@ import 'package:cinemakom/tv/tv_app.dart';
 import 'package:cinemakom/core/platform/full_screen.dart';
 import 'package:cinemakom/core/platform/storage_space.dart';
 import 'package:cinemakom/app/app.dart';
+import 'package:cinemakom/app/shell/desktop_rail.dart';
+import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_providers.dart';
@@ -181,3 +183,28 @@ class FakeFullScreen implements FullScreen {
 
 TextDirection directionAt(WidgetTester tester, Finder finder) =>
     Directionality.of(tester.element(finder));
+
+/// The navigation tab named [label], whatever the layout: on the phone's
+/// floating bar only the current tab shows its name (the others have it as
+/// a tooltip); on a rail it is the tab's text. Evaluated when called, so
+/// call it where the tap happens.
+Finder findTab(String label) {
+  final bar = find.descendant(
+    of: find.byType(FloatingTabBar),
+    // material_ui's Tooltip, which flutter_test's find.byTooltip doesn't
+    // know.
+    matching: find.byWidgetPredicate((w) => w is Tooltip && w.message == label),
+  );
+  if (bar.evaluate().isNotEmpty) return bar;
+  for (final rail in [find.byType(DesktopRail), find.byType(NavigationRail)]) {
+    final tab = find.descendant(of: rail, matching: find.text(label));
+    if (tab.evaluate().isNotEmpty) return tab;
+  }
+  return find.text(label);
+}
+
+/// Taps the navigation tab named [label] ([findTab]) and settles.
+Future<void> tapTab(WidgetTester tester, String label) async {
+  await tester.tap(findTab(label));
+  await tester.pumpAndSettle();
+}

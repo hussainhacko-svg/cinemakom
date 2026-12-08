@@ -17,7 +17,7 @@ void main() {
   testWidgets('the phone: each screen', (tester) async {
     await pumpApp(tester);
     expect(lines('route'), contains('/home'));
-    await tester.tap(find.text('Search').last);
+    await tester.tap(findTab('Search'));
     await tester.pumpAndSettle();
     expect(lines('route').last, '/search');
   });

@@ -22,6 +22,7 @@ import '../../data/models/download.dart';
 import '../../data/repositories/downloads_repository.dart';
 import 'download_actions.dart';
 import 'download_flow.dart';
+import '../../app/widgets/page_end.dart';
 
 /// The Downloads tab (DESIGN.md §8, DOWNLOADS.md §5.10): the space used, then
 /// **Downloading** (saved progress, speed, time left, pause or resume, cancel)
@@ -98,7 +99,7 @@ class _Lists extends ConsumerWidget {
     return ReadingWidth(
       gutter: gutter,
       builder: (context, insets) => ListView(
-        padding: insets.copyWith(bottom: MarqueeSpace.huge),
+        padding: insets.copyWith(bottom: pageEndSpace(context)),
         children: [
           if (storageLine != null) Text(storageLine, style: text.caption),
           if (active.isNotEmpty) ...[
@@ -557,7 +558,7 @@ class SavedSeriesScreen extends ConsumerWidget {
                       gutter,
                       MarqueeSpace.m,
                       gutter,
-                      MarqueeSpace.huge,
+                      pageEndSpace(context),
                     ),
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -612,13 +613,15 @@ class _Empty extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(MarqueeSpace.xxl),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: MarqueeText.of(context).body,
+  Widget build(BuildContext context) => AboveBottomBar(
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(MarqueeSpace.xxl),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: MarqueeText.of(context).body,
+        ),
       ),
     ),
   );

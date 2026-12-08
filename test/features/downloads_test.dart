@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
@@ -41,12 +42,7 @@ Future<void> _io(WidgetTester tester) async {
 }
 
 Future<void> _openDownloads(WidgetTester tester) async {
-  await tester.tap(
-    find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text('Downloads'),
-    ),
-  );
+  await tester.tap(findTab('Downloads'));
   await tester.pumpAndSettle();
 }
 
@@ -377,12 +373,7 @@ void main() {
       downloader: downloader,
       store: MemoryPreferenceStore({PreferenceKeys.language: 'ar'}),
     );
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('التنزيلات'),
-      ),
-    );
+    await tester.tap(findTab('التنزيلات'));
     await tester.pumpAndSettle();
     expect(directionAt(tester, find.text('الأوديسة')), TextDirection.rtl);
     expect(find.textContaining('متوقف مؤقتًا'), findsOneWidget);
@@ -481,7 +472,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DetailsScreen), findsOneWidget);
     // Inside the Downloads tab: the nav bar stays and back returns.
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(FloatingTabBar), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(DetailsScreen), findsNothing);

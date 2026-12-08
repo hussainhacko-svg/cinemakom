@@ -19,6 +19,7 @@ import '../../data/models/catalog_models.dart';
 import '../../data/paging/media_sources.dart';
 import 'search_field_requests.dart';
 import 'search_history.dart';
+import '../../app/widgets/page_end.dart';
 
 /// How long typing must pause before searching (PLAN.md §4.1).
 const searchDebounce = Duration(milliseconds: 400);
@@ -316,7 +317,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             gutter,
             0,
             gutter,
-            MarqueeSpace.huge,
+            pageEndSpace(context),
           ),
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(

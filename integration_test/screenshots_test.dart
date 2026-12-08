@@ -52,7 +52,8 @@ import 'package:material_ui/material_ui.dart'
         Icons,
         Scrollable,
         SliverGrid,
-        TextField;
+        TextField,
+        Tooltip;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -373,9 +374,9 @@ void main() {
     await tester.tap(find.text('Continue'));
     await _shot(tester, '03-phone-home');
 
-    await tester.tap(find.text('Library'));
+    await tester.tap(_tab('Library'));
     await _shot(tester, '04-phone-library');
-    await tester.tap(find.text('Settings'));
+    await tester.tap(_tab('Settings'));
     await _shot(tester, '05-phone-settings');
 
     // Settings → Help → Activity log, with what a session leaves in it.
@@ -403,7 +404,7 @@ void main() {
     await _wait(tester, 500);
     await tester.tap(find.text('العربية').last);
     await _shot(tester, '07-phone-settings-ar');
-    await tester.tap(find.text('الرئيسية'));
+    await tester.tap(_tab('الرئيسية'));
     await _shot(tester, '08-phone-home-ar');
   });
 
@@ -413,7 +414,7 @@ void main() {
       MemoryPreferenceStore({PreferenceKeys.language: 'en'}),
       const Size(900, 700),
     );
-    await tester.tap(find.text('Settings'));
+    await tester.tap(_tab('Settings'));
     await _shot(tester, '09-tablet-settings-rail');
   });
 
@@ -424,7 +425,7 @@ void main() {
       const Size(1280, 800),
     );
     await _shot(tester, '10-desktop-home');
-    await tester.tap(find.text('Settings'));
+    await tester.tap(_tab('Settings'));
     await _shot(tester, '11-desktop-settings');
     await tester.tap(find.text('Default subtitles'));
     await _shot(tester, '12-desktop-subtitle-dialog');
@@ -470,7 +471,7 @@ void main() {
     await _push(tester, '/home/person/627'); // Jennifer Aniston
     await _shot(tester, '28-phone-person', wait: 5000);
 
-    await tester.tap(find.text('Search'));
+    await tester.tap(_tab('Search'));
     await _wait(tester, 2000);
     await _shot(tester, '25-phone-search-empty');
     await tester.enterText(find.byType(TextField), 'batman');
@@ -524,11 +525,11 @@ void main() {
       library: savedLibrary(),
     );
     await _wait(tester, 2000);
-    await tester.tap(find.text('Library'));
+    await tester.tap(_tab('Library'));
     await _shot(tester, '60-phone-library-continue', wait: 5000);
     await tester.tap(find.text('Favorites'));
     await _shot(tester, '61-phone-library-favorites', wait: 4000);
-    await tester.tap(find.text('Home'));
+    await tester.tap(_tab('Home'));
     await _wait(tester, 1000);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
     await _shot(tester, '62-phone-home-continue', wait: 3000);
@@ -542,7 +543,7 @@ void main() {
       library: savedLibrary(),
     );
     await _wait(tester, 2000);
-    await tester.tap(find.text('Library'));
+    await tester.tap(_tab('Library'));
     await _shot(tester, '65-desktop-library-continue', wait: 5000);
     await tester.tap(find.text('Favorites'));
     await _shot(tester, '66-desktop-library-favorites', wait: 4000);
@@ -556,7 +557,7 @@ void main() {
       library: savedLibrary(),
     );
     await _wait(tester, 2000);
-    await tester.tap(find.text('مكتبتي'));
+    await tester.tap(_tab('مكتبتي'));
     await _shot(tester, '63-phone-library-continue-ar', wait: 5000);
     await _push(tester, '/library/title/3119279');
     await _shot(tester, '64-phone-details-favorite-ar', wait: 4000);
@@ -653,7 +654,7 @@ void main() {
     );
     await _wait(tester, 1500);
     downloader.send(beastProgress);
-    await tester.tap(find.text('Downloads'));
+    await tester.tap(_tab('Downloads'));
     await _shot(tester, '70-phone-downloads', wait: 4000);
     await tester.tap(find.text('Friends'));
     await _shot(tester, '71-phone-downloads-series', wait: 3000);
@@ -676,7 +677,7 @@ void main() {
     );
     await _wait(tester, 1500);
     downloader.send(beastProgress);
-    await tester.tap(find.text('التنزيلات'));
+    await tester.tap(_tab('التنزيلات'));
     await _shot(tester, '74-phone-downloads-ar', wait: 4000);
   });
 
@@ -897,4 +898,12 @@ void main() {
     await tester.tap(find.byIcon(Icons.subtitles_outlined));
     await _shot(tester, '55-phone-subtitle-menu-ar', wait: 800);
   });
+}
+
+/// The navigation tab named [label]: the phone's floating bar shows only the
+/// current tab's name (the others have it as a tooltip); a rail shows them
+/// all.
+Finder _tab(String label) {
+  final bar = find.byWidgetPredicate((w) => w is Tooltip && w.message == label);
+  return bar.evaluate().isNotEmpty ? bar.first : find.text(label).last;
 }

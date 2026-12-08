@@ -1,3 +1,4 @@
+import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/widgets/poster_card.dart';
@@ -45,7 +46,7 @@ WatchProgress _movie({int at = 1}) => WatchProgress(
 
 /// Taps the Library tab (bottom bar or rail).
 Future<void> _openLibrary(WidgetTester tester) async {
-  await tester.tap(find.text('Library'));
+  await tester.tap(findTab('Library'));
   await tester.pumpAndSettle();
 }
 
@@ -109,7 +110,7 @@ void main() {
     await tester.tap(find.text('Eve of Destruction'));
     await tester.pumpAndSettle();
     expect(find.byType(DetailsScreen), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(FloatingTabBar), findsOneWidget);
   });
 
   testWidgets('the last episode of a series leaves Continue watching', (
@@ -229,12 +230,7 @@ void main() {
     expect(library.favorites['3157703']!.title.en, 'The Beast');
 
     // Back to Home and again: no second request.
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Home'),
-      ),
-    );
+    await tester.tap(findTab('Home'));
     await tester.pumpAndSettle();
     await _openLibrary(tester);
     expect(api.requests.where((r) => r.path == 'getVideosByIds'), hasLength(1));

@@ -28,6 +28,10 @@
   "@navSettings": {
     "description": "Navigation tab: settings"
   },
+  "navDownloading": "Downloading",
+  "@navDownloading": {
+    "description": "Read by screen readers on the Downloads tab while a download runs (the tab shows a dot)"
+  },
   "chooseLanguage": "Choose your language",
   "@chooseLanguage": {
     "description": "Heading on the first-launch language picker"

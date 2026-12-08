@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/platform_info.dart';
+import '../../data/models/download.dart';
 import '../../data/repositories/downloads_repository.dart';
 import '../brand/cinemakom_mark.dart';
 import '../l10n/app_localizations.dart';
@@ -13,6 +14,7 @@ import '../theme/marquee_text.dart';
 import '../../features/search/search_field_requests.dart';
 import 'desktop_keys.dart';
 import 'desktop_rail.dart';
+import 'floating_tab_bar.dart';
 
 /// Window widths where the navigation changes (DESIGN.md §5).
 abstract final class Breakpoints {
@@ -31,6 +33,16 @@ NavLayout navLayoutFor(double width) => width >= Breakpoints.extendedRail
     ? NavLayout.rail
     : NavLayout.bar;
 
+/// The navigation for this screen: [navLayoutFor] its width, except that a
+/// phone keeps its tab bar when held sideways (owner's decision 2026-12-08,
+/// DESIGN.md §5). A phone is an Android screen under 600 dp on its short
+/// side; tablets are wider.
+NavLayout navLayoutOf(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  if (isMobile && size.shortestSide < Breakpoints.rail) return NavLayout.bar;
+  return navLayoutFor(size.width);
+}
+
 class _Destination {
   const _Destination(this.icon, this.label);
 
@@ -46,10 +58,6 @@ final _destinations = [
   _Destination(Icons.download_outlined, (l) => l.navDownloads),
   _Destination(Icons.settings_outlined, (l) => l.navSettings),
 ];
-
-/// Below this height (dp) the phone and tablet rail leaves out the mark, so
-/// all five tabs fit a phone held sideways.
-const shortRailHeight = 480.0;
 
 /// The five-tab frame around every main screen. Each tab keeps its own back
 /// stack; tapping the active tab again returns it to its first screen.
@@ -90,24 +98,36 @@ class AppShell extends ConsumerWidget {
 
   Widget _frame(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final layout = navLayoutFor(MediaQuery.sizeOf(context).width);
+    final layout = navLayoutOf(context);
     final index = navigationShell.currentIndex;
 
     if (layout == NavLayout.bar) {
+      // A download running or waiting its turn puts a dot on the tab.
+      final downloading = ref.watch(
+        downloadsProvider.select(
+          (all) =>
+              all.value?.any(
+                (d) =>
+                    d.status == DownloadStatus.running ||
+                    d.status == DownloadStatus.queued,
+              ) ??
+              false,
+        ),
+      );
+      // The page runs on under the floating bar (extendBody): its
+      // MediaQuery's bottom padding is the bar's height, and pages leave
+      // that much at their end (pageEndSpace).
       return Scaffold(
+        extendBody: true,
         body: navigationShell,
-        bottomNavigationBar: DecoratedBox(
-          decoration: const BoxDecoration(
-            border: Border(top: BorderSide(color: MarqueeColors.boothRaised)),
-          ),
-          child: NavigationBar(
-            selectedIndex: index,
-            onDestinationSelected: (i) => _select(context, ref, i),
-            destinations: [
-              for (final d in _destinations)
-                NavigationDestination(icon: Icon(d.icon), label: d.label(l10n)),
-            ],
-          ),
+        bottomNavigationBar: FloatingTabBar(
+          selectedIndex: index,
+          onSelected: (i) => _select(context, ref, i),
+          busyIndex: downloading ? _downloadsTab : null,
+          busyLabel: l10n.navDownloading,
+          destinations: [
+            for (final d in _destinations) (icon: d.icon, label: d.label(l10n)),
+          ],
         ),
       );
     }
@@ -121,10 +141,6 @@ class AppShell extends ConsumerWidget {
           ? const CinemakomLogo(markSize: 36)
           : const CinemakomMark(size: 36),
     );
-    // A phone held sideways (~360 dp tall) has no room for the mark and all
-    // five tabs: Settings fell off the bottom. Short windows drop the mark,
-    // and the rail scrolls if a big font still doesn't fit.
-    final short = MediaQuery.sizeOf(context).height < shortRailHeight;
     return Scaffold(
       body: Row(
         children: [
@@ -165,7 +181,9 @@ class AppShell extends ConsumerWidget {
                                 .copyWith(color: MarqueeColors.dust)
                                 .withWeight(FontWeight.w500)
                           : null,
-                      leading: short ? null : leading,
+                      leading: leading,
+                      // A big font on a short tablet window still reaches
+                      // Settings.
                       scrollable: true,
                       destinations: [
                         for (final d in _destinations)

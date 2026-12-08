@@ -45,7 +45,7 @@ class CreditsRow extends StatelessWidget {
           ),
           const SizedBox(height: MarqueeSpace.m),
           SizedBox(
-            height: 144,
+            height: _Person.heightFor(MediaQuery.textScalerOf(context)),
             child: DesktopRowScroller(
               itemExtent: _Person.width,
               spacing: _gap,
@@ -74,6 +74,15 @@ class _Person extends StatelessWidget {
   final StaffCredit credit;
 
   static const width = 76.0;
+
+  /// The row's height: the photo, a two-line name (caption, 12 at 1.35)
+  /// and the role (11 at 1.35), growing with the text size so a big font
+  /// fits (1.3× overflowed the fixed 144 by 6 dp).
+  static double heightFor(TextScaler scaler) {
+    final grow =
+        (scaler.scale(12) - 12) * 1.35 * 2 + (scaler.scale(11) - 11) * 1.35;
+    return 144 + (grow > 0 ? grow.ceilToDouble() : 0);
+  }
 
   @override
   Widget build(BuildContext context) {

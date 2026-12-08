@@ -1,3 +1,4 @@
+import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/brand/cinemakom_mark.dart';
 import 'package:cinemakom/app/l10n/app_localizations.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
@@ -77,11 +78,11 @@ void main() {
         ('Downloads', 'DOWNLOADS'),
         ('Settings', 'SETTINGS'),
       ]) {
-        await tester.tap(find.text(label));
+        await tester.tap(findTab(label));
         await tester.pumpAndSettle();
         expect(find.text(title), findsOneWidget, reason: label);
       }
-      await tester.tap(find.text('Home'));
+      await tester.tap(findTab('Home'));
       await tester.pumpAndSettle();
       expect(find.byType(HomeScreen), findsOneWidget);
     });
@@ -100,10 +101,10 @@ void main() {
         final rail = find.byType(NavigationRail);
         switch (layout) {
           case 'bar':
-            expect(find.byType(NavigationBar), findsOneWidget);
+            expect(find.byType(FloatingTabBar), findsOneWidget);
             expect(rail, findsNothing);
           case 'rail':
-            expect(find.byType(NavigationBar), findsNothing);
+            expect(find.byType(FloatingTabBar), findsNothing);
             expect(tester.widget<NavigationRail>(rail).extended, isFalse);
           default:
             expect(tester.widget<NavigationRail>(rail).extended, isTrue);
@@ -114,7 +115,7 @@ void main() {
 
   group('settings', () {
     Future<void> openSettings(WidgetTester tester) async {
-      await tester.tap(find.text('Settings'));
+      await tester.tap(findTab('Settings'));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
     }

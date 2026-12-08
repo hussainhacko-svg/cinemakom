@@ -16,6 +16,7 @@ import '../../data/paging/paged_media.dart';
 import 'home_providers.dart';
 import 'widgets/home_hero.dart';
 import 'widgets/continue_row.dart';
+import '../../app/widgets/page_end.dart';
 
 /// How many genres get a row of their own at the end of Home.
 const _genreRows = 12;
@@ -34,7 +35,7 @@ class HomeScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final gutter = MarqueeSpace.gutter(width);
-    final withBar = navLayoutFor(width) == NavLayout.bar;
+    final withBar = navLayoutOf(context) == NavLayout.bar;
     final groups = ref.watch(videoGroupsProvider);
     final genres = ref.watch(genresProvider).value ?? const <Category>[];
 
@@ -113,9 +114,7 @@ class HomeScreen extends ConsumerWidget {
                 itemCount: rows.length,
                 itemBuilder: (_, i) => rows[i],
               ),
-              const SliverToBoxAdapter(
-                child: SizedBox(height: MarqueeSpace.huge),
-              ),
+              const SliverPageEnd(),
             ],
           ),
         ),

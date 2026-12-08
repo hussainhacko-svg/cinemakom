@@ -101,7 +101,7 @@ Future<void> _push(WidgetTester tester, String location) async {
 
 /// The Library's Favorites shelf.
 Future<void> _favorites(WidgetTester tester, {String tab = 'Library'}) async {
-  await tester.tap(find.text(tab));
+  await tester.tap(findTab(tab));
   await tester.pumpAndSettle();
   await tester.tap(find.text(tab == 'Library' ? 'Favorites' : 'المفضلة'));
   await tester.pumpAndSettle();

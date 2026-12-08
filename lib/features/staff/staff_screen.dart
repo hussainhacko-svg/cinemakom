@@ -12,6 +12,7 @@ import '../../app/widgets/sub_page.dart';
 import '../../data/models/media_details.dart';
 import 'staff_providers.dart';
 import 'widgets/person_photo.dart';
+import '../../app/widgets/page_end.dart';
 
 /// An actor's, director's or writer's page, pushed inside the current tab:
 /// photo, name and role, then every title they're credited on (newest
@@ -41,15 +42,19 @@ class StaffScreen extends ConsumerWidget {
     } else if (staff.hasError) {
       body = SliverFillRemaining(
         hasScrollBody: false,
-        child: ErrorView(
-          error: staff.error!,
-          onRetry: () => ref.invalidate(staffProvider(id)),
+        child: AboveBottomBar(
+          child: ErrorView(
+            error: staff.error!,
+            onRetry: () => ref.invalidate(staffProvider(id)),
+          ),
         ),
       );
     } else if (staff.isLoading) {
       body = SliverFillRemaining(
         hasScrollBody: false,
-        child: Center(child: BulbLoader(semanticLabel: l10n.loading)),
+        child: AboveBottomBar(
+          child: Center(child: BulbLoader(semanticLabel: l10n.loading)),
+        ),
       );
     } else {
       body = _Message(l10n.personUnavailable);
@@ -83,9 +88,8 @@ class StaffScreen extends ConsumerWidget {
                 gutter: gutter,
               ),
             body,
-            const SliverToBoxAdapter(
-              child: SizedBox(height: MarqueeSpace.huge),
-            ),
+            // A message fills the page; a grid ends with room for the bar.
+            if (page != null && page.items.isNotEmpty) const SliverPageEnd(),
           ],
         ),
       ),
@@ -177,11 +181,13 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverFillRemaining(
     hasScrollBody: false,
-    child: Center(
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: MarqueeText.of(context).body,
+    child: AboveBottomBar(
+      child: Center(
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: MarqueeText.of(context).body,
+        ),
       ),
     ),
   );
