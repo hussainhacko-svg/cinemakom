@@ -231,7 +231,19 @@ void main() {
             e['range'] != 'bytes=0-0')
           e['range'],
     ];
-    expect(gets, ['bytes=0-', 'bytes=0-'], reason: 'whole, twice');
+    // Whole, twice: on one connection the file from its start, in ranges
+    // every range from its start (never a resume of the damaged bytes)
+    final part = (meta['size']! as int) ~/ downloadRanges;
+    final once = downloadRanges > 1
+        ? [
+            for (var i = 0; i < downloadRanges; i++)
+              // the stand-in's 32 MiB split evenly
+              'bytes=${i * part}-${(i + 1) * part - 1}',
+          ]
+        : ['bytes=0-'];
+    expect(gets, hasLength(once.length * 2), reason: 'whole, twice: $gets');
+    expect(gets.take(once.length).toSet(), once.toSet());
+    expect(gets.skip(once.length).toSet(), once.toSet());
     debugPrint('[verify] 5 again: ${lastLog(standInId)}');
   });
 }

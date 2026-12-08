@@ -16,12 +16,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../base_downloader.dart';
 import '../chunk.dart';
+import '../database.dart';
 import '../exceptions.dart';
 import '../file_downloader.dart';
 import '../models.dart';
 import '../task.dart';
 import '../utils.dart';
 import 'isolate.dart';
+import 'killed_tasks.dart';
 
 const okResponses = [200, 201, 202, 203, 204, 205, 206];
 
@@ -531,6 +533,12 @@ final class DesktopDownloader._internal() extends BaseDownloader {
     final pauseCalls = tasksToPause.map((task) => pause(task));
     return Future.wait(pauseCalls);
   }
+
+  @override
+  Future<Set<Task>> continueKilledTasks(
+    Set<Task> killed,
+    List<TaskRecord> records,
+  ) => continueKilled(this, killed, records);
 
   @override
   Future<bool> resume(Task task) async {

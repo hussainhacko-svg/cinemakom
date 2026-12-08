@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 // the engine's callback isolate and needs the streams endpoint and parser.
 import '../../data/repositories/download_url_refresh.dart';
 import '../diagnostics/event_log.dart';
+import '../network/api_client.dart';
 import '../network/cdn.dart';
 import '../platform/platform_info.dart';
 import 'downloader.dart';
@@ -68,6 +69,11 @@ class BackgroundFileDownloader implements Downloader {
       'cinemakom_kept_resume.json',
     ),
   );
+
+  /// Keeps still being written after a final failure, by task: Retry and
+  /// [canResume] wait for them, or a Retry tapped at once would start over
+  /// (a download in ranges reads each chunk's resume data first).
+  final _keeping = <String, Future<void>>{};
   final _events = StreamController<DownloaderEvent>.broadcast();
   final _taps = StreamController<String>.broadcast();
   bool _started = false;
@@ -156,7 +162,11 @@ class BackgroundFileDownloader implements Downloader {
       connectionError: isNetwork && !isTimedOut,
       resumeError: exception is TaskResumeException,
       timedOut: isTimedOut,
-      detail: exception?.toString(),
+      // Its text can hold the signed URL (Dart's ClientException names
+      // it): never its query in the log or the row (AGENTS.md, Logging)
+      detail: exception == null
+          ? null
+          : ApiClient.scrubForLog(exception.toString()),
     );
   }
 
@@ -226,7 +236,14 @@ class BackgroundFileDownloader implements Downloader {
         if (status.isFinalState) {
           final cleared = _storage.takeCleared(id);
           if (status == TaskStatus.failed && cleared != null) {
-            unawaited(_keep(cleared));
+            // Never throws: Retry waits for it
+            final keep = _keep(cleared).onError((Object _, StackTrace _) {});
+            _keeping[id] = keep;
+            unawaited(
+              keep.whenComplete(() {
+                if (_keeping[id] == keep) _keeping.remove(id);
+              }),
+            );
           } else if (status != TaskStatus.failed) {
             unawaited(_kept.remove(id));
           }
@@ -395,6 +412,7 @@ class BackgroundFileDownloader implements Downloader {
   /// Gives a failed task back its kept resume data, when the engine has
   /// none and the partial file is still whole. True when it can resume.
   Future<bool> _restoreKept(String taskId) async {
+    await _keeping[taskId];
     if (await _storage.retrieveResumeData(taskId) != null) return true;
     final json = await _kept.usable(taskId);
     if (json == null) return false;
@@ -488,9 +506,11 @@ class BackgroundFileDownloader implements Downloader {
   /// Read from the storage rather than `taskCanResume`, which waits for a
   /// task in the holding queue to start (it could hang forever).
   @override
-  Future<bool> canResume(String taskId) async =>
-      await _storage.retrieveResumeData(taskId) != null ||
-      await _kept.usable(taskId) != null;
+  Future<bool> canResume(String taskId) async {
+    await _keeping[taskId];
+    return await _storage.retrieveResumeData(taskId) != null ||
+        await _kept.usable(taskId) != null;
+  }
 
   @override
   Future<Map<String, List<String>>> protectedTempFiles(

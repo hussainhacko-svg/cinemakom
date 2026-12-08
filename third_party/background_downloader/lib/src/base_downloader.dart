@@ -791,6 +791,15 @@ abstract base class BaseDownloader {
   /// Platform-specific
   Future<List<bool>> pauseTaskList(Iterable<Task> tasksToPause);
 
+  /// Cinemakom (docs/DOWNLOADS.md §13.12, patch F): of the [killed] tasks
+  /// (running when the app was killed), continues those whose bytes it can
+  /// find and returns the rest, to start over. [records] are the database's.
+  /// Only desktop finds bytes; elsewhere every task starts over, as before.
+  Future<Set<Task>> continueKilledTasks(
+    Set<Task> killed,
+    List<TaskRecord> records,
+  ) async => killed;
+
   /// Attempt to resume this [task]
   ///
   /// Returns true if successful

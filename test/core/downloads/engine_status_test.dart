@@ -18,6 +18,23 @@ void main() {
     expect((s.connectionError, s.fileError), (true, false));
   });
 
+  test('the detail never keeps a signed URL\'s query', () {
+    final s = BackgroundFileDownloader.statusFrom(
+      't',
+      TaskStatus.failed,
+      TaskFileSystemException(
+        'ClientException with SocketException: Connection refused (OS Error: '
+        'Connection refused, errno = 111), address = 127.0.0.1, port = 5, '
+        'uri=https://cdn.shabakaty.com/v/a.mp4?response-content-disposition='
+        'attachment%3B&AWSAccessKeyId=KEY&Expires=1&Signature=SIG%3D',
+      ),
+    );
+    expect(s.connectionError, isTrue);
+    expect(s.detail, contains('https://cdn.shabakaty.com/v/a.mp4?…'));
+    expect(s.detail, isNot(contains('Signature')));
+    expect(s.detail, isNot(contains('AWSAccessKeyId')));
+  });
+
   test('real file errors and a full disk stay what they are', () {
     final file = failedWith(TaskFileSystemException('Permission denied'));
     expect((file.fileError, file.connectionError), (true, false));

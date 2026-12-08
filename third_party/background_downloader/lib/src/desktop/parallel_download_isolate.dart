@@ -105,6 +105,11 @@ Future<void> doParallelDownloadTask(
         }
         extractContentType(response.headers);
         chunks = createChunks(task, response.headers);
+        // Cinemakom (docs/DOWNLOADS.md §13.12, patch F): the chunk list is
+        // the parent's resume data from the start, so the next start finds
+        // the chunks of a download killed while running (chunks have no
+        // records of their own on desktop); a pause or a failure replaces it
+        sendPort.send(('resumeData', jsonEncode(chunks), -1, null));
         for (final chunk in chunks) {
           // Ask main isolate to enqueue the child task. Updates related to the child
           // will be sent to this isolate (the child's metaData contains the parent taskId).

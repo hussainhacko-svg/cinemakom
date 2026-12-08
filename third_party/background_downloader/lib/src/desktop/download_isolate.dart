@@ -18,7 +18,7 @@ var taskRangeStartByte = 0; // Start of the Task's download range
 String? eTagHeader;
 late DownloadTask downloadTask; // global because filename may change
 
-Future<String> _defaultPrivateTempDirPath() async {
+Future<String> defaultPrivateTempDirPath() async {
   if (Platform.isLinux) {
     try {
       final supportDir = await getApplicationSupportDirectory();
@@ -51,12 +51,13 @@ Future<void> doDownloadTask(
   downloadTask = task;
   var filePath = await downloadTask.filePath();
   // tempFilePath is taken from [resumeDataString] if this is a resuming task.
-  // Otherwise, it is an unpredictable CSPRNG path in a private temp directory
+  // Otherwise (Cinemakom, §13.12 patch F) it is named after the task, in the
+  // app's own folder, so a killed run's bytes can be found again
   final tempFilePath = isResume && resumeData != null
       ? resumeData.tempFilepath
       : p.join(
-          tempFilePathConfig ?? await _defaultPrivateTempDirPath(),
-          generateSecureTempFilename(),
+          tempFilePathConfig ?? await defaultPrivateTempDirPath(),
+          tempFilenameFor(task.taskId),
         );
   final requiredStartByte =
       resumeData?.requiredStartByte ?? 0; // start for resume
@@ -225,9 +226,8 @@ Future<TaskStatus> processOkDownloadResponse(
     // do the actual download
     try {
       Directory(p.dirname(actualTempFilePath)).createSync(recursive: true);
-      if (!isResume) {
-        await File(actualTempFilePath).create(exclusive: true);
-      }
+      // Cinemakom (patch F): a run that isn't a resume starts its file over
+      // (the name is the task's, so a file from an earlier run may be there)
       outStream = File(actualTempFilePath)
           .openWrite(mode: isResume ? FileMode.append : FileMode.write);
     } catch (e) {
@@ -240,7 +240,6 @@ Future<TaskStatus> processOkDownloadResponse(
           'Standard temporary directory not writeable ($e). '
           'Falling back to target directory temp file: $actualTempFilePath',
         );
-        await File(actualTempFilePath).create(exclusive: true);
         outStream = File(actualTempFilePath).openWrite(mode: FileMode.write);
       } else {
         rethrow;

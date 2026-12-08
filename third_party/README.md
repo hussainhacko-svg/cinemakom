@@ -153,4 +153,12 @@ aren't supported, AGENTS.md).
   E. A chunk's retry resumes from its resume data when it has some: a new
      `retryChild` message (before: `enqueueChild`, its range from the
      start); on desktop not once the parent has stopped.
+  F. (desktop) A killed download continues: a partial file is named after
+     its task (`tempFilenameFor` in `utils.dart`, used by
+     `desktop/download_isolate.dart`, which starts the file over on a run
+     that isn't a resume); a download in ranges posts its chunk list as
+     resume data when it makes the chunks; `rescheduleKilledTasks` asks
+     `continueKilledTasks` (`base_downloader.dart`, desktop in the new
+     `desktop/killed_tasks.dart`) to resume what it can find before
+     enqueuing the rest, never a chunk by itself.
   Marked `Cinemakom`.

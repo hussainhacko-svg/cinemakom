@@ -955,8 +955,18 @@ interface class FileDownloader {
     );
     final successfullyEnqueued = <Task>[];
     final failedToEnqueue = <Task>[];
+    // Cinemakom (§13.12, patch F): continue what can be continued
+    final toEnqueue = await _downloader.continueKilledTasks(
+      missingTasks,
+      databaseTasks,
+    );
+    successfullyEnqueued.addAll(
+      missingTasks.where(
+        (t) => !toEnqueue.contains(t) && t.group != BaseDownloader.chunkGroup,
+      ),
+    );
     var startTime = DateTime.now();
-    for (final task in missingTasks) {
+    for (final task in toEnqueue) {
       await database.deleteRecordWithId(task.taskId);
       if (await enqueue(task)) {
         successfullyEnqueued.add(task);
