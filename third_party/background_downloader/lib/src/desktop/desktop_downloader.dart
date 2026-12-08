@@ -348,12 +348,26 @@ final class DesktopDownloader._internal() extends BaseDownloader {
 
           // from [ParallelDownloadTask]
           case ('resumeChild', final Chunk chunk):
-            final childTask = chunk.task;
+            // Cinemakom (§13.12): a resumed chunk takes the parent's URL, the
+            // one the app resumed with (it may be on another node, after a
+            // 503), keeping its own Range.
+            final childTask = chunk.task.copyWith(url: task.url);
             final resumed =
                 (await getResumeData(childTask.taskId) != null &&
                     await FileDownloader().resume(childTask)) ||
                 await FileDownloader().enqueue(childTask);
             if (!resumed) {
+              await FileDownloader().cancelTaskWithId(task.taskId);
+            }
+
+          // from [ParallelDownloadTask]: a chunk's retry (Cinemakom, §13.12),
+          // from its resume data when it has some
+          case ('retryChild', final DownloadTask childTask):
+            final retried =
+                (await getResumeData(childTask.taskId) != null &&
+                    await FileDownloader().resume(childTask)) ||
+                await FileDownloader().enqueue(childTask);
+            if (!retried) {
               await FileDownloader().cancelTaskWithId(task.taskId);
             }
 

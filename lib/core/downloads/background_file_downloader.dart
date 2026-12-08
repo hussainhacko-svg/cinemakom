@@ -354,12 +354,43 @@ class BackgroundFileDownloader implements Downloader {
 
   /// Keeps the resume data a final failure cleared (see [KeptResumeStore]).
   /// Only a partial file on disk can be continued.
-  Future<void> _keep(ResumeData d) => _kept.keep(
-    d.task.taskId,
-    d.toJson(),
-    tempPath: d.data,
-    startByte: d.requiredStartByte,
-  );
+  Future<void> _keep(ResumeData d) => d.task is ParallelDownloadTask
+      ? _keepRanges(d)
+      : _kept.keep(
+          d.task.taskId,
+          d.toJson(),
+          tempPath: d.data,
+          startByte: d.requiredStartByte,
+        );
+
+  /// A download in ranges (docs/DOWNLOADS.md §13.12): its data is the chunk
+  /// list; each unfinished chunk's own resume data is kept with it, from
+  /// the engine's storage or what it just cleared.
+  Future<void> _keepRanges(ResumeData d) async {
+    final List<Chunk> chunks;
+    try {
+      chunks = List<Chunk>.from(
+        jsonDecode(d.data, reviver: Chunk.listReviver) as List,
+      );
+    } on Object {
+      return;
+    }
+    final parts = <KeptPart>[];
+    for (final chunk in chunks) {
+      if (chunk.status == TaskStatus.complete) continue;
+      final id = chunk.task.taskId;
+      final r =
+          await _storage.retrieveResumeData(id) ?? _storage.takeCleared(id);
+      if (r == null) continue;
+      parts.add((
+        taskId: id,
+        resume: r.toJson(),
+        tempPath: r.data,
+        startByte: r.requiredStartByte,
+      ));
+    }
+    await _kept.keepRanges(d.task.taskId, d.toJson(), parts: parts);
+  }
 
   /// Gives a failed task back its kept resume data, when the engine has
   /// none and the partial file is still whole. True when it can resume.
@@ -369,6 +400,13 @@ class BackgroundFileDownloader implements Downloader {
     if (json == null) return false;
     try {
       await _storage.storeResumeData(ResumeData.fromJson(json));
+      // A download in ranges: each chunk the engine has no resume data for
+      // gets its kept one; the others start their ranges over.
+      for (final part in (await _kept.usableParts(taskId)).entries) {
+        if (await _storage.retrieveResumeData(part.key) == null) {
+          await _storage.storeResumeData(ResumeData.fromJson(part.value));
+        }
+      }
       return true;
     } on Object {
       await _kept.remove(taskId);
@@ -455,11 +493,34 @@ class BackgroundFileDownloader implements Downloader {
       await _kept.usable(taskId) != null;
 
   @override
-  Future<Map<String, String>> protectedTempFiles(Set<String> taskIds) async => {
-    ...await _kept.tempPaths(taskIds),
-    for (final d in await _storage.retrieveAllResumeData())
-      if (taskIds.contains(d.task.taskId)) d.task.taskId: d.data,
-  };
+  Future<Map<String, List<String>>> protectedTempFiles(
+    Set<String> taskIds,
+  ) async {
+    final files = <String, List<String>>{};
+    void add(String id, String path) {
+      final paths = files[id] ??= [];
+      if (!paths.contains(path)) paths.add(path);
+    }
+
+    for (final e in (await _kept.tempPaths(taskIds)).entries) {
+      for (final path in e.value) {
+        add(e.key, path);
+      }
+    }
+    for (final d in await _storage.retrieveAllResumeData()) {
+      // A download in ranges' own data is its chunk list, not a file; its
+      // chunks' files count as its own.
+      if (d.task is ParallelDownloadTask) continue;
+      final (id, _) = d.task.group == chunkGroup
+          ? refreshKey(d.task)
+          : (d.task.taskId, null);
+      if (id != null && taskIds.contains(id)) add(id, d.data);
+    }
+    return files;
+  }
+
+  @override
+  int get tempFilesPerDownload => _chunks;
 
   @override
   Future<void> sync() => _fd.resumeFromBackground();

@@ -115,10 +115,14 @@ Future<bool> resumeChunkTasks(
       if (chunk.status == TaskStatus.complete) {
         return true;
       }
-      if (await downloader.resume(chunk.task)) {
+      // Cinemakom (docs/DOWNLOADS.md §13.12): a resumed chunk takes the
+      // parent's URL, the one the app resumed with (it may be on another
+      // node, after a 503), keeping its own Range.
+      final chunkTask = chunk.task.copyWith(url: task.url);
+      if (await downloader.resume(chunkTask)) {
         return true;
       }
-      return downloader.enqueue(chunk.task);
+      return downloader.enqueue(chunkTask);
     }),
   );
   if (results.any((result) => result == false)) {

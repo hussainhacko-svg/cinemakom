@@ -11,6 +11,8 @@ import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart'
     show Config, FileDownloader;
+import 'package:cinemakom/data/repositories/downloads_repository.dart'
+    show downloadRanges;
 import 'package:cinemakom/core/downloads/background_file_downloader.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:cinemakom/core/network/api_client.dart';
@@ -28,7 +30,8 @@ void main() {
 
   late Directory dir;
   // One engine per process: retries 0, so a failure is final at once.
-  final engine = BackgroundFileDownloader(retries: 0);
+  // --dart-define=CINEMAKOM_DOWNLOAD_RANGES=4 runs it in ranges (F4).
+  final engine = BackgroundFileDownloader(retries: 0, chunks: downloadRanges);
   final events = <DownloaderEvent>[];
   late VideoSource source;
 

@@ -12,6 +12,10 @@ import 'dart:io';
 /// start a 27 GB download over. The engine's resume data is kept here
 /// instead, and given back on Retry.
 ///
+/// A download in ranges (docs/DOWNLOADS.md §13.12) keeps a second kind of
+/// entry ([keepRanges]): its chunk list, and each unfinished chunk's own
+/// resume data with that chunk's partial file.
+///
 /// Entries are raw JSON so this file needs no library types. Writes are
 /// serialized; a corrupt or missing file is an empty store.
 class KeptResumeStore {
@@ -75,12 +79,39 @@ class KeptResumeStore {
     _save();
   }
 
+  /// Keeps [resume], the resume data of [taskId], a download in ranges (its
+  /// data is the chunk list), with [parts]: each unfinished chunk's resume
+  /// data and partial file. A part whose file is gone or short is left out:
+  /// that chunk starts its range over.
+  Future<void> keepRanges(
+    String taskId,
+    Map<String, dynamic> resume, {
+    required List<KeptPart> parts,
+  }) async {
+    (await _load())[taskId] = {
+      'resume': resume,
+      'parts': {
+        for (final part in parts)
+          if (part.startByte > 0 && _holds(part.tempPath, part.startByte))
+            part.taskId: {
+              'resume': part.resume,
+              'path': part.tempPath,
+              'start': part.startByte,
+            },
+      },
+    };
+    _save();
+  }
+
   /// [taskId]'s kept resume data, when its partial file is still there and
-  /// long enough; otherwise forgets it.
+  /// long enough (a download in ranges: always); otherwise forgets it.
   Future<Map<String, dynamic>?> usable(String taskId) async {
     final entries = await _load();
     final e = entries[taskId];
     if (e == null) return null;
+    if (e['parts'] is Map && e['resume'] is Map) {
+      return Map<String, dynamic>.from(e['resume'] as Map);
+    }
     final path = e['path'];
     final start = e['start'];
     final resume = e['resume'];
@@ -95,13 +126,36 @@ class KeptResumeStore {
     return null;
   }
 
+  /// The kept chunks of [taskId] (a download in ranges) whose partial files
+  /// still hold their bytes: each chunk's resume data, by chunk task ID.
+  Future<Map<String, Map<String, dynamic>>> usableParts(String taskId) async {
+    final parts = (await _load())[taskId]?['parts'];
+    if (parts is! Map) return const {};
+    return {
+      for (final e in parts.entries)
+        if (e.key is String &&
+            e.value is Map &&
+            (e.value as Map)['resume'] is Map &&
+            (e.value as Map)['path'] is String &&
+            (e.value as Map)['start'] is int &&
+            _holds(
+              (e.value as Map)['path'] as String,
+              (e.value as Map)['start'] as int,
+            ))
+          e.key as String: Map<String, dynamic>.from(
+            (e.value as Map)['resume'] as Map,
+          ),
+    };
+  }
+
   Future<void> remove(String taskId) async {
     if ((await _load()).remove(taskId) != null) _save();
   }
 
-  /// The partial files of the kept tasks in [taskIds], by task ID. Entries
-  /// of any other task (its download is gone or finished) are forgotten.
-  Future<Map<String, String>> tempPaths(Set<String> taskIds) async {
+  /// The partial files of the kept tasks in [taskIds], by task ID (one, or
+  /// a download in ranges' chunks'). Entries of any other task (its
+  /// download is gone or finished) are forgotten.
+  Future<Map<String, List<String>>> tempPaths(Set<String> taskIds) async {
     final entries = await _load();
     final stale = [
       for (final id in entries.keys)
@@ -113,10 +167,18 @@ class KeptResumeStore {
     }
     return {
       for (final e in entries.entries)
-        if (e.value['path'] case final String path when File(path).existsSync())
-          e.key: path,
+        if (_paths(e.value) case final paths when paths.isNotEmpty)
+          e.key: paths,
     };
   }
+
+  static List<String> _paths(Map<String, dynamic> entry) => [
+    if (entry['path'] case final String path when File(path).existsSync()) path,
+    if (entry['parts'] case final Map parts)
+      for (final part in parts.values)
+        if (part case {'path': final String path} when File(path).existsSync())
+          path,
+  ];
 
   /// Waits for pending writes (tests).
   Future<void> flush() => _writes;
@@ -130,3 +192,11 @@ class KeptResumeStore {
     }
   }
 }
+
+/// One chunk of a download in ranges, for [KeptResumeStore.keepRanges].
+typedef KeptPart = ({
+  String taskId,
+  Map<String, dynamic> resume,
+  String tempPath,
+  int startByte,
+});

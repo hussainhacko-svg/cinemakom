@@ -129,6 +129,12 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                         // The Dart side will resume each chunk task, so we just wait for the
                         // completer to complete
                         val decoded = bdJson.decodeFromString<List<Chunk>>(chunksJsonString)
+                        // Cinemakom (docs/DOWNLOADS.md §13.12): a chunk saved as failed,
+                        // paused or running is running again, or the first update after
+                        // the resume would find the old failure and fail the download
+                        decoded.forEach {
+                            if (it.status != TaskStatus.complete) it.status = TaskStatus.enqueued
+                        }
                         stateMutex.withLock {
                             chunks = decoded
                             parallelDownloadContentLength = decoded.fold(0L) { acc, chunk ->
@@ -194,6 +200,15 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
             chunks.firstOrNull { it.task.taskId == chunkTaskId }
         } ?: return // chunk is not part of this parent task
         val chunkTask = chunk.task
+        // Cinemakom (§13.12): no retries for an answer a retry can't change
+        // (F1's rule, as in TaskRunner, for chunks too: their retries are here)
+        val code = taskException?.httpResponseCode ?: -1
+        if (status == TaskStatus.failed &&
+            taskException?.type == ExceptionType.httpResponse &&
+            ((code in 400..499 && code != 408 && code != 429) || code == 503)
+        ) {
+            chunkTask.retriesRemaining = 0
+        }
         // first check for fail -> retry
         if (status == TaskStatus.failed && chunkTask.retriesRemaining > 0) {
             chunkTask.retriesRemaining--
@@ -203,8 +218,10 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 "Chunk task with taskId ${chunkTask.taskId} failed, waiting $waitTimeSeconds seconds before retrying. ${chunkTask.retriesRemaining} retries remaining"
             )
             delay(waitTimeSeconds * 1000L)
+            // Cinemakom (§13.12): from its bytes, as a single download's retry
+            // does (before, the chunk was enqueued again and started over)
             postOnBackgroundChannel(
-                "enqueueChild",
+                "retryChild",
                 task,
                 bdJson.encodeToString<Task>(chunk.task),
                 onFail = {
@@ -222,7 +239,17 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
 
                     TaskStatus.failed -> {
                         this.taskException = taskException
-                        cancelAllChunkTasks()
+                        // Cinemakom (§13.12): the others pause and the parent keeps
+                        // the chunk list as its resume data, so a Retry continues
+                        // every chunk from its bytes; before, every chunk was
+                        // canceled and its bytes deleted
+                        pauseAllChunkTasks()
+                        val chunksSnapshot = stateMutex.withLock { chunks.toList() }
+                        postOnBackgroundChannel(
+                            "resumeData",
+                            task,
+                            bdJson.encodeToString<List<Chunk>>(chunksSnapshot)
+                        )
                         parallelTaskStatusUpdateCompleter.complete(TaskStatus.failed)
                     }
 

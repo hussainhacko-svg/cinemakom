@@ -4,8 +4,9 @@
 dropped connection stops it, to see the app resume it.
 
 The first --cuts tunnels to a host containing --host (default "cndw", the
-CDN's nodes) are closed after --cut-after bytes from the server. Every other
-tunnel is passed through. TLS stays end to end: the proxy only counts bytes.
+CDN's nodes) that reach --cut-after bytes from the server are closed there
+(a download's one-byte probe never counts: F4 runs ranges after one). Every
+other tunnel is passed through. TLS stays end to end: the proxy only counts bytes.
 
 Each tunnel is logged as one JSON line when it closes: the host, the bytes
 each way, and whether it was cut. GET http://<proxy>/_log returns them all;
@@ -33,8 +34,12 @@ def pipe(src, dst, counter, key, limit=None, on_limit=None):
             if limit is not None:
                 want = min(want, limit - counter[key])
                 if want <= 0:
-                    on_limit()
-                    return
+                    # A cut is taken when a tunnel reaches the limit; once
+                    # they're all taken, the rest pass through.
+                    if on_limit():
+                        return
+                    limit = None
+                    continue
             chunk = src.recv(want)
             if not chunk:
                 break
@@ -89,17 +94,19 @@ def handle(client):
         upstream = socket.create_connection((host, int(port)), timeout=30)
         upstream.settimeout(None)
         client.sendall(b'HTTP/1.1 200 Connection established\r\n\r\n')
-        cut = False
-        with LOCK:
-            if ARGS.host in host and CUTS_LEFT > 0:
-                CUTS_LEFT -= 1
-                cut = True
+        cut = ARGS.host in host
         counter = {'up': 0, 'down': 0}
         opened = time.time()
         state = {'cut': False}
 
         def cut_now():
+            global CUTS_LEFT
+            with LOCK:
+                if CUTS_LEFT <= 0:
+                    return False
+                CUTS_LEFT -= 1
             state['cut'] = True
+            return True
 
         a = threading.Thread(target=pipe, args=(client, upstream, counter,
                                                 'up'))

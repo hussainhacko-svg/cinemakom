@@ -99,7 +99,8 @@ class DownloadsJanitor {
     required Future<bool> Function(String videoId) canResume,
     Iterable<String> privateRoots = const [],
     Set<String> exclude = const {},
-    Map<String, String> protectedTemp = const {},
+    Map<String, List<String>> protectedTemp = const {},
+    int tempFilesPerDownload = 1,
   }) async {
     var removedTemp = 0;
     var removedVideos = 0;
@@ -119,9 +120,24 @@ class DownloadsJanitor {
         for (final e in protectedTemp.entries)
           if (!exclude.contains(e.key)) e.key: e.value,
       },
+      perDownload: tempFilesPerDownload < 1 ? 1 : tempFilesPerDownload,
     );
     removedTemp += tempResult.$1;
     reclaimed += tempResult.$2;
+
+    // 1b. Finished chunks of a download in ranges left beside its file
+    // (docs/DOWNLOADS.md §13.12): kept while their download can continue.
+    final chunkResult = await _sweepChunkFiles(
+      rows: [
+        for (final d in rows)
+          if (!exclude.contains(d.videoId)) d,
+      ],
+      roots: {...downloadRoots, ...privateRoots},
+      pathOf: pathOf,
+      canResume: canResume,
+    );
+    removedTemp += chunkResult.$1;
+    reclaimed += chunkResult.$2;
 
     // The paths rows own. Only a failed row's leftover video may go; a
     // complete, queued, running or paused row's file is kept (a queued or
@@ -356,16 +372,78 @@ class DownloadsJanitor {
     return (videos, subs, dirs, bytes);
   }
 
+  /// `.<file name>.<n>.chunk` files under [roots] (the finished chunks of a
+  /// download in ranges, waiting for the join): kept while their row is
+  /// running, queued or paused, or failed and can resume; deleted when no
+  /// such row owns them. Returns (files, bytes).
+  Future<(int, int)> _sweepChunkFiles({
+    required List<Download> rows,
+    required Iterable<String> roots,
+    required Future<String> Function(Download) pathOf,
+    required Future<bool> Function(String videoId) canResume,
+  }) async {
+    final chunkFiles = <File>[];
+    for (final rootPath in roots.toSet()) {
+      final root = Directory(rootPath);
+      if (!root.existsSync()) continue;
+      try {
+        for (final entity in root.listSync(
+          recursive: true,
+          followLinks: false,
+        )) {
+          final name = p.basename(entity.path);
+          if (entity is File &&
+              name.startsWith('.') &&
+              name.endsWith('.chunk')) {
+            chunkFiles.add(entity);
+          }
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+    if (chunkFiles.isEmpty) return (0, 0);
+    // Each live row's folder and chunk-name prefix.
+    final owners = <(String, String)>[];
+    for (final d in rows) {
+      final live = switch (d.status) {
+        DownloadStatus.running ||
+        DownloadStatus.queued ||
+        DownloadStatus.paused => true,
+        DownloadStatus.failed => await canResume(d.videoId),
+        DownloadStatus.checking || DownloadStatus.complete => false,
+      };
+      if (!live) continue;
+      final path = await pathOf(d);
+      owners.add((_norm(p.dirname(path)), '.${p.basename(path)}.'));
+    }
+    var files = 0;
+    var bytes = 0;
+    for (final file in chunkFiles) {
+      final dir = _norm(file.parent.path);
+      final name = p.basename(file.path);
+      if (owners.any((o) => o.$1 == dir && name.startsWith(o.$2))) continue;
+      final size = _safeLengthSync(file);
+      if (_deleteFileSync(file)) {
+        files++;
+        bytes += size;
+      }
+    }
+    return (files, bytes);
+  }
+
   Future<(int, int)> _sweepTempFiles({
     required List<Download> rows,
     required Iterable<String> tempDirs,
     required Future<bool> Function(String videoId) canResume,
-    required Map<String, String> protectedTemp,
+    required Map<String, List<String>> protectedTemp,
+    required int perDownload,
   }) async {
-    // Files the engine's resume data names exactly are kept, and their rows
-    // need no slot below.
+    // Files the engine's resume data names exactly are kept, and a paused
+    // or failed row with them needs no slot below.
     final protectedPaths = {
-      for (final path in protectedTemp.values) _norm(path),
+      for (final paths in protectedTemp.values)
+        for (final path in paths) _norm(path),
     };
     // Each unfinished download owns at most one temp file (rule 1). Running
     // and queued rows each keep a slot: a queued row may be waiting to
@@ -373,16 +451,19 @@ class DownloadsJanitor {
     // holding queue's next task, started natively moments before Dart
     // hears of it (PR #4 review, critical 2). A paused or failed row keeps
     // one only while the engine can still resume it.
+    // A download in ranges owns [perDownload] of them (its chunks); a
+    // running one keeps its slots even with some protected: a chunk only
+    // gets resume data once it pauses or fails.
     var slots = 0;
     for (final d in rows) {
-      if (protectedTemp.containsKey(d.videoId)) continue;
       switch (d.status) {
         case DownloadStatus.running || DownloadStatus.queued:
-          slots++;
+          slots += perDownload;
         case DownloadStatus.paused || DownloadStatus.failed:
+          if (protectedTemp.containsKey(d.videoId)) continue;
           // Never asked of queued tasks: background_downloader's
           // `taskCanResume` blocks until a task starts.
-          if (await canResume(d.videoId)) slots++;
+          if (await canResume(d.videoId)) slots += perDownload;
         // A checked or finished file is the destination, not a temp file.
         case DownloadStatus.checking || DownloadStatus.complete:
           break;

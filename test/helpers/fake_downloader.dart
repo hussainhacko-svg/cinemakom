@@ -144,10 +144,18 @@ class FakeDownloader implements Downloader {
   Future<List<String>> tempDirs() async => List.of(tempDirectories);
 
   @override
-  Future<Map<String, String>> protectedTempFiles(Set<String> taskIds) async => {
+  Future<Map<String, List<String>>> protectedTempFiles(
+    Set<String> taskIds,
+  ) async => {
     for (final e in protectedFiles.entries)
-      if (taskIds.contains(e.key)) e.key: e.value,
+      if (taskIds.contains(e.key)) e.key: [e.value],
   };
+
+  /// What [tempFilesPerDownload] reports (ranges: more than 1).
+  int filesPerDownload = 1;
+
+  @override
+  int get tempFilesPerDownload => filesPerDownload;
 
   @override
   Future<String> pathOf(FileSpot spot) async => spot.baseDirectory == 'root'

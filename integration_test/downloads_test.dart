@@ -1,6 +1,7 @@
 // Downloads end to end (PLAN.md Phase 6): the real background_downloader,
 // the live CDN and the real player. A short episode at 240p (about 40 MB):
 // download, pause, resume with a fresh URL, finish, play from disk, delete.
+// --dart-define=CINEMAKOM_DOWNLOAD_RANGES=4 runs it in ranges (F4).
 //
 //   fvm flutter test integration_test/downloads_test.dart -d linux
 //
@@ -8,6 +9,8 @@
 // owner's real downloads and history are untouched.
 import 'dart:io';
 
+import 'package:background_downloader/background_downloader.dart'
+    show Config, FileDownloader;
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
@@ -301,11 +304,16 @@ void main() {
     await tester.runAsync(() => repo.pause(pilot.id));
     await until(tester, 'paused', () => row?.status == DownloadStatus.paused);
     final saved = row!.downloadedBytes;
-    final refused = Uri.parse(low.source.url)
-        .replace(scheme: 'https', host: '127.0.0.1', port: 1)
-        .toString();
+    // A proxy nothing answers: every connection dies, whatever the URL (a
+    // refused URL no longer does: the engine gets a fresh one before every
+    // run, docs/DOWNLOADS.md rule 16).
+    await tester.runAsync(
+      () => FileDownloader().configure(
+        globalConfig: [(Config.proxy, ('127.0.0.1', 1))],
+      ),
+    );
     final engine = container.read(downloaderProvider);
-    await tester.runAsync(() => engine.resume(pilot.id, refused));
+    await tester.runAsync(() => engine.resume(pilot.id, low.source.url));
     // The engine's first retries come 2 s and 4 s apart.
     final watchUntil = DateTime.now().add(const Duration(seconds: 8));
     var lowest = saved;
@@ -323,6 +331,9 @@ void main() {
     await until(tester, 'paused again', () {
       return row?.status == DownloadStatus.paused;
     });
+    await tester.runAsync(
+      () => FileDownloader().configure(globalConfig: [(Config.proxy, false)]),
+    );
     final outcome = await tester.runAsync(() => repo.resume(pilot.id));
     debugPrint('Retry: $outcome');
     expect(outcome, isA<ResumeStarted>());

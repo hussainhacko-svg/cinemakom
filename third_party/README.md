@@ -137,3 +137,20 @@ aren't supported, AGENTS.md).
      parent's `metaData` as `parentMetaData` in its own; on desktop each
      run's `onAuth` is logged (`log.finest`, the host only).
   `Chunk` is exported for the app's tests. Marked `Cinemakom`.
+
+- **Recovery in ranges** (2026-12-09, docs/DOWNLOADS.md §13.12, F4), in
+  Dart (`desktop/parallel_download_isolate.dart`, `desktop/desktop_downloader.dart`,
+  `native_downloader.dart`, `chunk.dart`) and Kotlin
+  (`ParallelDownloadTaskRunner.kt`):
+  A. F1's rule for chunks (their retries are the parent's): no retries for
+     a 4xx (but 408 and 429) or a 503.
+  B. A chunk's final failure pauses the other chunks and posts the parent's
+     chunk list as its resume data before the parent fails (before: every
+     chunk canceled, its bytes deleted, no resume data).
+  C. On resume, a chunk that isn't complete is `enqueued` again.
+  D. A resumed chunk takes the parent's URL (`resumeChild` on desktop,
+     `resumeChunkTasks` on Android), keeping its own `Range`.
+  E. A chunk's retry resumes from its resume data when it has some: a new
+     `retryChild` message (before: `enqueueChild`, its range from the
+     start); on desktop not once the parent has stopped.
+  Marked `Cinemakom`.

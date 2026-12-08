@@ -222,6 +222,19 @@ abstract base class NativeDownloader extends BaseDownloader {
         Future.delayed(const Duration(milliseconds: 100))
             .then((_) => FileDownloader().enqueue(childTask));
 
+      // from ParallelDownloadTask: a chunk's retry (Cinemakom, docs/DOWNLOADS.md
+      // §13.12), from its resume data when it has some
+      case ('retryChild', final String childTaskJsonString):
+        final childTask = await JsonProcessor().decodeTask(childTaskJsonString);
+        Future.delayed(const Duration(milliseconds: 100)).then((_) async {
+          // resume is false when the chunk has no resume data
+          final downloader = FileDownloader();
+          if (!(await downloader.resume(childTask as DownloadTask) ||
+              await downloader.enqueue(childTask))) {
+            log.warning('Could not retry chunk ${childTask.taskId}');
+          }
+        });
+
       // from ParallelDownloadTask
       case ('cancelTasksWithId', final String listOfTaskIdsJson):
         final taskIds = List<String>.from(jsonDecode(listOfTaskIdsJson));

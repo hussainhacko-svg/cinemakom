@@ -102,7 +102,8 @@ void main() {
   late Directory dir;
   late DownloadsRepository repo;
   final store = MemoryDownloadStore();
-  final engine = BackgroundFileDownloader();
+  // --dart-define=CINEMAKOM_DOWNLOAD_RANGES=4 runs it in ranges (F4).
+  final engine = BackgroundFileDownloader(chunks: downloadRanges);
   late List<String> standInNodes;
 
   setUpAll(() async {
@@ -264,7 +265,8 @@ void main() {
         live,
       ).streams(id, fresh: true)).firstWhere((s) => s.label == '240p');
       final probe = await live.probeStream(source.url) as ProbeServed;
-      const cutAt = 15000000;
+      // Inside one range of the four (about 12.4 MB each) or the whole file.
+      final cutAt = downloadRanges > 1 ? 6000000 : 15000000;
       await _get('$proxy/_arm?cuts=1&after=$cutAt');
       await repo.download(item(id, 'Friends'), source: source);
       final (d, took) = await settled(id);
@@ -275,18 +277,17 @@ void main() {
           if (((t as Map)['host'] as String).startsWith('cndw')) t,
       ];
       debugPrint('[cdn] 2 tunnels: $tunnels');
-      expect(tunnels.first['cut'], isTrue);
-      expect(tunnels.first['down'] as int, greaterThanOrEqualTo(cutAt));
-      // The rest came in later tunnels: what was left, not the whole file
-      // again (TLS adds a little).
-      final after = tunnels
-          .skip(1)
-          .fold<int>(0, (n, t) => n + (t['down'] as int));
-      expect(after, lessThan(probe.size! - cutAt + (2 << 20)));
-      expect(after, greaterThan(probe.size! - cutAt - (1 << 20)));
+      final cut = tunnels.where((t) => t['cut'] == true).toList();
+      expect(cut, hasLength(1));
+      expect(cut.single['down'] as int, greaterThanOrEqualTo(cutAt));
+      // In all, the file once: the cut part continued from its bytes, not
+      // fetched again (that would add [cutAt]; TLS adds a little).
+      final total = tunnels.fold<int>(0, (n, t) => n + (t['down'] as int));
+      expect(total, lessThan(probe.size! + (2 << 20)));
+      expect(total, greaterThanOrEqualTo(probe.size!));
       debugPrint(
         '[cdn] 2 done in ${took.inSeconds} s, $check, '
-        '${after ~/ 1000000} MB after the cut',
+        '${total ~/ 1000000} MB through ${tunnels.length} tunnels',
       );
     }, timeout: const Timeout(Duration(minutes: 11)));
   });
@@ -304,6 +305,44 @@ void main() {
         if ('${(e as Map)['at']}'.startsWith('node')) e.cast(),
     ];
 
+    // Inside one range of the four (8 MiB each) or the whole file (32 MiB).
+    const cutAt = 4 << 20;
+
+    /// The node GETs of the file (not a probe's single byte).
+    Future<List<Map<String, Object?>>> gets() async => [
+      for (final e in await nodeLog())
+        if (e['method'] == 'GET' && e['range'] != 'bytes=0-0') e,
+    ];
+
+    /// Checks that the answer [stopped] (cut or silent after [after]
+    /// bytes) was continued from there, to the same end, by a later GET
+    /// (on [node] when given), and its range never fetched from its start
+    /// again. Returns that GET.
+    Map<String, Object?> continued(
+      List<Map<String, Object?>> all,
+      Map<String, Object?> stopped,
+      int after, {
+      String? node,
+    }) {
+      final later = all.skip(all.indexOf(stopped) + 1).toList();
+      final next = later.where(
+        (e) =>
+            e['start'] == (stopped['start'] as int) + after &&
+            e['end'] == stopped['end'] &&
+            e['answer'] == 206 &&
+            (node == null || e['at'] == node),
+      );
+      expect(next, isNotEmpty, reason: 'continued from its bytes: $all');
+      expect(
+        later.where(
+          (e) => e['start'] == stopped['start'] && e['answer'] == 206,
+        ),
+        isEmpty,
+        reason: 'never fetched from its start again: $all',
+      );
+      return next.first;
+    }
+
     Future<(Download, Duration)> run(String name) async {
       final id = '$standInPrefix$name';
       await repo.download(
@@ -314,24 +353,21 @@ void main() {
     }
 
     test('3. a cut transfer resumes with If-Match', () async {
-      await _get('$standIn/_cut?after=${8 << 20}');
+      await _get('$standIn/_cut?after=$cutAt');
       final (d, _) = await run('cut');
       expect(d.status, DownloadStatus.complete, reason: '${d.problemDetail}');
       expect(await _md5(await fileOf(d)), meta['md5']);
-      final gets = [
-        for (final e in await nodeLog())
-          if (e['method'] == 'GET' && e['range'] != 'bytes=0-0') e,
-      ];
-      expect(gets.first['range'], 'bytes=0-');
-      expect(gets.last['range'], 'bytes=${8 << 20}-');
-      for (final g in gets) {
+      final all = await gets();
+      final cut = all.firstWhere((e) => e['cutAfter'] != null);
+      continued(all, cut, cutAt);
+      for (final g in all) {
         expect(g['ifMatch'], meta['etag']);
       }
     });
 
     test('4. the file changes mid-download: starts over at once with the new '
         'file', () async {
-      await _get('$standIn/_cut?after=${8 << 20}&then=change');
+      await _get('$standIn/_cut?after=$cutAt&then=change');
       final (d, took) = await run('changed');
       expect(d.status, DownloadStatus.complete, reason: '${d.problemDetail}');
       final now = await _get('$standIn/_meta') as Map<String, Object?>;
@@ -347,20 +383,16 @@ void main() {
     test(
       '5. the node goes down mid-download: continues from another node',
       () async {
-        await _get('$standIn/_cut?after=${8 << 20}&then=down');
+        await _get('$standIn/_cut?after=$cutAt&then=down');
         final (d, took) = await run('down');
         expect(d.status, DownloadStatus.complete, reason: '${d.problemDetail}');
         expect(await _md5(await fileOf(d)), meta['md5']);
         expect(took, lessThan(const Duration(seconds: 60)));
-        final served = [
-          for (final e in await nodeLog())
-            if (e['method'] == 'GET' &&
-                e['answer'] == 206 &&
-                e['range'] != 'bytes=0-0')
-              (e['at'], e['range'], e['ifMatch']),
-        ];
-        expect(served.first, ('node0', 'bytes=0-', meta['etag']));
-        expect(served.last, ('node1', 'bytes=${8 << 20}-', meta['etag']));
+        final all = await gets();
+        final cut = all.firstWhere((e) => e['cutAfter'] != null);
+        expect(cut['at'], 'node0');
+        final next = continued(all, cut, cutAt, node: 'node1');
+        expect(next['ifMatch'], meta['etag']);
       },
     );
 
@@ -384,16 +416,14 @@ void main() {
     test(
       '8. a connection goes silent: fails after 60 s and continues',
       () async {
-        await _get('$standIn/_silent?after=${4 << 20}');
+        await _get('$standIn/_silent?after=$cutAt');
         final (d, took) = await run('silent');
         expect(d.status, DownloadStatus.complete, reason: '${d.problemDetail}');
         expect(await _md5(await fileOf(d)), meta['md5']);
         expect(took, greaterThan(const Duration(seconds: 58)));
-        final gets = [
-          for (final e in await nodeLog())
-            if (e['method'] == 'GET' && e['range'] != 'bytes=0-0') e['range'],
-        ];
-        expect(gets.last, 'bytes=${4 << 20}-');
+        final all = await gets();
+        final silent = all.firstWhere((e) => e['silentAfter'] != null);
+        continued(all, silent, cutAt);
         debugPrint('[cdn] 8 done in ${took.inSeconds} s');
       },
       timeout: const Timeout(Duration(minutes: 4)),

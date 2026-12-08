@@ -145,6 +145,14 @@ Future<void> doParallelDownloadTask(
     chunks = List.from(
       jsonDecode(resumeData!.data, reviver: Chunk.listReviver),
     );
+    // Cinemakom (§13.12): a chunk saved as failed, paused or running is
+    // running again, or the first update after the resume would find the
+    // old failure and fail the whole download.
+    for (final chunk in chunks) {
+      if (chunk.status != TaskStatus.complete) {
+        chunk.status = TaskStatus.enqueued;
+      }
+    }
     parallelDownloadContentLength = chunks.fold(
       0,
       (previousValue, chunk) =>
@@ -182,6 +190,11 @@ Future<void> chunkStatusUpdate(
   SendPort sendPort,
 ) async {
   final chunkTask = update.task;
+  // Cinemakom (docs/DOWNLOADS.md §13.12): no retries for an answer a retry
+  // can't change (F1's rule, for chunks too: their retries are here).
+  if (update.status == TaskStatus.failed && retryCantChange(update.exception)) {
+    chunkTask.retriesRemaining = 0;
+  }
   // first check for fail -> retry
   if (update.status == TaskStatus.failed && chunkTask.retriesRemaining > 0) {
     chunkTask.decreaseRetriesRemaining();
@@ -194,8 +207,11 @@ Future<void> chunkStatusUpdate(
       ' retries remaining',
     );
     Future.delayed(waitTime, () async {
-      // after delay, resume or enqueue task again if it's still waiting
-      sendPort.send(('enqueueChild', chunkTask));
+      // Cinemakom (docs/DOWNLOADS.md §13.12): from its bytes, as a single
+      // download's retry does (before, the chunk was enqueued again and
+      // started its range over), and not once the download has stopped.
+      if (parallelTaskStatusUpdateCompleter.isCompleted) return;
+      sendPort.send(('retryChild', chunkTask));
     });
   } else {
     // no retry
@@ -217,7 +233,13 @@ Future<void> chunkStatusUpdate(
       case TaskStatus.failed:
         taskException = update.exception;
         responseBody = update.responseBody;
-        cancelAllChunkTasks(sendPort);
+        // Cinemakom (§13.12): the others pause and the parent keeps the
+        // chunk list as its resume data, so a Retry continues every chunk
+        // from its bytes (the failed one from its own resume data), as a
+        // single download does; before, every chunk was canceled and its
+        // bytes deleted.
+        pauseAllChunkTasks(sendPort);
+        sendPort.send(('resumeData', jsonEncode(chunks), -1, null));
         _completeParallelTask(
           TaskStatusUpdate(
             task,

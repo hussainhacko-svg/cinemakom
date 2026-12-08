@@ -803,6 +803,7 @@ class DownloadsRepository {
         canResume: _downloader.canResume,
         exclude: exclude,
         protectedTemp: protectedTemp,
+        tempFilesPerDownload: _downloader.tempFilesPerDownload,
       );
     } on Object catch (e) {
       _log('janitor error: $e');

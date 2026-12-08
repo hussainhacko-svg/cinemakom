@@ -88,7 +88,8 @@ void main() {
   late Directory dir;
   late DownloadsRepository repo;
   final store = MemoryDownloadStore();
-  final engine = BackgroundFileDownloader();
+  // --dart-define=CINEMAKOM_DOWNLOAD_RANGES=4 runs it in ranges (F4).
+  final engine = BackgroundFileDownloader(chunks: downloadRanges);
 
   setUpAll(() async {
     dir = Directory.systemTemp.createTempSync('cinemakom-verify');

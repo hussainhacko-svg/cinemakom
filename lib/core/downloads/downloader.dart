@@ -236,10 +236,15 @@ abstract interface class Downloader {
   /// (`com.bbflight.background_downloader*`), used by [DownloadsJanitor].
   Future<List<String>> tempDirs();
 
-  /// The partial file each task in [taskIds] can still continue from, by
-  /// task ID: the janitor never deletes them. Kept data of any other task is
+  /// The partial files each task in [taskIds] can still continue from, by
+  /// task ID (one, or a download in ranges' chunks'): the janitor never
+  /// deletes them. Kept data of any other task is
   /// forgotten.
-  Future<Map<String, String>> protectedTempFiles(Set<String> taskIds);
+  Future<Map<String, List<String>>> protectedTempFiles(Set<String> taskIds);
+
+  /// How many partial files one unfinished download may own: 1, or its
+  /// ranges (docs/DOWNLOADS.md §13.12).
+  int get tempFilesPerDownload;
 
   /// The absolute path of [spot].
   Future<String> pathOf(FileSpot spot);
