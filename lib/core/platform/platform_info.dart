@@ -7,6 +7,7 @@ const _platformChannel = MethodChannel(
 
 bool _isTv = false;
 bool _isAppleTv = false;
+bool _hasLiquidGlass = false;
 
 /// Test override for [isTv], mirroring [debugDefaultTargetPlatformOverride].
 @visibleForTesting
@@ -16,6 +17,10 @@ bool? debugIsTvOverride;
 @visibleForTesting
 bool? debugIsAppleTvOverride;
 
+/// Test override for [hasLiquidGlass], mirroring [debugIsTvOverride].
+@visibleForTesting
+bool? debugHasLiquidGlassOverride;
+
 /// Marks the process as running on Apple TV (tvOS), called once by
 /// `lib/main_tvos.dart`. Kept out of `lib/main.dart` so all other platforms
 /// stay unchanged.
@@ -24,8 +29,17 @@ void markAppleTv() {
 }
 
 /// Queries native platform flags once at startup (currently Android TV
-/// Leanback / television UI mode, docs/TV.md).
+/// Leanback / television UI mode, docs/TV.md, and iOS's Liquid Glass).
 Future<void> initPlatformInfo() async {
+  if (isIos) {
+    try {
+      _hasLiquidGlass =
+          (await _platformChannel.invokeMethod<bool>('hasLiquidGlass')) ??
+          false;
+    } on Object {
+      _hasLiquidGlass = false;
+    }
+  }
   if (!isAndroid) {
     _isTv = false;
     return;
@@ -76,6 +90,11 @@ bool get isAndroid =>
     defaultTargetPlatform == TargetPlatform.android && !kIsWeb;
 
 bool get isIos => defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb;
+
+/// Whether the system draws Liquid Glass (iOS 26 and later): the phone's tab
+/// bar is made of it there (DESIGN.md §5).
+bool get hasLiquidGlass =>
+    isIos && (debugHasLiquidGlassOverride ?? _hasLiquidGlass);
 
 /// True when running on Apple TV (tvOS).
 bool get isAppleTv => (debugIsAppleTvOverride ?? _isAppleTv) && !kIsWeb;

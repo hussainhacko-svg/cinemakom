@@ -8,9 +8,11 @@ import 'dart:io';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/shell/floating_tab_bar.dart';
+import 'package:cinemakom/app/shell/liquid_glass.dart';
 import 'package:cinemakom/app/shell/top_bar.dart';
 import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
+import 'package:cinemakom/core/platform/platform_info.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
@@ -18,6 +20,7 @@ import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/home/home_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -431,4 +434,39 @@ void main() {
     await _push(tester, '/home/title/4328');
     await _expectEndClear(tester, 'a series');
   });
+
+  for (final available in [true, false]) {
+    testWidgets(
+      'iPhone ${available ? 'with' : 'without'} Liquid Glass',
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      (tester) async {
+        debugHasLiquidGlassOverride = available;
+        addTearDown(() => debugHasLiquidGlassOverride = null);
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform_views,
+          (call) async => null,
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform_views,
+            null,
+          ),
+        );
+        await pumpApp(tester);
+
+        // Without the glass the capsule must be solid, never see-through.
+        expect(
+          find.byType(LiquidGlass),
+          available ? findsOneWidget : findsNothing,
+        );
+        final fill = tester.widget<Material>(_capsule).color!;
+        expect(fill.a, available ? 0 : 1);
+
+        // The glass takes no taps.
+        await tester.tap(findTab('Settings'));
+        await tester.pumpAndSettle();
+        expect(_iconColor(tester, 'Settings'), MarqueePalette.marquee.bulb);
+      },
+    );
+  }
 }

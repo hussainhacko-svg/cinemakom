@@ -17,5 +17,8 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppleHdrPlayerPlugin") {
       hdrPlayerPlugin = AppleHdrPlayerPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LiquidGlass") {
+      LiquidGlass.register(with: registrar)
+    }
   }
 }
