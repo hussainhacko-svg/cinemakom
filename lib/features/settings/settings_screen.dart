@@ -244,6 +244,15 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => context.go(AppRoutes.activityLog),
                 ),
                 SettingsRow(
+                  label: l10n.settingsFrameRate,
+                  value: settings.showFrameRate
+                      ? l10n.settingsFrameRateOn
+                      : l10n.settingsFrameRateOff,
+                  onTap: () => ref
+                      .read(settingsProvider.notifier)
+                      .setShowFrameRate(!settings.showFrameRate),
+                ),
+                SettingsRow(
                   label: l10n.settingsGithub,
                   onTap: () => _open(context, Uri.parse(projectUrl)),
                 ),

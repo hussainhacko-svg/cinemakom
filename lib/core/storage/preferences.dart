@@ -81,6 +81,7 @@ class AppSettings {
     this.screenRotation = ScreenRotation.auto,
     this.downloadFolder,
     this.downloadsInGallery = DownloadsInGallery.show,
+    this.showFrameRate = false,
   });
 
   final AppLanguage? language;
@@ -97,6 +98,10 @@ class AppSettings {
   /// 2026-12-08), so an update hides nothing.
   final DownloadsInGallery downloadsInGallery;
 
+  /// The frame rate, frame times and wheel events shown over every page
+  /// (`FrameRateHud`, docs/DESKTOP.md §8.11), to check how smooth it is.
+  final bool showFrameRate;
+
   /// The language the UI shows: English until one has been chosen.
   AppLanguage get effectiveLanguage => language ?? AppLanguage.english;
 
@@ -110,6 +115,7 @@ class AppSettings {
     ScreenRotation? screenRotation,
     String? downloadFolder,
     DownloadsInGallery? downloadsInGallery,
+    bool? showFrameRate,
   }) => AppSettings(
     language: language ?? this.language,
     defaultQuality: defaultQuality ?? this.defaultQuality,
@@ -118,6 +124,7 @@ class AppSettings {
     screenRotation: screenRotation ?? this.screenRotation,
     downloadFolder: downloadFolder ?? this.downloadFolder,
     downloadsInGallery: downloadsInGallery ?? this.downloadsInGallery,
+    showFrameRate: showFrameRate ?? this.showFrameRate,
   );
 
   @override
@@ -129,7 +136,8 @@ class AppSettings {
       other.subtitleSize == subtitleSize &&
       other.screenRotation == screenRotation &&
       other.downloadFolder == downloadFolder &&
-      other.downloadsInGallery == downloadsInGallery;
+      other.downloadsInGallery == downloadsInGallery &&
+      other.showFrameRate == showFrameRate;
 
   @override
   int get hashCode => Object.hash(
@@ -140,6 +148,7 @@ class AppSettings {
     screenRotation,
     downloadFolder,
     downloadsInGallery,
+    showFrameRate,
   );
 }
 
@@ -290,6 +299,9 @@ abstract final class PreferenceKeys {
   /// (`WindowPlacement`, docs/DESKTOP.md §5.6).
   static const window = 'window';
 
+  /// 1 shows the frame rate over every page ([AppSettings.showFrameRate]).
+  static const showFrameRate = 'showFrameRate';
+
   static const all = {
     language,
     defaultQuality,
@@ -301,6 +313,7 @@ abstract final class PreferenceKeys {
     downloadFolder,
     downloadsInGallery,
     window,
+    showFrameRate,
   };
 }
 
@@ -338,6 +351,7 @@ AppSettings readSettings(PreferenceStore store) {
           PreferenceKeys.downloadsInGallery,
         )] ??
         defaults.downloadsInGallery,
+    showFrameRate: store.getInt(PreferenceKeys.showFrameRate) == 1,
   );
 }
 
@@ -367,6 +381,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setLanguage(AppLanguage language) async {
     state = state.copyWith(language: language);
     await _store.setString(PreferenceKeys.language, language.code);
+  }
+
+  Future<void> setShowFrameRate(bool show) async {
+    state = state.copyWith(showFrameRate: show);
+    await _store.setInt(PreferenceKeys.showFrameRate, show ? 1 : 0);
   }
 
   Future<void> setDefaultQuality(PreferredQuality quality) async {

@@ -15,6 +15,7 @@ import 'l10n/app_localizations.dart';
 import 'router.dart';
 import 'shell/mouse_back.dart';
 import 'splash_screen.dart';
+import 'widgets/frame_rate_hud.dart';
 import 'widgets/smooth_wheel.dart';
 import 'theme/marquee_theme.dart';
 
@@ -55,6 +56,9 @@ class CinemakomApp extends ConsumerWidget {
     final language = ref.watch(
       settingsProvider.select((s) => s.effectiveLanguage),
     );
+    final showFrameRate = ref.watch(
+      settingsProvider.select((s) => s.showFrameRate),
+    );
     return _BrowseOrientation(
       child: MaterialApp.router(
         debugShowCheckedModeBanner: false,
@@ -70,8 +74,12 @@ class CinemakomApp extends ConsumerWidget {
             // The router's own Back, as Android's: a dialog first, then the
             // tab's page. Not the binding's, which quits at the first page.
             onBack: () => ref.read(routerProvider).routerDelegate.popRoute(),
-            // Every page and dialog: the mouse wheel glides.
-            child: SmoothWheel(child: child!),
+            // Every page and dialog: the mouse wheel glides. Over them,
+            // the frame rate when Settings asks for it.
+            child: FrameRateHud(
+              show: showFrameRate,
+              child: SmoothWheel(child: child!),
+            ),
           ),
         ),
       ),
