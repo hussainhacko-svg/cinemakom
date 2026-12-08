@@ -14,7 +14,7 @@ import 'section_header.dart';
 
 /// Poster width in horizontal rows.
 double rowPosterWidth(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= Breakpoints.rail ? 140 : 112;
+    MediaQuery.sizeOf(context).width >= Breakpoints.wide ? 140 : 112;
 
 /// A titled horizontal row of posters (DESIGN.md §5).
 ///
@@ -50,7 +50,10 @@ class MediaRow extends StatelessWidget {
     }
     final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
     final width = rowPosterWidth(context);
-    final height = PosterCard.heightFor(width);
+    final height = PosterCard.heightFor(
+      width,
+      MediaQuery.textScalerOf(context),
+    );
     final Widget body;
     if (items.isEmpty && error != null) {
       body = SizedBox(

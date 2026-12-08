@@ -70,12 +70,31 @@ class ControlsOverlay extends StatelessWidget {
   /// Below this width the chips fold into one "⋯" chip (PLAYER.md §8).
   static const narrowWidth = 480.0;
 
+  /// The bottom bar's buttons are this tall at least, with
+  /// [MarqueeSpace.s] under them (inside the safe area).
+  static const bottomBarHeight = 44.0;
+
+  /// The controls' side margins for a screen [width].
+  static double gutterFor(double width) =>
+      width >= 600 ? MarqueeSpace.xxxl : MarqueeSpace.l;
+
+  /// The room a note or the "Resuming from" pill needs at the bottom to
+  /// sit above the seek bar and its clocks, which grow with the text size.
+  static double noteClearance(BuildContext context) =>
+      MarqueeSpace.s + _line(context) + MarqueeSpace.m;
+
+  /// A row of 44 dp buttons, or a line of label text if that's taller.
+  static double _line(BuildContext context) {
+    final text = MediaQuery.textScalerOf(context).scale(14) * 1.2;
+    return text > bottomBarHeight ? text : bottomBarHeight;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final text = MarqueeText.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final gutter = width >= 600 ? MarqueeSpace.xxxl : MarqueeSpace.l;
+    final gutter = gutterFor(width);
     final item = state.details?.item ?? state.request.item;
     final episode = state.episode;
     final subtitleLine = episode == null
@@ -287,7 +306,10 @@ class ControlsOverlay extends StatelessWidget {
             children: [
               topBar,
               Expanded(child: Center(child: centre)),
-              bottomBar,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: bottomBarHeight),
+                child: bottomBar,
+              ),
             ],
           ),
         ),

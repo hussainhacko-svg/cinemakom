@@ -20,6 +20,16 @@ apply_standard_settings(${BINARY_NAME})
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
 # Add dependency libraries. Add any application-specific dependencies here.
+# libgcc_s before the engine: Flutter 3.50's libflutter_linux_gtk.so exports
+# LLVM libunwind's _Unwind_* (flutter#196402), and whichever library comes
+# first in NEEDED answers every library's _Unwind_* calls. With the engine
+# first, libmpv's LuaJIT mixes the two unwinders and crashes the app when
+# one of mpv's Lua scripts raises an error (at a seek, a quality change),
+# and a C++ plugin can't catch its own exceptions. Remove once a stable
+# Flutter has flutter#196451 (`nm -D --defined-only` on the engine shows
+# no _Unwind_).
+target_link_libraries(${BINARY_NAME} PRIVATE
+  "-Wl,--push-state,--no-as-needed" gcc_s "-Wl,--pop-state")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 

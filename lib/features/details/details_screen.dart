@@ -30,6 +30,7 @@ import 'play_target.dart';
 import 'title_menu.dart';
 import 'widgets/credits_row.dart';
 import 'widgets/episode_list.dart';
+import '../../app/widgets/page_end.dart';
 
 /// From this content width the details header puts the text beside a large
 /// poster (the desktop two-column layout).
@@ -79,20 +80,28 @@ class DetailsScreen extends ConsumerWidget {
     if (item == null) {
       if (details.hasError) {
         return page(
-          ErrorView(
-            error: details.error!,
-            onRetry: () => ref.invalidate(detailsProvider(id)),
+          AboveBottomBar(
+            child: ErrorView(
+              error: details.error!,
+              onRetry: () => ref.invalidate(detailsProvider(id)),
+            ),
           ),
         );
       }
       if (details.isLoading) {
-        return page(Center(child: BulbLoader(semanticLabel: l10n.loading)));
+        return page(
+          AboveBottomBar(
+            child: Center(child: BulbLoader(semanticLabel: l10n.loading)),
+          ),
+        );
       }
       return page(
-        Center(
-          child: Text(
-            l10n.titleUnavailable,
-            style: MarqueeText.of(context).body,
+        AboveBottomBar(
+          child: Center(
+            child: Text(
+              l10n.titleUnavailable,
+              style: MarqueeText.of(context).body,
+            ),
           ),
         ),
       );
@@ -101,7 +110,7 @@ class DetailsScreen extends ConsumerWidget {
     if (item.isSeries) ref.watch(seenEpisodesProvider(item.seriesId));
     return page(
       ListView(
-        padding: const EdgeInsetsDirectional.only(bottom: MarqueeSpace.huge),
+        padding: EdgeInsetsDirectional.only(bottom: pageEndSpace(context)),
         children: [
           _Header(item: item, details: record, gutter: gutter),
           if (record == null && details.hasError)

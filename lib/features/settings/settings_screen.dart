@@ -18,17 +18,20 @@ import '../../core/platform/platform_info.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/repositories/downloads_repository.dart'
     show defaultDesktopFolder;
+import 'gallery_flow.dart';
 import 'report_flow.dart';
 import 'settings_labels.dart';
 import 'widgets/settings_group.dart';
+import '../../app/widgets/page_end.dart';
 
 /// Settings: language, screen rotation (phones and tablets), default
-/// quality, subtitles and subtitle size, help (DESIGN.md §8).
+/// quality, subtitles and subtitle size, downloads (the folder on desktop,
+/// the gallery on Android phones and tablets), help (DESIGN.md §8).
 /// Changes apply at once and are saved.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  /// How wide the groups get on a wide window, at the start edge
+  /// How wide the groups get on a wide window, centred with the title
   /// (DESIGN.md §8): rows stay short enough to read across.
   static const maxWidth = 640.0;
 
@@ -77,6 +80,10 @@ class SettingsScreen extends ConsumerWidget {
     final rotations = [
       for (final r in ScreenRotation.values) Choice(r, rotationLabel(l10n, r)),
     ];
+    final galleryChoices = [
+      for (final g in DownloadsInGallery.values)
+        Choice(g, galleryLabel(l10n, g)),
+    ];
     final sizes = [
       for (final s in SubtitleSize.values)
         Choice(s, subtitleSizeLabel(l10n, s)),
@@ -87,14 +94,16 @@ class SettingsScreen extends ConsumerWidget {
 
     return TabPage(
       title: l10n.navSettings,
+      centeredWidth: SettingsScreen.maxWidth,
       // The scroll view stays full width, so the wheel works beside it.
       child: ReadingWidth(
         gutter: gutter,
         max: SettingsScreen.maxWidth,
+        centered: true,
         builder: (context, insets) => ListView(
           padding: insets.copyWith(
             top: MarqueeSpace.s,
-            bottom: MarqueeSpace.huge,
+            bottom: pageEndSpace(context),
           ),
           children: [
             SettingsGroup(
@@ -203,6 +212,38 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ),
             ],
+            // Android phones and tablets: downloads go to Movies/Cinemakom,
+            // which the gallery lists (docs/DOWNLOADS.md §5.6a).
+            if (isAndroid && isTouchMobile) ...[
+              const SizedBox(height: MarqueeSpace.xxl),
+              SettingsGroup(
+                title: l10n.settingsDownloads,
+                rows: [
+                  SettingsRow(
+                    label: l10n.settingsDownloadsInGallery,
+                    value: galleryLabel(l10n, settings.downloadsInGallery),
+                    onTap: () => pick(
+                      l10n.settingsDownloadsInGallery,
+                      galleryChoices,
+                      settings.downloadsInGallery,
+                      (value) => changeDownloadsInGallery(context, ref, value),
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  top: MarqueeSpace.s,
+                  start: MarqueeSpace.xs,
+                ),
+                child: Text(
+                  l10n.settingsDownloadsInGalleryNote(
+                    context.isolate(downloadFolderLabel),
+                  ),
+                  style: text.caption,
+                ),
+              ),
+            ],
             const SizedBox(height: MarqueeSpace.xxl),
             SettingsGroup(
               title: l10n.settingsHelp,
@@ -214,6 +255,15 @@ class SettingsScreen extends ConsumerWidget {
                 SettingsRow(
                   label: l10n.settingsActivityLog,
                   onTap: () => context.go(AppRoutes.activityLog),
+                ),
+                SettingsRow(
+                  label: l10n.settingsFrameRate,
+                  value: settings.showFrameRate
+                      ? l10n.settingsFrameRateOn
+                      : l10n.settingsFrameRateOff,
+                  onTap: () => ref
+                      .read(settingsProvider.notifier)
+                      .setShowFrameRate(!settings.showFrameRate),
                 ),
                 SettingsRow(
                   label: l10n.settingsGithub,

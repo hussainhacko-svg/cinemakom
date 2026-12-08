@@ -1,6 +1,6 @@
 # Cinemakom (Flutter): Build Plan
 
-**Goal:** rebuild the Cinematy Android app (Kotlin/Jetpack Compose, `../cinematy`) as one Flutter codebase for **Android, iOS, Linux and Windows**. The app is a frontend for the Cinemana API (see [`API.md`](API.md)). There is no backend work.
+**Goal:** rebuild the Cinematy Android app (Kotlin/Jetpack Compose, `../cinematy`) as one Flutter codebase for **Android (and Android TV), iOS, macOS, Apple TV, Linux and Windows**. On Linux only Wayland is supported (owner's decision, 2026-12-06: X11 isn't checked or fixed). Apple platforms (iOS, iPadOS, macOS, tvOS) were dropped from `main` on 2026-11-22 (owner's decision) and live on the `apple` branch. The app is a frontend for the Cinemana API (see [`API.md`](API.md)). There is no backend work.
 
 **Scope**
 - Match every feature of the Kotlin app.
@@ -13,7 +13,7 @@
 
 | Item | Notes |
 |---|---|
-| Flutter SDK | ✅ The project is pinned to **Flutter 3.47.9** (Dart 3.13) in `.fvmrc`, so use `fvm flutter …`. The global `stable` (3.50.0) has an NVIDIA Linux rendering bug (see AGENTS.md → Commands) |
+| Flutter SDK | ✅ The project is pinned to **Flutter 3.50.2** (Dart 3.14.2) in `.fvmrc`, so use `fvm flutter …`. 3.47.9 until 2026-12-02 (an NVIDIA Linux rendering bug in 3.50.0), 3.50.1 until 2026-12-06; Linux needs the runner's unwinder workaround (see AGENTS.md → Commands). The phone and the TV were re-checked on 3.50.2 (2026-12-07/08: every perf, player, download and memory test, the TV's 4K cadence, a release smoke test; PLAYER.md §13) |
 | Java | ✅ OpenJDK 17 at `/usr/bin/java` (needed by the Android Gradle build) |
 | Android | ✅ SDK at `~/Android/Sdk` (with cmdline-tools), emulator `Medium_Phone_API_37.0`. `flutter doctor` is green. The new Android CLI no longer needs a license step |
 | Linux | ✅ `clang cmake ninja-build pkg-config gtk3` and **`mpv`/libmpv** (needed by media_kit). On Arch: `sudo pacman -S mpv` |
@@ -64,7 +64,7 @@ lib/
     navigation.dart             # openTitle / openGenre / openList: push a page inside the current tab
     catalog_providers.dart      # apiLanguageProvider, genresProvider, categoryLanguagesProvider
     splash_screen.dart          # mark + BulbLoader, retry when startup fails
-    shell/app_shell.dart        # bottom bar / rail / extended rail by width (Breakpoints)
+    shell/app_shell.dart        # the floating tab bar (phones) or the top bar (desktop, tablets) (nav_layout.dart)
     widgets/                    # shared UI: TabPage, SubPageHeader/BackPill, MediaImage, PosterCard, MediaRow/SourceRow,
                                 # PagedGridSlivers, ErrorView, SectionHeader, Segmented/FilterPill, BulbLoader,
                                 # showChoicePicker, media_text.dart (titles, metadata, durations, episode labels)
@@ -141,7 +141,7 @@ Key rules:
 Product rules (AGENTS.md): **zero censorship** (always the unrestricted level, no parental features) and **no ratings of any kind** (no scores, no likes, no "Top rated", no rating filters). Every feature below is backed by an endpoint verified in `docs/API.md`.
 
 ### 4.1 Core
-- [x] **App shell:** five tabs: **Home, Search, Library, Downloads, Settings**. Bottom `NavigationBar` below 600 dp width, `NavigationRail` at 600 dp and up, extended rail with the logo at 1200 dp and up. The active tab has a pill indicator (`docs/DESIGN.md` §5).
+- [x] **App shell:** five tabs: **Home, Search, Library, Downloads, Settings**. Phones (under 600 dp on the short side, upright or sideways) have the floating tab bar; desktop windows and tablets from 600 dp the top bar, with Search as a field in it, always on screen (both 2026-12-08, DESIGN.md §5; before, a bottom `NavigationBar` and a `NavigationRail`). The active tab has a pill indicator.
   - *Decision (2026-11-19):* Search gets its own tab, and Continue watching and Favorites share the Library tab. This replaces the earlier Continue and Favorites tabs; Continue watching also stays a Home row.
 - [x] **Home:** hero carousel from `banner` (wide covers), curated video groups, Featured, Latest movies, Latest series, Most watched (`views_desc`), New releases by year (`r_desc`), Recently added (`desc`), and genre rows. Load the above-the-fold sections first and the rest after.
 - [x] **Genre detail:** infinitely scrolling grid (30 per page, offset paging that stops on a short page) with sort, kind (movies or series) and audio-language chips. Use `fallbackGenres` when the genre lists fail to load.
@@ -157,7 +157,7 @@ Product rules (AGENTS.md): **zero censorship** (always the unrestricted level, n
   - *Decision (2026-11-19):* Details is a page, not a bottom sheet, so related titles and actor pages can stack and the back gesture steps through them.
   - Episodes show as "Episode N" from `Episode.numbering`: "Episodes 7 & 8" for double episodes, a "Final" badge for finales. Never use episode titles. Use the season image.
   - *Decision (2026-11-19):* **long seasons** (One Piece is one season of 1,179 episodes) are split into blocks of 50 (`episodeBlockSize`) picked with range chips, so cast and "More like this" stay in reach. The list opens on the block of the episode playing or watched last. The number column fits the widest number in the block, so 3- and 4-digit numbers stay on one line. The player's episode panel shares the list. DESIGN.md §5.
-- [x] **Player** (full plan: [`PLAYER.md`](PLAYER.md)). *Done 2026-11-19 (M0–M9, PLAYER.md §15), on Android and Linux; Windows still to run:*
+- [x] **Player** (full plan: [`PLAYER.md`](PLAYER.md)). *Done 2026-11-19 (M0–M9, PLAYER.md §15), on Android and Linux; Windows' keys, mouse, full screen and playback checked 2026-12-02 (PLAYER.md §9.2):*
   - quality selection (default from settings, closest match).
     - *Decision (2026-11-19):* **2160p is treated like any other quality**, so "highest" picks 4K when a title has it, even on mobile data. Show the quality in the player so users know (4K is about 10 GB per hour): it is an always-visible chip in the player's top bar.
   - subtitles (Arabic, English or off, default from settings; one plain track per language, SRT preferred)
@@ -211,7 +211,7 @@ Product rules (AGENTS.md): **zero censorship** (always the unrestricted level, n
 
 ## 5. Phases
 
-> **Status (2026-11-19):** Phases 0 and 1 are done, including the second API deep dive (`docs/API.md` is complete, and the product decisions it raised are recorded in §4). The design system, logo, app icons and the screen designs are done too (`docs/DESIGN.md` §8 and the design canvas). Phases 2 (app shell) and 3 (browsing) are done. **Phase 4 (player) is done** (M0–M9, PLAYER.md §15; Windows not run yet). **Phases 5 (library) and 6 (downloads) are built, to check on the phone.** The project runs on Flutter 3.47.9 through fvm (see AGENTS.md → Commands).
+> **Status (2026-11-19):** Phases 0 and 1 are done, including the second API deep dive (`docs/API.md` is complete, and the product decisions it raised are recorded in §4). The design system, logo, app icons and the screen designs are done too (`docs/DESIGN.md` §8 and the design canvas). Phases 2 (app shell) and 3 (browsing) are done. **Phase 4 (player) is done** (M0–M9, PLAYER.md §15; Windows checked 2026-12-02). **Phases 5 (library) and 6 (downloads) are built, to check on the phone.** The project runs on Flutter 3.47.9 through fvm (see AGENTS.md → Commands).
 
 Each phase ends with something that runs. **Every phase is tested on Android and Linux.** Windows is tested from Phase 4 on, iOS from Phase 6 on.
 
@@ -243,7 +243,7 @@ Each phase ends with something that runs. **Every phase is tested on Android and
 - [x] In-app splash: the mark with the marquee-bulb loader (`BulbLoader`, `docs/DESIGN.md` §4), shown while `appStartupProvider` loads, with a retry if startup fails.
 - [x] First-launch language picker (English or Arabic), shown once before Home and saved to preferences. It starts on the device language and previews the pick live.
 - [x] Preferences (`lib/core/storage/preferences.dart`: `settingsProvider` on shared_preferences) and the Settings screen. The Questions and answers row comes in Phase 7, the app version in Phase 8.
-- [x] Responsive navigation: bar below 600 dp, rail from 600, extended rail with the logo from 1200.
+- [x] Responsive navigation: the floating tab bar on phones, the top bar from 600 dp (2026-12-08; it replaced the bottom bar and the rails).
 - [x] **Done when:** a fresh install asks for the language, you can switch tabs, change the language live, and settings survive a restart. Checked by the widget tests, `integration_test/screenshots_test.dart` on Linux and the Android emulator, and a real force-stop and relaunch on the emulator.
 
 ### Phase 3: Browsing ✅ *(done 2026-11-19)*
@@ -260,7 +260,8 @@ Each phase ends with something that runs. **Every phase is tested on Android and
   - **Android plays with ExoPlayer** (`video_player`, texture view), not media_kit: mpv stuttered on 4K there. Desktop and iOS keep media_kit. Android has no styled (ASS) subtitles (PLAYER.md §2, decision 7).
 - **M5 done (2026-11-19, checked on the owner's phone):** Next episode autoplay, the Up next card and countdown, "Still watching?", the Episodes panel.
 - **M6 done (2026-11-19, checked on the owner's phone and Linux):** Skip intro and seek-bar previews.
-- **M7 done (2026-11-19, checked on the owner's phone):** gestures, the controls lock, audio interruptions (immersive mode, wakelock and orientation were already in). M8 done on Linux (2026-11-19, checked by the owner): desktop keys, mouse, cursor hiding, full screen, saved volume, focus rings; Windows not run yet. **M9 done (2026-11-19):** 4K frame times and memory on the phone, the Arabic pass, every error state, the end-to-end test (PLAYER.md §15).
+- **M7 done (2026-11-19, checked on the owner's phone):** gestures, the controls lock, audio interruptions (immersive mode, wakelock and orientation were already in). M8 done on Linux (2026-11-19, checked by the owner): desktop keys, mouse, cursor hiding, full screen, saved volume, focus rings; Windows checked 2026-12-02 (PLAYER.md §9.2). **M9 done (2026-11-19):** 4K frame times and memory on the phone, the Arabic pass, every error state, the end-to-end test (PLAYER.md §15).
+- *Linux, 2026-12-02:* on Flutter 3.50 the video fell back to software rendering (fixed, PLAYER.md §13). The hitch a 60 Hz screen still shows every few seconds (Flutter presents on its own timer) has its own plan, [`PLAYER_PERF.md`](PLAYER_PERF.md): the video in its own Wayland subsurface, prototyped (V1), frame scheduling next (V2).
 - *Linux, 2026-11-27:* the UI over a playing video runs at 60 fps (it was ~25): mpv's render waits for each frame's time only while the video is alone on screen. media_kit_video is now our copy in `third_party/` for that (PLAYER.md §14, `third_party/README.md`). The clock no longer shows 0:00 while a stream that starts later on opens (PLAYER.md §13). The memory work is in [`MEMORY.md`](MEMORY.md).
 - *Decisions (2026-11-19):*
   - The drift `watch_history` table is built in this phase, so resume works now. Phase 5 adds the Library UI.
@@ -277,6 +278,8 @@ Each phase ends with something that runs. **Every phase is tested on Android and
 
 ### Phase 6: Downloads *(built 2026-11-19, to check on the phone)*
 > **2026-11-21:** downloads fail on the phone (stuck "Paused", false "no connection", Retry can't continue, 11.5 GB of stray partial files). The fix is planned in [`DOWNLOADS.md`](DOWNLOADS.md) (milestones D0–D7), which replaces the phone check below.
+>
+> **2026-12-08:** the downloads deep dive (API.md §3, *Downloading video files*) found what the CDN allows: ranges, `If-Match`, a checksum for every file (proven on 100 whole files), other nodes on a `503`. Phase 2 of downloads, faster (4 ranges) and verified, is planned in [`DOWNLOADS.md`](DOWNLOADS.md) §13 (milestones F0–F6), not started.
 
 - background_downloader for video plus subtitle, with the headers.
 - Progress, speed, pause/resume/cancel, notifications on mobile.
@@ -328,7 +331,7 @@ Each phase ends with something that runs. **Every phase is tested on Android and
 - **Unit:** every parser against real fixtures, plus repositories with a mocked Dio. This matters most, because the JSON is where things break.
 - **Widget:** the cards, the home rows (loading, error and data states), the settings toggles, RTL layout.
 - **Integration:** use `integration_test` to run launch → search → open details → play for 5 seconds. Run it on an Android emulator and a Linux desktop.
-- **Manual check before each release:** go through every §4 checkbox on Android, Linux and Windows, and iOS when available.
+- **Manual check before each release:** go through every §4 checkbox on Android (phone and TV), Linux and Windows, and iOS when available. On a phone, `tool/android_smoke.py` with the release APK first (AGENTS.md → Commands).
 
 ---
 
@@ -338,3 +341,4 @@ Each phase ends with something that runs. **Every phase is tested on Android and
 3. ~~Details layout~~ ✅ A full page on every platform, two columns on desktop (§4.1 Details). *Changed 2026-11-19 from "a sheet on mobile" during the screen design.*
 4. ~~Download folder on desktop~~ ✅ The user picks it, defaulting to `~/Videos/Cinemakom` (Phase 6). It can be changed in Settings.
 5. Add Shabakaty sign-in later (unlocks server-side history, likes, comments)? Out of scope for v1.
+6. **Android Auto Backup** (asked 2026-12-07, not yet decided): `allowBackup` is on by default, so a reinstall restores the library and settings a few seconds after install (it brought the owner's history back after every test install), but also the download records, whose video files are gone. Keep it as it is, keep the library and settings but leave the download records out (data-extraction rules), or turn it off.

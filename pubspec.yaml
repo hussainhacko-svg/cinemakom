@@ -19,7 +19,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 2.0.0+2
 
 environment:
-  sdk: ^3.13.0
+  sdk: ^3.14.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -44,6 +44,8 @@ dependencies:
   shared_preferences: ^2.5.6
   cached_network_image: ^4.0.7
   sqflite_common_ffi: ^2.4.7
+  # Windows memory counters (lib/core/diagnostics/memory.dart).
+  ffi: ^2.2.0
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
@@ -52,10 +54,10 @@ dependencies:
   screen_brightness: ^2.1.11
   volume_controller: ^3.7.1
   wakelock_plus: ^1.8.2
-  window_manager: ^0.6.0
+  window_manager: ^0.7.2
   # window_manager's own core: its DisplayManager (the window's displays,
   # docs/DESKTOP.md §5.6), which window_manager doesn't export.
-  nativeapi: ^0.5.10
+  nativeapi: ^0.6.3
   flutter_localizations:
     sdk: flutter
   cupertino_ui: ^1.1.7
@@ -168,7 +170,10 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
-# media_kit_video with Cinemakom's Linux render change (third_party/README.md).
+# media_kit_video with Cinemakom's Linux render change, background_downloader
+# with its Android resume fix (third_party/README.md).
 dependency_overrides:
+  background_downloader:
+    path: third_party/background_downloader
   media_kit_video:
     path: third_party/media_kit_video

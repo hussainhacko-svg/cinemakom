@@ -37,6 +37,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - run: tool/test_native.sh
 
   windows:
     # The app ships for Windows, but nothing else runs its tests there:

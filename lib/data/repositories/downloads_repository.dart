@@ -83,6 +83,19 @@ class LocalPlayback {
   final List<SubtitleTrack> subtitles;
 }
 
+/// What came of hiding or showing the download folder in the gallery
+/// (docs/DOWNLOADS.md §5.6a).
+enum GalleryChange {
+  done,
+
+  /// The user closed Android's folder screen without allowing the folder.
+  cancelled,
+
+  /// The user allowed another folder than the download folder.
+  wrongFolder,
+  failed,
+}
+
 /// Downloads (PLAN.md Phase 6, docs/DOWNLOADS.md): the video with its plain
 /// Arabic and English subtitles (and the styled one where the player can draw
 /// it), saved progress, state rules, pause, resume, delete, and offline
@@ -100,6 +113,8 @@ class DownloadsRepository {
     ConnectivityMonitor? connectivity,
     DownloadsJanitor? janitor,
     this.styledSubtitles = true,
+    this._hideFromGallery = false,
+    this._noMedia = const NoMediaFolder(),
     DateTime Function()? clock,
     Duration Function()? elapsed,
     this.progressSaveInterval = const Duration(seconds: 2),
@@ -128,6 +143,14 @@ class DownloadsRepository {
   final ApiClient _api;
   final Future<DownloadRoot> Function() _root;
   final DateTime Function() _clock;
+
+  /// Settings → Downloads → Gallery and video apps on Android phones and
+  /// tablets (docs/DOWNLOADS.md §5.6a).
+  bool _hideFromGallery;
+  final NoMediaFolder _noMedia;
+
+  /// One `.nomedia` change at a time, in the order they were asked for.
+  Future<GalleryChange> _galleryChain = Future.value(GalleryChange.done);
 
   /// A monotonic clock for the short in-memory windows ([userPauseGrace],
   /// [internalCancelWindow]); [_clock] dates the rows.
@@ -258,6 +281,72 @@ class DownloadsRepository {
 
   void _log(String message) => logEvent('downloads', message);
 
+  /// Whether hiding the download folder needs Android's folder screen
+  /// first (Android 11 and later, until the user has allowed the folder).
+  Future<bool> galleryNeedsAccess() async {
+    try {
+      final root = await _root();
+      if (root.baseDirectory != 'root') return false;
+      return await _noMedia.access(root.directory) == 'needed';
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Hides the download folder from the gallery, video apps and media
+  /// pickers ([hide]), or shows it again (docs/DOWNLOADS.md §5.6a). The
+  /// files stay where they are. With [ask], Android's folder screen opens
+  /// when the app needs the user's grant. The setting the repository keeps
+  /// changes only when this is [GalleryChange.done].
+  Future<GalleryChange> setHideFromGallery(
+    bool hide, {
+    bool ask = false,
+  }) async {
+    final change = await _applyGallery(hide, ask: ask, logAlways: true);
+    if (change == GalleryChange.done) _hideFromGallery = hide;
+    return change;
+  }
+
+  /// Hidden is checked again, without asking, at each start and before
+  /// each finished file is indexed: a folder the user deleted comes back
+  /// without its `.nomedia`. Shown is only applied when the user changes
+  /// the setting, so the app never removes a `.nomedia` the user put there.
+  Future<void> _keepHidden() async {
+    if (_hideFromGallery) await _applyGallery(true);
+  }
+
+  /// One change at a time, in the order asked.
+  Future<GalleryChange> _applyGallery(
+    bool hide, {
+    bool ask = false,
+    bool logAlways = false,
+  }) {
+    final next = _galleryChain.then((_) async {
+      final what = hide ? 'hide' : 'show';
+      try {
+        final root = await _root();
+        if (root.baseDirectory != 'root') return GalleryChange.done;
+        final answer = await _noMedia.set(
+          root.directory,
+          hidden: hide,
+          ask: ask,
+        );
+        if (logAlways || answer != 'same') _log('gallery $what: $answer');
+        return switch (answer) {
+          null || 'same' || 'changed' => GalleryChange.done,
+          'cancelled' => GalleryChange.cancelled,
+          'wrong-folder' => GalleryChange.wrongFolder,
+          _ => GalleryChange.failed,
+        };
+      } on Object catch (e) {
+        _log('gallery $what failed: ${e.runtimeType}');
+        return GalleryChange.failed;
+      }
+    });
+    _galleryChain = next;
+    return next;
+  }
+
   void dispose() {
     _disposed = true;
     _eventsSub?.cancel();
@@ -321,6 +410,10 @@ class DownloadsRepository {
 
   /// The absolute path where [d]'s video file lives (or will live).
   Future<String> filePath(Download d) => _downloader.pathOf(_spot(d));
+
+  /// Hands [d]'s finished file to another app (Android's "Open with").
+  Future<bool> openWith(Download d) async =>
+      _downloader.openWith(await filePath(d));
 
   /// The running downloads' progress, by video ID.
   Stream<Map<String, DownloadProgress>> watchProgress() {
@@ -483,6 +576,7 @@ class DownloadsRepository {
       final partial = await platformPartialDir(root);
       await _downloader.start(partialDir: partial);
       await _downloader.setNotices(notices);
+      await _keepHidden();
       // Migrate Phase 6 downloads from app-private Downloads into public
       // Movies/Cinemakom on Android (docs/DOWNLOADS.md §5.6): finished ones
       // move, unfinished ones start over in the new folder.
@@ -2031,6 +2125,7 @@ class DownloadsRepository {
     } on FileSystemException {
       size = d.totalBytes;
     }
+    await _keepHidden();
     await scanMediaFile(videoPath);
     final now = _clock();
     _log('${d.videoId} ${d.status.name} -> complete bytes=${size ?? "?"}');
@@ -2180,6 +2275,12 @@ final downloadRootProvider = Provider<Future<DownloadRoot> Function()>(
       () => platformDownloadRoot(ref.read(settingsProvider).downloadFolder),
 );
 
+/// The download folder's `.nomedia` (docs/DOWNLOADS.md §5.6a). Tests stand
+/// in for the platform channel.
+final noMediaFolderProvider = Provider<NoMediaFolder>(
+  (ref) => const NoMediaFolder(),
+);
+
 final downloaderProvider = Provider<Downloader>(
   (ref) => BackgroundFileDownloader(),
 );
@@ -2196,6 +2297,10 @@ final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
     root: ref.watch(downloadRootProvider),
     connectivity: ref.watch(connectivityMonitorProvider),
     styledSubtitles: !isAndroid,
+    hideFromGallery:
+        ref.read(settingsProvider).downloadsInGallery ==
+        DownloadsInGallery.hide,
+    noMedia: ref.watch(noMediaFolderProvider),
   );
   ref.onDispose(repo.dispose);
   return repo;

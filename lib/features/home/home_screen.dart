@@ -17,6 +17,7 @@ import 'home_providers.dart';
 import 'widgets/home_hero.dart';
 import 'widgets/new_episodes_row.dart';
 import 'widgets/continue_row.dart';
+import '../../app/widgets/page_end.dart';
 
 /// How many genres get a row of their own at the end of Home.
 const _genreRows = 12;
@@ -35,7 +36,7 @@ class HomeScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
     final gutter = MarqueeSpace.gutter(width);
-    final withBar = navLayoutFor(width) == NavLayout.bar;
+    final withBar = navLayoutOf(context) == NavLayout.floating;
     final groups = ref.watch(videoGroupsProvider);
     final genres = ref.watch(genresProvider).value ?? const <Category>[];
 
@@ -92,21 +93,23 @@ class HomeScreen extends ConsumerWidget {
           },
           child: CustomScrollView(
             slivers: [
+              // The phone shows the logo over the page; the top bar has it,
+              // and the hero starts 24 dp under the bar.
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    gutter,
-                    MarqueeSpace.xl,
-                    gutter,
-                    MarqueeSpace.l,
-                  ),
-                  child: withBar
-                      ? const Align(
+                child: withBar
+                    ? Padding(
+                        padding: EdgeInsetsDirectional.fromSTEB(
+                          gutter,
+                          MarqueeSpace.xl,
+                          gutter,
+                          MarqueeSpace.l,
+                        ),
+                        child: const Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: CinemakomLogo(markSize: 36),
-                        )
-                      : const SizedBox.shrink(),
-                ),
+                        ),
+                      )
+                    : const SizedBox(height: MarqueeSpace.xxl),
               ),
               SliverToBoxAdapter(child: HomeHero(gutter: gutter)),
               const SliverToBoxAdapter(child: ContinueRow()),
@@ -115,9 +118,7 @@ class HomeScreen extends ConsumerWidget {
                 itemCount: rows.length,
                 itemBuilder: (_, i) => rows[i],
               ),
-              const SliverToBoxAdapter(
-                child: SizedBox(height: MarqueeSpace.huge),
-              ),
+              const SliverPageEnd(),
             ],
           ),
         ),

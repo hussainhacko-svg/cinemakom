@@ -92,7 +92,8 @@ void main() {
       () => c.position.value > const Duration(minutes: 10, seconds: 2),
     );
     expect(c.state.phase, PlayerPhase.ready);
-    expect(c.state.quality!.height, 1080);
+    // The settings' default quality, 4K since #7 (`PreferredQuality.p2160`).
+    expect(c.state.quality!.height, 2160);
     expect(c.state.playing, isTrue);
 
     final at = c.position.value;

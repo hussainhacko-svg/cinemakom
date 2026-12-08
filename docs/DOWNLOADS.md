@@ -1,6 +1,6 @@
 # Downloads: the reliability plan
 
-> **Status (2026-11-22):** D0 findings confirmed; D1–D6 merged (PR #4); its review list (`docs/DOWNLOADS_TODO.md`) fixed except the TV Details item (13, a design question). Awaiting on-device phone verification (D1 30-min check, D5 on the phone, D6 notification check, D7 release checklist). **Read it before touching `lib/core/downloads`, `downloads_repository.dart`, `download_store.dart` or the Downloads screens.**
+> **Status (2026-11-22):** D0 findings confirmed; D1–D6 merged (PR #4); its review list (`docs/DOWNLOADS_TODO.md`) fixed except the TV Details item (13, a design question). Awaiting on-device phone verification (D1 30-min check, D5 on the phone, D6 notification check, D7 release checklist). **Phase 2 (2026-12-08, §13): faster and verified downloads. F0 done (§13.6): A confirmed for the split (§13.3). F1 is next.** **Read it before touching `lib/core/downloads`, `downloads_repository.dart`, `download_store.dart` or the Downloads screens.**
 
 The goal: **a download the user starts always finishes**, whether the app is open, in the background or killed, and whatever happens to the network. When it can't finish, the app says why, shows how much is saved, and continues from there. The app never leaves stray files behind, and the finished video is the user's: they can see it in their file manager and do what they like with it.
 
@@ -24,7 +24,13 @@ The goal: **a download the user starts always finishes**, whether the app is ope
 | 5 | **The app cleans up after the engine**: stray temp files, half-written videos, empty folders. | The library's docs require it with `useCacheDir: never` (§3.3). |
 | 6 | **Retry continues from the partial file** whenever one exists, and only starts over when the server or the file makes that impossible. The UI says when it starts over. | Problem 3. |
 | 7 | **The state shown is the engine's real state**, checked again whenever the app returns to the foreground. | Problem 1. |
-| 8 | Unchanged from Phase 6: at most 2 at once, any network (no Wi-Fi-only setting), quality asked each time, subtitles saved beside the video. | |
+| 8 | Unchanged from Phase 6: at most 2 at once, any network (no Wi-Fi-only setting), quality asked each time, subtitles saved beside the video. *Superseded by 9 for "2 at once" (2026-12-07).* | |
+| 9 | **At most 4 connections on the user's line in total** *(2026-12-07)*: one download runs at a time, split into up to 4 parallel ranges; the others wait in the queue. | One connection to the CDN gets about 4 MB/s, and 4 get about 20 MB/s (API.md §3, Speed). 8 would load the user's line too much. One download at a time with 4 connections finishes the first download about twice as fast as two downloads sharing the line. Not built yet: background_downloader's `ParallelDownloadTask` can't split files on this CDN as it is (it starts with a `HEAD`, which the nodes refuse, and requires `Accept-Ranges`, which they never send; API.md §3, Speed). |
+| 10 | **Split files by patching background_downloader's `ParallelDownloadTask`** in our copy (§13.3 A) *(2026-12-08; confirmed after F0 the same day)*. F0 showed it works on the phone and the TV (§13.6); 4 ordinary tasks (§13.3 B) stay the fallback. | It keeps one task, one notification and one progress per download, so everything in §4 and §5 still holds. |
+| 11 | **A damaged file is never downloaded again by itself** *(2026-12-08)*: it shows "Damaged" with a Download again button, and nothing more is downloaded without a tap. | The user decides about their data. A fault on the server can't use it up over and over. |
+| 12 | **Every finished file is verified** against its checksum (§13.2 rule 12) *(2026-12-08)*, whatever its size and however it was downloaded. | No file is ever called finished without proof. |
+| 13 | **Downloads can be hidden from the gallery on Android phones and tablets** *(2026-12-08)*: Settings → Downloads → Gallery and video apps, **shown by default**. Hiding puts a `.nomedia` file in `Movies/Cinemakom`; the files stay where they are (§5.6a). Not on Linux and Windows (no gallery scans the folder), and not offered on the TV. | A downloaded series fills the gallery and every photo or video picker. Shown by default so an update hides nothing people expect to find. |
+| 14 | **On Android 11 and later, hiding asks for the folder once** through Android's own folder screen *(2026-12-08)*, not for "All files access". | Android refuses the app's own `.nomedia` in `Movies/` (§5.6a). A grant for one folder is the smallest permission that works; "All files access" is a scary prompt, and Google Play restricts it. |
 
 ## 3. What is wrong today (root causes)
 
@@ -176,8 +182,10 @@ Runs at startup, on `AppLifecycleState.resumed`, and when Downloads opens, throu
 3. **Only real failures become final**: storage, not available, link refused twice. Those have no useful partial file anyway, or their partial file is deleted (rule 7).
 4. **A final failure no longer loses the partial file** *(2026-11-22)*. The app gives background_downloader its own storage (`PersistentStorage`, public API) wrapped with an in-memory mirror of the resume data. The engine clears that data synchronously just before it sends a final `failed`, so the mirror still has it when the update arrives, and `KeptResumeStore` (`lib/core/downloads/kept_resume_store.dart`, a JSON file in app support) keeps it. Retry gives it back when the partial file is still at least as long as the saved bytes, then resumes with a fresh URL and every retry again. Checked on Linux against the live CDN (`integration_test/downloads_recovery_test.dart`): paused at 11.8%, a final failure cleared the engine's data, and Retry continued from 12.6% and finished at the exact size. Only a missing or short partial file still starts over ("Started over"). iOS keeps URLSession's own resume data, which isn't a path, so it isn't covered.
 5. **Passing failures continue by themselves** (network, interrupted, server, link expired), from their partial file: 2, 5, 10, 20, then every 30 minutes while the app runs (up to 12 times, about 5 h; progress resets the count), when the app comes to the front (Android also lets background work run again then, see §12), and when the network returns. At most once a minute each. One that could only start over with bytes saved waits for the user's Retry.
-6. **Engine retries get fresh URLs.** A fresh URL has at least 6 hours left, but on a slow connection a 27 GB file takes longer (7.5 h at 1 MB/s), and the engine's own retries, the tasks it reschedules after the app was killed, and the run after a system stop all reuse the URL they started with. Each task carries background_downloader's `Auth` hook with the "token" expiry set 1 hour before the URL's `Expires`. Before every run the native side compares it and, only when it's due, calls `refreshSignedUrl` (a top-level entry point; on Android in a background isolate, so it builds its own `ApiClient`), which fetches the same quality again (`download_url_refresh.dart`). Any problem keeps the old URL, and the 403 handling above is the fallback. A run that has started keeps going past the expiry: the signature is checked when the request arrives. Checked on Linux: a URL due to expire, pointing at an address nothing answers, was replaced and downloaded.
+6. **Engine retries get fresh URLs.** A fresh URL doesn't have a guaranteed lifetime: the server reuses each file's URL until it expires, so even a cache-bypassed answer can have under 5 hours left, or seconds just before its batch renewal (*corrected 2026-12-07*; docs/API.md §3, Signed URLs; the code's comments still assume 6 hours). On a slow connection a 27 GB file takes longer than that (7.5 h at 1 MB/s), and the engine's own retries, the tasks it reschedules after the app was killed, and the run after a system stop all reuse the URL they started with. Each task carries background_downloader's `Auth` hook with the "token" expiry set 1 hour before the URL's `Expires`. Before every run the native side compares it and, only when it's due, calls `refreshSignedUrl` (a top-level entry point; on Android in a background isolate, so it builds its own `ApiClient`), which fetches the same quality again (`download_url_refresh.dart`). Any problem keeps the old URL, and the 403 handling above is the fallback. A run that has started keeps going past the expiry: the signature is checked when the request arrives. Checked on Linux: a URL due to expire, pointing at an address nothing answers, was replaced and downloaded.
 7. **The exception type isn't trusted alone.** On desktop a refused connection arrives as a `TaskFileSystemException` ("ClientException with SocketException …"), which would have read "Couldn't save the file" and never continued, so network errors in the description count as connection errors (`BackgroundFileDownloader.statusFrom`).
+
+8. **Android: a resume that fails before the server answers keeps its file** *(2026-12-07)*. `downloads_recovery_test` failed on the phone (it had only been run on Linux and Windows): background_downloader's Kotlin `prepResumeAfterFailure` decides from `serverAcceptsRanges` and the bytes read, which only a response sets, so a resumed run that failed before one (DNS not ready, refused, a timeout) **deleted the partial file**, and the next Retry or engine retry started from 0. The same in 9.6.6 and in 9.7.1. The CDN isn't the cause: checked live on 240p to 4K files, `bytes=N-` gets a `206` from exactly N, a closed range and the last byte work, past the end is `416`, and six fresh signed URLs a file all reach the same `cndwN` node with the same strong `ETag` and `Last-Modified` (no `Accept-Ranges` ever, hence `bytes=0-` from the start, API.md §3). Fixed in our copy of the plugin (`third_party/background_downloader`, the owner's choice): such a run posts back the resume data it started with. Checked: the phone's recovery test, paused at 14.8 %, a failure on a dead address, Retry continued at 17.5 % and finished; `downloads_test` passes on the phone and the recovery test on Linux.
 
 D3 tests all of this against the real plugin on Linux (cut the network mid-download) and on the phone (airplane mode, §10).
 
@@ -185,7 +193,7 @@ D3 tests all of this against the real plugin on Linux (cut the network mid-downl
 
 | Platform | Partial file | Finished file | Visible to the user |
 |---|---|---|---|
-| Android 11+ (API 30+) | Spike (D5): the external app folder `Android/data/<pkg>/files/.partial`, on the same volume as `Movies` | **`/storage/emulated/0/Movies/Cinemakom/<Title>/<file>.mp4`** and its subtitles, written by path (scoped storage allows apps to create media files in `Movies/`). Indexed by MediaStore when the file closes | File managers, video players, gallery |
+| Android 11+ (API 30+) | Spike (D5): the external app folder `Android/data/<pkg>/files/.partial`, on the same volume as `Movies` | **`/storage/emulated/0/Movies/Cinemakom/<Title>/<file>.mp4`** and its subtitles, written by path (scoped storage allows apps to create media files in `Movies/`). Indexed by MediaStore when the file closes | File managers, video players, gallery (unless hidden, §5.6a) |
 | Android 10 (API 29) | same | same, with `requestLegacyExternalStorage` | same |
 | Android 7–9 (API 24–28) | same | same, after asking for `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion="28"`). If refused, the app folder, as today | same |
 | Android TV | same as the phone | `Movies/Cinemakom` | TV file managers |
@@ -202,6 +210,35 @@ D3 tests all of this against the real plugin on Linux (cut the network mid-downl
 **Existing downloads** (from Phase 6, in `Android/data/<pkg>/files/Downloads`): on the first start after the update, move the finished ones to `Movies/Cinemakom` (a rename on the same volume). The row keeps whichever path worked, so nothing breaks if the move fails. Unfinished ones are restarted (they're broken anyway, §3).
 
 **Uninstall:** files in `Movies/Cinemakom` stay. That's intended, the owner wants the files to belong to the user. After a reinstall the old files aren't in the new database and aren't owned by the new install. The app ignores them (no media permission requested). Re-downloading the same title writes `… (2).mp4`.
+
+### 5.6a Hidden from the gallery (Android phones and tablets) *(2026-12-08, decisions 13 and 14)*
+
+**Settings → Downloads → Gallery and video apps:** *Show downloads* (the default) or *Hide downloads*, with a note under it: hidden downloads stay in `Movies/Cinemakom` and play in the app as before; the gallery, video apps and photo pickers stop listing them; file managers still show them. Phones and tablets only (`isTouchMobile`); the TV and computers don't have the row.
+
+**How:** an empty `.nomedia` file in `Movies/Cinemakom`. MediaStore then gives every file under it `media_type=0`, so nothing that lists media from MediaStore (Google Photos, the OnePlus gallery, the system photo and video picker, apps' attachment pickers) sees them. The app asks MediaScanner to look at the folder and every file in it right after (`NoMedia.rescan`), so the change shows at once, not at the next full scan. Showing deletes the file and rescans the same way.
+
+**Who may write `.nomedia`:**
+- **Android 7–10:** the app, by path (Android 10 through `requestLegacyExternalStorage`, 7–9 with the storage permission downloads already need).
+- **Android 11 and later:** not the app. Scoped storage refuses an app's non-media file in `Movies/`: `createNewFile` failed with `IOException: Operation not permitted` (2026-12-08, OnePlus CPH2423, Android 15, release APK). It goes through the documents provider instead, with the user's grant for the folder (`ACTION_OPEN_DOCUMENT_TREE`, opened at `Movies/Cinemakom`, kept with `takePersistableUriPermission`). Before Android's folder screen, a dialog walks through it for someone who has never seen it (the owner asked for instructions a confused user can follow, 2026-12-08): one line on why, then three numbered steps: *Don't open any folder*, *Tap this button at the bottom:* and *Then tap:*, each with Android's button drawn under it with Android's own words (**USE THIS FOLDER**, **ALLOW**; in Arabic **استخدام هذا المجلد**, **السماح**, read off the OnePlus's folder screen with only that app switched to Arabic), and "You only do this once". The grant lasts, so it's asked once. If the user backs out or picks another folder, the app says so, changes nothing, and the message has **Try again**, which shows the steps again.
+
+**Rules:**
+- The setting is saved **only once the folder is as asked**. A refusal, another folder or a failure leaves it as it was and says why, with Try again (`GalleryChange`, `gallery_flow.dart`).
+- Hidden is checked again, without asking, at each start and before each finished download is indexed: a `Movies/Cinemakom` the user deleted comes back without its `.nomedia`. Shown is only applied when the user changes the setting, so the app never deletes a `.nomedia` the user put there.
+- On Android 11+ without the grant, Show asks for the folder too: Android may not let the app see a `.nomedia` it didn't write, so it can't tell the folder is already shown. This is the reinstall case: Auto Backup brings the setting back (PLAN.md §8, item 6) but not the grant.
+- One change at a time, in the order asked (`_galleryChain`); each applies the value it was asked with.
+- Every change is logged (`gallery hide: changed`, `gallery show: same`, `… needs-access`, `… cancelled`, `… wrong-folder`, `… failed: …`).
+
+**Checked on the phone** (release APK, OnePlus CPH2423, Android 15, 2026-12-08):
+- A `.nomedia` put there by adb, then a rescan: the episode went from `media_type=3` to `0` and left the video collection. Removed: back to `3`. So Android 15 honours `.nomedia` in `Movies/`.
+- In the app: Hide → the dialog → Android's folder screen opened at `Movies › Cinemakom` → *Use this folder* → *Allow*. `.nomedia` was created, the episode and its subtitles went to `media_type=0`, the video collection had 0 Cinemakom entries, and the setting said Hide.
+- The system video picker (Google Photos' picker): with Hide, the newest video listed was one of the owner's; with Show, the 1:15:14 Cinemakom episode was first.
+- While hidden: the episode plays in the app from disk; *Open with → MX Player* plays it; a new download (Friends S01E09, 44 MB) finished hidden (`media_type=0`); deleting it removed the file and its folder and kept `.nomedia`; a cold start asked nothing and kept Hide.
+- Show removed `.nomedia` through the grant and the episode was back (`media_type=3`). Hide and Show again from the Arabic UI, without the dialog (the grant was kept): both worked.
+- The release smoke test (`tool/android_smoke.py`) passed on the same APK.
+
+**Not checked on a device:** Android 7–10 (the direct path); leaving Android's folder screen without allowing, or allowing another folder (the widget and repository tests cover both; once allowed, the grant can't be taken back from adb without wiping the app's data); a tablet (the same code and Settings row as the phone). The step-by-step dialog itself was checked with real fonts at phone size on Linux, in English and Arabic at 1× and 2× text (the phone keeps its grant, so it doesn't show the dialog again); other Android versions and makers may word their buttons a little differently.
+
+**Limits:** file managers still list the files, and so does a video player set to ignore `.nomedia` (VLC and MX Player have such a setting). That's the user's choice in that app.
 
 ### 5.7 Cleanup (`DownloadsJanitor`, a small class beside the repository)
 
@@ -248,7 +285,14 @@ Configured **per task** (`configureNotificationForTask`), so the total size and 
 
 - Each row shows its state with the saved bytes: "Downloading · 3.6 of 27 GB · 9.8 MB/s · 26 min left", "Paused · 3.6 of 27 GB", "Waiting for connection · 3.6 of 27 GB", "Stopped: storage full · 3.6 of 27 GB", "File removed".
 - The bar shows the saved fraction in every state (dimmed when not running).
-- A long press (phone) or the menu (TV) gives **Details**: the reason, the engine's description, the file path, and **Show in folder** on desktop.
+- A long press (phone), a right-click or the "…" button (desktop), or the menu (TV) gives **Details**: the reason, the engine's description, the quality, the file path, and the size. A finished download shows its **Size** ("110 MB"); only an unfinished one shows **Progress** ("12 MB of 110 MB"). *(2026-12-08: a finished one showed "Progress · 110 MB of 110 MB".)*
+- A finished download's file: **Show in folder** on desktop; **Open with…** on phones (2026-12-08, the owner's choice), which hands the video to another app through Android's "Open with" list (background_downloader's `openFile`, its FileProvider covers `Movies/Cinemakom`). Android has no standard "show this file in its folder", so there is none on phones. The TV has neither.
+- **Go to movie** / **Go to series** (2026-12-08) opens the title's page inside the Downloads tab (phone and desktop), once per title:
+  - a movie: in its menu;
+  - a finished series: one **Go to series** button on its screen, beside **Delete all episodes**, and in the series row's menu (long press, right-click). Its episodes' menus have none: they'd all lead to the same page;
+  - an unfinished episode, which has its own row under Downloading: in its menu.
+
+  The TV's Downloads screen already opens a title when its row is selected.
 - Pause works on waiting items too (§5.2).
 - The storage line from §5.7.
 - TV: the same states through `tv_downloads_screen.dart` / `tv_downloads.dart`, labels from the shared layout-free files (AGENTS.md TV rules).
@@ -265,7 +309,10 @@ lib/data/repositories/
   downloads_janitor.dart           # cleanup §5.7 (pure file logic, unit-tested on a temp folder)
   download_store.dart              # schema 4 columns §5.3
   download_paths.dart              # where files go per platform §5.6, names, migration of old downloads
+lib/core/platform/storage_space.dart  # NoMediaFolder: the .nomedia channel §5.6a
 lib/features/downloads/            # rows with saved bytes, Details, storage line
+lib/features/settings/gallery_flow.dart  # Gallery and video apps: the dialog, the grant, saving only on success §5.6a
+android/app/src/main/kotlin/.../NoMedia.kt  # .nomedia by path or through the folder grant, the rescan §5.6a
 lib/tv/...                         # same states on TV
 android/app/src/main/AndroidManifest.xml  # foreground service, permissions (§5.1, §5.6)
 ios/Runner/Info.plist              # Files app keys (§5.6)
@@ -288,7 +335,7 @@ Each milestone ends with `fvm flutter analyze` clean, `fvm flutter test` green, 
 | **D4** | **Cleanup.** The janitor, the storage line, logs. | After forced failures, retries and deletes, only finished files remain (unit test on a temp folder, Linux integration test). The owner's phone gets its 11.5 GB back |
 | **D5** | **Files in Movies/Cinemakom.** The rename spike first (debug APK on the phone, a 50 MB file), then paths per API level, the move of existing downloads, the outside-change handling, iOS `Info.plist`, Show in folder. | A finished download is in `Movies/Cinemakom` in the phone's file manager and plays in another video app. Deleting it in the file manager shows "File removed" in the app |
 | **D6** | **The notification** (§5.9). | Checked on the phone in English and Arabic: every state from the table, the buttons work, a tap opens Downloads |
-| **D7** | **Proof.** The full phone checklist (§10) on a release APK, the TV check (TCL), Windows if available. Docs: tick this plan, PLAN.md Phase 6, API.md if anything about ranges or sizes changed. | The owner signs off on the phone |
+| **D7** | **Proof.** The full phone checklist (§10) on a release APK, the TV check (TCL), Windows if available. Docs: tick this plan, PLAN.md Phase 6, API.md if anything about ranges or sizes changed. *Windows (2026-12-02): `downloads_test` (download, pause, resume, play offline, delete) and `downloads_recovery_test` (Retry continues from the saved bytes; an expiring URL is replaced) pass on the live CDN.* | The owner signs off on the phone |
 
 Order: D0 → D1 → D2 → D3 → D4 → D5 → D6 → D7. D2 to D4 don't need the phone and can start while waiting for it. D1 and D5 can't be finished without it.
 
@@ -318,6 +365,8 @@ Order: D0 → D1 → D2 → D3 → D4 → D5 → D6 → D7. D2 to D4 don't need 
 
 **The queue (unit, 2026-11-24):** a Resume, a new download's subtitles, a quality switch's size, a re-download and the permission dialog each hang while another download's Pause goes through at once; two Resumes at once start one; a Pause during an automatic retry's fetch wins; subtitles that arrive after a delete go with their folder.
 
+**Hidden from the gallery (§5.6a):** the repository (`hidden from the gallery` group, `FakeNoMediaFolder`): shown by default never touches the folder; hidden at start makes `.nomedia` and makes it again before a finished file is indexed; a refusal, another folder or no grant changes nothing and a finished download doesn't try; changes asked one after another apply in order. Settings (`widget_test.dart`, `Gallery and video apps`): hide and show with the grant (no dialog); on Android 11+ the dialog shows the three steps with Android's buttons, Not now, a refusal and another folder each leave the setting as it was with their message, Try again shows the steps again, and allowing saves it; Show without the grant asks too (the reinstall case); the note and dialog fit in Arabic at 2× text; computers have no row. Preferences: the default, reading and saving.
+
 **Recovery on Linux (`integration_test/downloads_recovery_test.dart`, live CDN):** a final failure, then Retry continues from the saved bytes; a URL about to expire is replaced before the run starts. Needs `WAYLAND_DISPLAY`/`DISPLAY` set in a shell without them.
 
 ## 10. Phone checklist (release APK, OnePlus, Android 15)
@@ -337,6 +386,7 @@ Logcat runs during all of it (`adb logcat | grep -E '\[downloads\]|BackgroundDow
 11. The first start after updating from the Phase 6 build: the 11.5 GB of strays are removed, and finished downloads moved to `Movies/Cinemakom` still play.
 12. TV (TCL): one movie download with the app in the background, then offline play.
 13. One download longer than 6 hours with the app in the background (Android 15's limit, §12), or a 4K title on a throttled network: it finishes, or stops and continues from its bytes when the app is opened.
+14. *(2026-12-08 ✅, §5.6a)* Settings → Downloads → Hide downloads: the folder screen once, then the gallery and the system video picker drop the downloads; they still play in the app and through Open with; a new download finishes hidden; Show brings them back. In English and Arabic.
 
 ## 11. Libraries considered *(2026-11-21)*
 
@@ -347,7 +397,7 @@ Logcat runs during all of it (`adb logcat | grep -E '\[downloads\]|BackgroundDow
 | Android's system DownloadManager (through a plugin or platform code) | Very robust on Android and writes to public folders. But it has no pause, can't resume with a new signed URL, its notification can't be changed, and it's Android only, so we'd keep a second engine for desktop and iOS. Not worth two engines. |
 | Writing our own engine | No: that's the "reinvent the wheel" the owner wants to avoid. |
 
-If D0–D3 show a bug inside the library itself (not in our setup), report it upstream with a small reproduction and work around it in `background_file_downloader.dart`. Don't fork.
+If D0–D3 show a bug inside the library itself (not in our setup), report it upstream with a small reproduction and work around it in `background_file_downloader.dart`. Don't fork. *Exception (the owner, 2026-12-07): §5.5 item 8, where the native side deletes the file before Dart hears of the failure, so no workaround in Dart can keep it; patched in `third_party/background_downloader` (third_party/README.md).*
 
 ## 12. Risks and open questions
 
@@ -360,3 +410,115 @@ If D0–D3 show a bug inside the library itself (not in our setup), report it up
 - **Android 15 limits `dataSync` foreground services to 6 hours a day** (the app targets SDK 36, so it applies). A download longer than that (27 GB below ~1.3 MB/s, normal on a slow connection) is stopped by the system when WorkManager runs it; a UIDT job (used when Android allows it, `TransferHint.userInitiated`) has no such limit. A stopped run counts as a failure and is retried from its partial file; if Android won't start the service again, the retries run out and the failure is final. Since 2026-11-22 that no longer costs anything: the resume data is kept (§5.5 point 4), and the download continues as soon as the app comes to the front (Android resets the quota then) or on the next slow retry. Not yet seen on the phone: D7 should include one download of more than 6 hours with the app in the background.
 - **Signed URLs expire during long downloads**: handled by the `Auth` refresh (§5.5 point 6). It's marked experimental in background_downloader; if a library update changes it, the 403 handling and kept resume data still continue the download.
 - **`Download.contentUri`** (schema 4) is unused: the D5 rename into `Movies/Cinemakom` worked on Android 15, so no MediaStore copy is needed. It's kept for that fallback, should an OEM refuse the rename.
+
+## 13. Phase 2: faster and verified downloads *(plan, 2026-12-08)*
+
+**Why.** The downloads deep dive (2026-12-07, docs/API.md §3 "Downloading video files" and "Signed URLs over an expiry") found what the CDN allows and where it fails. The official app uses none of it and its downloads are bad, so it isn't a model (API.md §6). This phase uses what was proven: faster downloads, files checked before they're called finished, and fewer failures. **Every step must be shown working in practice** (the live CDN, the phone, Linux and Windows), not only in unit tests.
+
+### 13.1 What the deep dive gives us
+
+| Finding (API.md §3) | What it means here |
+|---|---|
+| One connection gets about 4 MB/s; 4 get about 20 MB/s, 8 about 26 MB/s. A 3 GB file over 8 ranges came out byte-exact | Splitting a file into ranges is about 5× faster on a fast line. Decision 9: at most 4 connections in total |
+| The ETag is the file's MD5, or S3's multipart ETag (32 MiB or 1 GiB parts, told apart by the part count); some files also send `x-amz-meta-md5chksum`. 100 whole files (78.5 GB, every bucket and kind) all passed the checks that apply to them; damaged copies (one bit, zeros where bytes were never written, short, long) all failed (2026-12-08) | Every finished file can be checked, and a good file doesn't fail: every one of 3,615 files fits one rule |
+| `If-Match: <ETag>` gets `412` and no bytes when the file changed | A resume can never glue two different files together |
+| The newest bucket gets `503` from `cdn` (25% of tries) and from cndw2 (always), all evening. The same URL on another node works, and every node serves identical bytes | On a `503`, try the same path and query on another `cndwN` |
+| 21 of 3,636 files (`vascin14-mp4`, the old `mp4-*` buckets) get `503` from all six nodes, still the next day; one movie (782) has no quality left | A `503` from every node means the file is gone: fail at once with "This quality isn't available", never retry it |
+| A reader that stops for more than 60 s is cut with a clean end of file; after 10 minutes the connection went silent | A short body must count as a failure, and every read needs a timeout |
+| A URL can come back from a cache-bypassed request with 39 s left; renewal comes in a batch with several valid URLs for 10–24 minutes; expired URLs are served or refused unpredictably | Never trust a URL's lifetime: refresh before every run and on a `403`; never compare URLs to decide anything |
+| background_downloader's `ParallelDownloadTask` starts with `HEAD` (the nodes answer `403`) and needs `Accept-Ranges` (never sent). Its chunks go to the app's temporary folder, are copied into the final file at the end (on Android all chunks are kept until the copy ends: twice the file's size), and carry no `Auth` URL refresh | It can't be used as it is (read in its 9.6.8 code; not run yet) |
+| The Android engine (`TaskRunner.transferBytes`) ends a download as `complete` when the stream ends, without comparing the bytes with `Content-Length` | Whether a cut becomes a "finished" short file depends on the HTTP layer underneath. **F0 on the phone: it doesn't**, the HTTP layer raises `ProtocolException: unexpected end of stream` first and the task fails (§13.6) |
+
+### 13.2 The new rules
+
+These add to §4.
+
+11. **At most 4 connections at once, for one download at a time** (decision 9). The rest wait in the queue.
+12. **A file is finished only when it's verified**: its size equals the server's, and the checksum that applies to it matches (API.md §3, *The ETag is a checksum*):
+    - no `-N` in the ETag: the file's MD5 is the ETag;
+    - `x-amz-meta-md5chksum` sent: the file's MD5 is that header (base64);
+    - otherwise the multipart ETag, with the part size its `-N` fits (32 MiB or 1 GiB).
+
+    A mismatch is never shown as done. A rule that doesn't apply (the other part size) is never counted against a file. An ETag of any other form (none seen in 3,615 files) means the file can't be checked: it's kept and marked unverified, never "Damaged".
+13. **Every resumed request carries `If-Match` with the ETag** seen when the download started. A `412` means the file changed on the server: start over and say so ("Started over").
+14. **A `503` tries another node** before it counts as a failure: the same path and query on the other `cndwN`, in a fixed order, skipping the one that failed. Only `lib/core/network` builds these URLs. When every node answers `503`, the file is gone (API.md §3, *Files no node serves*): the download fails at once with "This quality isn't available", without retries.
+15. **A short body or a silent connection is a failure to resume, never a finished file.**
+16. **A URL's lifetime is never trusted**: a fresh one before every run and on every `403`. `MediaRepository.minStreamValidity` and the comments in `download_url_refresh.dart` stop assuming 6 hours.
+
+### 13.3 How to split a file into 4 (decision 10: A, confirmed by F0)
+
+| | How | For | Against |
+|---|---|---|---|
+| **A** | **Patch `ParallelDownloadTask` in our copy** (`third_party/background_downloader`, Kotlin and Dart): size from `GET` with `Range: bytes=0-0` instead of `HEAD`; a `206` with `Content-Range` counts as range support; chunk files beside the destination, not in the temporary folder; joined by appending chunks 2–4 to chunk 1 and deleting each one after it's appended; the `Auth` refresh and our resume fix on chunks too | The engine keeps one parent task per download: one notification, one progress, pause and resume of the whole. §4 rule 1 and the §5.2 states keep working, almost unchanged | Five patches in two languages, to re-apply on every library update. Its resume data is a list of chunks, so `KeptResumeStore` (§5.5 point 4) needs a second format. The join still copies 3/4 of the file |
+| **B** | **Our own split over 4 ordinary `DownloadTask`s**, each with `Range: bytes=a-b`, joined the same way when all four are done | Only the library's public API. Each part has the tested single-task behaviour: resume, the `Auth` refresh, retries | The repository must treat 4 tasks as one download: rule 1, the §5.2 table, reconcile and the janitor all change. 4 tasks could mean 4 notifications on Android |
+| **C** | **Our own engine**: 4 ranges written straight into one file at their offsets (no join, no copy) | The fastest and simplest on disk | On Android it needs its own foreground service and everything background_downloader does today (D1–D7). Months of work |
+
+**Decided: A** (§2 decision 10), **confirmed by the owner after F0 (2026-12-08)**: on the phone its pause, resume, one notification and foreground service work, chunks get past the 10-minute job limit, and the files are byte-exact (§13.6). It keeps the per-download design everything else is built on. B is the fallback. C isn't worth it.
+
+**What A's patches must do, from F0** (F3 and F4):
+1. The size from `GET` with `Range: bytes=0-0` (the `Content-Range` total), and a `206` with `Content-Range` as range support (the spike's two patches).
+2. Room for the chunks: the holding queue (the app's 2) must not count them, or one download gets one chunk at a time and two deadlock.
+3. Chunk files beside the destination, never the temporary folder (RAM on Linux, internal storage on Android), joined by appending chunks 2–4 to chunk 1 and deleting each one after it's appended, so finishing needs one file's size plus a chunk, not twice the file.
+4. The `Auth` URL refresh and our resume fix on chunks.
+5. Resume data that survives a chunk's final failure and the app being killed: a parallel download continues from its chunk files, never from 0. On Android, a killed app's parallel download waits until the app runs again (its chunks go through Dart): the app's start resumes it (§5.4 reconcile).
+6. Leftover chunk files are the janitor's (F4).
+7. Checked with the screen off and the app in the background on the phone (chunks are ordinary jobs, outside the foreground service): F3's first proof.
+
+### 13.4 Milestones
+
+Each ends with `fvm flutter analyze` clean, `fvm flutter test` green, and the live check in its "Done when".
+
+| | What | Done when |
+|---|---|---|
+| **F0** ✅ | **Prove the unknowns** *(done 2026-12-08, §13.6)* (a spike, thrown away after). 1) A local server that sends a `206` and closes cleanly halfway, and one that goes silent: what the engine reports on Linux and on the phone, and after how long. 2) `If-Match` as a task header: kept through the `302` and on resume; what a `412` becomes. 3) `ParallelDownloadTask` with the two minimal patches (size by `GET`, no `Accept-Ranges`) on Linux and the phone: 4 chunks, pause, resume, app killed, notification count, the foreground service, where chunk files go. 4) The time and space the join takes for a 4K film on the phone and the TV. | The answers are written here, and §13.3 is decided |
+| **F1** | **Safer, still one connection.** Rules 13–16: `If-Match`, short bodies and silent connections, node failover on a `503`, the URL rules. | On the live CDN, Linux and the phone: a newest-bucket file whose node answers `503` downloads through another node; a cut transfer resumes and finishes |
+| **F2** | **Verify every finished file** (rule 12): the size, then the MD5, `x-amz-meta-md5chksum`, or the multipart ETag with the part size its `-N` fits, all in one read of the file. Every file, whatever its size (decision 12). A row shows "Checking" while it reads the file. A mismatch deletes the file and shows "Damaged" with Download again; nothing is downloaded again without a tap (decision 11). Unit tests use the real files' checksums from API.md §3 (the four kinds) and the same eight kinds of damage. | A real download of each ETag kind verifies on Linux and the phone; a file changed by one byte shows "Damaged", and Download again fetches it whole. How long checking a 4K film takes on the phone and the TV is measured and written here |
+| **F3** | **One at a time, 4 ranges** (rule 11), the way §13.3 decides. | A 4K film downloads on the phone over Wi-Fi at least 3× faster than one connection, and verifies |
+| **F4** | **Recovery with ranges**: pause, resume, a final failure then Retry, the app killed, the network cut, a URL expiring, a `503` on one range. The janitor knows range files. | `downloads_test` and `downloads_recovery_test` pass with ranges, on Linux and the phone |
+| **F5** | **The screens**: speed, "Checking", "Damaged", "Started over" in English and Arabic, phone and TV. **The contract check**: `tool/api_contract_check.dart` checks no `Accept-Ranges`, `HEAD` → `403`, `If-Match` → `412`, the ETag kinds and the `302` to a node, so a CDN change shows up before users see it. | Screenshots in both languages; the contract check passes |
+| **F6** | **Proof.** The §10 checklist on a release APK on the phone, the TV and Windows, plus: 4 connections at most, a newest-bucket file, a cut network, a verified 4K film. | The owner signs off |
+
+Order: F0 → F1 → F2 → F3 → F4 → F5 → F6. F1 and F2 help on their own and can ship before the split.
+
+### 13.5 Decided, and still open
+
+- Decided (2026-12-08, §2): A for the split (10), "Damaged" waits for the user (11), every file is verified (12).
+- **Node order for failover** (rule 14), a technical default: cndw1, cndw3, cndw4, cndw5, cndw6, then cndw2, skipping the node that failed. cndw1 and cndw3 served every failing file in the deep dive; cndw2 is last because it was the one failing. F1 can change it if it finds a better rule.
+- **F0's answers** (§13.6) confirmed A (2026-12-08); what its patches must do is the list under §13.3. On a `412`, F1 stops the engine's retries and starts over (§13.6 point 2). A silent connection is `timedOut` on desktop and a connection error on Android: F1 maps both to one state.
+
+### 13.6 F0: what the spike found *(2026-12-08)*
+
+**How it was checked.** `tool/f0_server.py` stands in for the CDN: a front port answers `302` to a node port (a cross-origin redirect, like `cdn` → `cndwN`), and the node serves one 32 MiB file the way the nodes do (API.md §3: single ranges, a strong ETag that is the MD5, no `Accept-Ranges`, `HEAD` → `403`, `If-Match` → `412`, `416` past the end). Its modes cut a body in half and close cleanly, go silent after 1 MiB, change the ETag after the first request, or answer HAProxy's `503`. `integration_test/f0_spike_test.dart` drives the real background_downloader against it (and the live CDN) and prints one `F0RESULT` line a case. Both were spike code, removed after F0 with its two patches; they are in commit `7e257f8` (`git show 7e257f8:tool/f0_server.py`) for F1–F4 to reuse. Run on Linux (this PC), the phone (OnePlus CPH2423, Android 15, a debug build, the server through `adb reverse`) and the TV (TCL, Android 14, armeabi-v7a, `flutter drive --profile --no-dds` over network adb): every case passed on each.
+
+**1. Short bodies and silent connections (Linux).**
+- **A body cut short fails; it is never `complete`.** The node sent 16 of 32 MiB and closed cleanly: the engine reported `failed` with `ClientException: Connection closed while receiving data` after the last byte (dart:io compares the body with `Content-Length`). The app reads it as a connection error. The 16 MiB partial file stays on disk, and the engine posts its resume data before the failure (more than 1 MiB saved, `processOkDownloadResponse`), which is what the app's kept resume data (§5.5 point 4) continues from.
+- **The engine's own retry continues it.** Cut once with one retry: the retry asked for `bytes=16777216-`, finished, and the file's MD5 matched.
+- **A silent connection fails after 60 s**, the engine's read timeout (`Config.requestTimeout`, default 60 s; on Android too, read in the code): `TaskConnectionException: Connection timed out` at 60.2 s. The app reads it as `timedOut` ("Interrupted", retried once by the repository). The CDN itself cuts a stalled reader at 60–70 s (API.md §3), so this timeout is the right size.
+- **On the phone, a cut body fails too**, so nothing on any platform turns a cut into a finished short file: `failed` with `TaskFileSystemException: java.net.ProtocolException: unexpected end of stream` (the HTTP layer checks `Content-Length` before `transferBytes` sees the end). The app reads it as a connection error (its description match). With one retry, the retry asked for `bytes=16777216-` and the MD5 matched.
+- **On the phone, a silent connection fails after 60.2 s** too, as `TaskConnectionException: java.net.SocketTimeoutException: timeout`, which the app reads as a **connection error**, not `timedOut` as on desktop. F1 should map both to one state.
+
+**2. `If-Match` (Linux).**
+- **It survives the cross-origin `302`, on the first run and on resume.** Both engines filter headers on a cross-origin redirect but keep `Range` and `If-Match` (`redirectSafeHeaders`, Dart `utils.dart` and Kotlin `Helpers.kt`; `Referer` and `Origin` are dropped, which the CDN doesn't need). The node saw `If-Match` on the first request and on the resume (`bytes=10223616-`), and the file's MD5 matched. As a task header it is copied into every retry and resume, since the task carries it.
+- **A `412` is an HTTP failure the engine retries from 0, with the same stale `If-Match`.** With the file changed during a pause: the resume got `412`; each of the engine's 2 retries then asked for `bytes=0-` (resume data dropped) and got `412` again; the task failed with `TaskHttpException: Precondition Failed`, HTTP 412. The 10 MB partial file stayed on disk with nothing referring to it. Today the repository has no case for 412 and shows "Something went wrong". **F1 must:** not let the engine retry a `412` (it can never succeed with that ETag), and treat it as "Started over": delete the partial file, take the new ETag from a fresh probe and start from 0.
+- **A wrong `If-Match` from the start** is retried the same way (3 requests, 3 × `412`), then fails with HTTP 412.
+- **Without `If-Match`, the engine already notices a changed ETag, after the request:** the resume got a `206` of the new file, read 64 KB, threw "Cannot resume: ETag is not identical", and the retry started from 0 and finished. It said nothing about starting over, and left a 10 MB stray partial file.
+- **The phone, the same:** `If-Match` reached the node through the `302` and on the resume (`bytes=11010048-`). One difference on a `412`: our resume fix (§5.5 point 8) keeps the resume data, so each retry asks for `bytes=11010048-` again rather than `bytes=0-`; still 3 × `412`, then failed with HTTP 412, the partial file left. Without `If-Match` it started over from 0 and finished, as on Linux; a wrong `If-Match` got 3 × `412`.
+
+**3. `503` (Linux and the phone).** A node's `503` fails the task with HTTP 503 and HAProxy's page as the description, after the engine's retries, **always from the same node** (the redirect is followed again). No failover, as expected (rule 14 is F1's).
+
+**4. `ParallelDownloadTask` with the two minimal patches (Linux, the phone, the TV).** The patches, in our copy for the spike only: the size comes from a `GET` with `Range: bytes=0-0` (the total in `Content-Range`) instead of `HEAD`, and a `206` with `Content-Range` counts as range support (Dart `parallel_download_isolate.dart`, Kotlin `ParallelDownloadTaskRunner.kt`).
+- **With them it works on Linux.** The probe and all 4 ranges carried `If-Match` (the chunks copy the parent's headers); pause stopped the 4, resume continued each from its offset (`bytes=3211264-8388607`, …), and the file's MD5 matched.
+- **Speed, local server at 1 MB/s a connection:** 8.4 s in 4 ranges, 33.5 s on one connection: 4.0×.
+- **Speed, live CDN** (Friends S1E1 1080p, 709,533,626 bytes, multipart ETag `-22`): **46.4 s in 4 ranges (15.3 MB/s), 178.9 s on one connection (4.0 MB/s): 3.9×.** Both files had the exact size and the MD5 in `x-amz-meta-md5chksum`.
+- **Under the app's holding queue it gains nothing, and two of them deadlock.** The chunks are ordinary tasks in the same holding queue as their parent (`Config.holdingQueue`, the app's 2): one download got the parent and **one chunk at a time** (33.4 s, the same as one connection). **Two parallel downloads took both slots and never started a chunk**: 45 s at 0%, no range requested. A parallel download needs the queue to leave room for its chunks, or the app to run one parent at a time with no holding-queue limit on chunks.
+- **Where the bytes go: three places, two copies.** Each chunk downloads into its own partial file (our `.partial`, `Config.tempFilePath`), is **copied** into the temporary folder when it finishes (`BaseDirectory.temporary`: `/tmp` on Linux, which is RAM (tmpfs) on this PC, and the app's documents folder on Android, read in the code), and the 4 are then **copied again** into the destination in the join. Seen on the live run (with `TMPDIR` on disk): 709 MB of finished chunks in the temporary folder, held for 17.6 s from the first finished chunk to the end; up to 559 MB of chunk partial files in `.partial` at once. So finishing needs about twice the file's size, and on Linux a 4K film's chunks would go through RAM. The patch must put the chunks beside the destination and append them (§13.3 A).
+- **Killed mid-download, it starts over** (Linux). The test process was killed at 30%; on the next start the engine ran the parallel task and its single-task twin again **from 0**, each with new partial files, and the 5 old partial files (5 × 3.6 MB) stayed behind with nothing referring to them. (A single task does the same today on desktop.)
+- **On the phone it works the same way**: 4 ranges with `If-Match`, pause and resume of the whole from each range's offset, the right MD5. Local server at 1 MB/s a connection: 8.85 s in 4 ranges, 33.4 s on one (3.8×). **Live CDN over the phone's Wi-Fi (the same Friends file): 43.9 s in 4 ranges (16.2 MB/s), 241.6 s on one connection (2.9 MB/s): 5.5×**, both MD5s right. The holding queue behaves as on Linux (34.0 s, one chunk at a time; two parents deadlock).
+- **Notifications and the foreground service (the phone, `dumpsys` every 2 s):** **one notification per parallel download**, the parent's (two during the two-parent case). The parent runs in WorkManager's `SystemForegroundService` (a foreground service). The chunks run as **ordinary WorkManager jobs**, with no notification and no foreground service of their own. A single task runs as a user-initiated data transfer job (`UIDTJobService`), as today.
+- **The 10-minute job limit doesn't break a chunk.** 4 × 1 GiB chunks at 1 MB/s each (about 18 min a chunk) on the phone: at 9 minutes the engine paused each chunk itself ("paused due to timeout, will resume in 1 second", `TaskRunner`) and resumed it from its bytes (`bytes=540016640-1073741823`, …), and the 4 GiB file came out with the right MD5 after 1,100 s.
+- **Where Android puts the chunks: two copies, the second in internal storage.** Chunk partial files go in our `.partial` beside the destination (external app storage); each finished chunk is copied into `/data/user/0/io.github.sharon_xa.cinemakom/app_flutter` (the app's internal documents folder), and the join copies them into the destination. **At the peak a 4 GiB file took 8.6 GB** on the phone and on the TV (`mostBytesAtOnce` 8,578,256,896 and 8,581,922,816): twice its size, half of it in internal storage, which the Downloads screen's free-space check (§4 rule 10) doesn't look at today.
+- **The join of a 4 GiB file: 16.2 s on the phone, 90.1 s on the TV** (from the destination first appearing to `complete`); the finished chunks sat in internal storage for 24.8 s and 144.5 s. **Reading the whole file for its MD5** (F2's check, done by the test in Dart): **57.9 s on the phone (74 MB/s), 88.6 s on the TV (48 MB/s).** So F2's "Checking" is about a minute for a 4K film on either.
+- **Killed mid-download on the phone** (the app killed itself with `SIGKILL` at 30%, then was opened again by hand, no reinstall): the **single task carried on without the app**: Android restarted its job in a new process with no screen, which downloaded it **from 0** and finished (the old 14 MB partial file left behind). **The parallel download did nothing until the app was opened again**: its record stayed `running`, no range was asked for in that minute, because the parent can't start chunks without the app's Dart side. Once opened, it started over from 0 (each range asked for twice), finished with the right MD5, and left the 5 old chunk partials (27 MB). So a killed app loses all of a parallel download's bytes, and on Android it doesn't continue until the app runs again: worse than a single task, which at least finishes.
+- **What the code shows (not run):** a chunk task has no notification config (`notificationConfigForTaskUsingConfigSet` returns none for the `chunk` group), so on Android it can't run as a foreground service; it has no `Auth` URL refresh (the chunk task is built without the parent's `options`); on Android, every chunk message (enqueue, status, progress, pause) goes through the app's Dart side and back (`postOnBackgroundChannel` → `NativeDownloader`), so with the app killed the parent may wait forever; and a chunk's final failure cancels the other chunks and fails the parent **with no resume data**, so everything downloaded is lost (resume data exists only after a pause). The phone confirmed the Dart round trip: after the kill, nothing ran until the app did.
+
+**Not run:** Windows (Linux's engine is the same Dart code), and a chunk's final failure (read in the code, above).

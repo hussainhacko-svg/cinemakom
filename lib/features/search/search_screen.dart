@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,11 +16,13 @@ import '../../app/widgets/section_header.dart';
 import '../../core/network/api_endpoints.dart';
 import '../../data/models/catalog_models.dart';
 import '../../data/paging/media_sources.dart';
+import '../../app/shell/top_bar.dart';
 import 'search_field_requests.dart';
 import 'search_history.dart';
+import 'search_query.dart';
 
-/// How long typing must pause before searching (PLAN.md §4.1).
-const searchDebounce = Duration(milliseconds: 400);
+export 'search_query.dart' show searchDebounce;
+import '../../app/widgets/page_end.dart';
 
 /// Search (DESIGN.md §8). Before typing: recent searches and the genre
 /// grid. After: the title grid, infinitely scrolling, filtered by the kind chips. Titles match by
@@ -34,16 +35,15 @@ class SearchScreen extends ConsumerStatefulWidget {
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  final _field = TextEditingController();
   final _focus = FocusNode(debugLabel: 'search field');
   late final SearchFieldRequests _requests;
-  Timer? _debounce;
-  String _query = '';
+  late final SearchQuery _search;
   VideoKind? _kind;
 
   @override
   void initState() {
     super.initState();
+    _search = ref.read(searchQueryProvider)..addListener(_changed);
     _requests = ref.read(searchFieldRequestsProvider)
       ..addListener(_onFieldRequest);
     _onFieldRequest();
@@ -52,14 +52,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   void dispose() {
     _requests.removeListener(_onFieldRequest);
-    _debounce?.cancel();
-    _field.dispose();
+    _search.removeListener(_changed);
     _focus.dispose();
     super.dispose();
   }
 
-  /// Ctrl+F and `/`: the field. A desktop text field selects what's in it
-  /// as it takes the focus, ready to type over.
+  void _changed() => setState(() {});
+
+  /// Ctrl+F and `/` where the page has the field (a phone, or a window too
+  /// narrow for the top bar's): the field. A desktop text field selects
+  /// what's in it as it takes the focus, ready to type over.
   void _onFieldRequest() {
     if (!_requests.take()) return;
     // After the tab has switched to Search.
@@ -68,38 +70,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     });
   }
 
-  void _onChanged(String value) {
-    _debounce?.cancel();
-    _debounce = Timer(searchDebounce, () => _submit(value));
-    setState(() {}); // The clear button follows the text.
-  }
-
-  void _submit(String value) {
-    _debounce?.cancel();
-    final q = value.trim();
-    if (q != _query) setState(() => _query = q);
-  }
-
-  /// A search the user meant (the keyboard's search key, a recent search,
-  /// or a title opened from the results), so it is remembered. Searches
-  /// made while typing are not, or half-typed words would fill the list.
-  void _remember(String value) {
-    _submit(value);
-    ref.read(searchHistoryProvider.notifier).add(value);
-  }
-
   void _searchAgain(String query) {
-    _field.value = TextEditingValue(
-      text: query,
-      selection: TextSelection.collapsed(offset: query.length),
-    );
     FocusManager.instance.primaryFocus?.unfocus();
-    _remember(query);
-  }
-
-  void _clear() {
-    _field.clear();
-    _submit('');
+    _search.searchAgain(query);
   }
 
   @override
@@ -108,6 +81,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final text = MarqueeText.of(context);
     final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
     final kind = _kind;
+    final query = _search.query;
+    // The top bar has the field on desktop and tablets (DESIGN.md §5).
+    final ownField = !searchInTopBar(context);
 
     return Scaffold(
       body: SafeArea(
@@ -135,12 +111,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         style: text.displayLarge,
                       ),
                     ),
+                    if (ownField) ...[
                     const SizedBox(height: MarqueeSpace.m),
                     TextField(
-                      controller: _field,
+                      controller: _search.controller,
                       focusNode: _focus,
-                      onChanged: _onChanged,
-                      onSubmitted: _remember,
+                      onSubmitted: _search.remember,
                       textInputAction: TextInputAction.search,
                       style: text.body.copyWith(color: context.palette.cream),
                       decoration: InputDecoration(
@@ -150,11 +126,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           color: context.palette.dust,
                           size: 20,
                         ),
-                        suffixIcon: _field.text.isEmpty
+                        suffixIcon: !_search.hasText
                             ? null
                             : IconButton(
                                 tooltip: l10n.clearSearch,
-                                onPressed: _clear,
+                                onPressed: _search.clear,
                                 icon: Icon(
                                   Icons.close,
                                   color: context.palette.dust,
@@ -162,6 +138,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                               ),
                       ),
                     ),
+                    ],
                     const SizedBox(height: MarqueeSpace.m),
                     Wrap(
                       spacing: MarqueeSpace.s,
@@ -182,7 +159,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
             ),
-            if (_query.isEmpty) ...[
+            if (query.isEmpty) ...[
               ..._recentSearches(context, gutter),
               ..._genreGrid(context, gutter),
             ] else ...[
@@ -198,12 +175,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
               PagedGridSlivers(
-                source: SearchSource(_query),
+                source: SearchSource(query),
                 gutter: gutter,
                 filter: kind == null ? null : (i) => i.kind == kind,
-                emptyMessage: l10n.searchNoResults(_query),
+                emptyMessage: l10n.searchNoResults(query),
                 onOpen: (_) =>
-                    ref.read(searchHistoryProvider.notifier).add(_query),
+                    ref.read(searchHistoryProvider.notifier).add(query),
               ),
             ],
           ],
@@ -316,7 +293,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             gutter,
             0,
             gutter,
-            MarqueeSpace.huge,
+            pageEndSpace(context),
           ),
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(

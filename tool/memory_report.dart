@@ -59,6 +59,8 @@ String report(Map<String, dynamic> run) {
     ('rss', (s) => s['rss_mb']),
     ('anon', (s) => s['anon_mb']),
     ('file', (s) => s['file_mb']),
+    if (samples.any((s) => s['private_mb'] != null))
+      ('priv', (s) => s['private_mb']),
     ('heap', (s) => s['heap_mb']),
     ('ext', (s) => s['external_mb']),
     if (samples.any((s) => s['malloc_used_mb'] != null)) ...[
@@ -100,7 +102,8 @@ String report(Map<String, dynamic> run) {
   out
     ..writeln(
       'All sizes MB. rss = resident; anon/file = its unbacked and '
-      'file-backed parts; heap/ext = Dart heap and the native memory its '
+      'file-backed parts (Windows: anon = the private working set, '
+      'priv = private bytes, committed); heap/ext = Dart heap and the native memory its '
       'objects hold; m.used/m.free = what glibc has handed out, and the '
       'freed memory it keeps for reuse; images = the decoded image cache.',
     )

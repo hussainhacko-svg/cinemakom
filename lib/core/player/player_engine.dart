@@ -36,6 +36,11 @@ class EngineSubtitle {
 /// The streams are broadcast streams that survive [open], even when the
 /// implementation recreates its native player for a new file.
 abstract interface class PlayerEngine {
+  /// Whether the video is shown under the app rather than in it (Linux on
+  /// Wayland: its own subsurface, docs/PLAYER.md §14). Then the player
+  /// paints nothing behind [buildVideo], or the video is hidden.
+  bool get videoUnderApp;
+
   /// Whether styled (ASS) subtitles can be drawn. When not, the player
   /// doesn't offer them.
   bool get supportsStyledSubtitles;
@@ -44,6 +49,12 @@ abstract interface class PlayerEngine {
   /// the file must be reopened. True for ExoPlayer; mpv also reports blips
   /// it gets over by itself.
   bool get errorsStopPlayback;
+
+  /// Whether the engine retries a refused or failed open itself before it
+  /// reports the error. ExoPlayer does (3 more requests, 0, 1 and 2 s
+  /// apart), so the player gives a failing quality fewer retries of its own
+  /// (PlayerController.retriesBeforeLowering). mpv reports at once.
+  bool get retriesFailedOpens;
 
   /// Whether [error] (from [errors]) says the device couldn't decode the
   /// file, so a lower quality may play (PLAYER.md §6).

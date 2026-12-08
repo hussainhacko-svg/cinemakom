@@ -10,6 +10,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cinemakom/core/player/media_kit_engine.dart';
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
@@ -51,7 +52,9 @@ import 'package:material_ui/material_ui.dart'
         Icons,
         Scrollable,
         SliverGrid,
-        TextField;
+        TextField,
+        Tooltip,
+        ValueKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -238,7 +241,7 @@ Future<void> _desktopStates(WidgetTester tester, String language) async {
     find.byWidgetPredicate((w) => w is StateLayer && !w.focusRing),
     '87-desktop-genre-chip$tag',
   );
-  await tester.tap(find.byIcon(Icons.search).first);
+  await tester.tap(_tab(language == 'ar' ? 'البحث' : 'Search'));
   await _wait(tester, 3000);
   await _hoverAndPress(
     tester,
@@ -255,7 +258,7 @@ Future<void> _desktopStates(WidgetTester tester, String language) async {
     find.byType(FilterPill).at(1),
     '89-desktop-filter-chip$tag',
   );
-  await tester.tap(find.byIcon(Icons.settings_outlined).first);
+  await tester.tap(_tab(language == 'ar' ? 'الإعدادات' : 'Settings'));
   await _wait(tester, 800);
   await _hoverAndPress(
     tester,
@@ -263,7 +266,7 @@ Future<void> _desktopStates(WidgetTester tester, String language) async {
     find.byType(SettingsRow).at(1),
     '85-desktop-settings-row$tag',
   );
-  // The keyboard's rings, for comparison: Tab (through the rail) to the
+  // The keyboard's rings, for comparison: Tab (through the bar) to the
   // first settings row.
   await mouse.moveTo(const Offset(1, 799));
   for (var i = 0; i < 20; i++) {
@@ -321,7 +324,7 @@ Future<void> _desktopRows(WidgetTester tester, String language) async {
   // A series: its season chips (on a band of the page's colour) and cast.
   await _push(tester, '/home/title/4328');
   await _wait(tester, 4000);
-  await tester.drag(find.byType(Scrollable).first, const Offset(0, -330));
+  await tester.drag(_pageScroll, const Offset(0, -330));
   await _wait(tester, 1500);
   final season = find.text(language == 'ar' ? 'الموسم 1' : 'Season 1');
   await mouse.moveTo(tester.getCenter(season) + const Offset(0, 0));
@@ -338,12 +341,8 @@ Future<void> _desktopRows(WidgetTester tester, String language) async {
   await _shot(tester, '93-desktop-season-chips-next$tag', wait: 500);
   await mouse.moveTo(const Offset(1, 799));
   final cast = find.text(language == 'ar' ? 'طاقم العمل' : 'CAST AND CREW');
-  await tester.scrollUntilVisible(
-    cast,
-    300,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+  await tester.scrollUntilVisible(cast, 300, scrollable: _pageScroll);
+  await tester.drag(_pageScroll, const Offset(0, -150));
   await _wait(tester, 1500);
   final credits = find.ancestor(
     of: find.byType(PersonPhoto).first,
@@ -357,6 +356,8 @@ Future<void> _desktopRows(WidgetTester tester, String language) async {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
+  // Flutter's screenshots can't see the video layer: the texture instead.
+  MediaKitEngine.videoLayerAllowed = false;
   const phone = Size(390, 844);
 
   testWidgets('phone: first launch, tabs, settings, Arabic', (tester) async {
@@ -370,9 +371,9 @@ void main() {
     await tester.tap(find.text('Continue'));
     await _shot(tester, '03-phone-home');
 
-    await tester.tap(find.text('Library'));
+    await tester.tap(_tab('Library'));
     await _shot(tester, '04-phone-library');
-    await tester.tap(find.text('Settings'));
+    await tester.tap(_tab('Settings'));
     await _shot(tester, '05-phone-settings');
 
     // Settings → Help → Activity log, with what a session leaves in it.
@@ -400,28 +401,28 @@ void main() {
     await _wait(tester, 500);
     await tester.tap(find.text('العربية').last);
     await _shot(tester, '07-phone-settings-ar');
-    await tester.tap(find.text('الرئيسية'));
+    await tester.tap(_tab('الرئيسية'));
     await _shot(tester, '08-phone-home-ar');
   });
 
-  testWidgets('tablet: rail', (tester) async {
+  testWidgets('tablet: top bar', (tester) async {
     await _pump(
       tester,
       MemoryPreferenceStore({PreferenceKeys.language: 'en'}),
       const Size(900, 700),
     );
-    await tester.tap(find.text('Settings'));
-    await _shot(tester, '09-tablet-settings-rail');
+    await tester.tap(_tab('Settings'));
+    await _shot(tester, '09-tablet-settings');
   });
 
-  testWidgets('desktop: extended rail, dialog picker, Arabic', (tester) async {
+  testWidgets('desktop: top bar, dialog picker, Arabic', (tester) async {
     await _pump(
       tester,
       MemoryPreferenceStore({PreferenceKeys.language: 'en'}),
       const Size(1280, 800),
     );
     await _shot(tester, '10-desktop-home');
-    await tester.tap(find.text('Settings'));
+    await tester.tap(_tab('Settings'));
     await _shot(tester, '11-desktop-settings');
     await tester.tap(find.text('Default subtitles'));
     await _shot(tester, '12-desktop-subtitle-dialog');
@@ -440,12 +441,12 @@ void main() {
       phone,
     );
     await _shot(tester, '20-phone-home-live', wait: 6000);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
+    await tester.drag(_pageScroll, const Offset(0, -700));
     await _shot(tester, '21-phone-home-rows', wait: 4000);
 
     // Details of the first banner: tapping the banner opens them (Play
     // starts the player, which this test must not leave open).
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, 2000));
+    await tester.drag(_pageScroll, const Offset(0, 2000));
     await _wait(tester, 500);
     await tester.tap(
       find
@@ -467,7 +468,7 @@ void main() {
     await _push(tester, '/home/person/627'); // Jennifer Aniston
     await _shot(tester, '28-phone-person', wait: 5000);
 
-    await tester.tap(find.text('Search'));
+    await tester.tap(_tab('Search'));
     await _wait(tester, 2000);
     await _shot(tester, '25-phone-search-empty');
     await tester.enterText(find.byType(TextField), 'batman');
@@ -521,13 +522,13 @@ void main() {
       library: savedLibrary(),
     );
     await _wait(tester, 2000);
-    await tester.tap(find.text('Library'));
+    await tester.tap(_tab('Library'));
     await _shot(tester, '60-phone-library-continue', wait: 5000);
     await tester.tap(find.text('Favorites'));
     await _shot(tester, '61-phone-library-favorites', wait: 4000);
-    await tester.tap(find.text('Home'));
+    await tester.tap(_tab('Home'));
     await _wait(tester, 1000);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+    await tester.drag(_pageScroll, const Offset(0, -500));
     await _shot(tester, '62-phone-home-continue', wait: 3000);
   });
 
@@ -539,7 +540,7 @@ void main() {
       library: savedLibrary(),
     );
     await _wait(tester, 2000);
-    await tester.tap(find.text('Library'));
+    await tester.tap(_tab('Library'));
     await _shot(tester, '65-desktop-library-continue', wait: 5000);
     await tester.tap(find.text('Favorites'));
     await _shot(tester, '66-desktop-library-favorites', wait: 4000);
@@ -553,7 +554,7 @@ void main() {
       library: savedLibrary(),
     );
     await _wait(tester, 2000);
-    await tester.tap(find.text('مكتبتي'));
+    await tester.tap(_tab('مكتبتي'));
     await _shot(tester, '63-phone-library-continue-ar', wait: 5000);
     await _push(tester, '/library/title/3119279');
     await _shot(tester, '64-phone-details-favorite-ar', wait: 4000);
@@ -650,13 +651,13 @@ void main() {
     );
     await _wait(tester, 1500);
     downloader.send(beastProgress);
-    await tester.tap(find.text('Downloads'));
+    await tester.tap(_tab('Downloads'));
     await _shot(tester, '70-phone-downloads', wait: 4000);
     await tester.tap(find.text('Friends'));
     await _shot(tester, '71-phone-downloads-series', wait: 3000);
     await _push(tester, '/downloads/title/4328');
     await _wait(tester, 4000);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
+    await tester.drag(_pageScroll, const Offset(0, -700));
     await _shot(tester, '72-phone-details-episodes-download', wait: 3000);
     await _push(tester, '/downloads/title/3158531');
     await _shot(tester, '73-phone-details-movie-download', wait: 4000);
@@ -673,7 +674,7 @@ void main() {
     );
     await _wait(tester, 1500);
     downloader.send(beastProgress);
-    await tester.tap(find.text('التنزيلات'));
+    await tester.tap(_tab('التنزيلات'));
     await _shot(tester, '74-phone-downloads-ar', wait: 4000);
   });
 
@@ -776,13 +777,13 @@ void main() {
       downloader.send(beastProgress);
       await _push(tester, '/home/title/4328');
       await _shot(tester, '95-wide-details-series$tag', wait: 5000);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await tester.drag(_pageScroll, const Offset(0, -400));
       await _shot(tester, '96-wide-details-episodes$tag', wait: 2000);
       await _push(tester, '/home/title/191463');
       await _shot(tester, '97-wide-details-movie$tag', wait: 5000);
-      await tester.tap(find.byIcon(Icons.download_outlined).first);
+      await tester.tap(_tab(language == 'ar' ? 'التنزيلات' : 'Downloads'));
       await _shot(tester, '98-wide-downloads$tag', wait: 3000);
-      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await tester.tap(_tab(language == 'ar' ? 'الإعدادات' : 'Settings'));
       await _shot(tester, '99-wide-settings$tag', wait: 1000);
     });
   }
@@ -840,20 +841,17 @@ void main() {
 
       await _push(tester, '/home/title/4328');
       await _wait(tester, 4000);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+      await tester.drag(_pageScroll, const Offset(0, -400));
       await _wait(tester, 1500);
       final episode = find.text(language == 'ar' ? 'الحلقة 2' : 'Episode 2');
       await rightClick(tester.getCenter(episode));
       await _shot(tester, '101-desktop-menu-episode$tag', wait: 300);
       await close();
 
-      await tester.tap(find.byIcon(Icons.download_outlined).first);
+      await tester.tap(_tab(language == 'ar' ? 'التنزيلات' : 'Downloads'));
       await _wait(tester, 2000);
       final download = find
-          .descendant(
-            of: find.byType(Scrollable).first,
-            matching: find.byType(StateLayer),
-          )
+          .descendant(of: _pageScroll, matching: find.byType(StateLayer))
           .first;
       // Near the window's end edge: it opens towards the other side.
       await rightClick(
@@ -895,3 +893,27 @@ void main() {
     await _shot(tester, '55-phone-subtitle-menu-ar', wait: 800);
   });
 }
+
+/// The navigation tab named [label]: on the phone's floating bar an icon
+/// with its name as a tooltip; on the top bar a text tab, a round button
+/// with a tooltip (Settings, and Search in a narrow window) or, for Search,
+/// the field.
+Finder _tab(String label) {
+  final tip = find.byWidgetPredicate((w) => w is Tooltip && w.message == label);
+  if (tip.evaluate().isNotEmpty) return tip.first;
+  final field = find.byKey(const ValueKey('top-bar-search'));
+  if ((label == 'Search' || label == 'البحث') && field.evaluate().isNotEmpty) {
+    return field;
+  }
+  return find.text(label).first;
+}
+
+/// The page's own scroll view: the first vertical one (on desktop the top
+/// bar's search field, a horizontal one, comes before the page).
+Finder get _pageScroll => find
+    .byWidgetPredicate(
+      (w) =>
+          w is Scrollable &&
+          axisDirectionToAxis(w.axisDirection) == Axis.vertical,
+    )
+    .first;

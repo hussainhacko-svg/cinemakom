@@ -21,6 +21,7 @@ import 'package:path/path.dart' as p;
 
 import '../helpers/app_harness.dart' show fixtureApi;
 import '../helpers/fake_downloader.dart';
+import '../helpers/fake_no_media_folder.dart';
 import '../repositories/fake_api_client.dart';
 
 const movie = MediaItem(
@@ -65,6 +66,7 @@ class Env {
     DateTime Function()? clock,
     Duration Function()? elapsed,
     Duration userPauseGrace = const Duration(seconds: 3),
+    bool hideFromGallery = false,
   }) : dir = Directory.systemTemp.createTempSync('dl-test') {
     api = fixtureApi([
       ...routes,
@@ -90,8 +92,15 @@ class Env {
       progressSaveInterval: progressSaveInterval,
       reconcileCooldown: reconcileCooldown,
       serverRetryBaseDelay: serverRetryBaseDelay,
+      hideFromGallery: hideFromGallery,
+      noMedia: noMedia,
     );
   }
+
+  final noMedia = FakeNoMediaFolder();
+  List<(String, bool)> get noMediaCalls => noMedia.calls;
+
+  File get noMediaFile => File(p.join(dir.path, '.nomedia'));
 
   final Directory dir;
   late final FakeApiClient api;
@@ -2267,5 +2276,109 @@ void main() {
       addTearDown(db.close);
       expect(await DriftDownloadStore(db).all(), isEmpty);
     });
+  });
+
+  // Settings → Downloads → Gallery and video apps (docs/DOWNLOADS.md
+  // §5.6a): a `.nomedia` file in the download folder.
+  group('hidden from the gallery', () {
+    test('shown (the default): the folder is never touched', () async {
+      await env.start();
+      await env.repo.download(movie, source: await env.source('720p'));
+      await env.downloader.finish(env.downloader.enqueued.single);
+      await env.settle();
+      expect((await env.store.get(movie.id))!.status, DownloadStatus.complete);
+      expect(env.noMediaCalls, isEmpty);
+      expect(env.noMediaFile.existsSync(), isFalse);
+    });
+
+    test('hidden at start: the folder gets its .nomedia, and gets it again '
+        'before a finished file is indexed', () async {
+      env.repo.dispose();
+      env.connectivity.close();
+      env.dir.deleteSync(recursive: true);
+      env = Env(hideFromGallery: true);
+      await env.start();
+      expect(env.noMediaCalls, [(env.dir.path, true)]);
+      expect(env.noMediaFile.existsSync(), isTrue);
+
+      // The user deleted it; a finished download puts it back.
+      env.noMediaFile.deleteSync();
+      await env.repo.download(movie, source: await env.source('720p'));
+      await env.downloader.finish(env.downloader.enqueued.single);
+      await env.settle();
+      expect((await env.store.get(movie.id))!.status, DownloadStatus.complete);
+      expect(env.noMediaFile.existsSync(), isTrue);
+    });
+
+    test('Android 11+: hiding asks for the folder; a refusal or another '
+        'folder changes nothing', () async {
+      await env.start();
+      env.noMedia.granted = false;
+      expect(await env.repo.galleryNeedsAccess(), isTrue);
+
+      // Without asking (a start, a finished download): nothing happens.
+      env.noMedia.answer = 'cancelled';
+      expect(await env.repo.setHideFromGallery(true), GalleryChange.failed);
+      expect(env.noMedia.asked, 0);
+
+      expect(
+        await env.repo.setHideFromGallery(true, ask: true),
+        GalleryChange.cancelled,
+      );
+      env.noMedia.answer = 'wrong-folder';
+      expect(
+        await env.repo.setHideFromGallery(true, ask: true),
+        GalleryChange.wrongFolder,
+      );
+      expect(env.noMediaFile.existsSync(), isFalse);
+
+      // Still shown: a finished download doesn't try to hide the folder.
+      env.noMedia.calls.clear();
+      await env.repo.download(movie, source: await env.source('720p'));
+      await env.downloader.finish(env.downloader.enqueued.single);
+      await env.settle();
+      expect((await env.store.get(movie.id))!.status, DownloadStatus.complete);
+      expect(env.noMediaCalls, isEmpty);
+
+      env.noMedia.answer = 'granted';
+      expect(
+        await env.repo.setHideFromGallery(true, ask: true),
+        GalleryChange.done,
+      );
+      expect(env.noMediaFile.existsSync(), isTrue);
+      expect(env.noMedia.asked, 3);
+      expect(await env.repo.galleryNeedsAccess(), isFalse);
+    });
+
+    test(
+      'changing the setting hides, then shows, and keeps the files',
+      () async {
+        await env.start();
+        await env.repo.download(movie, source: await env.source('720p'));
+        final job = env.downloader.enqueued.single;
+        await env.downloader.finish(job);
+        await env.settle();
+        final video = File(await env.downloader.pathOf(job.spot));
+
+        // Asked quickly one after the other: applied in order.
+        final hide = env.repo.setHideFromGallery(true);
+        final show = env.repo.setHideFromGallery(false);
+        await Future.wait([hide, show]);
+        expect(env.noMediaCalls, [(env.dir.path, true), (env.dir.path, false)]);
+        expect(env.noMediaFile.existsSync(), isFalse);
+
+        await env.repo.setHideFromGallery(true);
+        expect(env.noMediaFile.existsSync(), isTrue);
+        expect(video.existsSync(), isTrue);
+        expect(
+          (await env.store.get(movie.id))!.status,
+          DownloadStatus.complete,
+        );
+        expect(
+          EventLog.instance.recent.map((e) => e.message),
+          contains('gallery hide: changed'),
+        );
+      },
+    );
   });
 }

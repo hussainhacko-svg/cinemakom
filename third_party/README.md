@@ -22,6 +22,85 @@ upstream's. Nothing else changed:
   Files: `video_output.{h,cc}`, `video_output_manager.{h,cc}`,
   `media_kit_video_plugin.cc`, `texture_gl.cc`, each marked `Cinemakom`.
 
+- **Flutter's EGL display without a current context** (2026-12-02,
+  docs/PLAYER.md §13): Flutter 3.50's Linux embedder leaves no EGL context
+  current on the platform thread, where `video_output_new` looked for it,
+  so the video fell back to S/W rendering (every frame drawn on the CPU:
+  4K lagged on every machine). Then `video_output.cc` gets the display the
+  way Flutter does (`eglGetPlatformDisplayEXT` on GDK's Wayland or X11
+  display) and chooses Flutter's config attributes; it and `texture_gl.cc`
+  leave no context current where they found none; and `texture_gl.cc`
+  deletes a disposed texture's Flutter-side name in the next populate, on
+  the raster thread, where Flutter's context is current. Marked `Cinemakom`.
+
+- **The video in its own Wayland subsurface** (2026-12-02, docs/PLAYER_PERF.md):
+  made when the app asks (`VideoControllerConfiguration.linuxVideoLayer`,
+  passed as `layer` in `VideoOutputManager.Create`'s configuration, read
+  by the plugin into `VideoOutputConfiguration.layer`). New files
+  `video_layer.cc` and `include/media_kit_video/video_layer.h`: a subsurface
+  between the window and Flutter's, with a render thread of its own.
+  `video_output.cc` makes it after mpv's renderer and stops it first on
+  dispose; its update callback wakes the layer instead of the texture;
+  `video_output_uses_layer` keeps `texture_gl.cc`'s populate from rendering.
+  `CMakeLists.txt` adds the files, enables C for the protocol code, and
+  links `wayland-client` and `wayland-egl`. Marked `Cinemakom`.
+  - **VA-API on the render node (V3, 2026-12-07):** `video_output.cc` asks
+    EGL for the render node of the GPU behind Flutter's display
+    (`EGL_EXT_device_query`, `EGL_DRM_RENDER_NODE_FILE_EXT`), opens it and
+    passes it to mpv's renderer as `MPV_RENDER_PARAM_DRM_DISPLAY_V2`, next
+    to the Wayland display; it closes it after the renderer. mpv tries the
+    Wayland display first, so a system mpv is unchanged; the AppImage's has
+    no Wayland code and decodes without copies on the node. Skipped on
+    NVIDIA's driver (CUDA already; nvidia-vaapi-driver crashed the app).
+  - **Frame scheduling (V2, 2026-12-07):** the thread draws each frame as
+    mpv hands it over (`BLOCK_FOR_TARGET_TIME=0`) and waits for the GPU,
+    picks the refresh to show it on (`frame_schedule.h`, plain C++, tested
+    by `test/frame_schedule_test.cc` through `tool/test_native.sh`), and
+    commits it a lead before that refresh (swap interval 0), a whole
+    number of refreshes later if frames keep coming too late (mpv on
+    PulseAudio). Presentation feedback (`wp_presentation`) gives the refresh
+    grid and moves the lead. The prototype's audio and display sync are
+    gone.
+    `protocols/` holds the client code `wayland-scanner` 1.26 generated from
+    wayland-protocols 1.45's `stable/presentation-time` (MIT): regenerate it
+    rather than edit it. `CINEMAKOM_VIDEO_LAYER_TRACE=1` logs a line a frame;
+    every 240 frames the layer logs what it saw (hitches, late, early,
+    the lead, mpv's `hwdec-current`).
+  - **Finished (V3, 2026-12-07):** two channel methods in the plugin,
+    `VideoOutputManager.UsesLayer` and `VideoOutputManager.SetLayerVisible`
+    (through `video_output_manager_uses_layer` / `_set_layer_visible` and
+    `video_output_set_layer_visible`). The layer starts hidden; hidden, it
+    takes the surface's buffer away and skips mpv's frames
+    (`MPV_RENDER_PARAM_SKIP_RENDERING`). A new size is synchronized with
+    the window's commit (the GTK thread waits up to 50 ms for the buffer,
+    the frame clock's `after-paint` desynchronizes again), and the
+    subsurface moves to a new window surface on `unmap` / `map`. It logs
+    shown, hidden and each fallback.
+
 **To update:** copy the new version over this one (keeping the exclusions
 above), then re-apply the changes listed here and check them against
 docs/PLAYER.md §14.
+
+## background_downloader 9.6.8
+
+From pub.dev ([781flyingdutchman/background_downloader](https://github.com/781flyingdutchman/background_downloader),
+BSD-3-Clause, `LICENSE`), without its example app, tests, test server,
+`doc/`, and upstream's agent and test notes (`ios/` kept, unchanged, on the
+`apple` branch; `main` leaves it out).
+
+**Changed: Android only**, one function. The Dart code and desktop are
+upstream's:
+
+- **A resume that fails before reading anything keeps its partial file**
+  (2026-12-07, docs/DOWNLOADS.md): in `DownloadTaskRunner.kt`,
+  `prepResumeAfterFailure` decides from `serverAcceptsRanges` and
+  `bytesTotal + startByte`, which only a response sets. A resumed run that
+  failed before one (DNS not ready, connection refused, a timeout) or got
+  an error status therefore deleted the temp file, and the next Retry or
+  automatic retry started from 0 (`integration_test/downloads_recovery_test.dart`
+  failed on the phone; desktop's Dart engine was right). Now such a run
+  posts back the resume data it started with (the same file,
+  `requiredStartByte`, `eTag`) when the file still has exactly those bytes,
+  except after a 416. The next resume still checks the 206, the
+  Content-Range and the ETag, and drops the file if they don't match.
+  Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.

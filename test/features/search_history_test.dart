@@ -26,7 +26,7 @@ Future<void> openSearch(
   MemoryPreferenceStore store,
 ) async {
   await pumpApp(tester, store: store);
-  await tester.tap(find.text('Search'));
+  await tester.tap(findTab('Search'));
   await tester.pumpAndSettle();
 }
 

@@ -126,11 +126,6 @@ ThemeData buildMarqueeTheme({
   final mouse = desktop ?? isDesktop;
   final c = palette.night;
 
-  WidgetStateProperty<T> selected<T>(T on, T off) =>
-      WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? on : off,
-      );
-
   final scheme = ColorScheme(
     brightness: Brightness.dark,
     primary: palette.bulbFill,
@@ -183,38 +178,6 @@ ThemeData buildMarqueeTheme({
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: text.sectionTitle,
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: palette.navBar,
-      height: 72,
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      // The active tab sits on a boothRaised pill (DESIGN.md §5).
-      indicatorColor: palette.boothRaised,
-      indicatorShape: pill,
-      iconTheme: selected(
-        IconThemeData(color: palette.bulb, size: 22),
-        IconThemeData(color: palette.dust, size: 22),
-      ),
-      labelTextStyle: selected(
-        text.navLabel
-            .copyWith(color: palette.bulb)
-            .withWeight(FontWeight.w600),
-        text.navLabel.copyWith(color: palette.dust),
-      ),
-    ),
-    navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: palette.navBar,
-      elevation: 0,
-      indicatorColor: palette.boothRaised,
-      indicatorShape: pill,
-      useIndicator: true,
-      selectedIconTheme: IconThemeData(color: palette.bulb, size: 22),
-      unselectedIconTheme: IconThemeData(color: palette.dust, size: 22),
-      selectedLabelTextStyle: text.navLabel
-          .copyWith(color: palette.bulb)
-          .withWeight(FontWeight.w600),
-      unselectedLabelTextStyle: text.navLabel.copyWith(color: palette.dust),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style:

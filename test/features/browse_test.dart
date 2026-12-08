@@ -1,3 +1,4 @@
+import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
@@ -145,7 +146,8 @@ void main() {
           .widget<PageView>(find.byType(PageView))
           .controller!
           .page!;
-      expect(page, greaterThan(10000));
+      // Six pages on from the loop's base (100, home_hero.dart).
+      expect(page, 106);
       expect(tester.getTopLeft(find.byType(PageView)), start);
     });
 
@@ -180,7 +182,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(DetailsScreen), findsOneWidget);
       // The bottom bar stays, and back returns to Home.
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(FloatingTabBar), findsOneWidget);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.byType(DetailsScreen), findsNothing);
@@ -231,7 +233,7 @@ void main() {
       expect(find.text('Actor · 2 titles'), findsOneWidget);
       expect(find.text('History of the World: Part I'), findsOneWidget);
       // Inside the tab: the bar stays, and back returns to the title.
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(FloatingTabBar), findsOneWidget);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.byType(StaffScreen), findsNothing);
@@ -301,7 +303,7 @@ void main() {
     testWidgets('shows genres before typing and results after', (tester) async {
       final api = fixtureApi();
       await pumpApp(tester, api: api);
-      await tester.tap(find.text('Search'));
+      await tester.tap(findTab('Search'));
       await tester.pumpAndSettle();
       expect(find.byType(SearchScreen), findsOneWidget);
       expect(find.text('BROWSE GENRES'), findsOneWidget);
@@ -321,7 +323,7 @@ void main() {
 
     testWidgets('the kind chips filter the results', (tester) async {
       await pumpApp(tester);
-      await tester.tap(find.text('Search'));
+      await tester.tap(findTab('Search'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'batman');
       await tester.pump(const Duration(milliseconds: 500));
@@ -341,7 +343,7 @@ void main() {
           FakeApiClient.path('AdvancedSearch', const []),
         ]),
       );
-      await tester.tap(find.text('Search'));
+      await tester.tap(findTab('Search'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'zzzz');
       await tester.pump(const Duration(milliseconds: 500));

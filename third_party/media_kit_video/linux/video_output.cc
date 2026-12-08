@@ -9,11 +9,85 @@
 #include "include/media_kit_video/video_output.h"
 #include "include/media_kit_video/texture_gl.h"
 #include "include/media_kit_video/texture_sw.h"
+#include "include/media_kit_video/video_layer.h" /* Cinemakom */
 
 #include <epoxy/egl.h>
 #include <epoxy/glx.h>
+#include <fcntl.h>
 #include <gdk/gdkwayland.h>
 #include <gdk/gdkx.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "mpv/render_gl.h"
+
+// Cinemakom: Flutter's own EGL display, got as its Linux embedder gets it
+// (fl_opengl_manager.cc). EGL hands back the same EGLDisplay for the same
+// platform and native display, so frames still pass through EGLImages.
+static EGLDisplay cinemakom_flutter_egl_display() {
+  GdkDisplay* display = gdk_display_get_default();
+  EGLDisplay egl_display = EGL_NO_DISPLAY;
+  if (GDK_IS_WAYLAND_DISPLAY(display)) {
+    egl_display = eglGetPlatformDisplayEXT(
+        EGL_PLATFORM_WAYLAND_EXT, gdk_wayland_display_get_wl_display(display),
+        NULL);
+  } else if (GDK_IS_X11_DISPLAY(display)) {
+    egl_display = eglGetPlatformDisplayEXT(
+        EGL_PLATFORM_X11_EXT, gdk_x11_display_get_xdisplay(display), NULL);
+  }
+  if (egl_display != EGL_NO_DISPLAY && !eglInitialize(egl_display, NULL, NULL)) {
+    return EGL_NO_DISPLAY;
+  }
+  return egl_display;
+}
+
+// Cinemakom (docs/PLAYER_PERF.md V3): the DRM render node of the GPU behind
+// |egl_display|, opened, or -1. mpv decodes VA-API into that GPU's memory
+// and hands the frames to GL as they are (no copy back to the CPU) when it
+// can open a VA display. It tries the Wayland display first; the AppImage's
+// mpv has no Wayland code, so it opens one on this node instead. Asked of
+// EGL rather than guessed (renderD128 can be the other GPU of two). Not on
+// NVIDIA's driver: mpv decodes there through CUDA (nvdec) without a copy
+// already, and a VA display on the node starts nvidia-vaapi-driver where
+// it's installed; with it the app crashed once in three runs, in FFmpeg
+// freeing a frame (2026-12-07).
+#ifndef EGL_DRM_RENDER_NODE_FILE_EXT
+#define EGL_DRM_RENDER_NODE_FILE_EXT 0x3377  // EGL_EXT_device_drm_render_node
+#endif
+static int cinemakom_open_render_node(EGLDisplay egl_display) {
+  if (egl_display == EGL_NO_DISPLAY ||
+      !epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_EXT_device_query")) {
+    return -1;
+  }
+  EGLAttrib attrib = 0;
+  if (!eglQueryDisplayAttribEXT(egl_display, EGL_DEVICE_EXT, &attrib) ||
+      attrib == 0) {
+    return -1;
+  }
+  EGLDeviceEXT device = (EGLDeviceEXT)attrib;
+  const char* extensions = eglQueryDeviceStringEXT(device, EGL_EXTENSIONS);
+  if (extensions == NULL ||
+      strstr(extensions, "EGL_EXT_device_drm_render_node") == NULL) {
+    return -1;
+  }
+  const char* node =
+      eglQueryDeviceStringEXT(device, EGL_DRM_RENDER_NODE_FILE_EXT);
+  if (node == NULL) return -1;
+  const char* name = strrchr(node, '/');
+  gchar* link = g_strdup_printf("/sys/class/drm/%s/device/driver",
+                                name != NULL ? name + 1 : node);
+  gchar* driver = g_file_read_link(link, NULL);
+  const gboolean nvidia =
+      driver != NULL && g_str_has_suffix(driver, "/nvidia");
+  g_free(driver);
+  g_free(link);
+  if (nvidia) return -1;
+  int fd = open(node, O_RDWR | O_CLOEXEC);
+  if (fd >= 0) {
+    g_print("media_kit: VideoOutput: render node %s for VA-API.\n", node);
+  }
+  return fd;
+}
 
 struct _VideoOutput {
   GObject parent_instance;
@@ -34,6 +108,10 @@ struct _VideoOutput {
   FlTextureRegistrar* texture_registrar;
   gboolean destroyed;
   gint block_for_target_time; /* Cinemakom: atomic, see the header. */
+  VideoLayer* layer; /* Cinemakom: the video in its own subsurface, or NULL. */
+  /* Cinemakom: the render node mpv opens VA-API on, and what it's told. */
+  int render_fd;
+  mpv_opengl_drm_params_v2 drm_params;
 };
 
 G_DEFINE_TYPE(VideoOutput, video_output, G_TYPE_OBJECT)
@@ -46,6 +124,9 @@ static void video_output_dispose(GObject* object) {
   if (self->render_context) {
     mpv_render_context_set_update_callback(self->render_context, NULL, NULL);
   }
+  // Cinemakom: stop the layer's thread before mpv's renderer goes.
+  video_layer_free(self->layer);
+  self->layer = NULL;
 
   // H/W
   if (self->texture_gl) {
@@ -69,6 +150,9 @@ static void video_output_dispose(GObject* object) {
       // Restore Flutter's context
       if (flutter_context != EGL_NO_CONTEXT) {
         eglMakeCurrent(current_display, flutter_draw_surface, flutter_read_surface, flutter_context);
+      } else {
+        // Cinemakom: none was current (Flutter 3.50): leave none current.
+        eglMakeCurrent(self->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
       }
     }
     
@@ -92,6 +176,11 @@ static void video_output_dispose(GObject* object) {
     }
   }
   
+  // Cinemakom: after mpv's renderer, which used it.
+  if (self->render_fd >= 0) {
+    close(self->render_fd);
+    self->render_fd = -1;
+  }
   g_mutex_clear(&self->mutex);
   G_OBJECT_CLASS(video_output_parent_class)->dispose(object);
 }
@@ -117,6 +206,8 @@ static void video_output_init(VideoOutput* self) {
   self->texture_registrar = NULL;
   self->destroyed = FALSE;
   self->block_for_target_time = 1;
+  self->layer = NULL;
+  self->render_fd = -1;
   g_mutex_init(&self->mutex);
 }
 
@@ -147,8 +238,19 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
     EGLContext flutter_context = eglGetCurrentContext();
     EGLSurface flutter_draw_surface = eglGetCurrentSurface(EGL_DRAW);
     EGLSurface flutter_read_surface = eglGetCurrentSurface(EGL_READ);
-    
-    if (flutter_display != EGL_NO_DISPLAY && flutter_context != EGL_NO_CONTEXT) {
+
+    // Cinemakom: Flutter 3.50's Linux embedder leaves no EGL context current
+    // on the platform thread (its Wayland subsurface renderer clears it), so
+    // the code below found none and fell back to S/W rendering: every 4K
+    // frame drawn on the CPU. Then take Flutter's display the way it does.
+    // The surfaces are EGL_NO_SURFACE then, so "restore Flutter's context"
+    // below releases ours.
+    if (flutter_display == EGL_NO_DISPLAY || flutter_context == EGL_NO_CONTEXT) {
+      flutter_display = cinemakom_flutter_egl_display();
+      flutter_context = EGL_NO_CONTEXT;
+    }
+
+    if (flutter_display != EGL_NO_DISPLAY) {
       self->egl_display = flutter_display;
       
       // Bind OpenGL ES API (Flutter uses OpenGL ES on Linux)
@@ -158,7 +260,21 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
       EGLConfig config = NULL;
       EGLint config_id = 0;
       
-      if (eglQueryContext(self->egl_display, flutter_context, EGL_CONFIG_ID, &config_id)) {
+      if (flutter_context == EGL_NO_CONTEXT) {
+        // Cinemakom: the attributes Flutter chooses its config with
+        // (fl_opengl_manager.cc), so ours is the same config.
+        const EGLint flutter_config_attribs[] = {
+            EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
+            EGL_ALPHA_SIZE, 8, EGL_DEPTH_SIZE, 8, EGL_STENCIL_SIZE, 8,
+            EGL_NONE};
+        EGLint num_configs = 0;
+        if (eglChooseConfig(self->egl_display, flutter_config_attribs, &config, 1, &num_configs) && num_configs > 0) {
+          g_print("media_kit: VideoOutput: Using Flutter's EGL display and config (no current context).\n");
+        } else {
+          g_printerr("media_kit: VideoOutput: Failed to choose Flutter's EGL config.\n");
+          config = NULL;
+        }
+      } else if (eglQueryContext(self->egl_display, flutter_context, EGL_CONFIG_ID, &config_id)) {
         g_print("media_kit: VideoOutput: Flutter's EGL config ID: %d\n", config_id);
         
         // Get Flutter's exact config
@@ -207,6 +323,7 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
                   {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, (void*)&gl_init_params},
                   {MPV_RENDER_PARAM_INVALID, (void*)0},
                   {MPV_RENDER_PARAM_INVALID, (void*)0},
+                  {MPV_RENDER_PARAM_INVALID, (void*)0},
               };
               
               // VAAPI acceleration requires passing X11/Wayland display
@@ -218,6 +335,17 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
                 params[2].type = MPV_RENDER_PARAM_X11_DISPLAY;
                 params[2].data = gdk_x11_display_get_xdisplay(display);
               }
+              // Cinemakom: and the GPU's render node (above).
+              self->render_fd = cinemakom_open_render_node(self->egl_display);
+              if (self->render_fd >= 0) {
+                self->drm_params = mpv_opengl_drm_params_v2{
+                    -1, -1, -1, NULL, self->render_fd};
+                // The first free slot: mpv stops at the first empty one.
+                const int i =
+                    params[2].type == MPV_RENDER_PARAM_INVALID ? 2 : 3;
+                params[i].type = MPV_RENDER_PARAM_DRM_DISPLAY_V2;
+                params[i].data = &self->drm_params;
+              }
               
               if (mpv_render_context_create(&self->render_context, self->handle, params) == 0) {
                 mpv_render_context_set_update_callback(
@@ -227,11 +355,22 @@ VideoOutput* video_output_new(FlTextureRegistrar* texture_registrar,
                       if (self->destroyed) {
                         return;
                       }
+                      // Cinemakom: the layer's thread renders, if there is one.
+                      if (self->layer != NULL) {
+                        video_layer_wake(self->layer);
+                        return;
+                      }
                       fl_texture_registrar_mark_texture_frame_available(
                           self->texture_registrar, FL_TEXTURE(self->texture_gl));
                     },
                     self);
                 hardware_acceleration_supported = TRUE;
+                // Cinemakom: the video in its own subsurface (video_layer.h).
+                if (self->configuration.layer) {
+                  self->layer = video_layer_new(view, self->egl_display, config,
+                                                self->egl_context, self->handle,
+                                                self->render_context);
+                }
                 g_print("media_kit: VideoOutput: H/W rendering with isolated EGL context.\n");
               } else {
                 g_printerr("media_kit: VideoOutput: Failed to create mpv_render_context.\n");
@@ -486,6 +625,14 @@ gint64 video_output_get_texture_id(VideoOutput* self) {
 void video_output_set_block_for_target_time(VideoOutput* self,
                                             gboolean block) {
   g_atomic_int_set(&self->block_for_target_time, block ? 1 : 0);
+}
+
+gboolean video_output_uses_layer(VideoOutput* self) {
+  return self->layer != NULL;
+}
+
+void video_output_set_layer_visible(VideoOutput* self, gboolean visible) {
+  video_layer_set_visible(self->layer, visible);
 }
 
 gboolean video_output_get_block_for_target_time(VideoOutput* self) {

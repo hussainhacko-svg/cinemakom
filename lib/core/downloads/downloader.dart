@@ -243,4 +243,9 @@ abstract interface class Downloader {
 
   /// The absolute path of [spot].
   Future<String> pathOf(FileSpot spot);
+
+  /// Hands the finished video at [filePath] to another app (Android's "Open
+  /// with" list, or the app the user chose as "Always"). Returns whether an
+  /// app was opened.
+  Future<bool> openWith(String filePath);
 }

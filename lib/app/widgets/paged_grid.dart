@@ -11,6 +11,7 @@ import '../theme/marquee_text.dart';
 import 'bulb_loader.dart';
 import 'error_view.dart';
 import 'poster_card.dart';
+import 'page_end.dart';
 
 /// How many items before the end the next page starts loading: about two
 /// screens of posters, so scrolling rarely has to wait.
@@ -81,7 +82,10 @@ class PagedGridSlivers extends ConsumerWidget {
           ),
         );
       }
-      return SliverFillRemaining(hasScrollBody: false, child: body);
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: AboveBottomBar(child: body),
+      );
     }
 
     return SliverMainAxisGroup(
@@ -100,7 +104,7 @@ class PagedGridSlivers extends ConsumerWidget {
               gutter,
               MarqueeSpace.xxl,
               gutter,
-              MarqueeSpace.huge,
+              pageEndSpace(context),
             ),
             child: error != null
                 ? ErrorView(
@@ -154,7 +158,10 @@ class PosterGridSliver extends StatelessWidget {
             crossAxisCount: columns,
             crossAxisSpacing: spacing,
             mainAxisSpacing: MarqueeSpace.l,
-            mainAxisExtent: PosterCard.heightFor(cellWidth),
+            mainAxisExtent: PosterCard.heightFor(
+              cellWidth,
+              MediaQuery.textScalerOf(context),
+            ),
           ),
           itemCount: items.length,
           itemBuilder: (context, i) {

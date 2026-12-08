@@ -101,7 +101,7 @@ Future<void> _push(WidgetTester tester, String location) async {
 
 /// The Library's Favorites shelf.
 Future<void> _favorites(WidgetTester tester, {String tab = 'Library'}) async {
-  await tester.tap(find.text(tab));
+  await tester.tap(findTab(tab));
   await tester.pumpAndSettle();
   await tester.tap(find.text(tab == 'Library' ? 'Favorites' : 'المفضلة'));
   await tester.pumpAndSettle();
@@ -475,11 +475,7 @@ void main() {
     await _app(tester);
     await _push(tester, '/home/title/4328');
     final row = find.text('Episode 1').first;
-    await tester.scrollUntilVisible(
-      row,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.scrollUntilVisible(row, 300, scrollable: pageScroll);
     await tester.pumpAndSettle();
     await _rightClick(tester, row);
     expect(_rows(tester), [
@@ -561,6 +557,7 @@ void main() {
       'Play',
       'Show in folder',
       'Details',
+      'Go to movie',
       'Delete download',
     ]);
     await _choose(tester, 'Delete download');
@@ -573,8 +570,7 @@ void main() {
       'does', (tester) async {
     final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
     await pumpApp(tester, store: store, width: 1280, height: 800);
-    await tester.tap(find.text('Search'));
-    await tester.pumpAndSettle();
+    await tapTab(tester, 'Search');
     await tester.enterText(find.byType(TextField), 'batman');
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();

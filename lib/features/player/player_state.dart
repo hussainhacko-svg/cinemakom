@@ -4,6 +4,15 @@ import '../../data/models/playback_request.dart';
 import 'subtitles.dart';
 import 'up_next.dart';
 
+/// Why the player moved down a quality by itself.
+enum QualityDrop {
+  /// The device can't decode it (4K on some phones).
+  decoder,
+
+  /// The file kept failing to load after its retries (a server error).
+  stream,
+}
+
 enum PlayerPhase {
   /// Loading the streams, or opening a file (also after a quality switch).
   loading,
@@ -64,6 +73,7 @@ class PlayerState {
     this.volume = 100,
     this.muted = false,
     this.loweredFrom,
+    this.loweredWhy = QualityDrop.decoder,
   });
 
   factory PlayerState.initial(PlaybackRequest request) => PlayerState(
@@ -121,9 +131,10 @@ class PlayerState {
   final double volume;
   final bool muted;
 
-  /// The quality the device couldn't decode, after the player moved down
-  /// from it (the screen says so once).
+  /// The quality the player moved down from by itself, and why (the
+  /// screen says so once).
   final VideoSource? loweredFrom;
+  final QualityDrop loweredWhy;
 
   List<SkipRange> get introRanges => details?.introRanges ?? const [];
 
@@ -167,6 +178,7 @@ class PlayerState {
     double? volume,
     bool? muted,
     VideoSource? loweredFrom,
+    QualityDrop? loweredWhy,
     bool clearLoweredFrom = false,
   }) => PlayerState(
     request: request,
@@ -196,5 +208,6 @@ class PlayerState {
     volume: volume ?? this.volume,
     muted: muted ?? this.muted,
     loweredFrom: clearLoweredFrom ? null : (loweredFrom ?? this.loweredFrom),
+    loweredWhy: loweredWhy ?? this.loweredWhy,
   );
 }

@@ -436,7 +436,9 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
         final to = _state.quality;
         if (from == null || to == null) return;
         _showNote(
-          l10n.playerQualityLowered(
+          (_state.loweredWhy == QualityDrop.stream
+              ? l10n.playerQualityFailed
+              : l10n.playerQualityLowered)(
             qualityChipLabel(from),
             qualityChipLabel(to),
           ),
@@ -513,7 +515,11 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
       builder: (context, scroll) => TvBack(
         onBack: _back,
         child: ColoredBox(
-          color: context.palette.screen,
+          // The video under the app shows through (PlayerEngine.videoUnderApp:
+          // the TV UI on Linux).
+          color: controller.engine.videoUnderApp
+              ? const Color(0x00000000)
+              : context.palette.screen,
           child: Stack(
             fit: StackFit.expand,
             children: [

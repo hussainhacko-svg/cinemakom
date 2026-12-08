@@ -28,6 +28,10 @@
   "@navSettings": {
     "description": "Navigation tab: settings"
   },
+  "navDownloading": "Downloading",
+  "@navDownloading": {
+    "description": "Read by screen readers on the Downloads tab while a download runs (the tab shows a dot)"
+  },
   "chooseLanguage": "Choose your language",
   "@chooseLanguage": {
     "description": "Heading on the first-launch language picker"
@@ -572,6 +576,30 @@
   "@downloadDetailProgress": {
     "description": "Label for downloaded bytes in the download details dialog"
   },
+  "downloadDetailSize": "Size",
+  "@downloadDetailSize": {
+    "description": "Label for a finished download's file size in the download details dialog"
+  },
+  "downloadDetailQuality": "Quality",
+  "@downloadDetailQuality": {
+    "description": "Label for the downloaded quality (e.g. 1080p) in the download details dialog"
+  },
+  "downloadGoToMovie": "Go to movie",
+  "@downloadGoToMovie": {
+    "description": "Download menu action: opens the downloaded movie's page"
+  },
+  "downloadGoToSeries": "Go to series",
+  "@downloadGoToSeries": {
+    "description": "Download menu action: opens the page of the series a downloaded episode belongs to"
+  },
+  "downloadOpenWith": "Open with…",
+  "@downloadOpenWith": {
+    "description": "Android action: hands the downloaded video to another app (the system's Open with list)"
+  },
+  "downloadOpenWithFailed": "No app can open this video",
+  "@downloadOpenWithFailed": {
+    "description": "Shown when Open with finds no app for the downloaded video"
+  },
   "downloadClose": "Close",
   "@downloadClose": {
     "description": "Closes the download details dialog"
@@ -713,6 +741,69 @@
   "settingsDownloadFolderNote": "New downloads go here. Finished ones stay where they are.",
   "@settingsDownloadFolderNote": {
     "description": "Under the download folder row"
+  },
+  "settingsDownloadsInGallery": "Gallery and video apps",
+  "@settingsDownloadsInGallery": {
+    "description": "Settings row (Android phones and tablets): whether downloaded videos show in the gallery, video apps and file pickers"
+  },
+  "galleryShowDownloads": "Show downloads",
+  "@galleryShowDownloads": {
+    "description": "Gallery and video apps choice: downloads are listed there (the default)"
+  },
+  "galleryHideDownloads": "Hide downloads",
+  "@galleryHideDownloads": {
+    "description": "Gallery and video apps choice: downloads are kept out of them"
+  },
+  "galleryAccessTitle": "Allow the download folder",
+  "@galleryAccessTitle": {
+    "description": "Dialog before Android's folder screen, when the user hides or shows downloads in the gallery (Android 11+)"
+  },
+  "galleryAccessIntro": "Android needs your OK for the {folder} folder. On the next screen:",
+  "@galleryAccessIntro": {
+    "description": "Dialog before Android's folder screen (Android 11+): the line above the steps",
+    "placeholders": {"folder": {"type": "String", "example": "Movies/Cinemakom"}}
+  },
+  "galleryAccessStepStay": "Don't open any folder.",
+  "@galleryAccessStepStay": {"description": "Step 1 on Android's folder screen: it already shows the right folder"},
+  "galleryAccessStepUse": "Tap this button at the bottom:",
+  "@galleryAccessStepUse": {"description": "Step 2; Android's button is shown under it"},
+  "galleryAccessUseFolderButton": "USE THIS FOLDER",
+  "@galleryAccessUseFolderButton": {"description": "Android's own button on its folder screen, exactly as Android shows it in this language"},
+  "galleryAccessStepAllow": "Then tap:",
+  "@galleryAccessStepAllow": {"description": "Step 3; Android's button is shown under it"},
+  "galleryAccessAllowButton": "ALLOW",
+  "@galleryAccessAllowButton": {"description": "Android's own button in its 'Allow … to access files' prompt, exactly as Android shows it in this language"},
+  "galleryAccessOnce": "You only do this once.",
+  "@galleryAccessOnce": {"description": "Under the steps"},
+  "galleryAccessNotNow": "Not now",
+  "@galleryAccessNotNow": {
+    "description": "Dialog button: don't open Android's folder screen; downloads stay shown"
+  },
+  "galleryNotAllowed": "Downloads still show in the gallery: the folder wasn't allowed.",
+  "@galleryNotAllowed": {
+    "description": "Message when the user left Android's folder screen without allowing the folder"
+  },
+  "galleryWrongFolder": "That was another folder. Allow {folder} instead.",
+  "@galleryWrongFolder": {
+    "description": "Message when the user allowed a different folder on Android's folder screen",
+    "placeholders": {"folder": {"type": "String", "example": "Movies/Cinemakom"}}
+  },
+  "galleryStillHidden": "Downloads are still hidden: the folder wasn't allowed.",
+  "@galleryStillHidden": {
+    "description": "Message when the user left Android's folder screen without allowing the folder, while showing downloads again"
+  },
+  "galleryHideFailed": "Couldn't hide downloads. Try again.",
+  "@galleryHideFailed": {
+    "description": "Message when hiding downloads from the gallery failed"
+  },
+  "galleryShowFailed": "Couldn't show downloads. Try again.",
+  "@galleryShowFailed": {
+    "description": "Message when showing downloads in the gallery again failed"
+  },
+  "settingsDownloadsInGalleryNote": "Hidden downloads stay in {folder} and play here as before. The gallery, video apps and photo pickers stop listing them; file managers still show them.",
+  "@settingsDownloadsInGalleryNote": {
+    "description": "Under the Gallery and video apps row (Android phones and tablets)",
+    "placeholders": {"folder": {"type": "String", "example": "Movies/Cinemakom"}}
   },
   "sizeGb": "{size} GB",
   "@sizeGb": {
@@ -1031,6 +1122,18 @@
       }
     }
   },
+  "playerQualityFailed": "{from} wouldn't load, so it switched to {to}.",
+  "@playerQualityFailed": {
+    "description": "Player: note after a quality kept failing to load (a server error, after its retries) and a lower one was picked, e.g. 4K to 1080p",
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
   "tvPressOkToType": "OK to type",
   "@tvPressOkToType": {
     "description": "TV: shown on a focused text box; typing starts only after OK (docs/TV.md R8)"
@@ -1184,5 +1287,23 @@
   "newEpisodeCount": "{count, plural, =1{1 new episode} other{{count} new episodes}}",
   "@newEpisodeCount": {"description": "Caption and badge label of a series with new episodes", "placeholders": {"count": {"type": "int"}}},
   "markOneEpisode": "One episode…",
-  "@markOneEpisode": {"description": "TV Watched menu: opens a list of episodes to mark or unmark one"}
+  "@markOneEpisode": {"description": "TV Watched menu: opens a list of episodes to mark or unmark one"},
+  "settingsFrameRate": "Frame rate on screen",
+  "@settingsFrameRate": {"description": "Settings → Help: shows the app's frame rate and frame times over every page, to check how smooth it is"},
+  "settingsFrameRateOn": "Shown",
+  "@settingsFrameRateOn": {"description": "Settings → Help → Frame rate on screen: shown"},
+  "settingsFrameRateOff": "Hidden",
+  "@settingsFrameRateOff": {"description": "Settings → Help → Frame rate on screen: hidden"},
+  "frameRateWaiting": "– fps · screen {hz} Hz",
+  "@frameRateWaiting": {"description": "Frame-rate panel before anything has moved; hz is the screen's refresh rate", "placeholders": {"hz": {"type": "int"}}},
+  "frameRateFps": "{fps} fps · screen {hz} Hz",
+  "@frameRateFps": {"description": "Frame-rate panel: frames per second of the last scroll or animation, and the screen's refresh rate", "placeholders": {"fps": {"type": "String"}, "hz": {"type": "int"}}},
+  "frameRateGaps": "Frames {typical} ms apart, longest {longest} · {late, plural, =0{none late} =1{1 late} other{{late} late}}",
+  "@frameRateGaps": {"description": "Frame-rate panel: usual and longest time between frames, and how many frames came late", "placeholders": {"typical": {"type": "String"}, "longest": {"type": "String"}, "late": {"type": "int"}}},
+  "frameRateWork": "Longest build {build} ms, raster {raster} ms",
+  "@frameRateWork": {"description": "Frame-rate panel: the longest time to build and to draw (raster) one frame", "placeholders": {"build": {"type": "String"}, "raster": {"type": "String"}}},
+  "frameRateNoWheel": "Wheel: nothing",
+  "@frameRateNoWheel": {"description": "Frame-rate panel: the mouse wheel sent nothing during the last scroll"},
+  "frameRateWheel": "Wheel: {events, plural, =1{1 event} other{{events} events}} of {delta} px, {gap} ms apart",
+  "@frameRateWheel": {"description": "Frame-rate panel: what the mouse wheel sent during the last scroll: how many events, how far each, how often", "placeholders": {"events": {"type": "int"}, "delta": {"type": "String"}, "gap": {"type": "String"}}}
 }

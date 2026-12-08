@@ -77,6 +77,22 @@ class PlayerController extends Notifier<PlayerState> {
     Duration(seconds: 10),
   ];
 
+  /// Recoveries at one quality before the next lower one is tried: a file
+  /// that keeps failing (the CDN answered 503 for one film's 4K and nothing
+  /// else, 2026-12-07) gets this many fresh tries first. At the lowest
+  /// quality every delay in [recoveryDelays] is used, then playback fails.
+  static const retriesBeforeLowering = 3;
+
+  /// The same, on an engine that retries a failed open itself
+  /// ([PlayerEngine.retriesFailedOpens], ExoPlayer): one fresh URL more is
+  /// still 8 requests for that quality, and 1080p comes after ~8 s, not ~20
+  /// (the owner's decision, 2026-12-08).
+  static const retriesBeforeLoweringSelfRetrying = 1;
+
+  int get _retriesBeforeLowering => engine.retriesFailedOpens
+      ? retriesBeforeLoweringSelfRetrying
+      : retriesBeforeLowering;
+
   /// Playing this far past a recovery resets the attempt count.
   static const recoveredAfter = Duration(seconds: 30);
 
@@ -470,6 +486,7 @@ class PlayerController extends Notifier<PlayerState> {
     // Opened and buffered, though maybe paused. (A failed open stays
     // buffering, PLAYER.md §13.)
     if (!buffering &&
+        !_switching &&
         state.phase == PlayerPhase.loading &&
         state.quality != null &&
         engine.currentDuration > Duration.zero) {
@@ -521,7 +538,10 @@ class PlayerController extends Notifier<PlayerState> {
     final lower = sources[i + 1];
     // selectQuality sets the new quality at once; the note needs both.
     final opening = selectQuality(lower);
-    state = state.copyWith(loweredFrom: current);
+    state = state.copyWith(
+      loweredFrom: current,
+      loweredWhy: QualityDrop.decoder,
+    );
     unawaited(opening);
     return true;
   }
@@ -684,7 +704,12 @@ class PlayerController extends Notifier<PlayerState> {
     if (state.phase == PlayerPhase.failed || state.phase == PlayerPhase.ended) {
       return;
     }
-    if (_attempt >= recoveryDelays.length) {
+    // This quality had its retries: the next lower one, if there is one.
+    final from = state.quality;
+    final lowering =
+        _attempt >= _retriesBeforeLowering &&
+        nextQualityDown(state.sources, from) != null;
+    if (!lowering && _attempt >= recoveryDelays.length) {
       _fail(PlayerFailure.playback);
       return;
     }
@@ -692,7 +717,13 @@ class PlayerController extends Notifier<PlayerState> {
     _recovering = true;
     final at = _resumeAt;
     state = state.copyWith(phase: PlayerPhase.recovering);
-    await Future<void>.delayed(recoveryDelays[_attempt++]);
+    if (lowering) {
+      // Opened at once (this quality just had its last try), and the lower
+      // one gets the same retries.
+      _attempt = 0;
+    } else {
+      await Future<void>.delayed(recoveryDelays[_attempt++]);
+    }
     if (!_isCurrent(session)) return;
 
     // Any open failure may be an expired URL (mpv doesn't say), so always
@@ -711,14 +742,22 @@ class PlayerController extends Notifier<PlayerState> {
       _fail(PlayerFailure.unavailable);
       return;
     }
-    final quality = pickQuality(
-      sources,
-      state.quality?.height ?? ref.read(settingsProvider).defaultQuality.height,
-    );
+    final height =
+        state.quality?.height ??
+        ref.read(settingsProvider).defaultQuality.height;
+    final lower = lowering ? nextQualityDown(sources, from) : null;
+    final quality = lower ?? pickQuality(sources, height);
+    if (lower != null) {
+      _log('lowering ${from!.label} to ${lower.label} after its retries');
+      // The rest of the session (and the next episode) stays down here.
+      _chosenHeight = lower.height;
+    }
     state = state.copyWith(
       sources: sources,
       quality: quality,
       phase: PlayerPhase.loading,
+      loweredFrom: lower != null ? from : null,
+      loweredWhy: lower != null ? QualityDrop.stream : null,
     );
     _recoveredAt = at;
     _recovering = false;
@@ -884,6 +923,7 @@ class PlayerController extends Notifier<PlayerState> {
     _chosenHeight = source.height;
     final at = position.value;
     _resumeAt = at;
+    _switching = true;
     state = state.copyWith(quality: source, phase: PlayerPhase.loading);
     await _openCurrent(_session, start: at);
   }

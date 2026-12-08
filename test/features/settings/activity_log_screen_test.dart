@@ -38,7 +38,7 @@ Future<FakeLogActions> openLog(
 void main() {
   testWidgets('Settings → Help has it', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text('Settings').last);
+    await tester.tap(findTab('Settings'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Activity log'));
     await tester.pumpAndSettle();

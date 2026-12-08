@@ -41,7 +41,8 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
   /// Selected or hovered rows, pressed surfaces, active nav pill.
   final Color boothRaised;
 
-  /// Bottom bar and navigation rail.
+  /// Material's low surface (`surfaceContainerLow`). It was the bottom bar
+  /// and the rail until the floating bar and the top bar (2026-12-08).
   final Color navBar;
 
   /// Dividers, outlines, progress tracks.

@@ -114,11 +114,13 @@ class CinemakomLogo extends StatelessWidget {
 
   final double markSize;
 
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final arabic = Localizations.localeOf(context).languageCode == 'ar';
-    final text = MarqueeText(arabic: arabic, palette: p);
+  /// The two names, the UI language's first: text, style, direction.
+  static List<(String, TextStyle, TextDirection?)> _lines(
+    bool arabic,
+    double markSize,
+    MarqueePalette palette,
+  ) {
+    final text = MarqueeText(arabic: arabic, palette: palette);
     TextStyle latin(double size, Color color) => text.sectionTitle.copyWith(
       fontSize: size,
       height: 1.0,
@@ -129,43 +131,77 @@ class CinemakomLogo extends StatelessWidget {
         .displayLargeFor('سينماكم')
         .copyWith(fontSize: size, color: color)
         .withWeight(FontWeight.w700);
-    final lines = arabic
+    return arabic
         ? [
-            Text(
-              'سينماكم',
-              style: arabicName(markSize * 0.5, p.cream),
-            ),
-            Text(
+            ('سينماكم', arabicName(markSize * 0.5, palette.cream), null),
+            (
               'CINEMAKOM',
-              textDirection: TextDirection.ltr,
-              style: latin(markSize * 0.32, p.bulb),
+              latin(markSize * 0.32, palette.bulb),
+              TextDirection.ltr,
             ),
           ]
         : [
-            Text(
-              'CINEMAKOM',
-              style: latin(markSize * 0.62, p.cream),
-            ),
-            Text(
+            ('CINEMAKOM', latin(markSize * 0.62, palette.cream), null),
+            (
               'سينماكم',
-              textDirection: TextDirection.rtl,
-              style: arabicName(markSize * 0.36, p.bulb),
+              arabicName(markSize * 0.36, palette.bulb),
+              TextDirection.rtl,
             ),
           ];
+  }
+
+  static bool _arabic(BuildContext context) =>
+      Localizations.localeOf(context).languageCode == 'ar';
+
+  /// How wide the logo is at [markSize], without building it (the top bar
+  /// plans its room with it). The user's text size doesn't change it.
+  static double widthFor(BuildContext context, {double markSize = 72}) {
+    final arabic = _arabic(context);
+    var names = 0.0;
+    for (final (line, style, direction) in _lines(
+      arabic,
+      markSize,
+      context.palette,
+    )) {
+      final painter = TextPainter(
+        text: TextSpan(text: line, style: style),
+        textDirection:
+            direction ?? (arabic ? TextDirection.rtl : TextDirection.ltr),
+        maxLines: 1,
+      )..layout();
+      if (painter.width > names) names = painter.width;
+      painter.dispose();
+    }
+    return markSize + markSize * 0.22 + names;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = [
+      for (final (line, style, direction) in _lines(
+        _arabic(context),
+        markSize,
+        context.palette,
+      ))
+        Text(line, textDirection: direction, style: style),
+    ];
     return Semantics(
       label: 'Cinemakom',
+      // A logo keeps its size: the user's text size doesn't scale it.
       child: ExcludeSemantics(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CinemakomMark(size: markSize, semanticLabel: null),
-            SizedBox(width: markSize * 0.22),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: lines,
-            ),
-          ],
+        child: MediaQuery.withNoTextScaling(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CinemakomMark(size: markSize, semanticLabel: null),
+              SizedBox(width: markSize * 0.22),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: lines,
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -38,7 +38,7 @@ void main() {
     await pumpApp(tester, store: store);
 
     // Navigate to Settings tab.
-    await tester.tap(find.text('Settings'));
+    await tapTab(tester, 'Settings');
     await tester.pumpAndSettle();
 
     final settingsContext = tester.element(find.byType(SettingsScreen));
@@ -106,7 +106,7 @@ void main() {
   testWidgets('Phone Settings switches to Tigris', (tester) async {
     final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
     await pumpApp(tester, store: store);
-    await tester.tap(find.text('Settings'));
+    await tapTab(tester, 'Settings');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Theme'));
     await tester.pumpAndSettle();
@@ -147,7 +147,7 @@ void main() {
     });
     await pumpApp(tester, store: store);
 
-    await tester.tap(find.text('الإعدادات'));
+    await tapTab(tester, 'الإعدادات');
     await tester.pumpAndSettle();
 
     final ctx = tester.element(find.byType(SettingsScreen));

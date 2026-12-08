@@ -28,7 +28,7 @@ Future<Episode?> showEpisodesPanel(
   );
 
   final width = MediaQuery.sizeOf(context).width;
-  if (width < Breakpoints.rail) {
+  if (width < Breakpoints.wide) {
     return showModalBottomSheet<Episode>(
       context: context,
       useRootNavigator: true,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/network/api_client.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
@@ -292,9 +294,23 @@ void main() {
     });
   });
 
+  /// Fails the current open [times] times, letting each retry's delay pass.
+  void failOpens(Env env, int times) {
+    for (var i = 0; i < times; i++) {
+      env.engine.emitError('Failed to open https://cdn/x.mp4.');
+      env.flush(const Duration(seconds: 10));
+    }
+  }
+
   test('open errors retry with backoff, then fail', () {
     fakeAsync((async) {
-      final env = start(async);
+      // One quality only: nothing to move down to.
+      final env = start(
+        async,
+        routes: [
+          F.path('transcoddedFiles/', streams(const ['720p'])),
+        ],
+      );
       for (final delay in PlayerController.recoveryDelays) {
         env.engine.emitError('Failed to open https://cdn/x.mp4.');
         env.flush(delay);
@@ -308,6 +324,160 @@ void main() {
       env.flush();
       expect(env.state.phase, PlayerPhase.failed);
       expect(env.state.error, PlayerFailure.playback);
+    });
+  });
+
+  test('a quality that keeps failing is retried, then the next one down', () {
+    fakeAsync((async) {
+      // ExoPlayer: it stops on an error, so each one starts a recovery.
+      final env = start(async, fake: FakeEngine(errorsStopPlayback: true));
+      env.engine.emitReady(at: const Duration(minutes: 5));
+      env.flush();
+      const retries = PlayerController.retriesBeforeLowering;
+      // ExoPlayer stops on the error; each retry opens 1080p again, with a
+      // fresh URL, at the same place.
+      failOpens(env, retries);
+      expect(env.engine.opened, hasLength(1 + retries));
+      expect(env.freshRequests, retries);
+      expect(env.state.quality!.height, 1080);
+      expect(env.state.loweredFrom, isNull);
+      expect(
+        env.engine.opened.skip(1).map((o) => o.source.uri),
+        everyElement(contains('1080p')),
+      );
+
+      // Its last retry failed too: 720p at once, at the same place.
+      env.engine.emitError('Failed to open https://cdn/x.mp4.');
+      env.flush();
+      expect(env.state.quality!.height, 720);
+      expect(env.state.loweredFrom!.height, 1080);
+      expect(env.state.loweredWhy, QualityDrop.stream);
+      expect(env.engine.opened, hasLength(2 + retries));
+      expect(env.engine.opened.last.start, const Duration(minutes: 5));
+      expect(
+        playerLog(),
+        contains(startsWith('lowering 1080p to 720p after its retries')),
+      );
+
+      // 720p plays: it stays.
+      env.engine.emitReady(at: const Duration(minutes: 5, seconds: 1));
+      env.flush(const Duration(seconds: 1));
+      expect(env.state.phase, PlayerPhase.ready);
+      expect(env.state.quality!.height, 720);
+    });
+  });
+
+  test('an engine that retries opens itself gets one retry, then down', () {
+    fakeAsync((async) {
+      // ExoPlayer: each open already made 4 requests before its error.
+      final env = start(
+        async,
+        fake: FakeEngine(errorsStopPlayback: true, retriesFailedOpens: true),
+      );
+      failOpens(env, PlayerController.retriesBeforeLoweringSelfRetrying);
+      expect(env.state.quality!.height, 1080);
+      expect(env.freshRequests, 1);
+      env.engine.emitError('Failed to open https://cdn/x.mp4.');
+      env.flush();
+      expect(env.state.quality!.height, 720);
+      expect(env.state.loweredWhy, QualityDrop.stream);
+      // 720p gets the same single retry; 480p, the lowest, every delay.
+      failOpens(env, PlayerController.retriesBeforeLoweringSelfRetrying + 1);
+      expect(env.state.quality!.height, 480);
+      failOpens(env, PlayerController.recoveryDelays.length);
+      expect(env.state.phase, isNot(PlayerPhase.failed));
+      failOpens(env, 1);
+      expect(env.state.phase, PlayerPhase.failed);
+    });
+  });
+
+  test('every quality gets its retries before playback fails', () {
+    fakeAsync((async) {
+      final env = start(async);
+      const retries = PlayerController.retriesBeforeLowering;
+      final heights = <int>[];
+      env.c.listen(
+        playerControllerProvider(env.request).select((s) => s.quality),
+        (_, q) => heights.add(q!.height!),
+      );
+      // 1080p and 720p: their retries, then one more failure moves down.
+      failOpens(env, retries + 1);
+      failOpens(env, retries + 1);
+      expect(env.state.quality!.height, 480);
+      expect(env.state.phase, isNot(PlayerPhase.failed));
+      // 480p is the lowest: every recovery delay, then the error view.
+      failOpens(env, PlayerController.recoveryDelays.length);
+      expect(env.state.phase, isNot(PlayerPhase.failed));
+      failOpens(env, 1);
+      expect(env.state.phase, PlayerPhase.failed);
+      expect(env.state.error, PlayerFailure.playback);
+      expect(heights.toSet(), {1080, 720, 480});
+      expect(
+        env.engine.opened,
+        hasLength(
+          1 + 2 * (retries + 1) + PlayerController.recoveryDelays.length,
+        ),
+      );
+    });
+  });
+
+  test('a quality that plays again after a retry is kept', () {
+    fakeAsync((async) {
+      // ExoPlayer: it stops on an error, so each one starts a recovery.
+      final env = start(async, fake: FakeEngine(errorsStopPlayback: true));
+      env.engine.emitReady(at: const Duration(minutes: 5));
+      env.flush();
+      for (var round = 0; round < 3; round++) {
+        // Fails twice, plays long enough to count as recovered, and again.
+        failOpens(env, PlayerController.retriesBeforeLowering - 1);
+        final at = env.engine.opened.last.start;
+        env.engine.emitReady(at: at + const Duration(seconds: 1));
+        for (var s = 2; s <= 32; s++) {
+          env.engine.emitPosition(at + Duration(seconds: s));
+          env.flush(const Duration(seconds: 1));
+        }
+      }
+      expect(env.state.quality!.height, 1080);
+      expect(env.state.loweredFrom, isNull);
+      expect(env.state.phase, PlayerPhase.ready);
+    });
+  });
+
+  test('on mpv an open that never starts is lowered the same way', () {
+    fakeAsync((async) {
+      // A failed open stays "buffering" (PLAYER.md §13): the watchdog
+      // reopens it, and after the retries moves down.
+      final env = start(async);
+      const retries = PlayerController.retriesBeforeLowering;
+      for (var s = 0; s < 600 && env.state.quality!.height == 1080; s++) {
+        env.flush(const Duration(seconds: 1));
+      }
+      expect(env.state.quality!.height, 720);
+      expect(env.state.loweredWhy, QualityDrop.stream);
+      expect(
+        playerLog().where((l) => l.startsWith('recover (stalled)')),
+        hasLength(retries + 1),
+      );
+    });
+  });
+
+  test('the next episode stays at the quality it was lowered to', () {
+    fakeAsync((async) {
+      const series = PlaybackRequest(
+        item: MediaItem(
+          id: '4328',
+          title: LocalizedText(en: 'Friends'),
+          kind: VideoKind.series,
+        ),
+      );
+      final env = start(async, request: series);
+      failOpens(env, PlayerController.retriesBeforeLowering + 1);
+      expect(env.state.quality!.height, 720);
+      env.controller.playEpisode(env.state.episodes[1]);
+      env.flush();
+      expect(env.engine.opened.last.source.uri, contains('720p'));
+      // A new episode starts without the old note.
+      expect(env.state.loweredFrom, isNull);
     });
   });
 
@@ -464,6 +634,46 @@ void main() {
       });
     },
   );
+
+  test('a quality switch ignores the old stream while the new one opens '
+      '(its last positions are not where the new one lands)', () {
+    fakeAsync((async) {
+      final env = start(async);
+      env.engine.emitReady(at: const Duration(minutes: 44, seconds: 57));
+      env.flush();
+      final hold = env.engine.holdOpen = Completer<void>();
+      env.controller.selectQuality(
+        env.state.sources.firstWhere((s) => s.label == '720p'),
+      );
+      env.flush();
+      // mpv hasn't started the new file yet: the old one plays on.
+      env.engine
+        ..emitPosition(const Duration(minutes: 44, seconds: 58))
+        ..emitBuffering(false);
+      env.flush();
+      expect(env.state.phase, PlayerPhase.loading);
+
+      // The new file, before it has sought to the switch point.
+      hold.complete();
+      env.flush();
+      env.engine.emitPosition(Duration.zero);
+      env.flush();
+      expect(
+        env.controller.position.value,
+        const Duration(minutes: 44, seconds: 57),
+      );
+      expect(env.state.phase, PlayerPhase.loading);
+
+      env.engine.emitReady(at: const Duration(minutes: 44, seconds: 56));
+      env.engine.emitPosition(const Duration(minutes: 44, seconds: 58));
+      env.flush();
+      expect(env.state.phase, PlayerPhase.ready);
+      expect(
+        env.controller.position.value,
+        const Duration(minutes: 44, seconds: 58),
+      );
+    });
+  });
 
   test('while a new stream opens, the clock stays where it opens, not 0:00 '
       '(mpv reports 0 until the file has loaded)', () {

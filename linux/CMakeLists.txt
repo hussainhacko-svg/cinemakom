@@ -74,6 +74,17 @@ set_target_properties(${BINARY_NAME}
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# Each plugin finds its libraries next to itself, in the bundle's lib/, as in
+# the AppImage (bundle_libs.py), not in this machine's build tree (issue #15).
+# Built with the build tree's path, a local bundle's media_kit_video plugin
+# loaded the system's libmpv next to the one the app opens (two libmpv in one
+# process: a crash as a video opens).
+foreach(plugin ${FLUTTER_PLUGIN_LIST})
+  set_target_properties(${plugin}_plugin PROPERTIES
+    BUILD_WITH_INSTALL_RPATH TRUE
+    INSTALL_RPATH "$ORIGIN")
+endforeach(plugin)
+
 
 # === Installation ===
 # By default, "installing" just makes a relocatable bundle in the build

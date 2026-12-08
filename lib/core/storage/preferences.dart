@@ -84,6 +84,12 @@ enum AppThemeProfile {
   }
 }
 
+/// Android phones and tablets: whether finished downloads (in
+/// `Movies/Cinemakom`) show in the gallery, video apps and media pickers.
+/// [hide] puts a `.nomedia` file in the folder; the files stay where they
+/// are (docs/DOWNLOADS.md §5.6a).
+enum DownloadsInGallery { show, hide }
+
 /// The user's settings. [language] is null until the first-launch picker
 /// has been answered.
 class AppSettings {
@@ -95,6 +101,8 @@ class AppSettings {
     this.subtitleSize = SubtitleSize.medium,
     this.screenRotation = ScreenRotation.auto,
     this.downloadFolder,
+    this.downloadsInGallery = DownloadsInGallery.show,
+    this.showFrameRate = false,
   });
 
   final AppLanguage? language;
@@ -107,6 +115,14 @@ class AppSettings {
   /// Desktop: the folder downloads go to; `null` means the default
   /// (`~/Videos/Cinemakom`).
   final String? downloadFolder;
+
+  /// Android phones and tablets: shown by default (the owner's choice,
+  /// 2026-12-08), so an update hides nothing.
+  final DownloadsInGallery downloadsInGallery;
+
+  /// The frame rate, frame times and wheel events shown over every page
+  /// (`FrameRateHud`, docs/DESKTOP.md §8.11), to check how smooth it is.
+  final bool showFrameRate;
 
   /// The language the UI shows: English until one has been chosen.
   AppLanguage get effectiveLanguage => language ?? AppLanguage.english;
@@ -121,6 +137,8 @@ class AppSettings {
     SubtitleSize? subtitleSize,
     ScreenRotation? screenRotation,
     String? downloadFolder,
+    DownloadsInGallery? downloadsInGallery,
+    bool? showFrameRate,
   }) => AppSettings(
     language: language ?? this.language,
     theme: theme ?? this.theme,
@@ -129,6 +147,8 @@ class AppSettings {
     subtitleSize: subtitleSize ?? this.subtitleSize,
     screenRotation: screenRotation ?? this.screenRotation,
     downloadFolder: downloadFolder ?? this.downloadFolder,
+    downloadsInGallery: downloadsInGallery ?? this.downloadsInGallery,
+    showFrameRate: showFrameRate ?? this.showFrameRate,
   );
 
   @override
@@ -140,7 +160,9 @@ class AppSettings {
       other.defaultSubtitle == defaultSubtitle &&
       other.subtitleSize == subtitleSize &&
       other.screenRotation == screenRotation &&
-      other.downloadFolder == downloadFolder;
+      other.downloadFolder == downloadFolder &&
+      other.downloadsInGallery == downloadsInGallery &&
+      other.showFrameRate == showFrameRate;
 
   @override
   int get hashCode => Object.hash(
@@ -151,6 +173,8 @@ class AppSettings {
     subtitleSize,
     screenRotation,
     downloadFolder,
+    downloadsInGallery,
+    showFrameRate,
   );
 }
 
@@ -295,9 +319,15 @@ abstract final class PreferenceKeys {
   /// Desktop: where downloads go (an absolute path).
   static const downloadFolder = 'downloadFolder';
 
+  /// Android phones and tablets: `show` or `hide` ([DownloadsInGallery]).
+  static const downloadsInGallery = 'downloadsInGallery';
+
   /// Desktop: the window's size, position and maximised state, JSON
   /// (`WindowPlacement`, docs/DESKTOP.md §5.6).
   static const window = 'window';
+
+  /// 1 shows the frame rate over every page ([AppSettings.showFrameRate]).
+  static const showFrameRate = 'showFrameRate';
 
   static const all = {
     language,
@@ -309,7 +339,9 @@ abstract final class PreferenceKeys {
     playerVolume,
     searchHistory,
     downloadFolder,
+    downloadsInGallery,
     window,
+    showFrameRate,
   };
 }
 
@@ -345,6 +377,12 @@ AppSettings readSettings(PreferenceStore store) {
       final f? when f.trim().isNotEmpty => f,
       _ => null,
     },
+    downloadsInGallery:
+        DownloadsInGallery.values.asNameMap()[store.getString(
+          PreferenceKeys.downloadsInGallery,
+        )] ??
+        defaults.downloadsInGallery,
+    showFrameRate: store.getInt(PreferenceKeys.showFrameRate) == 1,
   );
 }
 
@@ -381,6 +419,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
     await _store.setString(PreferenceKeys.theme, theme.code);
   }
 
+  Future<void> setShowFrameRate(bool show) async {
+    state = state.copyWith(showFrameRate: show);
+    await _store.setInt(PreferenceKeys.showFrameRate, show ? 1 : 0);
+  }
+
   Future<void> setDefaultQuality(PreferredQuality quality) async {
     state = state.copyWith(defaultQuality: quality);
     await _store.setInt(PreferenceKeys.defaultQuality, quality.height);
@@ -406,5 +449,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setDownloadFolder(String folder) async {
     state = state.copyWith(downloadFolder: folder);
     await _store.setString(PreferenceKeys.downloadFolder, folder);
+  }
+
+  /// The downloads repository hides or shows the folder when this changes.
+  Future<void> setDownloadsInGallery(DownloadsInGallery value) async {
+    state = state.copyWith(downloadsInGallery: value);
+    await _store.setString(PreferenceKeys.downloadsInGallery, value.name);
   }
 }

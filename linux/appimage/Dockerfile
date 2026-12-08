@@ -1,5 +1,5 @@
-# The AppImage's build machine (docs/PACKAGING.md §3): Ubuntu 22.04, so the
-# AppImage runs on any Linux with glibc 2.35 or newer. Used by
+# The AppImage's build machine (docs/PACKAGING.md §3): Ubuntu 24.04, so the
+# AppImage runs on any Linux with glibc 2.39 or newer (2024's distros on). Used by
 # tool/build_appimage.sh, here and in the release workflow.
 #
 # It builds what the AppImage carries (FFmpeg, libva, libass, libplacebo,
@@ -8,20 +8,19 @@
 #
 # Keep the libraries current: an FFmpeg, mpv, libass, libplacebo or libva
 # security release means a Cinemakom release.
-FROM ubuntu:22.04
+FROM ubuntu:24.04
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git xz-utils bzip2 unzip file rsync patchelf \
-      squashfs-tools zsync python3 python3-pip \
+      squashfs-tools zsync python3 meson \
       build-essential clang cmake ninja-build pkg-config nasm \
-      libstdc++-12-dev libgtk-3-dev liblzma-dev libx11-dev libxi-dev \
+      libgtk-3-dev liblzma-dev libx11-dev libxi-dev \
       libdrm-dev libgnutls28-dev zlib1g-dev libasound2-dev libpulse-dev \
+      libpipewire-0.3-dev \
       libfreetype-dev libfribidi-dev libharfbuzz-dev libfontconfig-dev \
       libegl-dev libgl-dev \
     && rm -rf /var/lib/apt/lists/*
-# mpv needs a newer meson than 22.04's.
-RUN pip3 install --no-cache-dir meson==1.12.1
 
 ENV PREFIX=/opt/deps
 ENV PKG_CONFIG_PATH=/opt/deps/lib/pkgconfig \
@@ -103,18 +102,27 @@ RUN git clone --depth 1 --branch v7.387.0 --recurse-submodules --shallow-submodu
 
 # Only libmpv (libmpv.so.2), what media_kit loads. No X11 or Wayland code:
 # the app draws the window and gives mpv an OpenGL context (plain-gl), and
-# mpv 0.42's Wayland code needs a newer libwayland than 22.04's. Hardware
-# decoding: NVIDIA without copies (CUDA), VA-API (Intel, AMD) by copying
-# frames back (vaapi-copy, through FFmpeg: mpv's own VA-API code needs its
-# X11 or Wayland code).
+# mpv 0.42's Wayland code needs libwayland 1.23 (24.04 has 1.22). Sound:
+# PipeWire (against 24.04's libpipewire 1.0.5, the system's at run time),
+# PulseAudio or ALSA; on PulseAudio the video hitched (PLAYER_PERF.md V2). Hardware
+# decoding without copies: NVIDIA through CUDA, VA-API (Intel, AMD) on the
+# GPU's render node, which media_kit_video hands mpv
+# (MPV_RENDER_PARAM_DRM_DISPLAY_V2), the frames going to GL as dmabufs
+# (EGL). mpv-vaapi-drm.patch lets those stand without mpv's DRM output
+# (docs/PLAYER_PERF.md V3); without a render node mpv copies frames back
+# (vaapi-copy, through FFmpeg).
+COPY mpv-vaapi-drm.patch /opt/patches/
 RUN fetch https://github.com/mpv-player/mpv/archive/refs/tags/v0.42.0.tar.gz \
       bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd \
+    && patch -d mpv-0.42.0 -p1 < /opt/patches/mpv-vaapi-drm.patch \
     && meson setup mpv-build mpv-0.42.0 --prefix=$PREFIX --libdir=lib \
       --buildtype=release -Dauto_features=disabled \
       -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dlua=disabled \
-      -Dgl=enabled -Dplain-gl=enabled -Dlibavdevice=enabled \
-      -Diconv=enabled -Dzlib=enabled -Dpulse=enabled -Dalsa=enabled \
+      -Dgl=enabled -Dplain-gl=enabled -Degl=enabled -Dlibavdevice=enabled \
+      -Diconv=enabled -Dzlib=enabled -Dpipewire=enabled -Dpulse=enabled \
+      -Dalsa=enabled \
       -Dcuda-hwaccel=enabled -Dcuda-interop=enabled \
+      -Dvaapi=enabled -Dvaapi-drm=enabled \
     && ninja -C mpv-build install \
     && lic mpv mpv-0.42.0/LICENSE.GPL mpv-0.42.0/LICENSE.LGPL mpv-0.42.0/Copyright && rm -rf /tmp/src/*
 

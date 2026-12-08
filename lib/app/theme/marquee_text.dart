@@ -136,6 +136,11 @@ class MarqueeText {
   TextStyle get navLabel =>
       _ui.copyWith(fontSize: 11, height: 1.2).withWeight(FontWeight.w500);
 
+  /// The top bar's tabs (DESIGN.md §5): one weight whether current or not,
+  /// as on the TV; only the colour changes.
+  TextStyle get navTab =>
+      _ui.copyWith(fontSize: 15, height: 1.2).withWeight(FontWeight.w500);
+
   /// The Material text theme, so stock widgets match the scale.
   TextTheme get textTheme => TextTheme(
     displayLarge: heroTitle,

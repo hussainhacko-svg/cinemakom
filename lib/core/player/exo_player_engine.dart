@@ -24,6 +24,9 @@ import 'player_engine.dart';
 /// shared headers), parsed here and sent as text for the Flutter layer.
 /// Styled ASS needs libass, so it isn't offered ([supportsStyledSubtitles]).
 class ExoPlayerEngine implements PlayerEngine {
+  @override
+  bool get videoUnderApp => false;
+
   ExoPlayerEngine({required this.loadText}) {
     FreedMemory.engineOpened();
   }
@@ -78,6 +81,11 @@ class ExoPlayerEngine implements PlayerEngine {
   /// ExoPlayer retries a failed read itself, then stops with an error.
   @override
   bool get errorsStopPlayback => true;
+
+  /// A 503 on open: 4 requests over ~3 s before the error (measured on the
+  /// OnePlus and the TCL, 2026-12-08).
+  @override
+  bool get retriesFailedOpens => true;
 
   /// ExoPlayer names the failing renderer, e.g. "MediaCodecVideoRenderer
   /// error, … format_supported=NO_EXCEEDS_CAPABILITIES" for a 4K file the

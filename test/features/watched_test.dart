@@ -205,7 +205,7 @@ void main() {
     await tester.pumpAndSettle();
     router.push('/search/title/4328');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Home').last);
+    await tapTab(tester, 'Home');
     await tester.pumpAndSettle();
     count = 2;
     library.checks['4328'] = SeriesCheck(

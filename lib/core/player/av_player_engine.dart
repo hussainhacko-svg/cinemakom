@@ -81,12 +81,19 @@ class AvPlayerEngine implements PlayerEngine {
   ValueListenable<String> get hdrFormat => _hdrFormat;
 
   @override
+  bool get videoUnderApp => false;
+
+  @override
   bool get supportsStyledSubtitles => false;
 
   /// AVPlayerItem moves to `.failed` and stops playback on fatal stream errors,
   /// so the controller reopens the stream at the last known position.
   @override
   bool get errorsStopPlayback => true;
+
+  /// A failed AVPlayerItem is reported at once; the controller retries.
+  @override
+  bool get retriesFailedOpens => false;
 
   @override
   bool isDecoderError(String error) {

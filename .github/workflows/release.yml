@@ -103,7 +103,7 @@ jobs:
 
   linux:
     # The AppImage, the only Linux package (docs/PACKAGING.md §3), built in
-    # Ubuntu 22.04 (linux/appimage/Dockerfile), and its install script.
+    # Ubuntu 24.04 (linux/appimage/Dockerfile), and its install script.
     name: Build Linux (AppImage)
     runs-on: ubuntu-latest
     steps:

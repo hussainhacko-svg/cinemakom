@@ -76,46 +76,50 @@ class _GenreScreenState extends ConsumerState<GenreScreen> {
                   gutter,
                   MarqueeSpace.m,
                 ),
-                child: Row(
+                // One line when it fits; with a big font the sort button
+                // goes under the kinds instead of off the screen.
+                child: OverflowBar(
+                  spacing: MarqueeSpace.m,
+                  overflowSpacing: MarqueeSpace.s,
+                  alignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Segmented(
-                      segments: [
-                        (VideoKind.movies, l10n.kindMovies),
-                        (VideoKind.series, l10n.kindSeries),
-                      ],
-                      selected: _kind,
-                      onChanged: (k) => setState(() => _kind = k),
+                    // Shrinks only when the labels don't fit (as Library's).
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Segmented(
+                        segments: [
+                          (VideoKind.movies, l10n.kindMovies),
+                          (VideoKind.series, l10n.kindSeries),
+                        ],
+                        selected: _kind,
+                        onChanged: (k) => setState(() => _kind = k),
+                      ),
                     ),
-                    const SizedBox(width: MarqueeSpace.m),
-                    const Spacer(),
-                    // Shrinks (and ellipsizes) before the row overflows.
-                    Flexible(
-                      flex: 1000,
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final sort = await showChoicePicker(
-                            context,
-                            title: l10n.sortTitle,
-                            selected: _sort,
-                            choices: [
-                              for (final s in SortOrder.values)
-                                Choice(s, sortOrderLabel(l10n, s)),
-                            ],
-                          );
-                          if (sort != null) setState(() => _sort = sort);
-                        },
-                        iconAlignment: IconAlignment.end,
-                        icon: const Icon(Icons.expand_more, size: 18),
-                        label: Text(
-                          sortOrderLabel(l10n, _sort),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(44, 40),
-                          padding: const EdgeInsetsDirectional.symmetric(
-                            horizontal: 14,
-                          ),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final sort = await showChoicePicker(
+                          context,
+                          title: l10n.sortTitle,
+                          selected: _sort,
+                          choices: [
+                            for (final s in SortOrder.values)
+                              Choice(s, sortOrderLabel(l10n, s)),
+                          ],
+                        );
+                        if (sort != null) setState(() => _sort = sort);
+                      },
+                      iconAlignment: IconAlignment.end,
+                      icon: const Icon(Icons.expand_more, size: 18),
+                      label: Text(
+                        sortOrderLabel(l10n, _sort),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(44, 40),
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: 14,
                         ),
                       ),
                     ),

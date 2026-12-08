@@ -105,6 +105,8 @@ class FilterPill extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
+      // excludeSemantics drops the ink well's tap: give it back here.
+      onTap: onTap,
       excludeSemantics: true,
       label: label,
       child: Pressable(

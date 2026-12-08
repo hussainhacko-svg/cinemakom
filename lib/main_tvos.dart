@@ -182,6 +182,9 @@ class TvosNoopDownloader implements Downloader {
   @override
   Future<String> pathOf(FileSpot spot) async =>
       p.join(spot.directory, spot.fileName);
+
+  @override
+  Future<bool> openWith(String filePath) async => false;
 }
 
 QueryExecutor _openTvosDatabase() => LazyDatabase(() async {

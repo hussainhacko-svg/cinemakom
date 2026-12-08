@@ -106,20 +106,16 @@ void main() {
         );
         await _expectHandEverywhere(tester, 'Home');
 
-        final tabs = [
-          Icons.search,
-          Icons.video_library_outlined,
-          Icons.download_outlined,
-          Icons.settings_outlined,
-        ];
-        for (final (i, icon) in tabs.indexed) {
-          await tester.tap(find.byIcon(icon).first);
-          await tester.pumpAndSettle();
+        final ar = language == 'ar';
+        final tabs = ar
+            ? ['البحث', 'مكتبتي', 'التنزيلات', 'الإعدادات']
+            : ['Search', 'Library', 'Downloads', 'Settings'];
+        for (final (i, tab) in tabs.indexed) {
+          await tapTab(tester, tab);
           await _expectHandEverywhere(tester, 'tab ${i + 2}');
         }
 
-        await tester.tap(find.byIcon(Icons.home_outlined).first);
-        await tester.pumpAndSettle();
+        await tapTab(tester, ar ? 'الرئيسية' : 'Home');
         await _push(tester, '/home/title/3119279');
         await _expectHandEverywhere(tester, 'Details (movie)');
         await _push(tester, '/home/title/4328');

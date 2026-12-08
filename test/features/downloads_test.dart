@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
@@ -8,6 +9,7 @@ import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
+import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:cinemakom/features/downloads/downloads_screen.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,12 +42,7 @@ Future<void> _io(WidgetTester tester) async {
 }
 
 Future<void> _openDownloads(WidgetTester tester) async {
-  await tester.tap(
-    find.descendant(
-      of: find.byType(NavigationBar),
-      matching: find.text('Downloads'),
-    ),
-  );
+  await tester.tap(findTab('Downloads'));
   await tester.pumpAndSettle();
 }
 
@@ -243,8 +240,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(downloader.canceled, ['run']);
 
+    // The series' menu: its page or delete all; delete still asks.
     await tester.longPress(find.text('Friends'));
     await tester.pumpAndSettle();
+    expect(find.text('Go to series'), findsOneWidget);
+    await tester.tap(find.text('Delete all episodes'));
+    await tester.pumpAndSettle();
+    expect(store.rows.keys, contains('e1'));
     await tester.tap(find.text('Delete all episodes'));
     await _io(tester);
     expect(store.rows.keys, isNot(contains('e1')));
@@ -371,12 +373,7 @@ void main() {
       downloader: downloader,
       store: MemoryPreferenceStore({PreferenceKeys.language: 'ar'}),
     );
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('التنزيلات'),
-      ),
-    );
+    await tester.tap(findTab('التنزيلات'));
     await tester.pumpAndSettle();
     expect(directionAt(tester, find.text('الأوديسة')), TextDirection.rtl);
     expect(find.textContaining('متوقف مؤقتًا'), findsOneWidget);
@@ -451,6 +448,104 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Storage full:'), findsOneWidget);
     expect(downloader.enqueued, isEmpty);
+  });
+
+  testWidgets("a finished download's Details shows its size, not progress, "
+      'and Go to movie opens its page', (tester) async {
+    await pumpApp(tester, downloads: MemoryDownloadStore([_row('3119279')]));
+    await _openDownloads(tester);
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    expect(find.text('Size'), findsOneWidget);
+    expect(find.text('2.0 GB'), findsOneWidget);
+    expect(find.text('Progress'), findsNothing);
+    expect(find.textContaining('GB of'), findsNothing);
+    expect(find.text('Quality'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Go to movie'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsScreen), findsOneWidget);
+    // Inside the Downloads tab: the nav bar stays and back returns.
+    expect(find.byType(FloatingTabBar), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsScreen), findsNothing);
+  });
+
+  testWidgets("a series' page is one Go to series, not one per episode", (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      downloads: MemoryDownloadStore([
+        _row('e1', titleId: '4328', title: 'Friends', season: 1, episode: 1),
+        _row('e2', titleId: '4328', title: 'Friends', season: 1, episode: 2),
+        // Unfinished: shown on its own under Downloading, so its menu links.
+        _row(
+          'e3',
+          titleId: '4328',
+          title: 'Friends',
+          season: 1,
+          episode: 3,
+          status: DownloadStatus.paused,
+          pausedByUser: true,
+          downloadedBytes: 1024,
+        ),
+      ]),
+    );
+    await _openDownloads(tester);
+    await tester.longPress(find.text('Season 1 · Episode 3'));
+    await tester.pumpAndSettle();
+    expect(find.text('Go to series'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // The finished episodes' own screen: no link in an episode's menu...
+    await tester.tap(find.textContaining('2 episodes'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SavedSeriesScreen), findsOneWidget);
+    await tester.longPress(find.text('Season 1 · Episode 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Details'), findsOneWidget);
+    expect(find.text('Go to series'), findsOneWidget); // the screen's button
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    // ...but one button for the series.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Go to series'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailsScreen), findsOneWidget);
+  });
+
+  testWidgets('on a phone, a finished download offers Open with, not '
+      'Show in folder, and hands over its file', (tester) async {
+    final downloader = FakeDownloader();
+    await pumpApp(
+      tester,
+      downloader: downloader,
+      downloads: MemoryDownloadStore([_row('3119279')]),
+    );
+    await _openDownloads(tester);
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show in folder'), findsNothing);
+    await tester.tap(find.text('Open with…'));
+    await tester.pumpAndSettle();
+    expect(downloader.opened, [p.join(_dir, '3119279.mp4')]);
+
+    // Details offers it too.
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open with…'));
+    await tester.pumpAndSettle();
+    expect(downloader.opened, hasLength(2));
   });
 
   testWidgets('a removed file shows "File removed" on its Details button '

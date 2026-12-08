@@ -2,8 +2,8 @@
 Real mouse and keyboard input on Windows, through SendInput, for checking
 the app's mouse and key handling on a real Windows desktop (docs/DESKTOP.md
 §8.3): the Windows counterpart of tool/virtual_mouse.py and wtype.
-Coordinates are physical pixels of the virtual screen (the process is
-DPI aware).
+Coordinates are physical pixels of the virtual screen, on every monitor
+(the process is per-monitor DPI aware).
 
 It has to run in the logged-on user's desktop session: an SSH session
 can't move the mouse or see the screen. tool/windows_remote.sh runs it
@@ -29,6 +29,7 @@ Usage: windows_input.ps1 STEP...   (or -StepsFile FILE, one step a line)
   window:NAME     print the main window of process NAME: its rectangle,
                   maximised or not
   front:NAME      bring that window to the front (restored if minimised)
+  screens         print each monitor's bounds and work area (physical px)
 #>
 param(
   [string]$StepsFile,
@@ -62,6 +63,7 @@ public static class WinInput {
   [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
@@ -95,7 +97,13 @@ public static class WinInput {
   }
 }
 '@
-[void][WinInput]::SetProcessDPIAware()
+# Per-monitor DPI aware, so coordinates and screenshots are physical pixels
+# on every monitor. Only system aware, a monitor scaled differently from the
+# main one is scaled again (the 2560 one at 125 % beside a 100 % main read
+# as 2048 x 1152), and clicks there miss. Older Windows: system aware.
+if (-not [WinInput]::SetProcessDpiAwarenessContext([IntPtr]-4)) {
+  [void][WinInput]::SetProcessDPIAware()
+}
 
 # Mouse flags: down, up, and mouseData for the X buttons.
 $buttons = @{
@@ -188,6 +196,13 @@ foreach ($step in $Steps) {
       }
       if (-not ($ci.flags -band 1)) { $shape = 'hidden' }
       "cursor $shape at $($ci.pt.X),$($ci.pt.Y)"
+    }
+    'screens' {
+      Add-Type -AssemblyName System.Windows.Forms
+      foreach ($m in [System.Windows.Forms.Screen]::AllScreens) {
+        $b = $m.Bounds; $w = $m.WorkingArea
+        "screen $($m.DeviceName) primary $($m.Primary) at $($b.X),$($b.Y) size $($b.Width)x$($b.Height) work $($w.X),$($w.Y) $($w.Width)x$($w.Height)"
+      }
     }
     'front' {
       $p = Get-MainWindow $arg

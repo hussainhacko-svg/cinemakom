@@ -12,6 +12,7 @@ import '../../data/repositories/library_repository.dart';
 import 'library_providers.dart';
 import 'new_episodes_providers.dart';
 import 'widgets/continue_card.dart';
+import '../../app/widgets/page_end.dart';
 
 enum _Shelf { continueWatching, favorites }
 
@@ -92,7 +93,7 @@ class _ContinueList extends ConsumerWidget {
             gutter,
             0,
             gutter,
-            MarqueeSpace.huge,
+            pageEndSpace(context),
           ),
           sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
@@ -152,7 +153,7 @@ class _Favorites extends ConsumerWidget {
           gutter: gutter,
           noteOf: (item) => newEpisodesNote(l10n, fresh, item.id),
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: MarqueeSpace.huge)),
+        const SliverPageEnd(),
       ],
     );
   }
@@ -164,13 +165,15 @@ class _Empty extends StatelessWidget {
   final String message;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(MarqueeSpace.xxl),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: MarqueeText.of(context).body,
+  Widget build(BuildContext context) => AboveBottomBar(
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(MarqueeSpace.xxl),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: MarqueeText.of(context).body,
+        ),
       ),
     ),
   );

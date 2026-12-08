@@ -32,3 +32,8 @@ String themeLabel(AppLocalizations l10n, AppThemeProfile t) => switch (t) {
   AppThemeProfile.bordeaux => l10n.themeBordeaux,
   AppThemeProfile.tigris => l10n.themeTigris,
 };
+
+String galleryLabel(AppLocalizations l10n, DownloadsInGallery g) => switch (g) {
+  DownloadsInGallery.show => l10n.galleryShowDownloads,
+  DownloadsInGallery.hide => l10n.galleryHideDownloads,
+};
