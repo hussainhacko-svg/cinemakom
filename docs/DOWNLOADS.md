@@ -1,6 +1,6 @@
 # Downloads: the reliability plan
 
-> **Status (2026-11-22):** D0 findings confirmed; D1–D6 merged (PR #4); its review list (`docs/DOWNLOADS_TODO.md`) fixed except the TV Details item (13, a design question). Awaiting on-device phone verification (D1 30-min check, D5 on the phone, D6 notification check, D7 release checklist). **Read it before touching `lib/core/downloads`, `downloads_repository.dart`, `download_store.dart` or the Downloads screens.**
+> **Status (2026-11-22):** D0 findings confirmed; D1–D6 merged (PR #4); its review list (`docs/DOWNLOADS_TODO.md`) fixed except the TV Details item (13, a design question). Awaiting on-device phone verification (D1 30-min check, D5 on the phone, D6 notification check, D7 release checklist). **Phase 2 (2026-12-08, §13): faster and verified downloads, planned, not started.** **Read it before touching `lib/core/downloads`, `downloads_repository.dart`, `download_store.dart` or the Downloads screens.**
 
 The goal: **a download the user starts always finishes**, whether the app is open, in the background or killed, and whatever happens to the network. When it can't finish, the app says why, shows how much is saved, and continues from there. The app never leaves stray files behind, and the finished video is the user's: they can see it in their file manager and do what they like with it.
 
@@ -26,6 +26,9 @@ The goal: **a download the user starts always finishes**, whether the app is ope
 | 7 | **The state shown is the engine's real state**, checked again whenever the app returns to the foreground. | Problem 1. |
 | 8 | Unchanged from Phase 6: at most 2 at once, any network (no Wi-Fi-only setting), quality asked each time, subtitles saved beside the video. *Superseded by 9 for "2 at once" (2026-12-07).* | |
 | 9 | **At most 4 connections on the user's line in total** *(2026-12-07)*: one download runs at a time, split into up to 4 parallel ranges; the others wait in the queue. | One connection to the CDN gets about 4 MB/s, and 4 get about 20 MB/s (API.md §3, Speed). 8 would load the user's line too much. One download at a time with 4 connections finishes the first download about twice as fast as two downloads sharing the line. Not built yet: background_downloader's `ParallelDownloadTask` can't split files on this CDN as it is (it starts with a `HEAD`, which the nodes refuse, and requires `Accept-Ranges`, which they never send; API.md §3, Speed). |
+| 10 | **Split files by patching background_downloader's `ParallelDownloadTask`** in our copy (§13.3 A) *(2026-12-08)*. If F0 shows it can't work on the phone, fall back to 4 ordinary tasks (§13.3 B). | It keeps one task, one notification and one progress per download, so everything in §4 and §5 still holds. |
+| 11 | **A damaged file is never downloaded again by itself** *(2026-12-08)*: it shows "Damaged" with a Download again button, and nothing more is downloaded without a tap. | The user decides about their data. A fault on the server can't use it up over and over. |
+| 12 | **Every finished file is verified** against its checksum (§13.2 rule 12) *(2026-12-08)*, whatever its size and however it was downloaded. | No file is ever called finished without proof. |
 
 ## 3. What is wrong today (root causes)
 
@@ -361,3 +364,63 @@ If D0–D3 show a bug inside the library itself (not in our setup), report it up
 - **Android 15 limits `dataSync` foreground services to 6 hours a day** (the app targets SDK 36, so it applies). A download longer than that (27 GB below ~1.3 MB/s, normal on a slow connection) is stopped by the system when WorkManager runs it; a UIDT job (used when Android allows it, `TransferHint.userInitiated`) has no such limit. A stopped run counts as a failure and is retried from its partial file; if Android won't start the service again, the retries run out and the failure is final. Since 2026-11-22 that no longer costs anything: the resume data is kept (§5.5 point 4), and the download continues as soon as the app comes to the front (Android resets the quota then) or on the next slow retry. Not yet seen on the phone: D7 should include one download of more than 6 hours with the app in the background.
 - **Signed URLs expire during long downloads**: handled by the `Auth` refresh (§5.5 point 6). It's marked experimental in background_downloader; if a library update changes it, the 403 handling and kept resume data still continue the download.
 - **`Download.contentUri`** (schema 4) is unused: the D5 rename into `Movies/Cinemakom` worked on Android 15, so no MediaStore copy is needed. It's kept for that fallback, should an OEM refuse the rename.
+
+## 13. Phase 2: faster and verified downloads *(plan, 2026-12-08)*
+
+**Why.** The downloads deep dive (2026-12-07, docs/API.md §3 "Downloading video files" and "Signed URLs over an expiry") found what the CDN allows and where it fails. The official app uses none of it and its downloads are bad, so it isn't a model (API.md §6). This phase uses what was proven: faster downloads, files checked before they're called finished, and fewer failures. **Every step must be shown working in practice** (the live CDN, the phone, Linux and Windows), not only in unit tests.
+
+### 13.1 What the deep dive gives us
+
+| Finding (API.md §3) | What it means here |
+|---|---|
+| One connection gets about 4 MB/s; 4 get about 20 MB/s, 8 about 26 MB/s. A 3 GB file over 8 ranges came out byte-exact | Splitting a file into ranges is about 5× faster on a fast line. Decision 9: at most 4 connections in total |
+| The ETag is the file's MD5, or S3's multipart ETag (32 MiB or 1 GiB parts); some files also send `x-amz-meta-md5chksum` | Every finished file can be checked: every file in the survey fits one of the three rules |
+| `If-Match: <ETag>` gets `412` and no bytes when the file changed | A resume can never glue two different files together |
+| The newest bucket gets `503` from `cdn` (25% of tries) and from cndw2 (always), all evening. The same URL on another node works, and every node serves identical bytes | On a `503`, try the same path and query on another `cndwN` |
+| A reader that stops for more than 60 s is cut with a clean end of file; after 10 minutes the connection went silent | A short body must count as a failure, and every read needs a timeout |
+| A URL can come back from a cache-bypassed request with 39 s left; renewal comes in a batch with several valid URLs for 10–24 minutes; expired URLs are served or refused unpredictably | Never trust a URL's lifetime: refresh before every run and on a `403`; never compare URLs to decide anything |
+| background_downloader's `ParallelDownloadTask` starts with `HEAD` (the nodes answer `403`) and needs `Accept-Ranges` (never sent). Its chunks go to the app's temporary folder, are copied into the final file at the end (on Android all chunks are kept until the copy ends: twice the file's size), and carry no `Auth` URL refresh | It can't be used as it is (read in its 9.6.8 code; not run yet) |
+| The Android engine (`TaskRunner.transferBytes`) ends a download as `complete` when the stream ends, without comparing the bytes with `Content-Length` | Whether a cut becomes a "finished" short file depends on the HTTP layer underneath (OkHttp should raise an error first). **Unproven: F0 checks it** |
+
+### 13.2 The new rules
+
+These add to §4.
+
+11. **At most 4 connections at once, for one download at a time** (decision 9). The rest wait in the queue.
+12. **A file is finished only when it's verified**: its size matches, and its MD5 or multipart ETag matches what the server said. A mismatch is never shown as done.
+13. **Every resumed request carries `If-Match` with the ETag** seen when the download started. A `412` means the file changed on the server: start over and say so ("Started over").
+14. **A `503` tries another node** before it counts as a failure: the same path and query on the other `cndwN`, in a fixed order, skipping the one that failed. Only `lib/core/network` builds these URLs.
+15. **A short body or a silent connection is a failure to resume, never a finished file.**
+16. **A URL's lifetime is never trusted**: a fresh one before every run and on every `403`. `MediaRepository.minStreamValidity` and the comments in `download_url_refresh.dart` stop assuming 6 hours.
+
+### 13.3 How to split a file into 4 (decision 10: A, checked by F0)
+
+| | How | For | Against |
+|---|---|---|---|
+| **A** | **Patch `ParallelDownloadTask` in our copy** (`third_party/background_downloader`, Kotlin and Dart): size from `GET` with `Range: bytes=0-0` instead of `HEAD`; a `206` with `Content-Range` counts as range support; chunk files beside the destination, not in the temporary folder; joined by appending chunks 2–4 to chunk 1 and deleting each one after it's appended; the `Auth` refresh and our resume fix on chunks too | The engine keeps one parent task per download: one notification, one progress, pause and resume of the whole. §4 rule 1 and the §5.2 states keep working, almost unchanged | Five patches in two languages, to re-apply on every library update. Its resume data is a list of chunks, so `KeptResumeStore` (§5.5 point 4) needs a second format. The join still copies 3/4 of the file |
+| **B** | **Our own split over 4 ordinary `DownloadTask`s**, each with `Range: bytes=a-b`, joined the same way when all four are done | Only the library's public API. Each part has the tested single-task behaviour: resume, the `Auth` refresh, retries | The repository must treat 4 tasks as one download: rule 1, the §5.2 table, reconcile and the janitor all change. 4 tasks could mean 4 notifications on Android |
+| **C** | **Our own engine**: 4 ranges written straight into one file at their offsets (no join, no copy) | The fastest and simplest on disk | On Android it needs its own foreground service and everything background_downloader does today (D1–D7). Months of work |
+
+**Decided: A** (§2 decision 10), if F0 shows its pause, resume, notification and foreground service work on the phone. It keeps the per-download design everything else is built on. B is the fallback. C isn't worth it.
+
+### 13.4 Milestones
+
+Each ends with `fvm flutter analyze` clean, `fvm flutter test` green, and the live check in its "Done when".
+
+| | What | Done when |
+|---|---|---|
+| **F0** | **Prove the unknowns** (a spike, thrown away after). 1) A local server that sends a `206` and closes cleanly halfway, and one that goes silent: what the engine reports on Linux and on the phone, and after how long. 2) `If-Match` as a task header: kept through the `302` and on resume; what a `412` becomes. 3) `ParallelDownloadTask` with the two minimal patches (size by `GET`, no `Accept-Ranges`) on Linux and the phone: 4 chunks, pause, resume, app killed, notification count, the foreground service, where chunk files go. 4) The time and space the join takes for a 4K film on the phone and the TV. | The answers are written here, and §13.3 is decided |
+| **F1** | **Safer, still one connection.** Rules 13–16: `If-Match`, short bodies and silent connections, node failover on a `503`, the URL rules. | On the live CDN, Linux and the phone: a newest-bucket file whose node answers `503` downloads through another node; a cut transfer resumes and finishes |
+| **F2** | **Verify every finished file** (rule 12): the size, then the MD5, `x-amz-meta-md5chksum`, or the multipart ETag (32 MiB, then 1 GiB parts). Every file, whatever its size (decision 12). A row shows "Checking" while it reads the file. A mismatch deletes the file and shows "Damaged" with Download again; nothing is downloaded again without a tap (decision 11). | A real download of each ETag kind verifies on Linux and the phone; a file changed by one byte shows "Damaged", and Download again fetches it whole |
+| **F3** | **One at a time, 4 ranges** (rule 11), the way §13.3 decides. | A 4K film downloads on the phone over Wi-Fi at least 3× faster than one connection, and verifies |
+| **F4** | **Recovery with ranges**: pause, resume, a final failure then Retry, the app killed, the network cut, a URL expiring, a `503` on one range. The janitor knows range files. | `downloads_test` and `downloads_recovery_test` pass with ranges, on Linux and the phone |
+| **F5** | **The screens**: speed, "Checking", "Damaged", "Started over" in English and Arabic, phone and TV. **The contract check**: `tool/api_contract_check.dart` checks no `Accept-Ranges`, `HEAD` → `403`, `If-Match` → `412`, the ETag kinds and the `302` to a node, so a CDN change shows up before users see it. | Screenshots in both languages; the contract check passes |
+| **F6** | **Proof.** The §10 checklist on a release APK on the phone, the TV and Windows, plus: 4 connections at most, a newest-bucket file, a cut network, a verified 4K film. | The owner signs off |
+
+Order: F0 → F1 → F2 → F3 → F4 → F5 → F6. F1 and F2 help on their own and can ship before the split.
+
+### 13.5 Decided, and still open
+
+- Decided (2026-12-08, §2): A for the split (10), "Damaged" waits for the user (11), every file is verified (12).
+- **Node order for failover** (rule 14), a technical default: cndw1, cndw3, cndw4, cndw5, cndw6, then cndw2, skipping the node that failed. cndw1 and cndw3 served every failing file in the deep dive; cndw2 is last because it was the one failing. F1 can change it if it finds a better rule.
+- **Still open:** what F0 finds. If chunks can't run under the foreground service or can't pause and resume, decision 10 falls back to B, and this section says why.
