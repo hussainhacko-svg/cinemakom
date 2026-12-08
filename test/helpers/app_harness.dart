@@ -30,6 +30,7 @@ import 'fake_log_actions.dart';
 import '../features/player/fake_engine.dart';
 import '../repositories/fake_api_client.dart';
 import 'fake_downloader.dart';
+import 'fake_file_check.dart';
 import 'fake_no_media_folder.dart';
 
 typedef Route = (bool Function(ApiRequest), Object? Function(ApiRequest));
@@ -109,6 +110,8 @@ Future<void> pumpApp(
   MemoryLibraryRepository? library,
   MemoryDownloadStore? downloads,
   FakeDownloader? downloader,
+  /// Finished-file checks; by default each passes at once.
+  FakeFileChecks? fileChecks,
   FakeFullScreen? fullScreen,
   double width = 390,
   double height = 844,
@@ -149,6 +152,10 @@ Future<void> pumpApp(
           downloads ?? MemoryDownloadStore(),
         ),
         downloaderProvider.overrideWithValue(downloader ?? FakeDownloader()),
+        // A fake clock never lets a check's isolate answer.
+        fileCheckProvider.overrideWithValue(
+          (fileChecks ?? FakeFileChecks()).start,
+        ),
         connectivityMonitorProvider.overrideWithValue(
           const AlwaysOnlineConnectivity(),
         ),

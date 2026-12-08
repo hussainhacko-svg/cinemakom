@@ -1,6 +1,6 @@
 # Downloads: the reliability plan
 
-> **Status (2026-11-22):** D0 findings confirmed; D1–D6 merged (PR #4); its review list (`docs/DOWNLOADS_TODO.md`) fixed except the TV Details item (13, a design question). Awaiting on-device phone verification (D1 30-min check, D5 on the phone, D6 notification check, D7 release checklist). **Phase 2 (2026-12-08, §13): faster and verified downloads. F0 done (§13.6): A confirmed for the split (§13.3). F1 done on Linux (§13.7), its phone checks waiting (§13.8). F2 is next.** **Read it before touching `lib/core/downloads`, `downloads_repository.dart`, `download_store.dart` or the Downloads screens.**
+> **Status (2026-11-22):** D0 findings confirmed; D1–D6 merged (PR #4); its review list (`docs/DOWNLOADS_TODO.md`) fixed except the TV Details item (13, a design question). Awaiting on-device phone verification (D1 30-min check, D5 on the phone, D6 notification check, D7 release checklist). **Phase 2 (2026-12-08, §13): faster and verified downloads. F0 done (§13.6): A confirmed for the split (§13.3). F1 and F2 done on Linux (§13.7, §13.9), their device checks waiting (§13.8). F3 is next.** **Read it before touching `lib/core/downloads`, `downloads_repository.dart`, `download_store.dart` or the Downloads screens.**
 
 The goal: **a download the user starts always finishes**, whether the app is open, in the background or killed, and whatever happens to the network. When it can't finish, the app says why, shows how much is saved, and continues from there. The app never leaves stray files behind, and the finished video is the user's: they can see it in their file manager and do what they like with it.
 
@@ -112,7 +112,7 @@ These are the contract. Each one gets a test (§9).
 
 ### 5.2 States and who may change them
 
-Statuses stay `queued`, `running`, `paused`, `failed` and `complete`. Two fields are added (§5.3): **`pausedByUser`** and **`startedOver`**.
+Statuses stay `queued`, `running`, `paused`, `failed` and `complete`, plus **`checking`** since F2 (§13.9): downloaded, its file being checked against the server's checksum. Two fields are added (§5.3): **`pausedByUser`** and **`startedOver`**.
 
 | Event | From | To |
 |---|---|---|
@@ -127,7 +127,11 @@ Statuses stay `queued`, `running`, `paused`, `failed` and `complete`. Two fields
 | User taps Pause on a task the engine can't pause (holding queue, or between retries) | `queued` | cancel it in the engine, `paused`, `pausedByUser = true`. Resume enqueues it; one that was between retries loses its partial file and says "Started over" |
 | Connectivity: no network (§5.5) | `running` | engine pause, `paused`, `pausedByUser = false`, shown as "Waiting for connection". If the engine can't pause it, it stays as it is. `queued` rows are left to the engine: cancelling one waiting to retry would throw its resume data away |
 | Connectivity: network back | `paused` with `pausedByUser = false` | Retry with a fresh URL (resume) |
-| Engine `complete` | any | `complete` (after the file checks in §5.6) |
+| Engine `complete` | any | `checking` (F2, §13.9): the file is read on its own isolate, outside `_serial` |
+| The check's answer: verified, or nothing to check against | `checking` | `complete`, `checked` = `verified` or `unverifiable` (after the file checks in §5.6) |
+| The check's answer: damaged | `checking` | `failed` (`damaged`), the file deleted; nothing downloads again until the user's Download again, which starts from 0 (decision 11) |
+| Any engine event, Pause or Resume | `checking` | ignored: the engine is done with the file |
+| Reconcile (the app stopped mid-check) | `checking` | the check starts again |
 | Engine `failed` (final) | any active | `failed` with a reason (§5.5) |
 | Engine `canceled`, within 30 s of the app's own cancel (rule 1, holding-queue pause, restart) | | ignored |
 | Any other engine `canceled` (the notification's Cancel), when the engine no longer has the task | any active | removed like an in-app cancel (§5.7) |
@@ -368,6 +372,8 @@ Order: D0 → D1 → D2 → D3 → D4 → D5 → D6 → D7. D2 to D4 don't need 
 
 **The CDN's failures on Linux (`integration_test/downloads_cdn_test.dart`, F1, §13.7):** the live CDN through `tool/cut_proxy.py` (a node's `503`, a cut transfer) and the local stand-in `tool/cdn_stand_in.py` (a cut, a changed file, a node going down, every node down, the front down, a silent connection), all byte-exact.
 
+**Every finished file checked, on Linux (`integration_test/downloads_verify_test.dart`, F2, §13.9):** one real file of each ETag kind verifies after a real download; a copy damaged on the way (the stand-in's `/_corrupt`) shows "Damaged", and Download again fetches it whole. The checker itself: `test/core/downloads/file_check_test.dart` (the four kinds, the eight damages).
+
 **Recovery on Linux (`integration_test/downloads_recovery_test.dart`, live CDN):** a final failure, then Retry continues from the saved bytes; a URL about to expire is replaced before the run starts. Needs `WAYLAND_DISPLAY`/`DISPLAY` set in a shell without them.
 
 ## 10. Phone checklist (release APK, OnePlus, Android 15)
@@ -472,7 +478,7 @@ Each ends with `fvm flutter analyze` clean, `fvm flutter test` green, and the li
 |---|---|---|
 | **F0** ✅ | **Prove the unknowns** *(done 2026-12-08, §13.6)* (a spike, thrown away after). 1) A local server that sends a `206` and closes cleanly halfway, and one that goes silent: what the engine reports on Linux and on the phone, and after how long. 2) `If-Match` as a task header: kept through the `302` and on resume; what a `412` becomes. 3) `ParallelDownloadTask` with the two minimal patches (size by `GET`, no `Accept-Ranges`) on Linux and the phone: 4 chunks, pause, resume, app killed, notification count, the foreground service, where chunk files go. 4) The time and space the join takes for a 4K film on the phone and the TV. | The answers are written here, and §13.3 is decided |
 | **F1** ✅ Linux | **Safer, still one connection.** *(done on Linux 2026-12-08, §13.7; the phone waits, §13.8)* Rules 13–16: `If-Match`, short bodies and silent connections, node failover on a `503`, the URL rules. | On the live CDN, Linux and the phone: a newest-bucket file whose node answers `503` downloads through another node; a cut transfer resumes and finishes |
-| **F2** | **Verify every finished file** (rule 12): the size, then the MD5, `x-amz-meta-md5chksum`, or the multipart ETag with the part size its `-N` fits, all in one read of the file. Every file, whatever its size (decision 12). A row shows "Checking" while it reads the file. A mismatch deletes the file and shows "Damaged" with Download again; nothing is downloaded again without a tap (decision 11). Unit tests use the real files' checksums from API.md §3 (the four kinds) and the same eight kinds of damage. | A real download of each ETag kind verifies on Linux and the phone; a file changed by one byte shows "Damaged", and Download again fetches it whole. How long checking a 4K film takes on the phone and the TV is measured and written here |
+| **F2** ✅ Linux | **Verify every finished file** (rule 12): *(done on Linux 2026-12-08, §13.9; the phone and the TV wait, §13.8)* the size, then the MD5, `x-amz-meta-md5chksum`, or the multipart ETag with the part size its `-N` fits, all in one read of the file. Every file, whatever its size (decision 12). A row shows "Checking" while it reads the file. A mismatch deletes the file and shows "Damaged" with Download again; nothing is downloaded again without a tap (decision 11). Unit tests use the real files' checksums from API.md §3 (the four kinds) and the same eight kinds of damage. | A real download of each ETag kind verifies on Linux and the phone; a file changed by one byte shows "Damaged", and Download again fetches it whole. How long checking a 4K film takes on the phone and the TV is measured and written here |
 | **F3** | **One at a time, 4 ranges** (rule 11), the way §13.3 decides. | A 4K film downloads on the phone over Wi-Fi at least 3× faster than one connection, and verifies |
 | **F4** | **Recovery with ranges**: pause, resume, a final failure then Retry, the app killed, the network cut, a URL expiring, a `503` on one range. The janitor knows range files. | `downloads_test` and `downloads_recovery_test` pass with ranges, on Linux and the phone |
 | **F5** | **The screens**: speed, "Checking", "Damaged", "Started over" in English and Arabic, phone and TV. **The contract check**: `tool/api_contract_check.dart` checks no `Accept-Ranges`, `HEAD` → `403`, `If-Match` → `412`, the ETag kinds and the `302` to a node, so a CDN change shows up before users see it. | Screenshots in both languages; the contract check passes |
@@ -554,4 +560,36 @@ Checks that need the phone, the TV or Windows, queued while the owner was away. 
 2. **A release APK, by hand:** download a newest-bucket film at 240p (3161351, or any title whose node answers `503`): it must finish, and Settings → Help → Activity log must show `node=cndw… (503 at cndw2…)`. Turn Wi-Fi off mid-download for a minute, then on: it continues from its bytes.
 3. **The notification after a final `412` or `503`:** with the patch the task fails at once instead of retrying; the notification must say "Stopped" (or go away as the row restarts), never stay on "Downloading".
 
-**Windows:** nothing new for F1 (the same Dart engine as Linux); CI runs the unit tests there.
+**The phone and the TV, F2:**
+4. **How long checking takes** (F2's "Done when"): on a release APK, download a 4K film (and, for the TV, the same film), then read Settings → Help → Activity log: the line `<id> checking -> complete … verified (…, N ms, M MB/s)` is the time. F0's Dart MD5 read ran at 74 MB/s on the phone and 48 MB/s on the TV (§13.6), so a 16 GB film may take 3.5–6 minutes; write the numbers in §13.9.
+5. **One file of each ETag kind verifies on the phone:** `integration_test/downloads_verify_test.dart` (debug build; the stand-in through `adb reverse tcp:8790..8793` for case 5). Must see: all five pass.
+6. **The screen while it checks:** "Checking" on the row (phone and TV), no Pause, scrolling stays smooth (the check runs on its own isolate). A damaged file: "The file came out damaged" and Download again, in English and Arabic.
+7. **The notification after a damaged check** *(for the owner's review)*: the engine shows "Downloaded" when the bytes are in, before the check. A file that then fails its check keeps that notification while the row says damaged. Rare (no damaged file seen in 100 real downloads, API.md §3), but wrong. F5 could hold the engine's "complete" notification back and post its own after the check.
+
+**Windows:** nothing new for F1 or F2 (the same Dart engine and checker as Linux); CI runs the unit tests there.
+
+### 13.9 F2: every finished file is checked *(done on Linux 2026-12-08; the phone and the TV are waiting, §13.8)*
+
+**What changed.**
+- **A new status, `checking`** (§5.2): when the engine says a file is complete, the row shows "Checking" (phone and TV, English and Arabic) until the file has been read once. Then it's `complete`, or `failed` with the new problem **`damaged`**: "The file came out damaged", the file deleted, and Download again instead of Retry. Nothing downloads again without that tap (decision 11; `damaged` isn't a passing problem). Download again starts from 0 with a fresh probe.
+- **The checker** (`lib/core/downloads/file_check.dart`) applies rule 12 in one read, with one MD5 stream: the whole file's MD5 against a plain ETag or against `x-amz-meta-md5chksum` (now saved with the ETag, schema 6), else part MD5s at the part size the `-N` fits (32 MiB or 1 GiB) against the multipart ETag.
+  - **The checksum decides, not the size field:** a file whose checksum matches is the server's, byte for byte, so a wrong size on record can never delete a good file. The size decides only when there's nothing else to check against.
+  - **Nothing to check against** (no ETag, a form never seen, a part count no part size fits): the file is kept and complete, recorded as `unverifiable` (`downloads.checked`), never "Damaged". A part count that fits no part size can't be told from the CDN starting a new part size, so it never deletes a file.
+  - It runs on **its own isolate**, outside the repository's queue: Pause, other downloads and the screens go on while a film is read. Deleting the row kills the isolate. The app stopping mid-check leaves the row `checking`, and the next start checks it again (reconcile). Engine events for a row being checked are ignored.
+- Files finished before F2 have `checked` = `null` and aren't checked again.
+
+**How it was checked.**
+- **Unit** (`test/core/downloads/file_check_test.dart`, 51 tests, real files): the expected checksums come from another implementation (Python's `hashlib`) over the same bytes. Each of the four kinds passes. Each of the eight damages of API.md §3 (one bit at the start, middle or end; 1 MiB of zeros in the middle or at the end; 1 byte or 1 MiB short; 1 byte long) fails for every kind, with the size known and without it. Also: three real 32 MiB parts; a file ending on a part boundary; the other part size never counted; the unverifiable forms; a wrong size field never failing a good file; the isolate's answer and progress; cancel.
+- **The repository** (group *F2: every finished file is checked*, 10 tests): "Checking" with the probe's size, ETag and md5chksum; verified, unverifiable and damaged; no automatic retry of a damaged file; Download again from 0 with a fresh probe and no `If-Match`; Pause, Resume and late engine events ignored; delete mid-check; the cleanup keeps the file; a restart mid-check checks again directly, with no probe and never "interrupted". A mutation run removed four of its guards one at a time; each made a test fail.
+- **Screens:** phone (`test/features/downloads_test.dart`) and TV (`test/tv/tv_tabs_test.dart`): "Checking" with no Pause, then downloaded; damaged with Download again, which starts from 0; Arabic RTL; no TV traps with both new states, in English and Arabic.
+- **Linux, `integration_test/downloads_verify_test.dart`** (the real repository, engine and isolate; 9 min 14 s, about 2.4 GB), all passing:
+
+  | File | Size | ETag | Checked by | Check took |
+  |---|---|---|---|---|
+  | 16675 240p | 14,551,646 | plain MD5 | `md5` (and the test's own MD5) | 105 ms |
+  | 18970 240p | 209,756,124 | `-7`, with md5chksum | `md5chksum` (and the test's own MD5) | 960 ms (218 MB/s) |
+  | 15689 720p | 1,078,348,191 | `-33` | parts 32 MiB × 33 | 4.8 s (223 MB/s) |
+  | 3161219 720p | 1,074,031,672 | `-2` | parts 1 GiB × 2 | 4.8 s (226 MB/s) |
+
+  On the stand-in, a copy with one bit changed on the way (`/_corrupt`) was "Damaged" in 153 ms and deleted; nothing was asked of the server in the next 8 s; Download again fetched it whole (`bytes=0-` twice in all) and it verified.
+- **Speed:** about 220 MB/s on this PC, so a 16.84 GB 4K film takes about 75 s. On the phone and the TV, see §13.8 item 4.

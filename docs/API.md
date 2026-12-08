@@ -303,7 +303,7 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
   - **1 GiB:** 604 files, the uploads from December 2024 on (`Last-Modified` 2024-12-23 to 2026-12-02), in `vascin24-mp4`, `vascin24-mp4-4k`, `vascinc2-27-mp4` and `vascinc2-27-mp4-4k`. Single-part up to 1 GiB.
   - **The part size can be told from the size alone.** Tried against 14 common part sizes (5, 8, 10, 15, 16, 25, 32, 50, 64, 100, 128, 256 and 512 MiB, and 1 GiB), every one of the 2,147 multipart ETags has a part count that fits exactly one of them: 32 MiB for 1,543, 1 GiB for 604. None fits two and none fits none.
 - **`x-amz-meta-md5chksum`, the whole file's MD5 in base64, comes with some multipart files:** 1,014 of the 1,543 files with 32 MiB parts carry it; none of the 1 GiB-part files or the single-part files do. Example, Friends S1E1 1080p: `/zgtd3upFKAVVhld4a3b4Q==` = `ff382d77…01e1`.
-- **So every finished download can be verified**, which nothing does yet:
+- **So every finished download can be verified**, which the app does since 2026-12-08 (docs/DOWNLOADS.md §13.9, `lib/core/downloads/file_check.dart`):
   1. The size must equal the size the server gave (the `Content-Range` total).
   2. No `-N` in the ETag: the ETag is the file's MD5.
   3. Otherwise, if `x-amz-meta-md5chksum` is present: it is the file's MD5, in base64. (The multipart ETag holds too.)

@@ -10,6 +10,10 @@ enum DownloadStatus {
   /// Waiting for a slot (at most two run at a time).
   queued,
   running,
+
+  /// Downloaded; the file is being checked against the server's checksum
+  /// (docs/DOWNLOADS.md §13.2 rule 12) before it counts as finished.
+  checking,
   paused,
 
   /// Stopped by an error; [Download.problem] says which. "Try again"
@@ -43,7 +47,21 @@ enum DownloadProblem {
 
   /// Server error (HTTP 5xx after retries).
   server,
+
+  /// The finished file didn't match the server's size or checksum: it was
+  /// deleted, and only the user's Download again fetches it (decision 11).
+  damaged,
   unknown,
+}
+
+/// What checking a finished file found (docs/DOWNLOADS.md §13.2 rule 12).
+/// A damaged file isn't kept: its row fails with [DownloadProblem.damaged].
+enum DownloadCheck {
+  /// The size and the checksum that applies match the server's.
+  verified,
+
+  /// The server gave nothing to check it against: kept, never "Damaged".
+  unverifiable,
 }
 
 /// A subtitle file saved beside a download.
@@ -108,6 +126,8 @@ class Download {
     this.completedAt,
     this.contentUri,
     this.etag,
+    this.md5Checksum,
+    this.checked,
   });
 
   /// The movie or episode, and the downloader's task ID.
@@ -158,6 +178,13 @@ class Download {
   /// The file's ETag when the download started, sent as `If-Match` (§13
   /// rule 13). `null` when the CDN sent none or couldn't be asked.
   final String? etag;
+
+  /// `x-amz-meta-md5chksum` when the download started (base64), if sent.
+  final String? md5Checksum;
+
+  /// What checking the finished file found; `null` until then, and for
+  /// files finished before checks existed.
+  final DownloadCheck? checked;
 
   bool get isEpisode => season != null && episode != null;
 
@@ -231,6 +258,10 @@ class Download {
     bool clearContentUri = false,
     String? etag,
     bool clearEtag = false,
+    String? md5Checksum,
+    bool clearMd5Checksum = false,
+    DownloadCheck? checked,
+    bool clearChecked = false,
   }) => Download(
     videoId: videoId,
     titleId: titleId,
@@ -262,6 +293,8 @@ class Download {
     completedAt: completedAt ?? this.completedAt,
     contentUri: clearContentUri ? null : (contentUri ?? this.contentUri),
     etag: clearEtag ? null : (etag ?? this.etag),
+    md5Checksum: clearMd5Checksum ? null : (md5Checksum ?? this.md5Checksum),
+    checked: clearChecked ? null : (checked ?? this.checked),
   );
 
   @override

@@ -307,6 +307,7 @@ String problemText(AppLocalizations l10n, DownloadProblem? problem) =>
       DownloadProblem.storage => l10n.downloadProblemStorage,
       DownloadProblem.interrupted => l10n.downloadProblemInterrupted,
       DownloadProblem.server => l10n.downloadProblemServer,
+      DownloadProblem.damaged => l10n.downloadProblemDamaged,
       DownloadProblem.unknown || null => l10n.downloadProblemUnknown,
     };
 

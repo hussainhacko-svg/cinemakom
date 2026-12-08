@@ -1,0 +1,329 @@
+// Checks a finished download against the CDN's checksum (docs/DOWNLOADS.md
+// §13 rule 12, docs/API.md §3 "The ETag is a checksum"), in one read of the
+// file, on a background isolate.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+
+/// What a check found.
+enum FileCheckOutcome {
+  /// The size is right and the checksum that applies matches.
+  verified,
+
+  /// The size or the checksum is wrong: the file isn't the server's.
+  damaged,
+
+  /// Nothing to check it against (no ETag, or one of an unknown form, and no
+  /// `x-amz-meta-md5chksum`): kept, never called damaged.
+  unverifiable,
+}
+
+class FileCheckResult {
+  const FileCheckResult(this.outcome, this.how, {this.took = Duration.zero});
+
+  final FileCheckOutcome outcome;
+
+  /// What was compared, for the log: `size`, `md5`, `md5chksum`,
+  /// `parts 32 MiB x 3`, or why nothing could be.
+  final String how;
+  final Duration took;
+
+  @override
+  String toString() => '${outcome.name} ($how, ${took.inMilliseconds} ms)';
+}
+
+/// The two part sizes the CDN's multipart uploads use (API.md §3): every
+/// multipart ETag seen fits exactly one of them.
+const cdnPartSizes = [32 << 20, 1 << 30];
+
+final _plain = RegExp(r'^[0-9a-f]{32}$');
+final _multipart = RegExp(r'^([0-9a-f]{32})-(\d+)$');
+
+/// How [file] of [length] bytes would be checked: the whole file's MD5
+/// against a hex value, or part MD5s at a part size against the multipart
+/// ETag. `null` when no rule applies.
+sealed class _Plan {
+  const _Plan(this.how);
+  final String how;
+}
+
+class _Whole extends _Plan {
+  const _Whole(this.hex, super.how);
+  final String hex;
+}
+
+class _Parts extends _Plan {
+  const _Parts(this.partSize, this.etag, super.how);
+  final int partSize;
+  final String etag;
+}
+
+String _unquote(String etag) {
+  var e = etag.trim();
+  if (e.startsWith('W/')) e = e.substring(2);
+  if (e.length >= 2 && e.startsWith('"') && e.endsWith('"')) {
+    e = e.substring(1, e.length - 1);
+  }
+  return e.toLowerCase();
+}
+
+String? _hexOfBase64(String b64) {
+  try {
+    final bytes = base64.decode(b64.trim());
+    if (bytes.length != 16) return null;
+    return [for (final b in bytes) b.toRadixString(16).padLeft(2, '0')].join();
+  } on FormatException {
+    return null;
+  }
+}
+
+/// One MD5 a file needs at most: the whole file's when it can be compared
+/// with something, else the parts' (rule 12's order: plain ETag,
+/// `md5chksum`, multipart ETag).
+_Plan? _plan(int length, String? etag, String? md5b64, List<int> partSizes) {
+  final tag = etag == null ? null : _unquote(etag);
+  if (tag != null && _plain.hasMatch(tag)) return _Whole(tag, 'md5');
+  if (md5b64 != null) {
+    final hex = _hexOfBase64(md5b64);
+    if (hex != null) return _Whole(hex, 'md5chksum');
+  }
+  final m = tag == null ? null : _multipart.firstMatch(tag);
+  if (m == null) return null;
+  final parts = int.parse(m.group(2)!);
+  if (parts < 1) return null;
+  // The part size the count fits; with one part, any size over the file
+  // gives the same answer.
+  for (final size in [...partSizes]..sort((a, b) => b.compareTo(a))) {
+    final count = length == 0 ? 1 : (length + size - 1) ~/ size;
+    if (count == parts) {
+      final mib = size >> 20;
+      return _Parts(
+        size,
+        tag!,
+        'parts ${mib >= 1024 ? "${mib >> 10} GiB" : "$mib MiB"} x $parts',
+      );
+    }
+  }
+  return null;
+}
+
+class _DigestSink implements Sink<Digest> {
+  Digest? value;
+  @override
+  void add(Digest data) => value = data;
+  @override
+  void close() {}
+}
+
+/// Checks [path] here, on this isolate: use [FileCheck.start] from the app.
+/// [onProgress] gets the fraction read, now and then.
+Future<FileCheckResult> checkFileNow(
+  String path, {
+  required int? size,
+  required String? etag,
+  String? md5b64,
+  List<int> partSizes = cdnPartSizes,
+  void Function(double fraction)? onProgress,
+}) async {
+  final watch = Stopwatch()..start();
+  FileCheckResult done(FileCheckOutcome o, String how) =>
+      FileCheckResult(o, how, took: watch.elapsed);
+
+  final file = File(path);
+  final int length;
+  try {
+    length = await file.length();
+  } on FileSystemException {
+    return done(FileCheckOutcome.damaged, 'no file');
+  }
+  final sizeWrong = size != null && length != size;
+  final plan = _plan(length, etag, md5b64, partSizes);
+  // With nothing else to check against, the size decides. With a checksum,
+  // the checksum does: a match is the server's file byte for byte, so a
+  // size field that disagrees is the field's mistake, and a good file is
+  // never deleted for it.
+  if (plan == null) {
+    if (sizeWrong) {
+      return done(FileCheckOutcome.damaged, 'size $length, not $size');
+    }
+    return done(
+      FileCheckOutcome.unverifiable,
+      etag == null ? 'no ETag' : 'ETag of unknown form',
+    );
+  }
+  String noted(String how) =>
+      sizeWrong ? '$how; the size field said $size, not $length' : how;
+
+  final partSize = plan is _Parts ? plan.partSize : null;
+  final partDigests = BytesBuilder(copy: false);
+  var digest = _DigestSink();
+  var sink = md5.startChunkedConversion(digest);
+  var inPart = 0;
+  final raf = await file.open();
+  try {
+    final buffer = Uint8List(4 << 20);
+    var read = 0;
+    var reported = 0;
+    while (true) {
+      final n = await raf.readInto(buffer);
+      if (n == 0) break;
+      var at = 0;
+      while (at < n) {
+        var take = n - at;
+        if (partSize != null && inPart + take > partSize) {
+          take = partSize - inPart;
+        }
+        sink.add(Uint8List.sublistView(buffer, at, at + take));
+        at += take;
+        inPart += take;
+        if (partSize != null && inPart == partSize) {
+          sink.close();
+          partDigests.add(digest.value!.bytes);
+          digest = _DigestSink();
+          sink = md5.startChunkedConversion(digest);
+          inPart = 0;
+        }
+      }
+      read += n;
+      if (onProgress != null && length > 0 && read - reported >= 64 << 20) {
+        reported = read;
+        onProgress(read / length);
+      }
+    }
+    if (read != length) {
+      return done(FileCheckOutcome.damaged, 'read $read of $length');
+    }
+  } on FileSystemException catch (e) {
+    return done(FileCheckOutcome.damaged, 'unreadable: ${e.osError?.message}');
+  } finally {
+    await raf.close();
+  }
+
+  switch (plan) {
+    case _Whole(:final hex, :final how):
+      sink.close();
+      final sum = digest.value.toString();
+      return done(
+        sum == hex ? FileCheckOutcome.verified : FileCheckOutcome.damaged,
+        noted(how),
+      );
+    case _Parts(:final etag, :final how):
+      if (inPart > 0 || length == 0) {
+        sink.close();
+        partDigests.add(digest.value!.bytes);
+      }
+      final all = partDigests.takeBytes();
+      final sum = '${md5.convert(all)}-${all.length ~/ 16}';
+      return done(
+        sum == etag ? FileCheckOutcome.verified : FileCheckOutcome.damaged,
+        noted(how),
+      );
+  }
+}
+
+/// A check running on its own isolate.
+class FileCheck {
+  /// A check that gives [result] (tests); [start] runs a real one.
+  FileCheck(this.result, [void Function()? cancel])
+    : _cancel = cancel ?? (() {});
+
+  /// The outcome; never throws (a problem running the check is reported
+  /// as [FileCheckOutcome.unverifiable], never as damaged).
+  final Future<FileCheckResult> result;
+  final void Function() _cancel;
+
+  /// Stops reading at once; [result] then never completes.
+  void cancel() => _cancel();
+
+  /// Starts checking [path] on a new isolate.
+  static FileCheck start(
+    String path, {
+    required int? size,
+    required String? etag,
+    String? md5b64,
+    void Function(double fraction)? onProgress,
+  }) {
+    final out = Completer<FileCheckResult>();
+    final port = ReceivePort();
+    Isolate? isolate;
+    var canceled = false;
+    port.listen((message) {
+      if (message is double) {
+        onProgress?.call(message);
+      } else if (message is List &&
+          message.length == 3 &&
+          message[0] is int &&
+          !out.isCompleted) {
+        port.close();
+        out.complete(
+          FileCheckResult(
+            FileCheckOutcome.values[message[0] as int],
+            message[1] as String,
+            took: Duration(microseconds: message[2] as int),
+          ),
+        );
+      } else if (message == null && !out.isCompleted) {
+        // The isolate ended without an answer (an error inside).
+        port.close();
+        out.complete(
+          const FileCheckResult(FileCheckOutcome.unverifiable, 'check failed'),
+        );
+      }
+    });
+    unawaited(
+      Isolate.spawn(
+            _run,
+            (port.sendPort, path, size, etag, md5b64),
+            onExit: port.sendPort,
+            onError: port.sendPort,
+            errorsAreFatal: true,
+          )
+          .then((i) {
+            isolate = i;
+            if (canceled) i.kill(priority: Isolate.immediate);
+          })
+          .catchError((Object _) {
+            if (!out.isCompleted) {
+              port.close();
+              out.complete(
+                const FileCheckResult(
+                  FileCheckOutcome.unverifiable,
+                  'check failed to start',
+                ),
+              );
+            }
+          }),
+    );
+    return FileCheck(out.future, () {
+      canceled = true;
+      isolate?.kill(priority: Isolate.immediate);
+      port.close();
+    });
+  }
+}
+
+Future<void> _run((SendPort, String, int?, String?, String?) args) async {
+  final (port, path, size, etag, md5b64) = args;
+  final r = await checkFileNow(
+    path,
+    size: size,
+    etag: etag,
+    md5b64: md5b64,
+    onProgress: port.send,
+  );
+  port.send([r.outcome.index, r.how, r.took.inMicroseconds]);
+}
+
+/// Starts a check of a finished download: [FileCheck.start], or a fake.
+typedef StartFileCheck =
+    FileCheck Function(
+      String path, {
+      required int? size,
+      required String? etag,
+      String? md5b64,
+      void Function(double fraction)? onProgress,
+    });

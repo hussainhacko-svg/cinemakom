@@ -19,6 +19,7 @@ import 'package:path/path.dart' as p;
 
 import '../helpers/app_harness.dart';
 import '../helpers/fake_downloader.dart';
+import '../helpers/fake_file_check.dart';
 import '../repositories/fake_api_client.dart';
 import 'player/fake_engine.dart';
 
@@ -379,6 +380,89 @@ void main() {
     expect(find.textContaining('متوقف مؤقتًا'), findsOneWidget);
     expect(find.textContaining('3.6 غ.ب من 27 غ.ب'), findsOneWidget);
     expect(find.textContaining('توقف: خطأ في الخادم'), findsOneWidget);
+  });
+
+  // docs/DOWNLOADS.md §13.2 rule 12, decision 11.
+  testWidgets('a file being checked says "Checking", with nothing to pause '
+      'or resume; then it is downloaded', (tester) async {
+    final checks = FakeFileChecks()..hold = true;
+    final store = MemoryDownloadStore([
+      _row('c1', status: DownloadStatus.checking, downloadedBytes: 2 << 30),
+    ]);
+    await pumpApp(tester, downloads: store, fileChecks: checks);
+    await _openDownloads(tester);
+    expect(find.text('Checking'), findsOneWidget);
+    expect(find.byTooltip('Pause'), findsNothing);
+    expect(find.byTooltip('Resume'), findsNothing);
+    expect(find.byTooltip('Cancel download'), findsOneWidget);
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pause'), findsNothing);
+    expect(find.text('Resume'), findsNothing);
+    expect(find.text('Details'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    checks.release();
+    await _io(tester);
+    expect(find.text('Checking'), findsNothing);
+    expect((await store.get('c1'))!.status, DownloadStatus.complete);
+  });
+
+  testWidgets('a damaged file says so; Download again starts it from 0', (
+    tester,
+  ) async {
+    final downloader = FakeDownloader();
+    final store = MemoryDownloadStore([
+      _row(
+        'd1',
+        status: DownloadStatus.failed,
+        problem: DownloadProblem.damaged,
+        problemDetail: 'md5',
+      ),
+    ]);
+    await pumpApp(tester, downloads: store, downloader: downloader);
+    await _openDownloads(tester);
+    expect(find.textContaining('The file came out damaged'), findsOneWidget);
+    expect(find.byTooltip('Retry'), findsNothing);
+    await tester.tap(find.byTooltip('Download again'));
+    await _io(tester);
+    expect(downloader.resumed, isEmpty);
+    expect(downloader.enqueued.single.headers['Range'], 'bytes=0-');
+    expect((await store.get('d1'))!.problem, isNull);
+  });
+
+  testWidgets('Arabic: Checking and damaged rows', (tester) async {
+    final store = MemoryDownloadStore([
+      _row(
+        'c1',
+        titleId: 'c1',
+        title: 'Dune',
+        titleAr: 'كثيب',
+        status: DownloadStatus.checking,
+      ),
+      _row(
+        'd1',
+        titleId: 'd1',
+        title: 'The Odyssey',
+        titleAr: 'الأوديسة',
+        status: DownloadStatus.failed,
+        problem: DownloadProblem.damaged,
+      ),
+    ]);
+    await pumpApp(
+      tester,
+      downloads: store,
+      fileChecks: FakeFileChecks()..hold = true,
+      downloader: FakeDownloader()..resumeAllowed = false,
+      store: MemoryPreferenceStore({PreferenceKeys.language: 'ar'}),
+    );
+    await tester.tap(findTab('التنزيلات'));
+    await tester.pumpAndSettle();
+    expect(directionAt(tester, find.text('كثيب')), TextDirection.rtl);
+    expect(find.text('جارٍ التحقق'), findsOneWidget);
+    expect(find.textContaining('وصل الملف تالفًا'), findsOneWidget);
+    expect(find.byTooltip('التنزيل مجددًا'), findsOneWidget);
   });
 
   testWidgets(

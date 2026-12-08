@@ -29,6 +29,10 @@ Control (GET on the front; each answers JSON):
   /_silent?after=<bytes>    the next node answer longer than <after> stops
                             sending after <after> bytes and keeps the
                             connection open
+  /_corrupt                 the next node answer longer than a byte sends
+                            its file's middle byte changed (one bit), the
+                            ETag and size as always: a copy damaged on the
+                            way, for the finished-file check
   /_change                  the file changes now
   /_log                     every request so far
 
@@ -63,7 +67,8 @@ def reset():
         LOG.clear()
         STATE.clear()
         STATE.update(version=1, data=data, etag=etag,
-                     down=set(), front_down=False, cuts=[], silent=[])
+                     down=set(), front_down=False, cuts=[], silent=[],
+                     corrupt=0)
 
 
 def change():
@@ -150,6 +155,10 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 STATE['silent'].append(int(q['after']))
             return self._json({'silent': len(STATE['silent'])})
+        if url.path == '/_corrupt':
+            with LOCK:
+                STATE['corrupt'] += 1
+            return self._json({'corrupt': STATE['corrupt']})
         if url.path == '/_change':
             change()
             return self._json({'etag': STATE['etag']})
@@ -217,11 +226,16 @@ class Handler(BaseHTTPRequestHandler):
             silent = (STATE['silent'].pop(0)
                       if STATE['silent'] and length > STATE['silent'][0]
                       else None)
+            corrupt = length > 1 and STATE['corrupt'] > 0
+            if corrupt:
+                STATE['corrupt'] -= 1
         entry.update(answer=status, start=start, end=end)
         if cut:
             entry['cutAfter'], entry['then'] = cut
         if silent is not None:
             entry['silentAfter'] = silent
+        if corrupt:
+            entry['corrupt'] = size // 2
         log(entry)
         self.send_response(status)
         self.send_header('Content-Type', 'video/mp4')
@@ -242,7 +256,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             while sent < limit:
                 n = min(256 << 10, limit - sent)
-                self.wfile.write(data[pos:pos + n])
+                chunk = data[pos:pos + n]
+                if corrupt and pos <= size // 2 < pos + n:
+                    chunk = bytearray(chunk)
+                    chunk[size // 2 - pos] ^= 0x01
+                self.wfile.write(chunk)
                 pos += n
                 sent += n
                 ahead = sent / rate - (time.time() - began)

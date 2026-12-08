@@ -383,7 +383,8 @@ class DownloadsJanitor {
           // Never asked of queued tasks: background_downloader's
           // `taskCanResume` blocks until a task starts.
           if (await canResume(d.videoId)) slots++;
-        case DownloadStatus.complete:
+        // A checked or finished file is the destination, not a temp file.
+        case DownloadStatus.checking || DownloadStatus.complete:
           break;
       }
     }

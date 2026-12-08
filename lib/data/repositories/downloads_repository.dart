@@ -8,6 +8,7 @@ import '../../core/diagnostics/event_log.dart';
 import '../../core/downloads/background_file_downloader.dart';
 import '../../core/downloads/connectivity_monitor.dart';
 import '../../core/downloads/downloader.dart';
+import '../../core/downloads/file_check.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/network/cdn.dart';
@@ -113,6 +114,7 @@ class DownloadsRepository {
     required this._root,
     ConnectivityMonitor? connectivity,
     DownloadsJanitor? janitor,
+    StartFileCheck? fileCheck,
     this.styledSubtitles = true,
     this._hideFromGallery = false,
     this._noMedia = const NoMediaFolder(),
@@ -136,7 +138,12 @@ class DownloadsRepository {
   }) : _clock = clock ?? DateTime.now,
        _elapsed = elapsed ?? _stopwatch(),
        _connectivity = connectivity ?? const AlwaysOnlineConnectivity(),
-       _janitor = janitor ?? DownloadsJanitor(clock: clock);
+       _janitor = janitor ?? DownloadsJanitor(clock: clock),
+       _startCheck = fileCheck ?? FileCheck.start;
+
+  /// Checks a finished file (§13.2 rule 12); one at most per download.
+  final StartFileCheck _startCheck;
+  final _checks = <String, FileCheck>{};
 
   final DownloadStore _store;
   final Downloader _downloader;
@@ -351,6 +358,10 @@ class DownloadsRepository {
 
   void dispose() {
     _disposed = true;
+    for (final c in _checks.values) {
+      c.cancel();
+    }
+    _checks.clear();
     _eventsSub?.cancel();
     _connectivitySub?.cancel();
     _rescheduleTimer?.cancel();
@@ -492,6 +503,7 @@ class DownloadsRepository {
   /// its `canceled` event doesn't delete the row (rule 1 still removes the
   /// engine's task, resume data and record).
   Future<void> _cancelTask(String id) async {
+    _stopCheck(id);
     _internalCancelAt[id] = _elapsed();
     await _downloader.cancel(id);
   }
@@ -859,6 +871,12 @@ class DownloadsRepository {
         }
         continue;
       }
+      // Downloaded, and the app stopped while checking it: check it again
+      // (the engine may have forgotten the task by now; the file is there).
+      if (d.status == DownloadStatus.checking) {
+        await _complete(d);
+        continue;
+      }
       final info = known[d.videoId];
       final state = info?.state;
 
@@ -1193,6 +1211,7 @@ class DownloadsRepository {
       addedAt: now,
       updatedAt: now,
       etag: _etagFrom(probe),
+      md5Checksum: _md5From(probe),
     );
     await _store.put(download);
     _log(
@@ -1262,6 +1281,9 @@ class DownloadsRepository {
 
   static String? _etagFrom(StreamProbe? probe) =>
       probe is ProbeServed ? probe.etag : null;
+
+  static String? _md5From(StreamProbe? probe) =>
+      probe is ProbeServed ? probe.md5 : null;
 
   static int? _sizeFrom(StreamProbe? probe) =>
       probe is ProbeServed && (probe.size ?? 0) > 0 ? probe.size : null;
@@ -1532,7 +1554,12 @@ class DownloadsRepository {
     if (first == null || first.status == DownloadStatus.complete) {
       return const ResumeFailed();
     }
+    // Downloaded, its file being checked: nothing to resume, whoever asks.
+    if (first.status == DownloadStatus.checking) return _alreadyGoing(first);
     if (!when(first)) return _alreadyGoing(first);
+    // A damaged file was deleted: its Download again starts from 0, with
+    // the file as the server has it now (decision 11).
+    if (first.problem == DownloadProblem.damaged) forceRestart = true;
 
     List<VideoSource>? sources;
     int? size;
@@ -1577,6 +1604,7 @@ class DownloadsRepository {
       if (d == null || d.status == DownloadStatus.complete) {
         return const ResumeFailed();
       }
+      if (d.status == DownloadStatus.checking) return _alreadyGoing(d);
       if (!when(d)) return _alreadyGoing(d);
       if (!automatic) _clearRetryCounters(videoId);
       return _applyResume(
@@ -1595,7 +1623,9 @@ class DownloadsRepository {
 
   /// A resume that found nothing to do: started already, or stopped again.
   static ResumeOutcome _alreadyGoing(Download d) =>
-      d.status == DownloadStatus.queued || d.status == DownloadStatus.running
+      d.status == DownloadStatus.queued ||
+          d.status == DownloadStatus.running ||
+          d.status == DownloadStatus.checking
       ? const ResumeStarted(startedOver: false)
       : const ResumeFailed();
 
@@ -1699,10 +1729,13 @@ class DownloadsRepository {
       downloadedBytes: 0,
       startedOver: hadProgress || forceRestart,
       updatedAt: _clock(),
-      // A new start takes the file as it is now (§13 rule 13).
+      // A new start takes the file as it is now (§13 rules 12 and 13).
       etag: _etagFrom(probe),
       clearEtag: _etagFrom(probe) == null,
-      totalBytes: changed ? _sizeFrom(probe) : null,
+      md5Checksum: _md5From(probe),
+      clearMd5Checksum: _md5From(probe) == null,
+      totalBytes: _sizeFrom(probe),
+      clearChecked: true,
     );
     await _store.put(restarted);
     await _sweep(exclude: {videoId});
@@ -1788,6 +1821,9 @@ class DownloadsRepository {
       updatedAt: _clock(),
       etag: _etagFrom(probe),
       clearEtag: _etagFrom(probe) == null,
+      md5Checksum: _md5From(probe),
+      clearMd5Checksum: _md5From(probe) == null,
+      clearChecked: true,
     );
     await _store.put(next);
     _userPausedAt.remove(videoId);
@@ -2036,6 +2072,10 @@ class DownloadsRepository {
   Future<void> _onEvent(DownloaderEvent event) async {
     final d = await _store.get(event.taskId);
     if (d == null) return;
+    // The engine is done with a file being checked: a late event (a second
+    // `complete`, progress, the `canceled` of a task the app cleared) has
+    // nothing to change. The check's own answer decides ([_afterCheck]).
+    if (d.status == DownloadStatus.checking) return;
     switch (event) {
       case DownloaderProgress():
         // Each run that isn't a resume (the engine's own retries) reports
@@ -2220,11 +2260,83 @@ class DownloadsRepository {
     await _delete(d.videoId);
   }
 
+  /// The engine finished [d]'s file: check it against the server's
+  /// checksum before it counts as downloaded (§13.2 rule 12). The check reads
+  /// the whole file (about a minute for a 4K film on a phone), so it runs on
+  /// its own isolate, outside the queue: pauses and other downloads go on.
+  /// [_afterCheck] applies what it found.
   Future<void> _complete(Download d) async {
     _setProgress(d.videoId, null);
     _forget(d.videoId);
     _clearMissing(d.videoId);
+    if (_checks.containsKey(d.videoId)) return;
     final videoPath = await _downloader.pathOf(_spot(d));
+    if (d.status != DownloadStatus.checking) {
+      _log(
+        '${d.videoId} ${d.status.name} -> checking '
+        'bytes=${d.totalBytes ?? "?"} etag=${_etagKind(d.etag)}'
+        '${d.md5Checksum == null ? "" : " md5chksum"}',
+      );
+    }
+    final checking = d.copyWith(
+      status: DownloadStatus.checking,
+      downloadedBytes: d.totalBytes ?? d.downloadedBytes,
+      pausedByUser: false,
+      clearProblem: true,
+      updatedAt: _clock(),
+    );
+    await _store.put(checking);
+    final check = _startCheck(
+      videoPath,
+      size: d.totalBytes,
+      etag: d.etag,
+      md5b64: d.md5Checksum,
+    );
+    _checks[d.videoId] = check;
+    unawaited(
+      check.result.then((r) async {
+        if (_disposed || !identical(_checks[d.videoId], check)) return;
+        await _serial(() => _afterCheck(d.videoId, check, videoPath, r));
+      }),
+    );
+  }
+
+  /// What [check] found about [videoId]'s file at [videoPath]: finished, or
+  /// deleted and "Damaged" (decision 11: nothing downloads again by itself).
+  /// A row deleted, cancelled or restarted meanwhile is left alone.
+  Future<void> _afterCheck(
+    String videoId,
+    FileCheck check,
+    String videoPath,
+    FileCheckResult r,
+  ) async {
+    if (!identical(_checks[videoId], check)) return;
+    _checks.remove(videoId);
+    final d = await _store.get(videoId);
+    if (d == null || d.status != DownloadStatus.checking) return;
+    final now = _clock();
+    if (r.outcome == FileCheckOutcome.damaged) {
+      _log(
+        '$videoId checking -> failed reason=damaged (${r.how}, '
+        '${r.took.inMilliseconds} ms) -> file deleted',
+      );
+      try {
+        await File(videoPath).delete();
+      } on FileSystemException {
+        // Gone already, or held open (Windows): the janitor takes it later.
+      }
+      await _store.put(
+        d.copyWith(
+          status: DownloadStatus.failed,
+          problem: DownloadProblem.damaged,
+          problemDetail: r.how,
+          downloadedBytes: 0,
+          startedOver: false,
+          updatedAt: now,
+        ),
+      );
+      return;
+    }
     int? size;
     try {
       size = await File(videoPath).length();
@@ -2233,8 +2345,16 @@ class DownloadsRepository {
     }
     await _keepHidden();
     await scanMediaFile(videoPath);
-    final now = _clock();
-    _log('${d.videoId} ${d.status.name} -> complete bytes=${size ?? "?"}');
+    final checked = r.outcome == FileCheckOutcome.verified
+        ? DownloadCheck.verified
+        : DownloadCheck.unverifiable;
+    final mbps = r.took.inMilliseconds > 0 && size != null
+        ? ' ${(size / 1e3 / r.took.inMilliseconds).toStringAsFixed(0)} MB/s'
+        : '';
+    _log(
+      '$videoId checking -> complete bytes=${size ?? "?"} '
+      '${checked.name} (${r.how}, ${r.took.inMilliseconds} ms$mbps)',
+    );
     await _store.put(
       d.copyWith(
         status: DownloadStatus.complete,
@@ -2245,9 +2365,21 @@ class DownloadsRepository {
         updatedAt: now,
         completedAt: now,
         clearProblem: true,
+        checked: checked,
       ),
     );
     await _sweep();
+  }
+
+  /// Stops checking [videoId]'s file, if it is (the row is going away or
+  /// starting over).
+  void _stopCheck(String videoId) => _checks.remove(videoId)?.cancel();
+
+  static String _etagKind(String? etag) {
+    if (etag == null) return 'none';
+    final e = etag.replaceAll('"', '');
+    final dash = e.lastIndexOf('-');
+    return dash < 0 ? 'md5' : 'parts${e.substring(dash)}';
   }
 
   Future<void> _failed(Download d, DownloaderStatus e) async {
@@ -2403,6 +2535,10 @@ final downloaderProvider = Provider<Downloader>(
 /// Downloads for the whole app session (never disposed: it follows the
 /// engine's events). Tests override [downloadStoreProvider] and
 /// [downloaderProvider].
+/// Checks finished downloads on a background isolate (§13.2 rule 12).
+/// Overridden in widget tests, whose fake clock never lets an isolate answer.
+final fileCheckProvider = Provider<StartFileCheck>((ref) => FileCheck.start);
+
 final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
   final repo = DownloadsRepository(
     store: ref.watch(downloadStoreProvider),
@@ -2416,6 +2552,7 @@ final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
         ref.read(settingsProvider).downloadsInGallery ==
         DownloadsInGallery.hide,
     noMedia: ref.watch(noMediaFolderProvider),
+    fileCheck: ref.watch(fileCheckProvider),
   );
   ref.onDispose(repo.dispose);
   return repo;

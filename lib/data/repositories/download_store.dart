@@ -60,6 +60,10 @@ class DriftDownloadStore implements DownloadStore {
     completedAt: r.completedAt,
     contentUri: r.contentUri,
     etag: r.etag,
+    md5Checksum: r.md5Checksum,
+    checked: r.checked == null
+        ? null
+        : DownloadCheck.values.asNameMap()[r.checked],
   );
 
   static List<DownloadedSubtitle> _subtitles(String json) {
@@ -131,6 +135,8 @@ class DriftDownloadStore implements DownloadStore {
           completedAt: Value(d.completedAt),
           contentUri: Value(d.contentUri),
           etag: Value(d.etag),
+          md5Checksum: Value(d.md5Checksum),
+          checked: Value(d.checked?.name),
         ),
       );
 

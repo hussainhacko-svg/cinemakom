@@ -268,7 +268,18 @@ Future<void> tvDownloadMenu(
         TvChoice(_Action.delete, l10n.downloadDelete),
       ],
       DownloadStatus.failed => [
-        TvChoice(_Action.retry, l10n.retry),
+        TvChoice(
+          _Action.retry,
+          d.problem == DownloadProblem.damaged
+              ? l10n.downloadAgain
+              : l10n.retry,
+        ),
+        TvChoice(_Action.cancel, l10n.downloadCancel),
+        TvChoice(_Action.details, l10n.downloadDetails),
+        TvChoice(_Action.open, l10n.tvGoToDownloads),
+      ],
+      // Downloaded and being checked: nothing to pause or resume.
+      DownloadStatus.checking => [
         TvChoice(_Action.cancel, l10n.downloadCancel),
         TvChoice(_Action.details, l10n.downloadDetails),
         TvChoice(_Action.open, l10n.tvGoToDownloads),
@@ -490,6 +501,7 @@ String tvDownloadStatus(
         ? l10n.downloadWaitingConnection
         : l10n.downloadPaused,
   DownloadStatus.failed => problemText(l10n, d.problem),
+  DownloadStatus.checking => l10n.downloadChecking,
   DownloadStatus.complete => l10n.downloaded,
 };
 
@@ -575,6 +587,11 @@ class TvEpisodeDownloadButton extends ConsumerWidget {
                 Icons.error_outline,
                 size: 22,
                 color: MarqueeColors.ember,
+              ),
+              DownloadStatus.checking => const Icon(
+                Icons.hourglass_top,
+                size: 22,
+                color: MarqueeColors.bulb,
               ),
               DownloadStatus.complete when missing => const Icon(
                 Icons.error_outline,

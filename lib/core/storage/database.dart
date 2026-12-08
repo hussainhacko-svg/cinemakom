@@ -136,6 +136,15 @@ class Downloads extends Table {
   /// never glued to the old one (docs/DOWNLOADS.md §13.2 rule 13).
   TextColumn get etag => text().nullable()();
 
+  /// `x-amz-meta-md5chksum` (the whole file's MD5, base64), when the CDN
+  /// sent it: one of the checksums a finished file is checked against
+  /// (docs/DOWNLOADS.md §13.2 rule 12).
+  TextColumn get md5Checksum => text().nullable()();
+
+  /// What checking the finished file found: `verified` or `unverifiable`
+  /// (`DownloadCheck`); `null` for files finished before checks existed.
+  TextColumn get checked => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {videoId};
 }
@@ -161,7 +170,7 @@ class AppDatabase extends _$AppDatabase {
   /// 3: downloads. 4: downloads reliability fields (DOWNLOADS.md §5.3).
   /// 5: the download's ETag (DOWNLOADS.md §13, F1).
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -181,6 +190,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(downloads, downloads.contentUri);
       }
       if (from < 5 && from >= 3) await m.addColumn(downloads, downloads.etag);
+      if (from < 6 && from >= 3) {
+        await m.addColumn(downloads, downloads.md5Checksum);
+        await m.addColumn(downloads, downloads.checked);
+      }
     },
   );
 }

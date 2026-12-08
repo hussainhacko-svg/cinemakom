@@ -491,6 +491,10 @@
   "@downloadQueued": {
     "description": "A download waiting for a slot"
   },
+  "downloadChecking": "Checking",
+  "@downloadChecking": {
+    "description": "A finished download whose file is being checked against the server's checksum before it counts as downloaded"
+  },
   "downloadPaused": "Paused",
   "@downloadPaused": {
     "description": "A paused download"
@@ -543,6 +547,10 @@
   "downloadProblemStorage": "Couldn't save the file",
   "@downloadProblemStorage": {
     "description": "Writing the file failed"
+  },
+  "downloadProblemDamaged": "The file came out damaged",
+  "@downloadProblemDamaged": {
+    "description": "The finished file didn't match the server's checksum, so it was deleted; the row offers Download again"
   },
   "downloadProblemUnknown": "The download stopped",
   "@downloadProblemUnknown": {

@@ -74,6 +74,17 @@ const _downloadsV4 =
     '"completed_at" INTEGER NULL, "content_uri" TEXT NULL, '
     'PRIMARY KEY ("video_id"))';
 
+/// [_downloadsV4] without its closing primary key, to build later schemas.
+final _downloadsV4Columns = _downloadsV4.substring(
+  0,
+  _downloadsV4.indexOf(', PRIMARY KEY'),
+);
+
+/// Schema 5's downloads table (DOWNLOADS.md §13, F1): the ETag, before
+/// md5chksum and the finished file's check (F2).
+final _downloadsV5 =
+    '$_downloadsV4Columns, "etag" TEXT NULL, PRIMARY KEY ("video_id"))';
+
 /// 2026-11-19 12:00 UTC, in drift's format (seconds since the epoch).
 const _t = 1795089600;
 
@@ -120,10 +131,10 @@ void main() {
     await db.close();
   });
 
-  test('a fresh install has the four tables at schema 5', () async {
+  test('a fresh install has the four tables at schema 6', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, 5);
+    expect(db.schemaVersion, 6);
     expect(fresh.keys, [
       'continue_hidden',
       'downloads',
@@ -131,7 +142,7 @@ void main() {
       'watch_history',
     ]);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
   });
 
   for (final (version, statements) in [
@@ -139,6 +150,7 @@ void main() {
     (2, [_watchHistory, _favorites, _continueHidden]),
     (3, [_watchHistory, _favorites, _continueHidden, _downloadsV3]),
     (4, [_watchHistory, _favorites, _continueHidden, _downloadsV4]),
+    (5, [_watchHistory, _favorites, _continueHidden, _downloadsV5]),
   ]) {
     test(
       'schema $version upgrades to exactly what a fresh install has',
@@ -147,7 +159,7 @@ void main() {
         addTearDown(db.close);
         expect(await _shape(db), fresh);
         final v = await db.customSelect('PRAGMA user_version').getSingle();
-        expect(v.read<int>('user_version'), 5);
+        expect(v.read<int>('user_version'), 6);
       },
     );
   }
@@ -219,8 +231,8 @@ void main() {
     expect(e7.problemDetail, isNull);
     expect(e7.updatedAt, isNull);
     expect(e7.contentUri, isNull);
-    // New in schema 5.
-    expect(e7.etag, isNull);
+    // New in schemas 5 and 6.
+    expect((e7.etag, e7.md5Checksum, e7.checked), (null, null, null));
 
     final m1 = (await store.get('m1'))!;
     expect(m1.status, DownloadStatus.failed);
@@ -264,6 +276,38 @@ void main() {
     expect(m2.etag, isNull);
     await store.put(m2.copyWith(etag: '"0f15c4ad66dd65211872bad0ba44f937"'));
     expect((await store.get('m2'))!.etag, '"0f15c4ad66dd65211872bad0ba44f937"');
+  });
+
+  test('schema 5: a download keeps its ETag and gains no md5chksum or '
+      'check; both can be written', () async {
+    final db = _installed(5, [
+      _watchHistory,
+      _favorites,
+      _continueHidden,
+      _downloadsV5,
+      "INSERT INTO downloads VALUES ('m2', 'm2', NULL, NULL, NULL, 0, "
+          "'Dune', NULL, NULL, 'movies', 2021, NULL, '1080p', 'root', "
+          "'/movies/Dune (2021)', 'Dune 1080p.mp4', '[]', 3000000000, "
+          "3000000000, 'complete', 0, 0, NULL, NULL, $_t, $_t, $_t, NULL, "
+          "'\"0f15c4ad66dd65211872bad0ba44f937-3\"')",
+    ]);
+    addTearDown(db.close);
+    final store = DriftDownloadStore(db);
+    final m2 = (await store.get('m2'))!;
+    expect(m2.status, DownloadStatus.complete);
+    expect(m2.etag, '"0f15c4ad66dd65211872bad0ba44f937-3"');
+    expect((m2.md5Checksum, m2.checked), (null, null));
+    await store.put(
+      m2.copyWith(
+        md5Checksum: '/zgtd3upFKAVVhld4a3b4Q==',
+        checked: DownloadCheck.verified,
+      ),
+    );
+    final again = (await store.get('m2'))!;
+    expect(
+      (again.md5Checksum, again.checked),
+      ('/zgtd3upFKAVVhld4a3b4Q==', DownloadCheck.verified),
+    );
   });
 
   test('an upgrade runs once: reopening the upgraded file changes nothing', () async {
