@@ -642,116 +642,29 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.fraction != fraction;
 }
 
-/// The top bar over the page: it slides away while the page scrolls down
-/// and comes back as soon as it scrolls up (DESIGN.md §5, as the TV's).
-/// It's back at the top of a page, on a new page or tab ([location]), and
-/// when the keyboard's focus goes into it. A page too short to scroll it
-/// back keeps it.
-class TopBarFrame extends StatefulWidget {
-  const TopBarFrame({
-    super.key,
-    required this.bar,
-    required this.page,
-    required this.location,
-  });
+/// The top bar over the page. It stays on screen, as the phone's tab bar
+/// does (owner, 2026-12-08: the bar that slid away on scroll felt funky).
+/// On a tablet it sits under the status bar.
+class TopBarFrame extends StatelessWidget {
+  const TopBarFrame({super.key, required this.bar, required this.page});
 
   final Widget bar;
   final Widget page;
 
-  /// The current route: a change shows the bar.
-  final String location;
-
-  /// How long the bar takes to slide.
-  static const slide = Duration(milliseconds: 200);
-
-  @override
-  State<TopBarFrame> createState() => _TopBarFrameState();
-}
-
-class _TopBarFrameState extends State<TopBarFrame> {
-  bool _shown = true;
-
-  void _set(bool shown) {
-    if (shown != _shown) setState(() => _shown = shown);
-  }
-
-  @override
-  void didUpdateWidget(TopBarFrame old) {
-    super.didUpdateWidget(old);
-    if (old.location != widget.location) _shown = true;
-  }
-
-  bool _onScroll(ScrollNotification n) {
-    final m = n.metrics;
-    if (n.depth != 0 || m.axis != Axis.vertical || !m.hasContentDimensions) {
-      return false;
-    }
-    const bar = TopBar.height;
-    if (m.extentBefore <= bar) {
-      _set(true);
-    } else if (n is ScrollUpdateNotification) {
-      final delta = n.scrollDelta ?? 0;
-      // Hidden, the page is a bar taller and can scroll that much less:
-      // it must still scroll more than a bar, or it couldn't bring the bar
-      // back (and a page that fits again would bring it back at once).
-      if (delta > 0 && m.maxScrollExtent > 3 * bar) _set(false);
-      if (delta < 0) _set(true);
-    }
-    return false;
-  }
-
-  /// The page's size changed (it loaded, or the window was resized): at its
-  /// top, or too short to scroll the bar back, the bar shows.
-  bool _onMetrics(ScrollMetricsNotification n) {
-    final m = n.metrics;
-    if (n.depth != 0 || m.axis != Axis.vertical || !m.hasContentDimensions) {
-      return false;
-    }
-    if (m.extentBefore <= TopBar.height ||
-        (!_shown && m.maxScrollExtent < TopBar.height)) {
-      _set(true);
-    }
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
-    final inset = MediaQuery.paddingOf(context).top;
     return ColoredBox(
       color: MarqueeColors.night,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // A tablet's status bar: the bar slides away under it.
-          SizedBox(height: inset),
-          ClipRect(
-            child: AnimatedAlign(
-              alignment: AlignmentDirectional.bottomStart,
-              heightFactor: _shown ? 1 : 0,
-              duration: still ? Duration.zero : TopBarFrame.slide,
-              curve: Curves.easeOutCubic,
-              child: Focus(
-                skipTraversal: true,
-                canRequestFocus: false,
-                onFocusChange: (inside) {
-                  if (inside) _set(true);
-                },
-                child: widget.bar,
-              ),
-            ),
-          ),
+          SizedBox(height: MediaQuery.paddingOf(context).top),
+          bar,
           Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: _onScroll,
-              child: NotificationListener<ScrollMetricsNotification>(
-                onNotification: _onMetrics,
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeTop: true,
-                  child: widget.page,
-                ),
-              ),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: page,
             ),
           ),
         ],

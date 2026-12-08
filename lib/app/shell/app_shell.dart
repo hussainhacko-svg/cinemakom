@@ -142,7 +142,6 @@ class _AppShellState extends ConsumerState<AppShell> {
 
     return Scaffold(
       body: TopBarFrame(
-        location: widget.location,
         // Tab starts at the bar, then the page (docs/DESKTOP.md K4). The
         // page's route is a scope of its own, so Tab finishes the bar
         // before it goes in.

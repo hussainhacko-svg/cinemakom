@@ -86,13 +86,6 @@ String _location(WidgetTester tester) =>
         .uri
         .path;
 
-Future<void> _go(WidgetTester tester, String location) async {
-  ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
-      .read(routerProvider)
-      .push(location);
-  await tester.pumpAndSettle();
-}
-
 /// A text tab's pill colour and its name's colour.
 Color _fill(WidgetTester tester, String tab) =>
     (tester
@@ -134,13 +127,6 @@ Color _fieldBorder(WidgetTester tester) =>
             as OutlineInputBorder)
         .borderSide
         .color;
-
-/// Whether the bar shows: slid in (its bottom at 76) or away (at 0).
-bool _shown(WidgetTester tester) {
-  final bottom = tester.getRect(_bar).bottom;
-  expect(bottom == TopBar.height || bottom == 0, isTrue, reason: '$bottom');
-  return bottom == TopBar.height;
-}
 
 Future<void> _wheel(WidgetTester tester, double dy) async {
   await tester.sendEventToBinding(
@@ -557,82 +543,19 @@ void main() {
     });
   });
 
-  group('sliding away', () {
-    testWidgets('scrolling down hides it, any scroll up brings it back, and '
-        'the page gets the room', (tester) async {
+  group('scrolling', () {
+    testWidgets('the bar stays on screen, as the phone\'s does; the page '
+        'scrolls under it', (tester) async {
       await _desktopApp(tester);
-      expect(_shown(tester), isTrue);
-      await _wheel(tester, 300);
-      expect(_shown(tester), isFalse);
-      expect(tester.getRect(pageScroll).top, 0);
-      await _wheel(tester, -40);
-      expect(_shown(tester), isTrue);
-      expect(tester.getRect(pageScroll).top, 76);
-    }, variant: _desktop);
-
-    testWidgets('near the top it stays', (tester) async {
-      await _desktopApp(tester);
-      await _wheel(tester, 60);
-      expect(_shown(tester), isTrue);
-    }, variant: _desktop);
-
-    testWidgets('it holds still at the end of the page', (tester) async {
-      await _desktopApp(tester);
-      for (var i = 0; i < 40; i++) {
-        await _wheel(tester, 400);
+      for (final dy in const [300.0, 400.0, 400.0, -40.0, 4000.0, -4000.0]) {
+        await _wheel(tester, dy);
+        expect(tester.getRect(_bar), const Rect.fromLTWH(0, 0, 1280, 76));
+        expect(tester.getRect(pageScroll).top, 76);
       }
-      expect(_shown(tester), isFalse);
       final position = tester.state<ScrollableState>(pageScroll).position;
-      expect(position.pixels, position.maxScrollExtent);
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-        expect(_shown(tester), isFalse);
-      }
-    }, variant: _desktop);
-
-    testWidgets('a page too short to bring it back keeps it', (tester) async {
-      await _desktopApp(tester, height: 900);
-      await tapTab(tester, 'Settings');
-      final position = tester.state<ScrollableState>(pageScroll).position;
-      expect(position.maxScrollExtent, lessThan(3 * TopBar.height));
-      await _wheel(tester, 400);
-      expect(_shown(tester), isTrue);
-    }, variant: _desktop);
-
-    testWidgets('it comes back for the keyboard, a tab key and a new page', (
-      tester,
-    ) async {
-      await _desktopApp(tester);
-      await _wheel(tester, 300);
-      expect(_shown(tester), isFalse);
-      // Tab: nothing has the focus yet, so the bar's first tab.
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pumpAndSettle();
-      expect(_shown(tester), isTrue);
-
-      await _wheel(tester, 300);
-      expect(_shown(tester), isFalse);
-      await _go(tester, '/home/title/3119279');
-      expect(_shown(tester), isTrue);
-    }, variant: _desktop);
-
-    testWidgets('no slide with animations off', (tester) async {
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      await _desktopApp(tester);
-      await tester.sendEventToBinding(
-        const PointerScrollEvent(
-          position: Offset(640, 500),
-          scrollDelta: Offset(0, 300),
-          kind: PointerDeviceKind.mouse,
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      expect(_shown(tester), isFalse);
+      await _wheel(tester, 600);
+      expect(position.pixels, greaterThan(0));
+      expect(tester.getRect(_bar).top, 0);
     }, variant: _desktop);
   });
 
