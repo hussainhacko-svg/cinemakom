@@ -396,12 +396,13 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
 - **An expired URL can still be served for a while:**
   - All 438 requests with the 12 old URLs got `302` and `206`, up to 39 minutes after expiry, at byte 0.
   - One more URL (cndw6) got `206` at every offset of its file 40 minutes after expiry.
-  - **82 expired URLs from the cache**, checked in 5 rounds from 21:42 to 22:49 UTC (0 to 108 minutes past expiry), at byte 0 and at a random byte in the second half of the file:
-    - 61 were served (`206`) in every round, up to 108 minutes past expiry.
-    - 16 got `403 AccessDenied` in every round, from the first one (25–40 minutes past expiry).
-    - 4 went from served to refused; 1 went from refused to served.
-    - The refused ones were spread over five nodes and seven buckets. In every check, byte 0 and the deep byte got the same answer.
-    - So it isn't a time limit. The watch was meant to run 3 hours and was stopped after 5 rounds (the machine was low on memory).
+  - **82 expired URLs from the cache**, checked in 13 rounds from 21:42 to 00:59 UTC (up to 237 minutes, about 4 hours, past expiry), at byte 0 and at a random byte in the second half of the file:
+    - 50 were served (`206`) in every round, the last one about 4 hours past expiry.
+    - 14 got `403 AccessDenied` in every round, from the first one (25–40 minutes past expiry).
+    - The refused count grew slowly, from 17 to 27 of 82: 13 URLs went from served to refused, at different times.
+    - 5 went from refused back to served, some more than once.
+    - The refused ones were spread over all six nodes and seven buckets. In every check, byte 0 and the deep byte got the same answer.
+    - So it isn't a time limit, and a URL's answer can change either way. No check failed with an error.
   - So an expired URL works or not, unpredictably. Never count on the grace: take a fresh URL before a run, and on a `403` take one again.
 - **A slow download running across an expiry was sometimes cut; the cause isn't known.** Each run below read with `Range: bytes=0-` at a fixed rate (curl `--limit-rate`):
 
@@ -652,7 +653,7 @@ It has no endpoint the website lacks that returns data. App IDs, keys and tokens
 - **Stalled readers:** a connection that makes no progress for more than 60 s (at most 70 s) is closed with a clean end of file, not an error. After 10 minutes it was silent instead, so a read timeout is needed.
 - **Speed:** about 4 MB/s per connection. Parallel ranges add up (about 20 MB/s with 4 connections), and 24 at once were all answered.
 - **Node failures:** the newest bucket gets 503s from `cdn` and from cndw2. The same URL works on another node, and every node serves identical bytes.
-- **URL lifetimes:** a video URL is signed for exactly 7 days and reused until about its expiry, so a cache-bypassed answer can have seconds left. Renewal comes in a batch, and for 10–24 minutes several valid URLs are handed out. The API cache serves expired URLs for up to 39 minutes, and nodes serve most expired URLs for a while (61 of 82 for at least 108 minutes; 16 refused from the start). Subtitle URLs are signed fresh for 30 days on every request.
+- **URL lifetimes:** a video URL is signed for exactly 7 days and reused until about its expiry, so a cache-bypassed answer can have seconds left. Renewal comes in a batch, and for 10–24 minutes several valid URLs are handed out. The API cache serves expired URLs for up to 39 minutes, and nodes serve many expired URLs for hours (50 of 82 throughout 4 hours; 14 refused from the start; the others changed). Subtitle URLs are signed fresh for 30 days on every request.
 - **Header-name casing on Android:** `HttpURLConnection`'s header map is case-insensitive (checked on the phone), so background_downloader's `headerFields["ETag"]` finds an `etag` too.
 - **The official app's downloads:** FileDownloader 1.7.7, one connection, 3 at once, Wi-Fi only, `If-Match` on resume, never a fresh URL.
 
