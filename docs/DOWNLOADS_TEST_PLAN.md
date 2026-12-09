@@ -255,7 +255,7 @@ The same Android engine as the phone, so most of the phone's results carry over;
 - [x] T-11 C-8 delete and cleanup; the TV's free space comes back. — 2026-12-10: two episodes deleted (1.6 GB): their videos, subtitles and folder gone, out of the media library, no partial or range file left; 44.9 GB free. Found: an empty title folder from a download in ranges canceled earlier (its range files went after the delete looked at the folder). Fixed: Delete and Cancel take the download's range files first, and the janitor removes a folder its range-file sweep empties.
 - [ ] T-12 C-9 offline play of a downloaded 4K film with subtitles (the network off), seeks.
 - [ ] T-13 C-10 storage full: the panel doesn't offer what doesn't fit.
-- [ ] T-14 C-11 the screens in English and Arabic; Back always leaves.
+- [x] T-14 C-11 the screens in English and Arabic; Back always leaves. — 2026-12-10, the owner: a series' episodes, Delete's question (Keep it), a running row's Details, Pause and Resume, in English and in Arabic (mirrored, nothing cut): Back always closed what was opened, the ring always showed. A finished row has Play and Delete only (Details is on unfinished rows, TV.md).
 - [ ] T-15 C-12 the long run: **Big**, unattended.
 - [ ] T-16 **Sign-off** (the owner).
 
