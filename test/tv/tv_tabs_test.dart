@@ -21,6 +21,7 @@ import 'package:cinemakom/tv/tv_app.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/fake_downloader.dart';
+import '../helpers/fake_file_check.dart';
 import 'reachability.dart';
 import 'tv_driver.dart';
 
@@ -94,6 +95,7 @@ Future<TvDriver> _openTab(
   MemoryDownloadStore? downloads,
   int? freeSpace,
   FakeDownloader? downloader,
+  FakeFileChecks? fileChecks,
 }) async {
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform,
@@ -110,6 +112,7 @@ Future<TvDriver> _openTab(
     library: library,
     downloads: downloads,
     downloader: downloader,
+    fileChecks: fileChecks,
     freeSpace: freeSpace,
     store: MemoryPreferenceStore({
       PreferenceKeys.language: arabic ? 'ar' : 'en',
@@ -319,11 +322,13 @@ void main() {
         _download('3119279', status: DownloadStatus.running, createFile: false),
       ]);
       final downloader = FakeDownloader();
+      final checks = FakeFileChecks()..hold = true;
       final tv = await _openTab(
         tester,
         3,
         downloads: store,
         downloader: downloader,
+        fileChecks: checks,
       );
       expect(tv.focused, startsWith('Eve of Destruction'));
       downloader.send(
@@ -347,8 +352,65 @@ void main() {
         }
       });
       await tester.pumpAndSettle();
+      // Checked first (docs/DOWNLOADS.md §13.2 rule 12): no Pause, nothing
+      // to resume, still in Downloading.
       expect(find.textContaining('99%'), findsNothing);
+      expect(find.textContaining('Checking'), findsOneWidget);
+      expect(find.text('Pause'), findsNothing);
+      expect(find.text('Delete'), findsNothing);
+      checks.release();
+      await tester.runAsync(() async {
+        for (var i = 0; i < 10; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Checking'), findsNothing);
       expect(find.text('Delete'), findsOneWidget);
+    });
+
+    testWidgets('a damaged file says so; its button is Download again, which '
+        'starts it from 0', (tester) async {
+      final store = MemoryDownloadStore([
+        Download(
+          videoId: '3119279',
+          titleId: '3119279',
+          title: const LocalizedText(en: 'Eve of Destruction'),
+          kind: VideoKind.movies,
+          quality: '1080p',
+          baseDirectory: 'root',
+          directory: _dir,
+          fileName: 'damaged.mp4',
+          status: DownloadStatus.failed,
+          problem: DownloadProblem.damaged,
+          totalBytes: 1000,
+          addedAt: DateTime(2026, 12, 8),
+        ),
+      ]);
+      final downloader = FakeDownloader();
+      final tv = await _openTab(
+        tester,
+        3,
+        downloads: store,
+        downloader: downloader,
+      );
+      expect(find.textContaining('The file came out damaged'), findsOneWidget);
+      expect(find.text('Download again'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+      await tv.right();
+      expect(tv.focused, 'Download again');
+      await tv.ok();
+      await tester.runAsync(() async {
+        for (var i = 0; i < 10; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(downloader.enqueued, hasLength(1));
+      expect(downloader.resumed, isEmpty);
+      expect(downloader.enqueued.single.headers['Range'], 'bytes=0-');
     });
 
     testWidgets(
@@ -545,7 +607,14 @@ void main() {
                 season: 2,
                 episode: 1,
               ),
+              // F2's states: being checked, and damaged.
+              _download('c1', status: DownloadStatus.checking),
+              _download(
+                'd1',
+                status: DownloadStatus.failed,
+              ).copyWith(problem: DownloadProblem.damaged),
             ]),
+            fileChecks: FakeFileChecks()..hold = true,
           ),
           leftScreen: () => _exits.isNotEmpty,
           backChecks: 6,

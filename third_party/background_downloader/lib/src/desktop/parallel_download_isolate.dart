@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'dart:math';
 
 import 'package:collection/collection.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../chunk.dart';
@@ -72,8 +73,16 @@ Future<void> doParallelDownloadTask(
   if (!isResume) {
     try {
       // start the download by creating [Chunk]s and enqueuing chunk tasks
-      final response = await DesktopDownloader.httpClientForUrl(task.url)
-          .head(Uri.parse(task.url), headers: task.headers)
+      // Cinemakom (docs/DOWNLOADS.md §13.10 patch 1): the CDN refuses HEAD
+      // (403) and never sends Accept-Ranges, so ask for one byte by GET,
+      // with the task's headers (If-Match too), and read its headers.
+      final probe = http.Request('GET', Uri.parse(task.url))
+        ..headers.addAll(task.headers)
+        ..headers['Range'] = 'bytes=0-0';
+      final streamed = await DesktopDownloader.httpClientForUrl(task.url)
+          .send(probe)
+          .timeout(requestTimeout);
+      final response = await http.Response.fromStream(streamed)
           .timeout(requestTimeout);
       if (isCanceled) {
         await processStatusUpdateInIsolate(task, TaskStatus.canceled, sendPort);
@@ -96,6 +105,11 @@ Future<void> doParallelDownloadTask(
         }
         extractContentType(response.headers);
         chunks = createChunks(task, response.headers);
+        // Cinemakom (docs/DOWNLOADS.md §13.12, patch F): the chunk list is
+        // the parent's resume data from the start, so the next start finds
+        // the chunks of a download killed while running (chunks have no
+        // records of their own on desktop); a pause or a failure replaces it
+        sendPort.send(('resumeData', jsonEncode(chunks), -1, null));
         for (final chunk in chunks) {
           // Ask main isolate to enqueue the child task. Updates related to the child
           // will be sent to this isolate (the child's metaData contains the parent taskId).
@@ -136,6 +150,14 @@ Future<void> doParallelDownloadTask(
     chunks = List.from(
       jsonDecode(resumeData!.data, reviver: Chunk.listReviver),
     );
+    // Cinemakom (§13.12): a chunk saved as failed, paused or running is
+    // running again, or the first update after the resume would find the
+    // old failure and fail the whole download.
+    for (final chunk in chunks) {
+      if (chunk.status != TaskStatus.complete) {
+        chunk.status = TaskStatus.enqueued;
+      }
+    }
     parallelDownloadContentLength = chunks.fold(
       0,
       (previousValue, chunk) =>
@@ -173,6 +195,11 @@ Future<void> chunkStatusUpdate(
   SendPort sendPort,
 ) async {
   final chunkTask = update.task;
+  // Cinemakom (docs/DOWNLOADS.md §13.12): no retries for an answer a retry
+  // can't change (F1's rule, for chunks too: their retries are here).
+  if (update.status == TaskStatus.failed && retryCantChange(update.exception)) {
+    chunkTask.retriesRemaining = 0;
+  }
   // first check for fail -> retry
   if (update.status == TaskStatus.failed && chunkTask.retriesRemaining > 0) {
     chunkTask.decreaseRetriesRemaining();
@@ -185,11 +212,32 @@ Future<void> chunkStatusUpdate(
       ' retries remaining',
     );
     Future.delayed(waitTime, () async {
-      // after delay, resume or enqueue task again if it's still waiting
-      sendPort.send(('enqueueChild', chunkTask));
+      // Cinemakom (docs/DOWNLOADS.md §13.12): from its bytes, as a single
+      // download's retry does (before, the chunk was enqueued again and
+      // started its range over), and not once the download has stopped.
+      if (parallelTaskStatusUpdateCompleter.isCompleted) return;
+      sendPort.send(('retryChild', chunkTask));
     });
   } else {
     // no retry
+    // Cinemakom (patch K, docs/DOWNLOADS.md §13.17): a finished chunk counts
+    // as all its bytes, and the parent says so at once: its own last
+    // progress (below 1, throttled) left the bar short of 100% until the
+    // join was done
+    if (update.status == TaskStatus.complete) {
+      final chunk = chunks.firstWhereOrNull((c) => c.task == chunkTask);
+      if (chunk != null && chunk.progress < 1) {
+        chunk.progress = 1;
+        final parentProgress = parentTaskProgress();
+        processProgressUpdateInIsolate(
+          task,
+          parentProgress,
+          sendPort,
+          parallelDownloadContentLength,
+        );
+        lastProgressUpdate = parentProgress;
+      }
+    }
     final newStatusUpdate = updateChunkStatus(update);
     switch (newStatusUpdate) {
       case TaskStatus.complete:
@@ -208,7 +256,13 @@ Future<void> chunkStatusUpdate(
       case TaskStatus.failed:
         taskException = update.exception;
         responseBody = update.responseBody;
-        cancelAllChunkTasks(sendPort);
+        // Cinemakom (§13.12): the others pause and the parent keeps the
+        // chunk list as its resume data, so a Retry continues every chunk
+        // from its bytes (the failed one from its own resume data), as a
+        // single download does; before, every chunk was canceled and its
+        // bytes deleted.
+        pauseAllChunkTasks(sendPort);
+        sendPort.send(('resumeData', jsonEncode(chunks), -1, null));
         _completeParallelTask(
           TaskStatusUpdate(
             task,
@@ -393,28 +447,40 @@ void pauseAllChunkTasks(SendPort sendPort) {
 }
 
 /// Stitch all chunks together into one file, per the [parentTask]
+///
+/// Cinemakom (docs/DOWNLOADS.md §13.10 patch 3): the chunks are beside the
+/// destination, so the first is the file: the others are appended to it,
+/// each deleted once appended, and it's renamed into place. Finishing needs
+/// the file's size plus one chunk, never twice the file.
 Future<TaskStatus> stitchChunks() async {
   IOSink? outStream;
-  File? outFile;
   var completed = false;
   try {
     final destPath = await parentTask.filePath();
     await verifyTaskDestinationPath(parentTask, destPath);
     await Directory(p.dirname(destPath)).create(recursive: true);
-    outFile = File(destPath);
-    if (await outFile.exists()) {
-      await outFile.delete();
+    final sorted = chunks.sorted((a, b) => a.fromByte - b.fromByte);
+    final first = File(await sorted.first.task.filePath());
+    if (!await first.exists()) {
+      throw const FileSystemException('Missing chunk file');
     }
-    outStream = outFile.openWrite();
-    for (final chunk in chunks.sorted((a, b) => a.fromByte - b.fromByte)) {
+    outStream = first.openWrite(mode: FileMode.append);
+    for (final chunk in sorted.skip(1)) {
       final inFile = File(await chunk.task.filePath());
       if (!await inFile.exists()) {
         throw const FileSystemException('Missing chunk file');
       }
       await outStream.addStream(inFile.openRead());
+      await outStream.flush();
       await inFile.delete();
     }
-    await outStream.flush();
+    await outStream.close();
+    outStream = null;
+    final outFile = File(destPath);
+    if (await outFile.exists()) {
+      await outFile.delete();
+    }
+    await first.rename(destPath);
     completed = true;
   } catch (e) {
     logError(parentTask, e.toString());
@@ -422,21 +488,14 @@ Future<TaskStatus> stitchChunks() async {
     return TaskStatus.failed;
   } finally {
     await outStream?.close();
-    if (!completed && outFile != null) {
-      try {
-        if (await outFile.exists()) {
-          await outFile.delete();
+    if (!completed) {
+      for (final chunk in chunks) {
+        try {
+          final file = File(await chunk.task.filePath());
+          await file.delete();
+        } on FileSystemException {
+          // ignore
         }
-      } on FileSystemException {
-        // ignore
-      }
-    }
-    for (final chunk in chunks) {
-      try {
-        final file = File(await chunk.task.filePath());
-        await file.delete();
-      } on FileSystemException {
-        // ignore
       }
     }
   }
@@ -456,9 +515,15 @@ List<Chunk> createChunks(
   if (requestedChunks <= 0) {
     throw StateError('Number of chunks must be greater than 0');
   }
+  // Cinemakom (§13.10 patch 1): the probe asked for one byte, so the size is
+  // the Content-Range total, and a 206 with it means ranges work.
+  final contentRange = RegExp(r'bytes \d+-\d+/(\d+)')
+      .firstMatch(headers['content-range'] ?? '');
   final int contentLength;
   try {
-    contentLength = getContentLength(headers, task);
+    contentLength = contentRange != null
+        ? int.parse(contentRange.group(1)!)
+        : getContentLength(headers, task);
   } on StateError {
     throw StateError(
       'Server does not provide content length - cannot chunk download. '
@@ -472,11 +537,13 @@ List<Chunk> createChunks(
     );
   }
   parallelDownloadContentLength = contentLength;
-  final acceptsRanges = headers.entries.any(
-    (element) =>
-        element.key.toLowerCase() == 'accept-ranges' &&
-        element.value.toLowerCase() == 'bytes',
-  );
+  final acceptsRanges =
+      contentRange != null ||
+      headers.entries.any(
+        (element) =>
+            element.key.toLowerCase() == 'accept-ranges' &&
+            element.value.toLowerCase() == 'bytes',
+      );
   if (!acceptsRanges) {
     throw StateError('Server does not accept ranges - cannot chunk download');
   }
@@ -494,7 +561,11 @@ List<Chunk> createChunks(
         return Chunk(
           parentTask: task,
           url: task.urls[i % task.urls.length],
-          filename: generateSecureTempFilename('chunk_'),
+          // Cinemakom (§13.10 patch 3): beside the destination, hidden.
+          // Patch J (docs/DOWNLOADS.md §13.16): ending in the video's own
+          // extension, the same name as on Android, which refuses any other
+          // in Movies/.
+          filename: '.${task.filename}.$i.chunk${p.extension(task.filename)}',
           fromByte: from,
           toByte: to,
         );

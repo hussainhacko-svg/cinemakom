@@ -20,9 +20,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
-import kotlin.math.absoluteValue
 import kotlin.math.min
-import kotlin.random.Random
 
 class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) {
 
@@ -44,7 +42,11 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
         
         canRunInForeground = true
         runInForeground = notificationConfig?.running != null
-        connection.requestMethod = "HEAD"
+        // Cinemakom (docs/DOWNLOADS.md §13.10 patch 1): the CDN refuses HEAD
+        // (403) and never sends Accept-Ranges: ask for one byte by GET, with
+        // the task's headers (If-Match too), and read its headers
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("Range", "bytes=0-0")
         val result = super.connectAndProcess(connection)
         BDPlugin.parallelDownloadTaskWorkers.remove(task.taskId)
         return result
@@ -127,6 +129,12 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                         // The Dart side will resume each chunk task, so we just wait for the
                         // completer to complete
                         val decoded = bdJson.decodeFromString<List<Chunk>>(chunksJsonString)
+                        // Cinemakom (docs/DOWNLOADS.md §13.12): a chunk saved as failed,
+                        // paused or running is running again, or the first update after
+                        // the resume would find the old failure and fail the download
+                        decoded.forEach {
+                            if (it.status != TaskStatus.complete) it.status = TaskStatus.enqueued
+                        }
                         stateMutex.withLock {
                             chunks = decoded
                             parallelDownloadContentLength = decoded.fold(0L) { acc, chunk ->
@@ -192,6 +200,15 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
             chunks.firstOrNull { it.task.taskId == chunkTaskId }
         } ?: return // chunk is not part of this parent task
         val chunkTask = chunk.task
+        // Cinemakom (§13.12): no retries for an answer a retry can't change
+        // (F1's rule, as in TaskRunner, for chunks too: their retries are here)
+        val code = taskException?.httpResponseCode ?: -1
+        if (status == TaskStatus.failed &&
+            taskException?.type == ExceptionType.httpResponse &&
+            ((code in 400..499 && code != 408 && code != 429) || code == 503)
+        ) {
+            chunkTask.retriesRemaining = 0
+        }
         // first check for fail -> retry
         if (status == TaskStatus.failed && chunkTask.retriesRemaining > 0) {
             chunkTask.retriesRemaining--
@@ -201,8 +218,19 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 "Chunk task with taskId ${chunkTask.taskId} failed, waiting $waitTimeSeconds seconds before retrying. ${chunkTask.retriesRemaining} retries remaining"
             )
             delay(waitTimeSeconds * 1000L)
+            // Cinemakom (patch I, docs/DOWNLOADS.md §13.15): not once this run of
+            // the download has stopped (paused, failed or done). Its chunks were
+            // paused with it and a resume runs them again itself; a retry
+            // waiting here ran a second copy of the chunk beside the resumed
+            // one, and the two moved each other's partial file away
+            if (parallelTaskStatusUpdateCompleter.isCompleted) {
+                Log.i(TAG, "Chunk task ${chunkTask.taskId}: no retry, task ${task.taskId} has stopped")
+                return
+            }
+            // Cinemakom (§13.12): from its bytes, as a single download's retry
+            // does (before, the chunk was enqueued again and started over)
             postOnBackgroundChannel(
-                "enqueueChild",
+                "retryChild",
                 task,
                 bdJson.encodeToString<Task>(chunk.task),
                 onFail = {
@@ -210,6 +238,20 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 })
         } else {
             // no retry
+            // Cinemakom (patch K, docs/DOWNLOADS.md §13.17): a finished chunk
+            // counts as all its bytes, and the parent says so at once: its own
+            // last progress (below 1, throttled) left the bar short of 100%
+            // until the join was done
+            if (status == TaskStatus.complete) {
+                val update = stateMutex.withLock {
+                    if (chunk.progress < 1.0) {
+                        Pair(updateChunkProgress(chunk, 1.0), parallelDownloadContentLength)
+                    } else null
+                }
+                if (update != null) {
+                    updateProgressAndNotify(update.first, update.second, task)
+                }
+            }
             val newStatusUpdate = stateMutex.withLock { updateChunkStatus(chunk, status) }
             if (newStatusUpdate != null) {
                 when (newStatusUpdate) {
@@ -220,7 +262,17 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
 
                     TaskStatus.failed -> {
                         this.taskException = taskException
-                        cancelAllChunkTasks()
+                        // Cinemakom (§13.12): the others pause and the parent keeps
+                        // the chunk list as its resume data, so a Retry continues
+                        // every chunk from its bytes; before, every chunk was
+                        // canceled and its bytes deleted
+                        pauseAllChunkTasks()
+                        val chunksSnapshot = stateMutex.withLock { chunks.toList() }
+                        postOnBackgroundChannel(
+                            "resumeData",
+                            task,
+                            bdJson.encodeToString<List<Chunk>>(chunksSnapshot)
+                        )
                         parallelTaskStatusUpdateCompleter.complete(TaskStatus.failed)
                     }
 
@@ -345,11 +397,17 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
 
     /**
      * Stitch all chunks together into one file
+     *
+     * Cinemakom (docs/DOWNLOADS.md §13.10 patch 3): the chunks are beside the
+     * destination, so the first is the file: the others are appended to it,
+     * each deleted once appended, and it's renamed into place. Finishing
+     * needs the file's size plus one chunk, never twice the file.
      */
     private suspend fun stitchChunks(): TaskStatus {
         val chunksSnapshot = stateMutex.withLock { chunks.toList() }
         return withContext(Dispatchers.IO) {
             val outFile = File(task.filePath(context.appContext))
+            var completed = false
             try {
                 val dataBuffer = ByteArray(bufferSize)
                 var numBytes: Int
@@ -361,34 +419,36 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                     }
                 }
                 outFile.parentFile?.mkdirs()
-                if (outFile.exists()) {
-                    outFile.delete()
+                val sorted = chunksSnapshot.sortedBy { it.fromByte }
+                val first = File(sorted.first().task.filePath(context.appContext))
+                if (!first.exists()) {
+                    throw java.io.FileNotFoundException("Missing chunk file: ${first.path}")
                 }
-                FileOutputStream(outFile).use { outStream ->
-                    for (chunk in chunksSnapshot.sortedBy { it.fromByte }) {
+                FileOutputStream(first, true).use { outStream ->
+                    for (chunk in sorted.drop(1)) {
                         val inFile = File(chunk.task.filePath(context.appContext))
                         if (!inFile.exists()) {
                             throw java.io.FileNotFoundException("Missing chunk file: ${inFile.path}")
                         }
                         FileInputStream(inFile).use { inStream ->
-                            while (inStream.read(
-                                    dataBuffer, 0,
-                                    bufferSize
-                                )
+                            while (inStream.read(dataBuffer, 0, bufferSize)
                                     .also { numBytes = it } != -1
                             ) {
                                 outStream.write(dataBuffer, 0, numBytes)
                             }
                         }
+                        outStream.flush()
+                        inFile.delete()
                     }
-                    outStream.flush()
                 }
+                if (outFile.exists()) {
+                    outFile.delete()
+                }
+                if (!first.renameTo(outFile)) {
+                    throw java.io.IOException("Could not rename ${first.path} to ${outFile.path}")
+                }
+                completed = true
             } catch (e: Exception) {
-                try {
-                    if (outFile.exists()) {
-                        outFile.delete()
-                    }
-                } catch (_: Exception) {}
                 Log.i(TAG, "Error stitching chunks: $e\n${e.stackTraceToString()}")
                 taskException = TaskException(
                     ExceptionType.fileSystem,
@@ -396,12 +456,13 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 )
                 return@withContext TaskStatus.failed
             } finally {
-                for (chunk in chunksSnapshot) {
-                    try {
-                        val file = File(chunk.task.filePath(context.appContext))
-                        file.delete()
-                    } catch (_: Exception) {
-                        // ignore
+                if (!completed) {
+                    for (chunk in chunksSnapshot) {
+                        try {
+                            File(chunk.task.filePath(context.appContext)).delete()
+                        } catch (_: Exception) {
+                            // ignore
+                        }
                     }
                 }
             }
@@ -426,17 +487,25 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
             throw IllegalStateException("Number of chunks must be greater than 0")
         }
         try {
-            val contentLength = getContentLength(headers, task)
+            // Cinemakom (§13.10 patch 1): the size is the Content-Range total of
+            // the one-byte probe, and a 206 with it means ranges work
+            val contentRange = headers.entries
+                .firstOrNull { it.key?.equals("content-range", ignoreCase = true) == true }
+                ?.value?.firstOrNull()
+                ?.let { Regex("bytes \\d+-\\d+/(\\d+)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
+            val contentLength = contentRange ?: getContentLength(headers, task)
             if (contentLength <= 0) {
                 throw IllegalStateException("Server does not provide content length - cannot chunk download. If you know the length, set Range or Known-Content-Length header")
             }
             parallelDownloadContentLength = contentLength
             context.updateEstimatedNetworkBytes(contentLength, 0L)
-            try {
-                headers.entries
-                    .first { it.key.equals("accept-ranges", ignoreCase = true) && it.value.firstOrNull()?.equals("bytes", ignoreCase = true) == true }
-            } catch (_: NoSuchElementException) {
-                throw IllegalStateException("Server does not accept ranges - cannot chunk download")
+            if (contentRange == null) {
+                try {
+                    headers.entries
+                        .first { it.key.equals("accept-ranges", ignoreCase = true) && it.value.firstOrNull()?.equals("bytes", ignoreCase = true) == true }
+                } catch (_: NoSuchElementException) {
+                    throw IllegalStateException("Server does not accept ranges - cannot chunk download")
+                }
             }
             val actualChunks = min(requestedChunks.toLong(), contentLength).toInt()
             val baseSize = contentLength / actualChunks
@@ -450,7 +519,12 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 Chunk(
                     parentTask = task,
                     url = task.urls[i % task.urls.size],
-                    filename = "com.bbflight.background_downloader.${Random.nextInt().absoluteValue}",
+                    // Cinemakom (§13.10 patch 3): beside the destination, hidden.
+                    // Patch J (docs/DOWNLOADS.md §13.16): ending in the video's
+                    // own extension, or Android refuses the file in Movies/
+                    // (EPERM: a shared folder takes only its own media types)
+                    filename = ".${task.filename}.$i.chunk" +
+                        task.filename.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" },
                     from = from,
                     to = to
                 )
@@ -502,7 +576,11 @@ class Chunk private constructor(
             post = null,
             fileField = "",
             mimeType = "",
-            baseDirectory = BaseDirectory.applicationDocuments,
+            // Cinemakom (§13.10 patches 3 and 4): beside the parent's file,
+            // with the parent's options (the app's URL refresh) and metadata
+            baseDirectory = parentTask.baseDirectory,
+            directory = parentTask.directory,
+            options = parentTask.options,
             group = TaskRunner.chunkGroup,
             updates = updatesBasedOnParent(parentTask),
             retries = parentTask.retries,
@@ -510,7 +588,7 @@ class Chunk private constructor(
             requiresWiFi = parentTask.requiresWiFi,
             allowPause = parentTask.allowPause,
             priority = parentTask.priority,
-            metaData = bdJson.encodeToString<ChunkTaskMetaData>(ChunkTaskMetaData(parentTask.taskId, from, to)),
+            metaData = bdJson.encodeToString<ChunkTaskMetaData>(ChunkTaskMetaData(parentTask.taskId, from, to, parentTask.metaData)),
             taskType = "DownloadTask"
         ),
         from,
@@ -521,4 +599,9 @@ class Chunk private constructor(
 @Serializable
 @OptIn(InternalSerializationApi::class)
 /// Holder for metaData for [Task] related to a [Chunk]
-data class ChunkTaskMetaData(val parentTaskId: String, val from: Long, val to: Long)
+data class ChunkTaskMetaData(
+    val parentTaskId: String,
+    val from: Long,
+    val to: Long,
+    val parentMetaData: String = "" // Cinemakom (§13.10 patch 4): the quality
+)

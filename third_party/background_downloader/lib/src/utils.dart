@@ -101,6 +101,15 @@ String generateMultipartBoundary() {
 
 /// Generates an unpredictable single-segment temporary filename using 128 bits
 /// of entropy from [Random.secure].
+/// Cinemakom (docs/DOWNLOADS.md §13.12, patch F): a download's partial file
+/// is named after its task, so after the app is killed the next start finds
+/// it and continues from its bytes (a random name was lost with the app).
+/// The folder is the app's own (`Config.tempFilePath`, or the private
+/// default), never a shared temp folder.
+String tempFilenameFor(String taskId) =>
+    'com.bbflight.background_downloader.'
+    '${taskId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}';
+
 String generateSecureTempFilename([
   String prefix = 'com.bbflight.background_downloader.',
 ]) {

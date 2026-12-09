@@ -64,10 +64,22 @@ class HoldingQueue(private val context: Context, private val workManager: WorkMa
             for (signal in processSignal) {  // signal comes from [advanceQueue]
                 stateMutex.withLock {
                     val mustWait = ArrayList<EnqueueItem>()
-                    while (concurrent.get() < maxConcurrent && queue.isNotEmpty()) {
+                    while (queue.isNotEmpty()) {
                         val item = queue.poll() ?: break
                         val host = item.task.host()
                         val group = item.task.group
+                        // Cinemakom (docs/DOWNLOADS.md §13.10 patch 2): a chunk of a
+                        // ParallelDownloadTask always starts and holds no slot; only
+                        // other tasks count against maxConcurrent, or a parallel
+                        // download gets one chunk at a time and two parents wait forever
+                        if (group == TaskRunner.chunkGroup) {
+                            item.enqueue(afterDelayMillis = 0)
+                            continue
+                        }
+                        if (concurrent.get() >= maxConcurrent) {
+                            mustWait.add(item)
+                            continue
+                        }
                         // a task re-enqueued while its canceled run is still ending waits for
                         // that run to release its slot, so two runs of a task never overlap
                         if (!taskIdsHoldingSlot.contains(item.task.taskId) && (concurrentByHost[host]?.get()
@@ -260,6 +272,10 @@ class HoldingQueue(private val context: Context, private val workManager: WorkMa
             concurrentByGroup.clear()
             taskIdsHoldingSlot.clear()
             for (workInfo in workInfos) {
+                // Cinemakom (§13.10 patch 2): chunks hold no slot
+                if (workInfo.tags.contains("group=${TaskRunner.chunkGroup}")) {
+                    continue
+                }
                 // update concurrentByHost
                 try {
                     val taskIdTag = workInfo.tags.first { it.startsWith("taskId=") }
@@ -297,6 +313,9 @@ class HoldingQueue(private val context: Context, private val workManager: WorkMa
                           if (taskJson != null) {
                               try {
                                   val task = bdJson.decodeFromString<Task>(taskJson)
+                                  if (task.group == TaskRunner.chunkGroup) {
+                                      continue // Cinemakom: chunks hold no slot
+                                  }
                                   if (!taskIdsHoldingSlot.add(task.taskId)) {
                                       continue
                                   }

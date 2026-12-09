@@ -18,7 +18,7 @@ var taskRangeStartByte = 0; // Start of the Task's download range
 String? eTagHeader;
 late DownloadTask downloadTask; // global because filename may change
 
-Future<String> _defaultPrivateTempDirPath() async {
+Future<String> defaultPrivateTempDirPath() async {
   if (Platform.isLinux) {
     try {
       final supportDir = await getApplicationSupportDirectory();
@@ -51,12 +51,13 @@ Future<void> doDownloadTask(
   downloadTask = task;
   var filePath = await downloadTask.filePath();
   // tempFilePath is taken from [resumeDataString] if this is a resuming task.
-  // Otherwise, it is an unpredictable CSPRNG path in a private temp directory
+  // Otherwise (Cinemakom, §13.12 patch F) it is named after the task, in the
+  // app's own folder, so a killed run's bytes can be found again
   final tempFilePath = isResume && resumeData != null
       ? resumeData.tempFilepath
       : p.join(
-          tempFilePathConfig ?? await _defaultPrivateTempDirPath(),
-          generateSecureTempFilename(),
+          tempFilePathConfig ?? await defaultPrivateTempDirPath(),
+          tempFilenameFor(task.taskId),
         );
   final requiredStartByte =
       resumeData?.requiredStartByte ?? 0; // start for resume
@@ -73,6 +74,12 @@ Future<void> doDownloadTask(
     );
     return;
   }
+  // Cinemakom (patch G): the engine dropped this task's resume data when the
+  // run started. A resume that fails before the server answers (a dead
+  // connection) gives it back, so the retry continues from the same bytes
+  // instead of starting the file over (Android keeps it the same way)
+  final resumedFrom = isResume ? resumeData : null;
+  var answered = false;
   try {
     final client = DesktopDownloader.httpClientForUrl(downloadTask.url);
     final request = http.Request(
@@ -100,6 +107,7 @@ Future<void> doDownloadTask(
         request.body = post;
     }
     final response = await client.send(request).timeout(requestTimeout);
+    answered = true;
     if (!isCanceled) {
       eTagHeader = response.headers['etag'] ?? response.headers['ETag'];
       final acceptRangesHeader = response.headers['accept-ranges'];
@@ -169,6 +177,16 @@ Future<void> doDownloadTask(
     // cancellation overrides other results
     resultStatus = TaskStatus.canceled;
   }
+  if (resumedFrom != null &&
+      !answered &&
+      resultStatus == TaskStatus.failed) {
+    sendPort.send((
+      'resumeData',
+      resumedFrom.data,
+      resumedFrom.requiredStartByte,
+      resumedFrom.eTag,
+    ));
+  }
   await processStatusUpdateInIsolate(downloadTask, resultStatus, sendPort);
 }
 
@@ -225,9 +243,8 @@ Future<TaskStatus> processOkDownloadResponse(
     // do the actual download
     try {
       Directory(p.dirname(actualTempFilePath)).createSync(recursive: true);
-      if (!isResume) {
-        await File(actualTempFilePath).create(exclusive: true);
-      }
+      // Cinemakom (patch F): a run that isn't a resume starts its file over
+      // (the name is the task's, so a file from an earlier run may be there)
       outStream = File(actualTempFilePath)
           .openWrite(mode: isResume ? FileMode.append : FileMode.write);
     } catch (e) {
@@ -240,7 +257,6 @@ Future<TaskStatus> processOkDownloadResponse(
           'Standard temporary directory not writeable ($e). '
           'Falling back to target directory temp file: $actualTempFilePath',
         );
-        await File(actualTempFilePath).create(exclusive: true);
         outStream = File(actualTempFilePath).openWrite(mode: FileMode.write);
       } else {
         rethrow;

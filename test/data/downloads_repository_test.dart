@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/downloads/connectivity_monitor.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
+import 'package:cinemakom/core/downloads/file_check.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
+import 'package:cinemakom/core/network/cdn.dart';
 import 'package:cinemakom/core/storage/database.dart';
 import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
@@ -21,6 +23,7 @@ import 'package:path/path.dart' as p;
 
 import '../helpers/app_harness.dart' show fixtureApi;
 import '../helpers/fake_downloader.dart';
+import '../helpers/fake_file_check.dart';
 import '../helpers/fake_no_media_folder.dart';
 import '../repositories/fake_api_client.dart';
 
@@ -94,8 +97,12 @@ class Env {
       serverRetryBaseDelay: serverRetryBaseDelay,
       hideFromGallery: hideFromGallery,
       noMedia: noMedia,
+      fileCheck: checks.start,
     );
   }
+
+  /// The finished-file checks: verified at once unless a test says.
+  final checks = FakeFileChecks();
 
   final noMedia = FakeNoMediaFolder();
   List<(String, bool)> get noMediaCalls => noMedia.calls;
@@ -803,34 +810,74 @@ void main() {
       },
     );
 
-    test(
-      'pause while in holding queue cancels engine task and Resume enqueues it',
-      () async {
-        await env.start();
-        await env.repo.download(
-          movie,
-          source: await env.source('720p'),
-          bytes: 5000,
+    test('pause while in holding queue stops the engine task and Resume enqueues it', () async {
+      await env.start();
+      await env.repo.download(
+        movie,
+        source: await env.source('720p'),
+        bytes: 5000,
+      );
+      // Holding-queue tasks return false from pause().
+      env.downloader.pauseReturns = false;
+      await env.repo.pause(movie.id);
+
+      final paused = (await env.store.get(movie.id))!;
+      expect(paused.status, DownloadStatus.paused);
+      expect(paused.pausedByUser, isTrue);
+      expect(env.downloader.stopped, contains(movie.id));
+      expect(env.downloader.canceled, isEmpty, reason: 'nothing dropped');
+
+      // Resume has no partial file -> enqueues fresh without startedOver.
+      env.downloader.resumeAllowed = false;
+      await env.repo.resume(movie.id);
+      expect(env.downloader.enqueued, hasLength(2));
+      final resumed = (await env.store.get(movie.id))!;
+      expect(resumed.status, DownloadStatus.queued);
+      expect(resumed.pausedByUser, isFalse);
+      expect(resumed.startedOver, isFalse);
+    });
+
+    test('pause between two tries keeps the bytes: Resume continues from '
+        'them (decision 15)', () async {
+      await env.start();
+      await env.repo.download(
+        movie,
+        source: await env.source('720p'),
+        bytes: 5000,
+      );
+      env.downloader
+        ..send(const DownloaderStatus('3119279', DownloaderState.running))
+        ..send(
+          const DownloaderProgress(
+            '3119279',
+            fraction: 0.4,
+            expectedBytes: 5000,
+          ),
         );
-        // Holding-queue tasks return false from pause().
-        env.downloader.pauseReturns = false;
-        await env.repo.pause(movie.id);
+      await env.settle();
+      // The connection dies: the engine waits to retry, and can't pause it
+      env.downloader.send(
+        const DownloaderStatus('3119279', DownloaderState.queued),
+      );
+      await env.settle();
+      env.downloader.pauseReturns = false;
+      await env.repo.pause(movie.id);
+      expect(env.downloader.stopped, [movie.id]);
+      expect(env.downloader.canceled, isEmpty);
+      final paused = (await env.store.get(movie.id))!;
+      expect(
+        (paused.status, paused.downloadedBytes),
+        (DownloadStatus.paused, 2000),
+      );
 
-        final paused = (await env.store.get(movie.id))!;
-        expect(paused.status, DownloadStatus.paused);
-        expect(paused.pausedByUser, isTrue);
-        expect(env.downloader.canceled, contains(movie.id));
-
-        // Resume has no partial file -> enqueues fresh without startedOver.
-        env.downloader.resumeAllowed = false;
-        await env.repo.resume(movie.id);
-        expect(env.downloader.enqueued, hasLength(2));
-        final resumed = (await env.store.get(movie.id))!;
-        expect(resumed.status, DownloadStatus.queued);
-        expect(resumed.pausedByUser, isFalse);
-        expect(resumed.startedOver, isFalse);
-      },
-    );
+      final outcome = await env.repo.resume(movie.id);
+      expect(
+        outcome,
+        isA<ResumeStarted>().having((o) => o.startedOver, 'startedOver', false),
+      );
+      expect(env.downloader.resumed.single.$1, movie.id);
+      expect(env.downloader.enqueued, hasLength(1), reason: 'not again');
+    });
 
     test('failure reasons and auto-actions match §5.5 table', () async {
       await env.start();
@@ -1463,7 +1510,7 @@ void main() {
     test('the app\'s own cancels never remove the row', () async {
       await env.start();
       await env.repo.download(movie, source: await env.source('720p'));
-      // Pausing in the holding queue cancels the engine task.
+      // Pausing in the holding queue stops the engine task.
       env.downloader.pauseReturns = false;
       await env.repo.pause(movie.id);
       env.downloader.send(
@@ -1596,6 +1643,8 @@ void main() {
       await env.store.put(row('unknown', null));
       await env.store.put(row('exact', 100));
       await env.repo.reconcile(force: true);
+      // The file is checked first (F2), then counts as finished.
+      await env.settle();
       expect(
         (await env.store.get('unknown'))!.status,
         isNot(DownloadStatus.complete),
@@ -2109,6 +2158,338 @@ void main() {
     });
   });
 
+  // docs/DOWNLOADS.md §13.2 rules 13 and 14: every download starts from the
+  // node that serves its file, with its ETag as If-Match.
+  group('F1: nodes, If-Match and files that changed', () {
+    const etag = '"0f15c4ad66dd65211872bad0ba44f937"';
+    const newEtag = '"3bf6f0c0c360c2a8331202cb1d08cad8-2"';
+
+    /// A node URL with the same path and query as the front's [url].
+    String at(String url, String node) => onNode(url, node);
+
+    /// A CDN where each probe gets [answer] (of the URL and If-Match).
+    Env cdn(
+      StreamProbe Function(String url, String? ifMatch) answer, {
+      Duration serverRetryBaseDelay = const Duration(seconds: 2),
+    }) => Env(
+      serverRetryBaseDelay: serverRetryBaseDelay,
+      routes: [
+        FakeApiClient.path(
+          'probe:',
+          (ApiRequest r) => answer(
+            r.path.substring('probe:'.length),
+            r.query['ifMatch'] as String?,
+          ),
+        ),
+      ],
+    );
+
+    Future<void> drop(Env e) async {
+      e.repo.dispose();
+      e.connectivity.close();
+      e.dir.deleteSync(recursive: true);
+    }
+
+    test('a new download comes from the node that serves it, with If-Match, '
+        'its size and ETag saved', () async {
+      final e = cdn(
+        (url, _) => ProbeServed(
+          url: at(url, 'cndw1.shabakaty.com'),
+          size: 155710174,
+          etag: etag,
+          tried: const ['https://cndw2.shabakaty.com'],
+        ),
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      final source = await e.source('720p');
+      await e.repo.download(movie, source: source);
+      final job = e.downloader.enqueued.single;
+      expect(Uri.parse(job.url).host, 'cndw1.shabakaty.com');
+      expect(Uri.parse(job.url).query, Uri.parse(source.url).query);
+      expect(job.headers['If-Match'], etag);
+      expect(job.headers['Range'], 'bytes=0-');
+      final d = (await e.store.get(movie.id))!;
+      expect((d.etag, d.totalBytes), (etag, 155710174));
+      final log = EventLog.instance.recent.map((x) => x.message).join('\n');
+      expect(log, contains('node=cndw1.shabakaty.com (503 at cndw2'));
+      expect(log, isNot(contains('Signature')));
+      expect(e.api.probes.single.$2, isNull, reason: 'no ETag yet');
+    });
+
+    test('without a probe (offline), the front\'s URL and no If-Match, as '
+        'before', () async {
+      await env.start();
+      final source = await env.source('720p');
+      await env.repo.download(movie, source: source);
+      final job = env.downloader.enqueued.single;
+      expect(job.url, source.url);
+      expect(job.headers.containsKey('If-Match'), isFalse);
+      expect((await env.store.get(movie.id))!.etag, isNull);
+    });
+
+    test('a file no node serves fails at once: not available, nothing '
+        'queued, nothing retried', () async {
+      final e = cdn((_, _) => const ProbeGone());
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      await e.settle();
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.failed);
+      expect(d.problem, DownloadProblem.unavailable);
+      expect(e.downloader.enqueued, isEmpty);
+      expect(
+        DownloadsRepository.passingProblems,
+        isNot(contains(DownloadProblem.unavailable)),
+        reason: 'never continued by itself',
+      );
+    });
+
+    test('Resume asks with the saved ETag and continues from the node that '
+        'serves it now', () async {
+      final e = cdn(
+        (url, ifMatch) => ProbeServed(
+          url: at(
+            url,
+            ifMatch == null ? 'cndw2.shabakaty.com' : 'cndw3.shabakaty.com',
+          ),
+          size: 1000,
+          etag: etag,
+        ),
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      e.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.4, expectedBytes: 1000),
+      );
+      await e.settle();
+      e.downloader.send(
+        const DownloaderStatus('3119279', DownloaderState.failed),
+      );
+      await e.settle();
+      await e.repo.resume(movie.id);
+      expect(e.api.probes.last.$2, etag);
+      final (id, url) = e.downloader.resumed.single;
+      expect(id, movie.id);
+      expect(Uri.parse(url).host, 'cndw3.shabakaty.com');
+      final d = (await e.store.get(movie.id))!;
+      expect((d.downloadedBytes, d.startedOver, d.etag), (400, false, etag));
+    });
+
+    test('Resume finds the file changed (412): starts over at once with the '
+        'new file, and says so', () async {
+      final e = cdn(
+        (url, ifMatch) => ifMatch == etag
+            ? const ProbeChanged()
+            : ProbeServed(
+                url: at(url, 'cndw5.shabakaty.com'),
+                size: 2000,
+                etag: newEtag,
+              ),
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.store.put(
+        Download(
+          videoId: movie.id,
+          titleId: movie.id,
+          title: movie.title,
+          quality: '720p',
+          baseDirectory: 'root',
+          directory: e.dir.path,
+          fileName: 'Eve of Destruction 720p.mp4',
+          status: DownloadStatus.failed,
+          problem: DownloadProblem.network,
+          totalBytes: 1000,
+          downloadedBytes: 400,
+          etag: etag,
+          addedAt: DateTime(2026, 12, 8),
+        ),
+      );
+      final outcome = await e.repo.resume(movie.id);
+      expect(outcome, isA<ResumeStarted>());
+      expect((outcome as ResumeStarted).startedOver, isTrue);
+      expect(e.downloader.resumed, isEmpty, reason: 'never glued on');
+      expect(e.downloader.canceled, contains(movie.id));
+      final job = e.downloader.enqueued.single;
+      expect(job.headers['If-Match'], newEtag);
+      expect(Uri.parse(job.url).host, 'cndw5.shabakaty.com');
+      final d = (await e.store.get(movie.id))!;
+      expect(
+        (d.downloadedBytes, d.startedOver, d.etag, d.totalBytes),
+        (0, true, newEtag, 2000),
+      );
+    });
+
+    test('the engine gets 412 mid-download: starts over once with the new '
+        'file; a second 412 fails', () async {
+      var current = etag;
+      final e = cdn(
+        (url, ifMatch) => ifMatch != null && ifMatch != current
+            ? const ProbeChanged()
+            : ProbeServed(
+                url: at(url, 'cndw4.shabakaty.com'),
+                size: 900,
+                etag: current,
+              ),
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      e.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.5, expectedBytes: 900),
+      );
+      await e.settle();
+      current = newEtag; // The file changes on the server.
+      e.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          httpCode: 412,
+          detail: 'Precondition Failed',
+        ),
+      );
+      await e.settle();
+      expect(e.downloader.enqueued, hasLength(2));
+      expect(e.downloader.enqueued.last.headers['If-Match'], newEtag);
+      expect(e.downloader.resumed, isEmpty);
+      var d = (await e.store.get(movie.id))!;
+      expect(
+        (d.status, d.startedOver, d.etag, d.downloadedBytes),
+        (DownloadStatus.queued, true, newEtag, 0),
+      );
+
+      e.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          httpCode: 412,
+        ),
+      );
+      await e.settle();
+      d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.failed);
+      expect(e.downloader.enqueued, hasLength(2));
+    });
+
+    test(
+      'the engine gets 503 from its node: continues from another node',
+      () async {
+        var down = <String>{};
+        final e = cdn(
+          (url, _) => ProbeServed(
+            url: at(
+              url,
+              down.contains('cndw2.shabakaty.com')
+                  ? 'cndw1.shabakaty.com'
+                  : 'cndw2.shabakaty.com',
+            ),
+            size: 900,
+            etag: etag,
+            tried: [
+              if (down.contains('cndw2.shabakaty.com'))
+                'https://cndw2.shabakaty.com',
+            ],
+          ),
+          serverRetryBaseDelay: Duration.zero,
+        );
+        addTearDown(() => drop(e));
+        await e.start();
+        await e.repo.download(movie, source: await e.source('720p'));
+        expect(
+          Uri.parse(e.downloader.enqueued.single.url).host,
+          'cndw2.shabakaty.com',
+        );
+        down = {'cndw2.shabakaty.com'};
+        e.downloader.send(
+          const DownloaderStatus(
+            '3119279',
+            DownloaderState.failed,
+            httpCode: 503,
+          ),
+        );
+        await e.settle();
+        await e.settle();
+        final (_, url) = e.downloader.resumed.single;
+        expect(Uri.parse(url).host, 'cndw1.shabakaty.com');
+        expect(e.api.probes.last.$2, etag);
+      },
+    );
+
+    test('the engine gets 503 and no node serves the file any more: not '
+        'available, at once', () async {
+      var gone = false;
+      final e = cdn(
+        (url, _) => gone
+            ? const ProbeGone()
+            : ProbeServed(
+                url: at(url, 'cndw2.shabakaty.com'),
+                size: 900,
+                etag: etag,
+              ),
+        serverRetryBaseDelay: Duration.zero,
+      );
+      addTearDown(() => drop(e));
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      gone = true;
+      e.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          httpCode: 503,
+        ),
+      );
+      await e.settle();
+      await e.settle();
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.failed);
+      expect(d.problem, DownloadProblem.unavailable);
+      expect(e.downloader.resumed, isEmpty);
+    });
+
+    test(
+      'another quality starts from its own node with its own ETag',
+      () async {
+        final e = cdn(
+          (url, _) => ProbeServed(
+            url: at(url, 'cndw6.shabakaty.com'),
+            size: 777,
+            etag: newEtag,
+          ),
+        );
+        addTearDown(() => drop(e));
+        await e.start();
+        await e.store.put(
+          Download(
+            videoId: movie.id,
+            titleId: movie.id,
+            title: movie.title,
+            quality: '2160p',
+            baseDirectory: 'root',
+            directory: e.dir.path,
+            fileName: 'm 2160p.mp4',
+            status: DownloadStatus.failed,
+            problem: DownloadProblem.network,
+            totalBytes: 10000,
+            downloadedBytes: 3000,
+            etag: etag,
+            addedAt: DateTime(2026, 11, 21),
+          ),
+        );
+        final gone = await e.repo.resume(movie.id) as ResumeQualityGone;
+        await e.repo.resume(movie.id, switchTo: gone.fallback);
+        final job = e.downloader.enqueued.single;
+        expect(Uri.parse(job.url).host, 'cndw6.shabakaty.com');
+        expect(job.headers['If-Match'], newEtag);
+        final d = (await e.store.get(movie.id))!;
+        expect((d.quality, d.etag, d.totalBytes), ('1080p', newEtag, 777));
+      },
+    );
+  });
+
   group('DriftDownloadStore', () {
     test('reads back every field, newest first', () async {
       final db = AppDatabase(NativeDatabase.memory());
@@ -2378,6 +2759,281 @@ void main() {
           EventLog.instance.recent.map((e) => e.message),
           contains('gallery hide: changed'),
         );
+      },
+    );
+  });
+
+  // docs/DOWNLOADS.md §13.2 rule 12, decision 11.
+  group('F2: every finished file is checked', () {
+    const etag = '"0f15c4ad66dd65211872bad0ba44f937-3"';
+    const md5b64 = '/zgtd3upFKAVVhld4a3b4Q==';
+
+    Env served() => Env(
+      routes: [
+        FakeApiClient.path(
+          'probe:',
+          (ApiRequest r) => ProbeServed(
+            url: r.path.substring('probe:'.length),
+            size: 1000,
+            etag: etag,
+            md5: md5b64,
+          ),
+        ),
+      ],
+    );
+
+    Future<void> drop(Env e) async {
+      e.repo.dispose();
+      e.connectivity.close();
+      e.dir.deleteSync(recursive: true);
+    }
+
+    Future<(Env, DownloadJob)> finished({bool hold = true}) async {
+      final e = served();
+      addTearDown(() => drop(e));
+      e.checks.hold = hold;
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      final job = e.downloader.enqueued.single;
+      await e.downloader.finish(job);
+      await e.settle();
+      return (e, job);
+    }
+
+    String log() => EventLog.instance.recent.map((x) => x.message).join('\n');
+
+    test('a finished file is "Checking" with what the probe saw, then '
+        'complete and verified', () async {
+      final (e, job) = await finished();
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.checking);
+      expect(d.status.isActive, isTrue, reason: 'still in Downloading');
+      final call = e.checks.calls.single;
+      expect(call.path, await e.downloader.pathOf(job.spot));
+      expect((call.size, call.etag, call.md5), (1000, etag, md5b64));
+      expect(e.checks.waiting, 1);
+
+      e.checks.release();
+      await e.settle();
+      final done = (await e.store.get(movie.id))!;
+      expect(done.status, DownloadStatus.complete);
+      expect(done.checked, DownloadCheck.verified);
+      expect(done.completedAt, isNotNull);
+      expect(File(call.path).existsSync(), isTrue);
+      expect(log(), contains('checking -> complete bytes=1000 verified'));
+    });
+
+    test('nothing to check against: kept, complete, marked unverifiable, '
+        'never damaged', () async {
+      final e = served();
+      addTearDown(() => drop(e));
+      e.checks.outcome = FileCheckOutcome.unverifiable;
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      final job = e.downloader.enqueued.single;
+      await e.downloader.finish(job);
+      await e.settle();
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.complete);
+      expect(d.checked, DownloadCheck.unverifiable);
+      expect(File(await e.downloader.pathOf(job.spot)).existsSync(), isTrue);
+    });
+
+    test('damaged: the file is deleted, the row says so, and nothing '
+        'downloads again by itself', () async {
+      final (e, job) = await finished();
+      final path = await e.downloader.pathOf(job.spot);
+      e.checks.outcome = FileCheckOutcome.damaged;
+      e.checks.how = 'parts 32 MiB x 3';
+      e.checks.release();
+      await e.settle();
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.failed);
+      expect(d.problem, DownloadProblem.damaged);
+      expect(d.problemDetail, 'parts 32 MiB x 3');
+      expect(d.downloadedBytes, 0);
+      expect(File(path).existsSync(), isFalse);
+      expect(log(), contains('checking -> failed reason=damaged'));
+      // Decision 11: no automatic retry, however long it waits.
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(e.downloader.enqueued, hasLength(1));
+      expect(e.downloader.resumed, isEmpty);
+      expect(
+        DownloadsRepository.passingProblems,
+        isNot(contains(DownloadProblem.damaged)),
+      );
+    });
+
+    test('the notification says "Downloaded" only after the check, or '
+        'that it came out damaged (decision 17)', () async {
+      final (e, _) = await finished();
+      expect(e.downloader.verdicts, isEmpty, reason: 'not while it checks');
+      e.checks.release();
+      await e.settle();
+      expect(e.downloader.verdicts, [
+        (
+          taskId: movie.id,
+          title: 'Eve of Destruction',
+          body: 'Downloaded',
+          ok: true,
+        ),
+      ]);
+      // Deleting it takes the notification away
+      await e.repo.delete(movie.id);
+      expect(e.downloader.clearedVerdicts, [movie.id]);
+
+      final (d, _) = await finished();
+      d.checks.outcome = FileCheckOutcome.damaged;
+      d.checks.release();
+      await d.settle();
+      expect(d.downloader.verdicts.single.ok, isFalse);
+      expect(
+        d.downloader.verdicts.single.body,
+        'Stopped',
+        reason:
+            'the '
+            'failed text where no damaged one is given',
+      );
+    });
+
+    test(
+      'Download again on a damaged file starts from 0, with a fresh probe',
+      () async {
+        final (e, _) = await finished();
+        e.checks.outcome = FileCheckOutcome.damaged;
+        e.checks.release();
+        await e.settle();
+        e.checks.outcome = FileCheckOutcome.verified;
+        e.checks.hold = false;
+        final probes = e.api.probes.length;
+
+        final outcome = await e.repo.resume(movie.id);
+        expect(outcome, isA<ResumeStarted>());
+        expect(e.api.probes.length, greaterThan(probes));
+        expect(
+          e.api.probes.last.$2,
+          isNull,
+          reason: 'no If-Match: a new start',
+        );
+        expect(e.downloader.resumed, isEmpty, reason: 'never resumed');
+        final again = e.downloader.enqueued.last;
+        expect(e.downloader.enqueued, hasLength(2));
+        expect(again.headers['Range'], 'bytes=0-');
+        final d = (await e.store.get(movie.id))!;
+        expect(d.status, DownloadStatus.queued);
+        expect((d.problem, d.checked), (null, null));
+
+        await e.downloader.finish(again);
+        await e.settle();
+        expect((await e.store.get(movie.id))!.status, DownloadStatus.complete);
+      },
+    );
+
+    test('pause and resume do nothing while it checks', () async {
+      final (e, _) = await finished();
+      await e.repo.pause(movie.id);
+      expect(await e.repo.resume(movie.id), isA<ResumeStarted>());
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.checking);
+      expect(e.downloader.enqueued, hasLength(1));
+      expect(e.downloader.resumed, isEmpty);
+      expect(e.checks.calls, hasLength(1));
+    });
+
+    test('late engine events change nothing while it checks', () async {
+      final (e, _) = await finished();
+      e.downloader
+        ..send(DownloaderProgress(movie.id, fraction: 0.5))
+        ..send(DownloaderStatus(movie.id, DownloaderState.complete))
+        ..send(DownloaderStatus(movie.id, DownloaderState.canceled))
+        ..send(
+          DownloaderStatus(movie.id, DownloaderState.failed, httpCode: 503),
+        );
+      await e.settle();
+      expect((await e.store.get(movie.id))!.status, DownloadStatus.checking);
+      expect(e.checks.calls, hasLength(1), reason: 'one check, not two');
+      e.checks.release();
+      await e.settle();
+      expect((await e.store.get(movie.id))!.status, DownloadStatus.complete);
+    });
+
+    test('deleted while it checks: the check stops and its answer is '
+        'ignored', () async {
+      final (e, job) = await finished();
+      await e.repo.delete(movie.id);
+      expect(e.checks.canceled, 1);
+      expect(await e.store.get(movie.id), isNull);
+      expect(File(await e.downloader.pathOf(job.spot)).existsSync(), isFalse);
+      e.checks.release();
+      await e.settle();
+      expect(await e.store.get(movie.id), isNull);
+    });
+
+    test('the cleanup keeps a file while it is checked', () async {
+      final (e, job) = await finished();
+      await e.repo.reconcile(force: true);
+      await e.settle();
+      expect(File(await e.downloader.pathOf(job.spot)).existsSync(), isTrue);
+      expect(e.checks.calls, hasLength(1), reason: 'reconcile waits for it');
+    });
+
+    test(
+      'the app stopped while it checked: the next start checks it again',
+      () async {
+        final (e, job) = await finished();
+        e.repo.dispose();
+        expect(e.checks.canceled, 1);
+        // The engine forgot the task meanwhile; the file is still there,
+        // and no size is on record (so the old "a whole file is finished"
+        // net doesn't catch it: the check must run again by itself).
+        e.downloader.knownStates.remove(movie.id);
+        final row = (await e.store.get(movie.id))!;
+        await e.store.put(row.copyWith(clearTotalBytes: true));
+        final probes = e.api.probes.length;
+        e.checks.hold = false;
+        final again = DownloadsRepository(
+          store: e.store,
+          downloader: e.downloader,
+          media: MediaRepository(e.api),
+          api: e.api,
+          root: () async => (baseDirectory: 'root', directory: e.dir.path),
+          connectivity: e.connectivity,
+          styledSubtitles: false,
+          rescheduleGrace: Duration.zero,
+          fileCheck: e.checks.start,
+        );
+        addTearDown(again.dispose);
+        await again.start(
+          const DownloadNotices(
+            running: 'Downloading',
+            complete: 'Downloaded',
+            failed: 'Stopped',
+            paused: 'Paused',
+          ),
+        );
+        await e.settle();
+        // Straight back to checking: never "interrupted", nothing asked of
+        // the network (offline, a detour through Resume would stay failed).
+        final restartLog = EventLog.instance.recent
+            .map((x) => x.message)
+            .join('\n');
+        expect(restartLog, isNot(contains('checking -> failed')));
+        expect(e.api.probes, hasLength(probes));
+        expect(e.checks.calls, hasLength(2));
+        expect(e.checks.calls.last.path, await e.downloader.pathOf(job.spot));
+        final d = (await e.store.get(movie.id))!;
+        expect(d.status, DownloadStatus.complete);
+        expect(d.checked, DownloadCheck.verified);
+      },
+    );
+
+    test(
+      'the md5chksum is saved with the ETag, and the check is recorded',
+      () async {
+        final (e, _) = await finished(hold: false);
+        final d = (await e.store.get(movie.id))!;
+        expect(d.md5Checksum, md5b64);
+        expect(d.checked, DownloadCheck.verified);
       },
     );
   });

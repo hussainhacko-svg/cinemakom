@@ -791,6 +791,25 @@ abstract base class BaseDownloader {
   /// Platform-specific
   Future<List<bool>> pauseTaskList(Iterable<Task> tasksToPause);
 
+  /// Cinemakom (docs/DOWNLOADS.md §13.12, patch F): of the [killed] tasks
+  /// (running when the app was killed), continues those whose bytes it can
+  /// find and returns the rest, to start over. [records] are the database's.
+  /// Only desktop finds bytes; elsewhere every task starts over, as before.
+  Future<Set<Task>> continueKilledTasks(
+    Set<Task> killed,
+    List<TaskRecord> records,
+  ) async => killed;
+
+  /// Cinemakom (patch H, docs/DOWNLOADS.md §2 decision 17): the app's own
+  /// [notification] for [task] after its check of the finished file, as the
+  /// task's complete notification when [ok] or its error notification, or
+  /// removes it when [notification] is null. Android only; elsewhere nothing.
+  Future<void> verdictNotification(
+    Task task,
+    TaskNotification? notification, {
+    required bool ok,
+  }) async {}
+
   /// Attempt to resume this [task]
   ///
   /// Returns true if successful
@@ -971,6 +990,11 @@ abstract base class BaseDownloader {
     // has retriesRemaining > 0: those are always sent here, and are
     // intercepted to hold the task and reschedule in the near future
     final task = update.task;
+    // Cinemakom: no retries for an answer a retry can't change.
+    if (update.status == TaskStatus.failed &&
+        retryCantChange(update.exception)) {
+      task.retriesRemaining = 0;
+    }
     if (update.status == TaskStatus.failed && task.retriesRemaining > 0) {
       _emitStatusUpdate(TaskStatusUpdate(task, TaskStatus.waitingToRetry));
       _emitProgressUpdate(TaskProgressUpdate(task, progressWaitingToRetry));

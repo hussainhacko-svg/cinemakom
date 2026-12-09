@@ -9,6 +9,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cinemakom/core/downloads/file_check.dart' show cdnPartSizes;
 import 'package:cinemakom/core/json/json_utils.dart';
 import 'package:cinemakom/core/network/api_client.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
@@ -313,6 +314,7 @@ Future<void> main() async {
   if (streams.isNotEmpty) {
     final status = await _rangeStatus(streams.last.url);
     _ok(status == 206, 'video CDN answers byte ranges', 'HTTP $status');
+    await _checkCdn(streams.last.url);
   }
 
   stdout.writeln('translationFiles');
@@ -823,6 +825,131 @@ Future<void> _metadataContracts(
             )),
     'introSkipping ranges are numeric with end > start',
   );
+}
+
+/// What downloads rely on from the video CDN (docs/API.md §3, docs/
+/// DOWNLOADS.md §13): the 302 to a node, ranges with their total and no
+/// Accept-Ranges, HEAD refused at the node, If-Match honoured, and an ETag
+/// of a kind the finished-file check knows. One byte per request; nothing
+/// of the signed URL is printed but hosts.
+Future<void> _checkCdn(String url) async {
+  stdout.writeln('video CDN (downloads)');
+  final front = await _cdnAsk('GET', url, range: 'bytes=0-0', follow: false);
+  final location = front?.headers.value(HttpHeaders.locationHeader);
+  final node = location == null ? null : Uri.tryParse(location);
+  final asked = Uri.parse(url);
+  _ok(
+    front?.statusCode == 302 &&
+        node != null &&
+        RegExp(r'^cndw\d+\.shabakaty\.com$').hasMatch(node.host),
+    'cdn answers 302 to a cndwN node',
+    'HTTP ${front?.statusCode} to ${node?.host}',
+  );
+  _ok(
+    node != null && node.path == asked.path && node.query == asked.query,
+    'the 302 keeps the path and the query',
+  );
+  if (node == null) return;
+  final nodeUrl = node.toString();
+
+  final one = await _cdnAsk('GET', nodeUrl, range: 'bytes=0-0');
+  final contentRange = one?.headers.value('content-range') ?? '';
+  final total = int.tryParse(
+    RegExp(r'^bytes 0-0/(\d+)$').firstMatch(contentRange)?[1] ?? '',
+  );
+  _ok(
+    one?.statusCode == 206 && total != null && total > 0,
+    'one byte answers 206 with the total',
+    'HTTP ${one?.statusCode}, Content-Range "$contentRange"',
+  );
+  _ok(
+    one != null && one.headers.value('accept-ranges') == null,
+    'no Accept-Ranges (downloads must not wait for it)',
+    '${one?.headers.value('accept-ranges')}',
+  );
+  final etag = one?.headers.value('etag');
+  final bare = etag?.replaceAll('"', '');
+  final multipart = RegExp(r'^[0-9a-f]{32}-(\d+)$').firstMatch(bare ?? '');
+  final parts = int.tryParse(multipart?[1] ?? '');
+  final fits = parts == null || total == null
+      ? const <int>[]
+      : [
+          for (final size in cdnPartSizes)
+            if ((total + size - 1) ~/ size == parts) size,
+        ];
+  _ok(
+    bare != null &&
+        (RegExp(r'^[0-9a-f]{32}$').hasMatch(bare) ||
+            (multipart != null && fits.isNotEmpty)),
+    'the ETag is an MD5, or a multipart ETag a part size fits',
+    '$etag, $total bytes, fits $fits',
+  );
+  final chksum = one?.headers.value('x-amz-meta-md5chksum');
+  _ok(
+    chksum == null || RegExp(r'^[A-Za-z0-9+/]{22}==$').hasMatch(chksum),
+    'x-amz-meta-md5chksum, when sent, is an MD5 in base64',
+    '$chksum',
+  );
+
+  final head = await _cdnAsk('HEAD', nodeUrl);
+  _ok(
+    head?.statusCode == 403,
+    'HEAD at a node is 403',
+    'HTTP ${head?.statusCode}',
+  );
+
+  if (etag != null) {
+    final same = await _cdnAsk(
+      'GET',
+      nodeUrl,
+      range: 'bytes=0-0',
+      ifMatch: etag,
+    );
+    _ok(
+      same?.statusCode == 206,
+      'If-Match with the ETag: 206',
+      'HTTP ${same?.statusCode}',
+    );
+    final other = await _cdnAsk(
+      'GET',
+      nodeUrl,
+      range: 'bytes=0-0',
+      ifMatch: '"00000000000000000000000000000000"',
+    );
+    _ok(
+      other?.statusCode == 412,
+      'If-Match with another ETag: 412',
+      'HTTP ${other?.statusCode}',
+    );
+  }
+}
+
+/// One request's answer (status and headers), its body drained; null on a
+/// network error.
+Future<HttpClientResponse?> _cdnAsk(
+  String method,
+  String url, {
+  String? range,
+  String? ifMatch,
+  bool follow = true,
+}) async {
+  final client = HttpClient();
+  try {
+    final request = await client.openUrl(method, Uri.parse(url));
+    request.followRedirects = follow;
+    ApiClient.defaultHeaders.forEach(request.headers.set);
+    if (range != null) request.headers.set(HttpHeaders.rangeHeader, range);
+    if (ifMatch != null) {
+      request.headers.set(HttpHeaders.ifMatchHeader, ifMatch);
+    }
+    final response = await request.close();
+    await response.drain<void>();
+    return response;
+  } catch (_) {
+    return null;
+  } finally {
+    client.close(force: true);
+  }
 }
 
 Future<int> _rangeStatus(String url) async {

@@ -192,10 +192,15 @@ List<Choice<_Action>> _downloadChoices(
       if (d.status == DownloadStatus.running ||
           d.status == DownloadStatus.queued)
         Choice(_Action.pause, l10n.downloadPause)
-      else
+      // Downloaded and being checked: nothing to pause or resume.
+      else if (d.status != DownloadStatus.checking)
         Choice(
           _Action.resume,
-          d.status == DownloadStatus.failed ? l10n.retry : l10n.downloadResume,
+          d.problem == DownloadProblem.damaged
+              ? l10n.downloadAgain
+              : d.status == DownloadStatus.failed
+              ? l10n.retry
+              : l10n.downloadResume,
         ),
       Choice(_Action.details, l10n.downloadDetails),
       if (titleLink) goToTitle,
@@ -530,6 +535,11 @@ Widget downloadIcon(
     ),
   ),
   DownloadStatus.paused => Icon(Icons.pause_rounded, size: size),
+  DownloadStatus.checking => DownloadRing(
+    fraction: 1,
+    size: size + 2,
+    child: Icon(Icons.hourglass_top_rounded, size: size * 0.6),
+  ),
   DownloadStatus.queued || DownloadStatus.running => DownloadRing(
     fraction: downloadFraction(d!, progress),
     size: size + 2,
@@ -579,6 +589,7 @@ String downloadStateLabel(
           : l10n.downloadPaused,
     DownloadStatus.failed => problemText(l10n, d!.problem),
     DownloadStatus.queued => l10n.downloadQueued,
+    DownloadStatus.checking => l10n.downloadChecking,
     DownloadStatus.running =>
       progress == null && d!.downloadedBytes == 0
           ? l10n.downloadingStatus
@@ -614,6 +625,8 @@ class EpisodeDownloadButton extends ConsumerWidget {
           ? (missing ? l10n.downloadFileRemoved : l10n.downloaded)
           : d.status == DownloadStatus.failed
           ? problemText(l10n, d.problem)
+          : d.status == DownloadStatus.checking
+          ? l10n.downloadChecking
           : l10n.downloadingStatus,
       onPressed: () => d == null
           ? startDownload(context, ref, series, episode: episode)

@@ -1,8 +1,6 @@
 import 'package:background_downloader/background_downloader.dart';
 import 'package:cinemakom/core/downloads/background_file_downloader.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
-import 'package:cinemakom/data/repositories/download_url_refresh.dart'
-    show downloadUrlRefreshMargin;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -18,6 +16,23 @@ void main() {
       ),
     );
     expect((s.connectionError, s.fileError), (true, false));
+  });
+
+  test('the detail never keeps a signed URL\'s query', () {
+    final s = BackgroundFileDownloader.statusFrom(
+      't',
+      TaskStatus.failed,
+      TaskFileSystemException(
+        'ClientException with SocketException: Connection refused (OS Error: '
+        'Connection refused, errno = 111), address = 127.0.0.1, port = 5, '
+        'uri=https://cdn.shabakaty.com/v/a.mp4?response-content-disposition='
+        'attachment%3B&AWSAccessKeyId=KEY&Expires=1&Signature=SIG%3D',
+      ),
+    );
+    expect(s.connectionError, isTrue);
+    expect(s.detail, contains('https://cdn.shabakaty.com/v/a.mp4?…'));
+    expect(s.detail, isNot(contains('Signature')));
+    expect(s.detail, isNot(contains('AWSAccessKeyId')));
   });
 
   test('real file errors and a full disk stay what they are', () {
@@ -143,6 +158,29 @@ void main() {
       'the engine: timed out': (
         TaskConnectionException('Task timed out'),
         'timedOut',
+      ),
+      // What F0 saw (docs/DOWNLOADS.md §13.6 point 1): a connection that
+      // went silent, and a body cut short, on each platform.
+      'desktop: silent for 60 s': (
+        TaskConnectionException('Connection timed out'),
+        'connection',
+      ),
+      'Android: silent for 60 s': (
+        TaskConnectionException('java.net.SocketTimeoutException: timeout'),
+        'connection',
+      ),
+      'desktop: a body cut short': (
+        TaskFileSystemException(
+          'ClientException: Connection closed while receiving data, '
+          'uri=https://cndw1.example/x.mp4',
+        ),
+        'connection',
+      ),
+      'Android: a body cut short': (
+        TaskFileSystemException(
+          'java.net.ProtocolException: unexpected end of stream',
+        ),
+        'connection',
       ),
       'the engine: resume refused': (
         TaskResumeException('Resume failed: ETag changed'),
@@ -337,6 +375,84 @@ void main() {
     });
   });
 
+  // docs/DOWNLOADS.md §13.10 patches 3 and 4, on a real chunk task.
+  group('ranges (chunk tasks)', () {
+    final parent = ParallelDownloadTask(
+      taskId: '4328',
+      url: 'https://cndw1.shabakaty.com/b/f.mp4?Expires=1&Signature=s',
+      chunks: 4,
+      filename: 'Friends 240p.mp4',
+      baseDirectory: BaseDirectory.root,
+      directory: '/videos/Friends',
+      headers: const {'If-Match': '"abc"', 'Range': 'bytes=0-'},
+      metaData: '240p',
+      options: BackgroundFileDownloader.refreshOptions(
+        'https://cndw1.shabakaty.com/b/f.mp4?Expires=1&Signature=s',
+        '240p',
+      ),
+    );
+    final chunk = Chunk(
+      parentTask: parent,
+      url: parent.url,
+      filename: '.Friends 240p.mp4.2.chunk.mp4',
+      fromByte: 100,
+      toByte: 199,
+    ).task;
+
+    test('the group our code looks for is the library\'s', () {
+      expect(chunk.group, chunkGroup);
+    });
+
+    test('a chunk lives beside the file, with the parent\'s options and its '
+        'own range', () {
+      expect(chunk.baseDirectory, BaseDirectory.root);
+      expect(chunk.directory, parent.directory);
+      expect(chunk.options?.auth, isNotNull, reason: 'the URL refresh');
+      expect(chunk.headers['Range'], 'bytes=100-199');
+      expect(chunk.headers['If-Match'], '"abc"');
+    });
+
+    test('the URL refresh asks for the parent\'s video and quality', () {
+      expect(refreshKey(chunk), ('4328', '240p'));
+      expect(refreshKey(parent), ('4328', '240p'));
+    });
+
+    test('a chunk without the parent\'s metadata is left alone', () {
+      final bare = chunk.copyWith(metaData: '{"parentTaskId": "4328"}');
+      expect(refreshKey(bare), ('4328', null));
+      expect(refreshKey(chunk.copyWith(metaData: 'not json')), (null, null));
+    });
+  });
+
+  // Our engine patch (third_party/README.md): these end the retries at once.
+  group('retryCantChange', () {
+    test('a 4xx (but 408 and 429) and a 503 end the retries', () {
+      for (final code in [400, 401, 403, 404, 410, 412, 416, 503]) {
+        expect(
+          retryCantChange(TaskHttpException('x', code)),
+          isTrue,
+          reason: '$code',
+        );
+      }
+    });
+
+    test(
+      'a timeout, too many requests, other 5xx and no answer are retried',
+      () {
+        for (final code in [408, 429, 500, 502, 504]) {
+          expect(
+            retryCantChange(TaskHttpException('x', code)),
+            isFalse,
+            reason: '$code',
+          );
+        }
+        expect(retryCantChange(TaskConnectionException('reset')), isFalse);
+        expect(retryCantChange(TaskFileSystemException('EOF')), isFalse);
+        expect(retryCantChange(null), isFalse);
+      },
+    );
+  });
+
   group('refreshOptions', () {
     const signed = 'https://cdn/v.mp4?AWSAccessKeyId=a&Expires=1795000000';
     final expires = DateTime.fromMillisecondsSinceEpoch(
@@ -344,15 +460,18 @@ void main() {
       isUtc: true,
     );
 
-    test('a signed link is refreshed a margin before it expires', () {
+    test('a signed link is refreshed before every run, whatever its '
+        'Expires says', () {
       final auth = BackgroundFileDownloader.refreshOptions(
         signed,
         '720p',
       )!.auth!;
       expect(
         auth.accessTokenExpiryTime,
-        expires.subtract(downloadUrlRefreshMargin),
+        BackgroundFileDownloader.alwaysExpired,
       );
+      expect(auth.isTokenExpired(), isTrue);
+      expect(expires.isAfter(DateTime.utc(2026)), isTrue, reason: 'valid');
     });
 
     test('nothing to refresh without an expiry or a quality to ask for', () {

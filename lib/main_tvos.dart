@@ -164,6 +164,20 @@ class TvosNoopDownloader implements Downloader {
   Future<void> cancel(String taskId) async {}
 
   @override
+  Future<void> showVerdict(
+    String taskId, {
+    required String title,
+    required String body,
+    required bool ok,
+  }) async {}
+
+  @override
+  Future<void> clearVerdict(String taskId) async {}
+
+  @override
+  Future<void> stop(String taskId) async {}
+
+  @override
   Future<bool> canResume(String taskId) async => false;
 
   @override
@@ -176,8 +190,12 @@ class TvosNoopDownloader implements Downloader {
   Future<List<String>> tempDirs() async => const [];
 
   @override
-  Future<Map<String, String>> protectedTempFiles(Set<String> taskIds) async =>
-      const {};
+  Future<Map<String, List<String>>> protectedTempFiles(
+    Set<String> taskIds,
+  ) async => const {};
+
+  @override
+  int get tempFilesPerDownload => 1;
 
   @override
   Future<String> pathOf(FileSpot spot) async =>

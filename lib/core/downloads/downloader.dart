@@ -168,6 +168,7 @@ class DownloadNotices {
     required this.complete,
     required this.failed,
     required this.paused,
+    this.damaged,
     this.formatSize,
     this.downloadedFolder,
     this.downloadedSize,
@@ -177,6 +178,9 @@ class DownloadNotices {
   final String complete;
   final String failed;
   final String paused;
+
+  /// A finished file that failed its check (decision 17); [failed] without.
+  final String? damaged;
   final String Function(int bytes)? formatSize;
   final String Function(String size)? downloadedFolder;
   final String Function(String size)? downloadedSize;
@@ -221,6 +225,27 @@ abstract interface class Downloader {
 
   Future<void> cancel(String taskId);
 
+  /// Tells the user what the check of [taskId]'s finished file found
+  /// ([ok]: "Downloaded"; not: damaged), as the system notification on
+  /// Android (docs/DOWNLOADS.md §2, decision 17). The engine's own
+  /// "complete" notification is held back, so this is the only one. Nothing
+  /// elsewhere. Never throws.
+  Future<void> showVerdict(
+    String taskId, {
+    required String title,
+    required String body,
+    required bool ok,
+  });
+
+  /// Takes [showVerdict]'s notification away (the download is deleted).
+  /// [enqueue], [resume] and [cancel] take it away themselves.
+  Future<void> clearVerdict(String taskId);
+
+  /// Stops [taskId] when [pause] couldn't (it waits in the holding queue,
+  /// or between two tries), keeping what it saved so [resume] continues
+  /// from it (docs/DOWNLOADS.md §2, decision 15). [cancel] drops it.
+  Future<void> stop(String taskId);
+
   /// Whether [taskId] can continue from its partial file: the engine has
   /// resume data for it, or kept it from a failure that cleared it.
   Future<bool> canResume(String taskId);
@@ -236,10 +261,15 @@ abstract interface class Downloader {
   /// (`com.bbflight.background_downloader*`), used by [DownloadsJanitor].
   Future<List<String>> tempDirs();
 
-  /// The partial file each task in [taskIds] can still continue from, by
-  /// task ID: the janitor never deletes them. Kept data of any other task is
+  /// The partial files each task in [taskIds] can still continue from, by
+  /// task ID (one, or a download in ranges' chunks'): the janitor never
+  /// deletes them. Kept data of any other task is
   /// forgotten.
-  Future<Map<String, String>> protectedTempFiles(Set<String> taskIds);
+  Future<Map<String, List<String>>> protectedTempFiles(Set<String> taskIds);
+
+  /// How many partial files one unfinished download may own: 1, or its
+  /// ranges (docs/DOWNLOADS.md §13.12).
+  int get tempFilesPerDownload;
 
   /// The absolute path of [spot].
   Future<String> pathOf(FileSpot spot);

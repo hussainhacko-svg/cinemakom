@@ -88,8 +88,9 @@ BSD-3-Clause, `LICENSE`), without its example app, tests, test server,
 `doc/`, and upstream's agent and test notes (`ios/` kept, unchanged, on the
 `apple` branch; `main` leaves it out).
 
-**Changed: Android only**, one function. The Dart code and desktop are
-upstream's:
+**Changed:** one Android function, the retries, downloads in ranges
+(`ParallelDownloadTask`) on both platforms, and the app's own notification
+after its check (H). Everything else is upstream's:
 
 - **A resume that fails before reading anything keeps its partial file**
   (2026-12-07, docs/DOWNLOADS.md): in `DownloadTaskRunner.kt`,
@@ -104,3 +105,97 @@ upstream's:
   except after a 416. The next resume still checks the 206, the
   Content-Range and the ETag, and drops the file if they don't match.
   Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.
+
+- **No retries for an answer a retry can't change** (2026-12-08,
+  docs/DOWNLOADS.md §13, F1): a final HTTP answer of 4xx (but 408 and 429)
+  or 503 sets the task's `retriesRemaining` to 0, so it fails at once and
+  the app acts on it: a fresh URL on a 403, starting over on a 412 (the
+  file changed, `If-Match`), another CDN node on a 503. Before, a 412 was
+  retried with the same stale `If-Match`, and a node's 503 on the same
+  node, for up to 17 minutes (F0, §13.6). `retryCantChange` in
+  `exceptions.dart` (exported), used by `base_downloader.dart`
+  (`processStatusUpdate`) and `desktop/isolate.dart`
+  (`processStatusUpdateInIsolate`); the same rule in Kotlin in
+  `TaskRunner.kt`, before the final `processStatusUpdate`, so the
+  notification shows the failure too. Marked `Cinemakom`.
+
+- **Downloads in ranges that work on our CDN** (2026-12-08,
+  docs/DOWNLOADS.md §13.10, F3), in Dart (`chunk.dart`,
+  `desktop/parallel_download_isolate.dart`, `desktop/desktop_downloader.dart`,
+  `desktop/isolate.dart`, `background_downloader.dart`) and Kotlin
+  (`ParallelDownloadTaskRunner.kt`, `HoldingQueue.kt`):
+  1. The size by `GET` with `Range: bytes=0-0` (and the task's headers),
+     from the `Content-Range` total, which also counts as range support:
+     the CDN answers `HEAD` with 403 and never sends `Accept-Ranges`.
+  2. A chunk always starts and holds no slot in the holding queue:
+     `maxConcurrent` counts parents only (before, a parent got one chunk at
+     a time, and two parents filled every slot and waited forever).
+  3. Chunks are `.<file name>.<n>.chunk` beside the destination, in the
+     parent's `baseDirectory` and `directory` (not the temporary folder or
+     app documents), and the join appends the others to the first and
+     renames it: the file's size plus one chunk, never twice the file.
+  4. A chunk gets the parent's `options` (the app's URL refresh) and the
+     parent's `metaData` as `parentMetaData` in its own; on desktop each
+     run's `onAuth` is logged (`log.finest`, the host only).
+  `Chunk` is exported for the app's tests. Marked `Cinemakom`.
+
+- **Recovery in ranges** (2026-12-09, docs/DOWNLOADS.md §13.12, F4), in
+  Dart (`desktop/parallel_download_isolate.dart`, `desktop/desktop_downloader.dart`,
+  `native_downloader.dart`, `chunk.dart`) and Kotlin
+  (`ParallelDownloadTaskRunner.kt`):
+  A. F1's rule for chunks (their retries are the parent's): no retries for
+     a 4xx (but 408 and 429) or a 503.
+  B. A chunk's final failure pauses the other chunks and posts the parent's
+     chunk list as its resume data before the parent fails (before: every
+     chunk canceled, its bytes deleted, no resume data).
+  C. On resume, a chunk that isn't complete is `enqueued` again.
+  D. A resumed chunk takes the parent's URL (`resumeChild` on desktop,
+     `resumeChunkTasks` on Android), keeping its own `Range`.
+  E. A chunk's retry resumes from its resume data when it has some: a new
+     `retryChild` message (before: `enqueueChild`, its range from the
+     start); on desktop not once the parent has stopped.
+  F. (desktop) A killed download continues: a partial file is named after
+     its task (`tempFilenameFor` in `utils.dart`, used by
+     `desktop/download_isolate.dart`, which starts the file over on a run
+     that isn't a resume); a download in ranges posts its chunk list as
+     resume data when it makes the chunks; `rescheduleKilledTasks` asks
+     `continueKilledTasks` (`base_downloader.dart`, desktop in the new
+     `desktop/killed_tasks.dart`) to resume what it can find before
+     enqueuing the rest, never a chunk by itself.
+  G. (desktop, 2026-12-09, docs/DOWNLOADS.md §2 decision 15) A resume that
+     fails before the server answers (a dead connection) posts back the
+     resume data it started with (`desktop/download_isolate.dart`): the
+     engine drops a task's resume data when a run starts, so its own retry
+     started the file over (Android's `prepResumeAfterFailure` change above
+     does the same there).
+  H. (Android, 2026-12-09, docs/DOWNLOADS.md §2 decision 17) The app's own
+     notification after its check of a finished file: a new channel method
+     `verdictNotification` (`BDPlugin.kt`) runs `UpdateNotificationWorker`
+     with a `verdict` flag, which posts the task's complete or error
+     notification from the config it's given, or removes it, under an ID of
+     its own (`verdictNotificationIdFor`, used by `Notifications.kt`'s
+     `updateNotification`), so the engine's removal of its own notification
+     can't take it away; a tap is the task's tap. In Dart,
+     `FileDownloader.verdictNotification` (`file_downloader.dart`,
+     `base_downloader.dart`, `native_downloader.dart`); a no-op off Android.
+  I. (Android, 2026-12-09, docs/DOWNLOADS.md §13.15) A chunk's retry,
+     waiting 4–32 s after a failure, is dropped once the download's run has
+     stopped (`ParallelDownloadTaskRunner.chunkStatusUpdate`, the
+     completer already completed): before, it ran a second copy of the
+     chunk beside the one the resume started (E's rule on desktop).
+  J. (2026-12-09, docs/DOWNLOADS.md §13.16) A chunk's file name ends in the
+     destination's own extension: `.<file name>.<n>.chunk<.ext>`
+     (`ParallelDownloadTaskRunner.kt`, `desktop/parallel_download_isolate.dart`).
+     Android refuses any file in `Movies/` whose extension isn't a video's
+     (EPERM), so every download in ranges there failed.
+  K. (2026-12-09, docs/DOWNLOADS.md §13.17) A chunk that completes counts as
+     all its bytes, and the parent's progress is sent at once
+     (`chunkStatusUpdate` in `ParallelDownloadTaskRunner.kt` and
+     `desktop/parallel_download_isolate.dart`). Before, a chunk's last
+     progress was its last throttled one (below 1), so the bar stood short
+     of 100% for the whole join and reached it only with "complete".
+     With it, the speed is sampled over at least 400 ms (`updateProgressAndNotify`
+     in `TaskRunner.kt`, `processProgressUpdateInIsolate` in
+     `desktop/isolate.dart`; §13.18): K's update comes a few ms after the
+     last, and its jump made speeds of hundreds of MB/s.
+  Marked `Cinemakom`.

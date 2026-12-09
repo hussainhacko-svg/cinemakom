@@ -2,10 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+/// Flutter's `kDebugMode`, without Flutter: the log stays pure Dart, so the
+/// API client (and `tool/api_contract_check.dart`, run by `dart run`) can
+/// use it.
+const _debugBuild =
+    !bool.fromEnvironment('dart.vm.product') &&
+    !bool.fromEnvironment('dart.vm.profile');
 
-/// One line of the [EventLog].
-@immutable
+/// One line of the [EventLog]. Immutable.
 class LogEntry {
   const LogEntry(this.at, this.tag, this.message);
 
@@ -50,7 +54,7 @@ class EventLog {
     this.maxMessageLength = 4000,
     bool? echo,
     DateTime Function()? clock,
-  }) : echo = echo ?? kDebugMode,
+  }) : echo = echo ?? _debugBuild,
        _clock = clock ?? DateTime.now;
 
   /// The log everything records to. Tests replace it.
@@ -64,7 +68,7 @@ class EventLog {
   /// Longer messages are cut (a huge error text must not fill the file).
   final int maxMessageLength;
 
-  /// Also print each entry (debug builds), as `debugPrint` did.
+  /// Also print each entry (debug builds).
   final bool echo;
   final DateTime Function() _clock;
 
@@ -109,7 +113,9 @@ class EventLog {
         _recent.removeRange(0, _recent.length - capacity);
       }
       final line = entry.format();
-      if (echo) debugPrint(line);
+      // The logger itself: the one place that prints (debug builds).
+      // ignore: avoid_print
+      if (echo) print(line);
       _pending.add(line);
       if (_pending.length > maxPending) {
         final over = _pending.length - maxPending;

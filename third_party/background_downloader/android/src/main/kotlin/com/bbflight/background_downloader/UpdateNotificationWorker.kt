@@ -23,7 +23,16 @@ class UpdateNotificationWorker(applicationContext: Context, workerParams: Worker
 
     companion object {
         const val keyTaskStatusOrdinal = "taskStatusOrdinal"
+
+        // Cinemakom (patch H): the app's own "Downloaded" or "Damaged" after
+        // its check of the finished file, apart from the engine's notification
+        const val keyVerdict = "verdict"
+
+        fun verdictNotificationIdFor(taskId: String): Int = "verdict:$taskId".hashCode()
     }
+
+    /** Cinemakom (patch H): set when this worker posts or removes a verdict */
+    var verdictNotificationId: Int? = null
 
     override suspend fun doWork(): Result {
         task = bdJson.decodeFromString(inputData.getString(keyTask)!!)
@@ -32,10 +41,17 @@ class UpdateNotificationWorker(applicationContext: Context, workerParams: Worker
             if (notificationConfigJsonString != null) bdJson.decodeFromString(notificationConfigJsonString!!) else null
         val taskStatusOrdinal = inputData.getInt(keyTaskStatusOrdinal, -1)
         notificationId = task.taskId.hashCode()
+        if (inputData.getBoolean(keyVerdict, false)) {
+            notificationId = verdictNotificationIdFor(task.taskId)
+            verdictNotificationId = notificationId
+        }
         if (taskStatusOrdinal == -1) {
             // delete notification
             with(NotificationManagerCompat.from(applicationContext)) {
                 cancel(notificationId)
+            }
+            if (verdictNotificationId != null) {
+                NotificationTapStore.remove(applicationContext, notificationId)
             }
         } else {
             // update notification for this taskStatus

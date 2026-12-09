@@ -6,6 +6,7 @@ import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/network/api_client.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_exception.dart';
+import 'package:cinemakom/core/network/cdn.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -376,6 +377,218 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(closed(), isTrue);
       expect(sent(), lessThanOrEqualTo(4 << 20));
+    });
+  });
+  group('probeStream', () {
+    const path = '/vascin14/m.mp4?Expires=1&Signature=s';
+    const front = 'https://cdn.shabakaty.com$path';
+
+    ResponseBody answer(int status, [Map<String, List<String>>? headers]) =>
+        ResponseBody.fromString('', status, headers: headers ?? {});
+
+    ResponseBody served() => answer(206, {
+      'content-range': ['bytes 0-0/155710174'],
+      'ETag': ['"4be3e5c6b8a3f0d1c2e9a7b6d5c4f3e2"'],
+      'x-amz-meta-md5chksum': ['S+PlxrijPNHC6ae21cTz4g=='],
+    });
+
+    /// A CDN whose front sends the file to [node], with each node's answer
+    /// from [nodes] (503 when missing), and the front's own answer [front].
+    (ApiClient, _FakeAdapter) cdn({
+      String? node = 'cndw2.shabakaty.com',
+      int front = 302,
+      Map<String, ResponseBody Function()> nodes = const {},
+    }) => _client((o, _) {
+      final host = o.uri.host;
+      if (host == 'cdn.shabakaty.com') {
+        return front == 302
+            ? answer(302, {
+                'location': ['https://$node$path'],
+              })
+            : answer(front);
+      }
+      return (nodes[host] ?? () => answer(503))();
+    });
+
+    List<String> hosts(_FakeAdapter a) => [
+      for (final (o, _) in a.requests) o.uri.host,
+    ];
+
+    test('the front\'s node serves it: its URL, size, ETag and MD5', () async {
+      final (client, adapter) = cdn(
+        node: 'cndw5.shabakaty.com',
+        nodes: {'cndw5.shabakaty.com': served},
+      );
+      final probe = await client.probeStream(front) as ProbeServed;
+      expect(probe.url, 'https://cndw5.shabakaty.com$path');
+      expect(probe.size, 155710174);
+      expect(probe.etag, '"4be3e5c6b8a3f0d1c2e9a7b6d5c4f3e2"');
+      expect(probe.md5, 'S+PlxrijPNHC6ae21cTz4g==');
+      expect(probe.tried, isEmpty);
+      expect(hosts(adapter), ['cdn.shabakaty.com', 'cndw5.shabakaty.com']);
+      for (final (o, _) in adapter.requests) {
+        expect(o.headers['Range'], 'bytes=0-0');
+        expect(o.followRedirects, isFalse);
+        expect(o.headers.containsKey('If-Match'), isFalse);
+      }
+    });
+
+    test('its node answers 503: the next in order, skipping it', () async {
+      final (client, adapter) = cdn(
+        nodes: {
+          'cndw1.shabakaty.com': () => answer(503),
+          'cndw3.shabakaty.com': served,
+        },
+      );
+      final probe = await client.probeStream(front) as ProbeServed;
+      expect(probe.url, 'https://cndw3.shabakaty.com$path');
+      expect(probe.tried, [
+        'https://cndw2.shabakaty.com',
+        'https://cndw1.shabakaty.com',
+      ]);
+      expect(hosts(adapter), [
+        'cdn.shabakaty.com',
+        'cndw2.shabakaty.com',
+        'cndw1.shabakaty.com',
+        'cndw3.shabakaty.com',
+      ]);
+    });
+
+    test('the front answers 503: the nodes in order', () async {
+      final (client, adapter) = cdn(
+        front: 503,
+        nodes: {'cndw1.shabakaty.com': served},
+      );
+      final probe = await client.probeStream(front) as ProbeServed;
+      expect(probe.url, 'https://cndw1.shabakaty.com$path');
+      expect(hosts(adapter), ['cdn.shabakaty.com', 'cndw1.shabakaty.com']);
+      // The log says so: the front's refusal counts as a place tried.
+      expect(probe.tried, ['https://cdn.shabakaty.com']);
+      expect(
+        EventLog.instance.recent.last.message,
+        endsWith('503 at cdn.shabakaty.com, served by cndw1.shabakaty.com'),
+      );
+    });
+
+    test('503 from every node: gone, after each node once', () async {
+      final (client, adapter) = cdn();
+      expect(await client.probeStream(front), isA<ProbeGone>());
+      final asked = hosts(adapter).skip(1).toList();
+      expect(asked.toSet(), cdnNodes.toSet());
+      expect(asked, hasLength(cdnNodes.length));
+      expect(asked.first, 'cndw2.shabakaty.com', reason: 'its node first');
+    });
+
+    test('If-Match goes to every request; a 412 is a changed file', () async {
+      final (client, adapter) = cdn(
+        nodes: {'cndw2.shabakaty.com': () => answer(412)},
+      );
+      expect(
+        await client.probeStream(front, ifMatch: '"abc"'),
+        isA<ProbeChanged>(),
+      );
+      for (final (o, _) in adapter.requests) {
+        expect(o.headers['If-Match'], '"abc"');
+      }
+    });
+
+    test('a 403 is refused, without trying other nodes', () async {
+      final (client, adapter) = cdn(
+        nodes: {'cndw2.shabakaty.com': () => answer(403)},
+      );
+      expect(
+        await client.probeStream(front),
+        isA<ProbeRefused>().having((p) => p.status, 'status', 403),
+      );
+      expect(hosts(adapter), hasLength(2));
+    });
+
+    test('a node URL starts at that node', () async {
+      final (client, adapter) = cdn(nodes: {'cndw3.shabakaty.com': served});
+      final probe = await client.probeStream(
+        'https://cndw6.shabakaty.com$path',
+      ) as ProbeServed;
+      expect(probe.url, 'https://cndw3.shabakaty.com$path');
+      expect(hosts(adapter).take(3), [
+        'cndw6.shabakaty.com',
+        'cndw1.shabakaty.com',
+        'cndw3.shabakaty.com',
+      ]);
+    });
+
+    test('no answer: failed, never thrown', () async {
+      final (client, _) = _client(
+        (o, _) => throw DioException.connectionError(
+          requestOptions: o,
+          reason: 'offline',
+        ),
+      );
+      expect(await client.probeStream(front), isA<ProbeFailed>());
+    });
+
+    test('a full answer (200) gives the size from Content-Length', () async {
+      final (client, _) = cdn(
+        nodes: {
+          'cndw2.shabakaty.com': () => answer(200, {
+            'content-length': ['42'],
+          }),
+        },
+      );
+      expect((await client.probeStream(front) as ProbeServed).size, 42);
+    });
+
+    test('nothing of the query reaches the log', () async {
+      final (client, _) = cdn(nodes: {'cndw1.shabakaty.com': served});
+      await client.probeStream(front);
+      final log = EventLog.instance.recent.map((e) => e.message).join('\n');
+      expect(log, contains('503 at cndw2.shabakaty.com'));
+      expect(log, contains('served by cndw1.shabakaty.com'));
+      expect(log, isNot(contains('Signature')));
+    });
+  });
+
+  group('cdn URLs', () {
+    test('a fresh URL keeps the node a download was served from', () {
+      const fresh = 'https://cdn.shabakaty.com/b/m.mp4?Expires=2&Signature=n';
+      expect(
+        onSameNode(fresh, 'https://cndw3.shabakaty.com/b/m.mp4?Expires=1'),
+        'https://cndw3.shabakaty.com/b/m.mp4?Expires=2&Signature=n',
+      );
+      expect(
+        onSameNode(fresh, 'https://cdn.shabakaty.com/b/m.mp4?Expires=1'),
+        fresh,
+        reason: 'still the front: its redirect decides',
+      );
+      expect(
+        onSameNode(fresh, 'https://elsewhere.example/m.mp4'),
+        fresh,
+        reason: 'not a node',
+      );
+    });
+
+    test('the same path and query on another node', () {
+      expect(
+        onNode(
+          'https://cdn.shabakaty.com/a/b.mp4?x=1&y=2',
+          'cndw3.shabakaty.com',
+        ),
+        'https://cndw3.shabakaty.com/a/b.mp4?x=1&y=2',
+      );
+      expect(
+        onNode(
+          'https://cndw2.shabakaty.com/a.mp4?x=1',
+          'http://127.0.0.1:8772',
+        ),
+        'http://127.0.0.1:8772/a.mp4?x=1',
+      );
+      expect(
+        originOf('http://127.0.0.1:8772/a.mp4?x=1'),
+        'http://127.0.0.1:8772',
+      );
+      expect(
+        originOf('https://cndw1.shabakaty.com/a.mp4'),
+        'https://cndw1.shabakaty.com',
+      );
     });
   });
 }

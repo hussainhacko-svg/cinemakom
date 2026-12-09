@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -9,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 // the engine's callback isolate and needs the streams endpoint and parser.
 import '../../data/repositories/download_url_refresh.dart';
 import '../diagnostics/event_log.dart';
+import '../network/api_client.dart';
+import '../network/cdn.dart';
 import '../platform/platform_info.dart';
 import 'downloader.dart';
 import 'kept_resume_store.dart';
@@ -23,9 +26,38 @@ class BackgroundFileDownloader implements Downloader {
   /// [retries]: how often a dropped connection is retried before the task
   /// fails (docs/DOWNLOADS.md §5.1, §5.5: the library's maximum, 10,
   /// exponential 2 s to 512 s). Tests lower it.
-  BackgroundFileDownloader({this.retries = 10});
+  ///
+  /// [chunks]: ranges per download (docs/DOWNLOADS.md §13.10). 1, the
+  /// default, is one task a download, two downloads at a time. More is one
+  /// download at a time (rule 11) as a `ParallelDownloadTask` of that many
+  /// ranges, through our patches to the library; off until F4 proves its
+  /// recovery, and on Android until the phone has run it (§13.8).
+  BackgroundFileDownloader({this.retries = 10, int chunks = 1})
+    : assert(chunks >= 1),
+      _chunks = chunks;
 
   final int retries;
+
+  /// Ranges per download started from now on (see the constructor).
+  int get chunks => _chunks;
+  int _chunks;
+  int _maxRunning = 2;
+
+  /// Changes [chunks] for downloads started from now on, and the holding
+  /// queue's limit with it (rule 11). One engine per process, so the tests
+  /// that compare ranges with one connection switch it here.
+  Future<void> setChunks(int n) async {
+    assert(n >= 1);
+    _chunks = n;
+    if (_started) {
+      await _fd.configure(globalConfig: [(Config.holdingQueue, _queueLimit)]);
+    }
+  }
+
+  /// Rule 11: in ranges, one download at a time (its chunks don't count:
+  /// our patch to the holding queue).
+  (int, int?, int?) get _queueLimit =>
+      (_chunks > 1 ? 1 : _maxRunning, null, null);
 
   // background_downloader is one engine per process, and it takes its
   // storage only on its first construction: every instance shares both.
@@ -37,6 +69,15 @@ class BackgroundFileDownloader implements Downloader {
       'cinemakom_kept_resume.json',
     ),
   );
+
+  /// Keeps still being written after a final failure, by task: Retry and
+  /// [canResume] wait for them, or a Retry tapped at once would start over
+  /// (a download in ranges reads each chunk's resume data first).
+  final _keeping = <String, Future<void>>{};
+
+  /// Tasks [stop] is cancelling: their `canceled` leaves the kept resume
+  /// data alone.
+  final _stopping = <String>{};
   final _events = StreamController<DownloaderEvent>.broadcast();
   final _taps = StreamController<String>.broadcast();
   bool _started = false;
@@ -56,10 +97,11 @@ class BackgroundFileDownloader implements Downloader {
     if (_started) return;
     _started = true;
     _partialDir = partialDir;
+    _maxRunning = maxRunning;
     await _storage.loadMirror();
     await _fd.configure(
       globalConfig: [
-        (Config.holdingQueue, (maxRunning, null, null)),
+        (Config.holdingQueue, _queueLimit),
         (Config.checkAvailableSpace, spaceReserveMb),
       ],
       // Multi-GB files: keep partial files on the same external volume as
@@ -106,7 +148,12 @@ class BackgroundFileDownloader implements Downloader {
     final isSpace =
         exception is TaskFileSystemException &&
         _spaceErrors.any(description.contains);
-    final isTimedOut = description.contains('timed out');
+    // The OS or the engine stopped the task ("Task timed out", Android's
+    // work limit). A connection that went silent is a network error, on
+    // desktop ("Connection timed out", the 60 s read timeout) as on Android
+    // (`SocketTimeoutException`), so both continue the same way
+    // (docs/DOWNLOADS.md §13.6 point 1).
+    final isTimedOut = description.contains('task timed out');
     final isNetwork =
         exception is TaskConnectionException ||
         networkErrors.any(description.contains);
@@ -119,7 +166,11 @@ class BackgroundFileDownloader implements Downloader {
       connectionError: isNetwork && !isTimedOut,
       resumeError: exception is TaskResumeException,
       timedOut: isTimedOut,
-      detail: exception?.toString(),
+      // Its text can hold the signed URL (Dart's ClientException names
+      // it): never its query in the log or the row (AGENTS.md, Logging)
+      detail: exception == null
+          ? null
+          : ApiClient.scrubForLog(exception.toString()),
     );
   }
 
@@ -189,7 +240,16 @@ class BackgroundFileDownloader implements Downloader {
         if (status.isFinalState) {
           final cleared = _storage.takeCleared(id);
           if (status == TaskStatus.failed && cleared != null) {
-            unawaited(_keep(cleared));
+            // Never throws: Retry waits for it
+            final keep = _keep(cleared).onError((Object _, StackTrace _) {});
+            _keeping[id] = keep;
+            unawaited(
+              keep.whenComplete(() {
+                if (_keeping[id] == keep) _keeping.remove(id);
+              }),
+            );
+          } else if (status == TaskStatus.canceled && _stopping.remove(id)) {
+            // stop() kept it before cancelling
           } else if (status != TaskStatus.failed) {
             unawaited(_kept.remove(id));
           }
@@ -223,7 +283,8 @@ class BackgroundFileDownloader implements Downloader {
         '{displayName}',
         '${n.running} · {progress} · {networkSpeed} · {timeRemaining}',
       ),
-      complete: TaskNotification('{displayName}', n.complete),
+      // No complete notification: the engine's would come before the
+      // check, so the app posts its own after it (showVerdict, decision 17)
       error: TaskNotification('{displayName}', n.failed),
       paused: TaskNotification('{displayName}', '${n.paused} · {progress}'),
       progressBar: true,
@@ -256,57 +317,122 @@ class BackgroundFileDownloader implements Downloader {
     }
   }
 
-  DownloadTask _task(DownloadJob job) => DownloadTask(
-    taskId: job.taskId,
-    url: job.url,
-    headers: job.headers,
-    baseDirectory: _base(job.spot.baseDirectory),
-    directory: job.spot.directory,
-    filename: job.spot.fileName,
-    displayName: job.displayName,
-    updates: Updates.statusAndProgress,
-    retries: retries,
-    metaData: job.quality ?? '',
-    options: refreshOptions(job.url, job.quality),
-    // Pausable (also across Android's 9-minute work limit) and, with a
-    // notification, a user-initiated transfer on Android 14+.
-    transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
-  );
+  DownloadTask _task(DownloadJob job) => chunks > 1
+      ? ParallelDownloadTask(
+          taskId: job.taskId,
+          url: job.url,
+          chunks: chunks,
+          headers: job.headers,
+          baseDirectory: _base(job.spot.baseDirectory),
+          directory: job.spot.directory,
+          filename: job.spot.fileName,
+          displayName: job.displayName,
+          updates: Updates.statusAndProgress,
+          retries: retries,
+          metaData: job.quality ?? '',
+          options: refreshOptions(job.url, job.quality),
+          transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
+        )
+      : DownloadTask(
+          taskId: job.taskId,
+          url: job.url,
+          headers: job.headers,
+          baseDirectory: _base(job.spot.baseDirectory),
+          directory: job.spot.directory,
+          filename: job.spot.fileName,
+          displayName: job.displayName,
+          updates: Updates.statusAndProgress,
+          retries: retries,
+          metaData: job.quality ?? '',
+          options: refreshOptions(job.url, job.quality),
+          // Pausable (also across Android's 9-minute work limit) and, with a
+          // notification, a user-initiated transfer on Android 14+.
+          transferHints: {TransferHint.userInitiated, TransferHint.largeFile},
+        );
 
-  /// The engine's `Auth` hook as a URL refresh: it compares the "token"
-  /// expiry, [downloadUrlRefreshMargin] before the URL's `Expires`, before
-  /// every run (its own retries, rescheduled tasks, resumes) and only then
-  /// calls [refreshSignedUrl]. No access parameters: the URL is left as is.
+  /// The engine's `Auth` hook as a URL refresh before **every** run of a
+  /// signed URL (its own retries, rescheduled tasks, resumes): the "token"
+  /// always counts as expired, so the engine calls [refreshSignedUrl] each
+  /// time. A URL's `Expires` can't be trusted (docs/DOWNLOADS.md §13.2 rule
+  /// 16, API.md §3 *Signed URLs over an expiry*). No access parameters: the
+  /// URL is left as is.
   @visibleForTesting
   static TaskOptions? refreshOptions(String url, String? quality) {
-    final expires = signedUrlExpiry(url);
-    if (expires == null || quality == null || quality.isEmpty) return null;
+    if (signedUrlExpiry(url) == null || quality == null || quality.isEmpty) {
+      return null;
+    }
     return TaskOptions(
       auth: Auth(
-        accessTokenExpiryTime: expires.subtract(downloadUrlRefreshMargin),
+        accessTokenExpiryTime: alwaysExpired,
         onAuth: refreshSignedUrl,
       ),
     );
   }
 
+  /// What [refreshOptions] gives as the URL's "token" expiry: long past.
+  @visibleForTesting
+  static final alwaysExpired = DateTime.fromMillisecondsSinceEpoch(
+    0,
+    isUtc: true,
+  );
+
   /// Keeps the resume data a final failure cleared (see [KeptResumeStore]).
   /// Only a partial file on disk can be continued: iOS's resume data is
   /// URLSession's own and isn't a path.
-  Future<void> _keep(ResumeData d) => _kept.keep(
-    d.task.taskId,
-    d.toJson(),
-    tempPath: d.data,
-    startByte: d.requiredStartByte,
-  );
+  Future<void> _keep(ResumeData d) => d.task is ParallelDownloadTask
+      ? _keepRanges(d)
+      : _kept.keep(
+          d.task.taskId,
+          d.toJson(),
+          tempPath: d.data,
+          startByte: d.requiredStartByte,
+        );
+
+  /// A download in ranges (docs/DOWNLOADS.md §13.12): its data is the chunk
+  /// list; each unfinished chunk's own resume data is kept with it, from
+  /// the engine's storage or what it just cleared.
+  Future<void> _keepRanges(ResumeData d) async {
+    final List<Chunk> chunks;
+    try {
+      chunks = List<Chunk>.from(
+        jsonDecode(d.data, reviver: Chunk.listReviver) as List,
+      );
+    } on Object {
+      return;
+    }
+    final parts = <KeptPart>[];
+    for (final chunk in chunks) {
+      if (chunk.status == TaskStatus.complete) continue;
+      final id = chunk.task.taskId;
+      final r =
+          await _storage.retrieveResumeData(id) ?? _storage.takeCleared(id);
+      if (r == null) continue;
+      parts.add((
+        taskId: id,
+        resume: r.toJson(),
+        tempPath: r.data,
+        startByte: r.requiredStartByte,
+      ));
+    }
+    await _kept.keepRanges(d.task.taskId, d.toJson(), parts: parts);
+  }
 
   /// Gives a failed task back its kept resume data, when the engine has
   /// none and the partial file is still whole. True when it can resume.
   Future<bool> _restoreKept(String taskId) async {
+    await _keeping[taskId];
     if (await _storage.retrieveResumeData(taskId) != null) return true;
     final json = await _kept.usable(taskId);
     if (json == null) return false;
     try {
       await _storage.storeResumeData(ResumeData.fromJson(json));
+      // A download in ranges: each chunk the engine has no resume data for
+      // gets its kept one; the others start their ranges over.
+      for (final part in (await _kept.usableParts(taskId)).entries) {
+        if (await _storage.retrieveResumeData(part.key) == null) {
+          await _storage.storeResumeData(ResumeData.fromJson(part.value));
+        }
+      }
       return true;
     } on Object {
       await _kept.remove(taskId);
@@ -320,8 +446,10 @@ class BackgroundFileDownloader implements Downloader {
   @override
   Future<bool> enqueue(DownloadJob job) async {
     // A task with this ID may linger from an earlier attempt.
+    _stopping.remove(job.taskId);
     await _fd.database.deleteRecordWithId(job.taskId);
     final task = _task(job);
+    unawaited(_verdict(task, null));
     _configureNotice(task, job.notice);
     return _fd.enqueue(task);
   }
@@ -334,7 +462,7 @@ class BackgroundFileDownloader implements Downloader {
       task,
       running: TaskNotification(n.runningTitle, n.runningBody),
       paused: TaskNotification(n.pausedTitle, n.pausedBody),
-      complete: TaskNotification(n.completeTitle, n.completeBody),
+      // complete: none, the app says it after its check (showVerdict)
       error: TaskNotification(n.errorTitle, n.errorBody),
       progressBar: true,
     );
@@ -363,6 +491,7 @@ class BackgroundFileDownloader implements Downloader {
     final restored = await _restoreKept(taskId);
     final task = await _known(taskId);
     if (task == null || !restored) return false;
+    unawaited(_verdict(task, null));
     _configureNotice(task, notice);
     // Resume sends the task it's given, so the partial file continues from
     // the fresh signed URL (docs/PLAN.md Phase 6), with every retry again
@@ -378,8 +507,79 @@ class BackgroundFileDownloader implements Downloader {
     return ok;
   }
 
+  /// Keeps the engine's resume data the way a final failure does, then
+  /// cancels the task: the engine can't pause one waiting to retry, and its
+  /// cancel clears that data. The partial file stays (a task between tries
+  /// has no isolate to delete it), protected by the kept data.
+  @override
+  Future<void> stop(String taskId) async {
+    await _keeping[taskId];
+    final saved = await _storage.retrieveResumeData(taskId);
+    if (saved != null) {
+      final keep = _keep(saved).onError((Object _, StackTrace _) {});
+      _keeping[taskId] = keep;
+      await keep;
+      if (_keeping[taskId] == keep) _keeping.remove(taskId);
+    }
+    logEvent(
+      'downloads',
+      '$taskId stop: ${saved == null
+          ? 'the engine had no resume data'
+          : await _kept.usable(taskId) != null
+          ? 'resume data kept'
+          : 'resume data not usable (start ${saved.requiredStartByte})'}',
+    );
+    _stopping.add(taskId);
+    await _fd.cancelTaskWithId(taskId);
+    await _fd.database.deleteRecordWithId(taskId);
+  }
+
+  @override
+  Future<void> showVerdict(
+    String taskId, {
+    required String title,
+    required String body,
+    required bool ok,
+  }) async {
+    if (!isAndroid) return;
+    final task = await _known(taskId);
+    if (task == null) {
+      logEvent('downloads', '$taskId verdict: no task to notify for');
+      return;
+    }
+    await _verdict(task, TaskNotification(title, body), ok: ok);
+  }
+
+  @override
+  Future<void> clearVerdict(String taskId) async {
+    if (!isAndroid) return;
+    final task = await _known(taskId);
+    if (task != null) await _verdict(task, null);
+  }
+
+  /// [FileDownloader.verdictNotification] (our patch H), which never
+  /// throws here: a notification is never worth a failed download.
+  Future<void> _verdict(
+    Task task,
+    TaskNotification? notification, {
+    bool ok = true,
+  }) async {
+    if (!isAndroid) return;
+    try {
+      await _fd.verdictNotification(task, notification, ok: ok);
+    } on Object catch (e) {
+      logEvent(
+        'downloads',
+        '${task.taskId} verdict notification failed: ${e.runtimeType}',
+      );
+    }
+  }
+
   @override
   Future<void> cancel(String taskId) async {
+    _stopping.remove(taskId);
+    final known = await _known(taskId);
+    if (known != null) unawaited(_verdict(known, null));
     await _kept.remove(taskId);
     await _fd.cancelTaskWithId(taskId);
     await _fd.database.deleteRecordWithId(taskId);
@@ -388,16 +588,41 @@ class BackgroundFileDownloader implements Downloader {
   /// Read from the storage rather than `taskCanResume`, which waits for a
   /// task in the holding queue to start (it could hang forever).
   @override
-  Future<bool> canResume(String taskId) async =>
-      await _storage.retrieveResumeData(taskId) != null ||
-      await _kept.usable(taskId) != null;
+  Future<bool> canResume(String taskId) async {
+    await _keeping[taskId];
+    return await _storage.retrieveResumeData(taskId) != null ||
+        await _kept.usable(taskId) != null;
+  }
 
   @override
-  Future<Map<String, String>> protectedTempFiles(Set<String> taskIds) async => {
-    ...await _kept.tempPaths(taskIds),
-    for (final d in await _storage.retrieveAllResumeData())
-      if (taskIds.contains(d.task.taskId)) d.task.taskId: d.data,
-  };
+  Future<Map<String, List<String>>> protectedTempFiles(
+    Set<String> taskIds,
+  ) async {
+    final files = <String, List<String>>{};
+    void add(String id, String path) {
+      final paths = files[id] ??= [];
+      if (!paths.contains(path)) paths.add(path);
+    }
+
+    for (final e in (await _kept.tempPaths(taskIds)).entries) {
+      for (final path in e.value) {
+        add(e.key, path);
+      }
+    }
+    for (final d in await _storage.retrieveAllResumeData()) {
+      // A download in ranges' own data is its chunk list, not a file; its
+      // chunks' files count as its own.
+      if (d.task is ParallelDownloadTask) continue;
+      final (id, _) = d.task.group == chunkGroup
+          ? refreshKey(d.task)
+          : (d.task.taskId, null);
+      if (id != null && taskIds.contains(id)) add(id, d.data);
+    }
+    return files;
+  }
+
+  @override
+  int get tempFilesPerDownload => _chunks;
 
   @override
   Future<void> sync() => _fd.resumeFromBackground();
@@ -489,26 +714,64 @@ class BackgroundFileDownloader implements Downloader {
   }
 }
 
-/// Before a run of a download whose signed URL is about to expire, asks the
-/// API for a fresh one in the same quality (docs/DOWNLOADS.md §5.5). Called
-/// by background_downloader's `Auth` hook from native code, in a background
-/// isolate on Android: top level, an entry point, no app state. Any problem
-/// keeps the old URL; the app's own 403 handling is the fallback.
+/// Before each run of a download, asks the API for a fresh URL in the same
+/// quality (docs/DOWNLOADS.md §5.5, §13.2 rule 16), on the node the task
+/// was downloading from ([onSameNode]). Called by background_downloader's
+/// `Auth` hook from native code, in a background isolate on Android: top
+/// level, an entry point, no app state. Any problem keeps the old URL; the
+/// app's own 403 handling is the fallback.
+///
+/// A range of a download in ranges (a `chunk` task, §13.10 patch 4) is
+/// asked for by its parent's ID and quality, from its own metadata, and
+/// keeps its own `Range` and node.
+///
+/// It runs in the engine's isolate, so it can't write the activity log; in
+/// debug builds the engine reports each run's refresh ("onAuth", our patch
+/// in `isolate.dart`) through its own logger.
 @pragma('vm:entry-point')
 Future<Task?> refreshSignedUrl(Task task) async {
   if (task is! DownloadTask || task.metaData.isEmpty) return null;
   try {
+    final (videoId, quality) = refreshKey(task);
+    if (videoId == null || quality == null || quality.isEmpty) return null;
     final url = await freshDownloadUrl(
-      task.taskId,
-      task.metaData,
+      videoId,
+      quality,
     ).timeout(const Duration(seconds: 20));
     if (url == null) return null;
+    final next = onSameNode(url, task.url);
     return task.copyWith(
-      url: url,
-      options: BackgroundFileDownloader.refreshOptions(url, task.metaData),
+      url: next,
+      options: BackgroundFileDownloader.refreshOptions(next, quality),
     );
   } on Object {
     return null;
+  }
+}
+
+/// background_downloader's group for the ranges of a `ParallelDownloadTask`
+/// (`BaseDownloader.chunkGroup`, not exported; a test pins it).
+const chunkGroup = 'chunk';
+
+/// The download a task's URL belongs to: its ID and quality, or a chunk's
+/// parent's (background_downloader writes the parent into a chunk's
+/// metadata as JSON; our patch adds the parent's own metadata, the quality).
+@visibleForTesting
+(String?, String?) refreshKey(Task task) {
+  if (task.group != chunkGroup) {
+    return (task.taskId, task.metaData);
+  }
+  try {
+    final meta = jsonDecode(task.metaData);
+    if (meta is! Map) return (null, null);
+    final parent = meta['parentTaskId'];
+    final quality = meta['parentMetaData'];
+    return (
+      parent is String ? parent : null,
+      quality is String ? quality : null,
+    );
+  } on FormatException {
+    return (null, null);
   }
 }
 

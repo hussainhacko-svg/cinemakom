@@ -74,6 +74,7 @@ final _full = Download(
   updatedAt: _t0.add(const Duration(minutes: 5)),
   completedAt: _t0.add(const Duration(minutes: 9)),
   contentUri: 'content://media/external/video/media/42',
+  etag: '"8286923a5a62817589665c8a6937094b-23"',
 );
 
 void _expectSame(Download a, Download b) {
@@ -108,6 +109,7 @@ void _expectSame(Download a, Download b) {
   expect(same(a.updatedAt, b.updatedAt), isTrue, reason: 'updatedAt');
   expect(same(a.completedAt, b.completedAt), isTrue, reason: 'completedAt');
   expect(a.contentUri, b.contentUri);
+  expect(a.etag, b.etag);
 }
 
 void _contract(String name, DownloadStore Function() make) {

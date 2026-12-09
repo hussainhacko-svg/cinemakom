@@ -38,7 +38,9 @@ void main() {
 
       final b = store();
       expect(await b.usable('m1'), {'data': file.path});
-      expect(await b.tempPaths({'m1'}), {'m1': file.path});
+      expect(await b.tempPaths({'m1'}), {
+        'm1': [file.path],
+      });
     });
 
     test(
@@ -63,6 +65,62 @@ void main() {
       await s.keep('old', {}, tempPath: file.path, startByte: 5);
       expect(await s.tempPaths({'other'}), isEmpty);
       expect(await s.usable('old'), isNull);
+    });
+
+    // docs/DOWNLOADS.md §13.12: a download in ranges.
+    test('a download in ranges keeps its chunk list and each chunk whose '
+        'file holds its bytes, across a restart of the app', () async {
+      final c1 = partial('c1', 100);
+      final c2 = partial('c2', 10);
+      final a = store();
+      await a.keepRanges(
+        'm5',
+        {'data': '[chunks]'},
+        parts: [
+          (
+            taskId: 'k1',
+            resume: {'data': c1.path},
+            tempPath: c1.path,
+            startByte: 100,
+          ),
+          // Shorter than its resume data says: that chunk starts over.
+          (
+            taskId: 'k2',
+            resume: {'data': c2.path},
+            tempPath: c2.path,
+            startByte: 50,
+          ),
+          // Nothing downloaded yet: nothing to keep.
+          (taskId: 'k3', resume: {}, tempPath: c1.path, startByte: 0),
+        ],
+      );
+      await a.flush();
+
+      final b = store();
+      expect(await b.usable('m5'), {'data': '[chunks]'});
+      expect(await b.usableParts('m5'), {
+        'k1': {'data': c1.path},
+      });
+      expect(await b.tempPaths({'m5'}), {
+        'm5': [c1.path],
+      });
+    });
+
+    test('a download in ranges stays usable with no part left (every chunk '
+        'starts its range over), and a gone part drops out', () async {
+      final c1 = partial('c4', 100);
+      final s = store();
+      await s.keepRanges(
+        'm6',
+        {'data': '[chunks]'},
+        parts: [(taskId: 'k1', resume: {}, tempPath: c1.path, startByte: 100)],
+      );
+      c1.deleteSync();
+      expect(await s.usable('m6'), {'data': '[chunks]'});
+      expect(await s.usableParts('m6'), isEmpty);
+      expect(await s.tempPaths({'m6'}), isEmpty);
+      await s.remove('m6');
+      expect(await s.usable('m6'), isNull);
     });
 
     test('a corrupt store file is an empty store', () async {

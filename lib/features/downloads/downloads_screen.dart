@@ -225,6 +225,7 @@ class _ActiveRow extends ConsumerWidget {
         problemText(l10n, d.problem),
         ?sizes,
       ]),
+      DownloadStatus.checking => l10n.downloadChecking,
       DownloadStatus.complete => '',
     };
     final pace = d.status == DownloadStatus.running
@@ -243,23 +244,31 @@ class _ActiveRow extends ConsumerWidget {
       onMenu: () => showDownloadMenu(context, ref, d),
       menu: () => downloadContextMenu(context, ref, d),
       trailing: [
-        IconButton(
-          tooltip: running
-              ? l10n.downloadPause
-              : d.status == DownloadStatus.failed
-              ? l10n.retry
-              : l10n.downloadResume,
-          onPressed: () =>
-              running ? repo.pause(d.videoId) : resumeDownload(context, ref, d),
-          icon: Icon(
-            running
-                ? Icons.pause_rounded
+        // Downloaded and being checked: nothing to pause or resume.
+        if (d.status != DownloadStatus.checking)
+          IconButton(
+            tooltip: running
+                ? l10n.downloadPause
+                : d.problem == DownloadProblem.damaged
+                ? l10n.downloadAgain
                 : d.status == DownloadStatus.failed
-                ? Icons.refresh_rounded
-                : Icons.play_arrow_rounded,
-            size: 22,
+                ? l10n.retry
+                : l10n.downloadResume,
+            onPressed: () => running
+                ? repo.pause(d.videoId)
+                : resumeDownload(context, ref, d),
+            icon: Icon(
+              running
+                  ? Icons.pause_rounded
+                  // Download again fetches it from 0: not a retry (§2, 18)
+                  : d.problem == DownloadProblem.damaged
+                  ? Icons.download_rounded
+                  : d.status == DownloadStatus.failed
+                  ? Icons.refresh_rounded
+                  : Icons.play_arrow_rounded,
+              size: 22,
+            ),
           ),
-        ),
         IconButton(
           tooltip: l10n.downloadCancel,
           onPressed: () => confirmCancel(context, ref, d),
@@ -287,7 +296,9 @@ class _ActiveRow extends ConsumerWidget {
           child: ProgressLine(
             value: fraction,
             track: context.palette.velvetStrong,
-            color: d.status == DownloadStatus.running
+            color:
+                d.status == DownloadStatus.running ||
+                    d.status == DownloadStatus.checking
                 ? context.palette.bulb
                 : context.palette.dust,
           ),
@@ -374,7 +385,10 @@ class _TitleRow extends ConsumerWidget {
           Padding(
             padding: EdgeInsetsDirectional.only(end: MarqueeSpace.s),
             // Mirrors in RTL (the icon matches the text direction).
-            child: Icon(Icons.chevron_right_rounded, color: context.palette.dust),
+            child: Icon(
+              Icons.chevron_right_rounded,
+              color: context.palette.dust,
+            ),
           )
         else if (missingMovie)
           IconButton(

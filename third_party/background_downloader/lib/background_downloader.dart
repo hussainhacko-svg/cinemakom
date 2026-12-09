@@ -3,6 +3,9 @@
 /// Use [FileDownloader] to download and upload files.
 library;
 
+// Cinemakom (docs/DOWNLOADS.md §13.10): the app's tests build real chunk
+// tasks, to check the URL refresh reads them.
+export 'src/chunk.dart' show Chunk;
 export 'src/database.dart';
 export 'src/exceptions.dart';
 export 'src/file_downloader.dart';

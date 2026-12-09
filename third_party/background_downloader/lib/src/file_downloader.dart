@@ -955,8 +955,18 @@ interface class FileDownloader {
     );
     final successfullyEnqueued = <Task>[];
     final failedToEnqueue = <Task>[];
+    // Cinemakom (§13.12, patch F): continue what can be continued
+    final toEnqueue = await _downloader.continueKilledTasks(
+      missingTasks,
+      databaseTasks,
+    );
+    successfullyEnqueued.addAll(
+      missingTasks.where(
+        (t) => !toEnqueue.contains(t) && t.group != BaseDownloader.chunkGroup,
+      ),
+    );
     var startTime = DateTime.now();
-    for (final task in missingTasks) {
+    for (final task in toEnqueue) {
       await database.deleteRecordWithId(task.taskId);
       if (await enqueue(task)) {
         successfullyEnqueued.add(task);
@@ -1205,6 +1215,22 @@ interface class FileDownloader {
     );
     return this;
   }
+
+  /// Cinemakom (patch H, docs/DOWNLOADS.md §2 decision 17): shows the app's
+  /// own [notification] for [task] once it has checked the finished file:
+  /// the complete kind when [ok], the error kind when not; null removes it.
+  /// It has its own notification ID, so the engine's removal of the task's
+  /// notification never takes it away; tapping it is the task's tap.
+  /// Android only.
+  Future<void> verdictNotification(
+    Task task,
+    TaskNotification? notification, {
+    bool ok = true,
+  }) => _downloader.verdictNotification(
+    withNamespacedGroup(task),
+    notification,
+    ok: ok,
+  );
 
   /// Configure notification for a group of tasks
   ///

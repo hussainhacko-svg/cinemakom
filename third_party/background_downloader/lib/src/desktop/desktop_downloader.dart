@@ -16,12 +16,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../base_downloader.dart';
 import '../chunk.dart';
+import '../database.dart';
 import '../exceptions.dart';
 import '../file_downloader.dart';
 import '../models.dart';
 import '../task.dart';
 import '../utils.dart';
 import 'isolate.dart';
+import 'killed_tasks.dart';
 
 const okResponses = [200, 201, 202, 203, 204, 205, 206];
 
@@ -99,8 +101,13 @@ final class DesktopDownloader._internal() extends BaseDownloader {
   }
 
   /// Advance the queue if it's not empty and there is room in the run queue
+  ///
+  /// Cinemakom (docs/DOWNLOADS.md §13.10 patch 2): a chunk of a
+  /// [ParallelDownloadTask] always starts, and only other tasks count
+  /// against [maxConcurrent]: otherwise a parallel download gets one chunk at
+  /// a time, and two parents fill every slot and wait forever (F0, §13.6).
   void _advanceQueue() {
-    while (_running.length < maxConcurrent && _queue.isNotEmpty) {
+    while (_queue.isNotEmpty) {
       final task = _getNextTask();
       if (task != null) {
         _running.add(task);
@@ -131,12 +138,23 @@ final class DesktopDownloader._internal() extends BaseDownloader {
     }
   }
 
+  /// Tasks running that count against [maxConcurrent]: not chunks.
+  int get _runningParents => _running.fold(
+    0,
+    (n, task) => task.group == BaseDownloader.chunkGroup ? n : n + 1,
+  );
+
   /// Returns a [Task] to run, or null if no suitable task is available
   Task? _getNextTask() {
     final tasksThatHaveToWait = <Task>[];
     while (_queue.isNotEmpty) {
       final task = _queue.removeFirst();
-      if (_numActiveWithHostname(task.hostName) < maxConcurrentByHost &&
+      if (task.group == BaseDownloader.chunkGroup) {
+        _queue.addAll(tasksThatHaveToWait); // put back in queue
+        return task;
+      }
+      if (_runningParents < maxConcurrent &&
+          _numActiveWithHostname(task.hostName) < maxConcurrentByHost &&
           _numActiveWithGroup(task.group) < maxConcurrentByGroup) {
         _queue.addAll(tasksThatHaveToWait); // put back in queue
         return task;
@@ -332,12 +350,26 @@ final class DesktopDownloader._internal() extends BaseDownloader {
 
           // from [ParallelDownloadTask]
           case ('resumeChild', final Chunk chunk):
-            final childTask = chunk.task;
+            // Cinemakom (§13.12): a resumed chunk takes the parent's URL, the
+            // one the app resumed with (it may be on another node, after a
+            // 503), keeping its own Range.
+            final childTask = chunk.task.copyWith(url: task.url);
             final resumed =
                 (await getResumeData(childTask.taskId) != null &&
                     await FileDownloader().resume(childTask)) ||
                 await FileDownloader().enqueue(childTask);
             if (!resumed) {
+              await FileDownloader().cancelTaskWithId(task.taskId);
+            }
+
+          // from [ParallelDownloadTask]: a chunk's retry (Cinemakom, §13.12),
+          // from its resume data when it has some
+          case ('retryChild', final DownloadTask childTask):
+            final retried =
+                (await getResumeData(childTask.taskId) != null &&
+                    await FileDownloader().resume(childTask)) ||
+                await FileDownloader().enqueue(childTask);
+            if (!retried) {
               await FileDownloader().cancelTaskWithId(task.taskId);
             }
 
@@ -501,6 +533,12 @@ final class DesktopDownloader._internal() extends BaseDownloader {
     final pauseCalls = tasksToPause.map((task) => pause(task));
     return Future.wait(pauseCalls);
   }
+
+  @override
+  Future<Set<Task>> continueKilledTasks(
+    Set<Task> killed,
+    List<TaskRecord> records,
+  ) => continueKilled(this, killed, records);
 
   @override
   Future<bool> resume(Task task) async {

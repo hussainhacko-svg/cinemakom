@@ -215,6 +215,10 @@ class _ActiveRow extends ConsumerWidget {
         problemText(l10n, d.problem),
         ?sizes,
       ]),
+      DownloadStatus.checking => context.joinMeta([
+        l10n.downloadChecking,
+        d.quality,
+      ]),
       DownloadStatus.complete => '',
     };
     final title = _title(context, d);
@@ -224,8 +228,13 @@ class _ActiveRow extends ConsumerWidget {
         () => tvResumeDownload(context, ref, d),
       ),
       DownloadStatus.failed => (
-        l10n.retry,
+        d.problem == DownloadProblem.damaged ? l10n.downloadAgain : l10n.retry,
         () => tvResumeDownload(context, ref, d),
+      ),
+      // Downloaded and being checked: nothing to pause.
+      DownloadStatus.checking => (
+        l10n.downloadDetails,
+        () => tvDownloadDetails(context, ref, d),
       ),
       _ => (l10n.downloadPause, () => repo.pause(d.videoId)),
     };
@@ -239,7 +248,9 @@ class _ActiveRow extends ConsumerWidget {
             posterUrl: d.posterUrl,
             lines: [meta],
             bar: fraction,
-            barColor: d.status == DownloadStatus.running
+            barColor:
+                d.status == DownloadStatus.running ||
+                    d.status == DownloadStatus.checking
                 ? context.palette.bulb
                 : context.palette.dust,
             onSelect: () => tvOpenTitle(context, d.item),

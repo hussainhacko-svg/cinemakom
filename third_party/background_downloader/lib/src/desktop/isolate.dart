@@ -296,6 +296,10 @@ Future<void> processStatusUpdateInIsolate(
   TaskStatus status,
   SendPort sendPort,
 ) async {
+  // Cinemakom: no retries for an answer a retry can't change.
+  if (status == TaskStatus.failed && retryCantChange(taskException)) {
+    task.retriesRemaining = 0;
+  }
   final retryNeeded = status == TaskStatus.failed && task.retriesRemaining > 0;
   // if task is in final state, process a final progressUpdate
   // A 'failed' progress update is only provided if
@@ -370,7 +374,11 @@ void processProgressUpdateInIsolate(
         bytesTotal = (progress * expectedFileSize).floor();
       }
       final timeSinceLastUpdate = now.difference(lastProgressUpdateTime);
-      if (timeSinceLastUpdate.inMicroseconds > 0) {
+      // Cinemakom (patch K', docs/DOWNLOADS.md §13.18): a new speed only
+      // over at least 400 ms. An update sooner (a finished chunk's, sent at
+      // once) keeps the speed, and its bytes count towards the next: over a
+      // few ms its jump made speeds of hundreds of MB/s.
+      if (timeSinceLastUpdate.inMilliseconds >= 400) {
         lastProgressUpdateTime = now;
         final bytesSinceLastUpdate =
             bytesTotal - bytesTotalAtLastProgressUpdate;
@@ -384,7 +392,7 @@ void processProgressUpdateInIsolate(
           _ when networkSpeed == -1.0 => currentNetworkSpeed,
           _ => (networkSpeed * 3 + currentNetworkSpeed) / 4.0,
         };
-      } else if (timeSinceLastUpdate.inMicroseconds < 0) {
+      } else if (timeSinceLastUpdate.isNegative) {
         lastProgressUpdateTime = now;
       }
       final timeRemaining = calculateTimeRemaining(
@@ -450,6 +458,12 @@ Future<Task> getModifiedTask(Task task) async {
     // refresh token if needed
     if (auth.isTokenExpired() && auth.onAuthCallback != null) {
       authTask = await auth.onAuthCallback?.call(task);
+      // Cinemakom (docs/DOWNLOADS.md §13.10 patch 4): which runs got a fresh
+      // URL (the host only: a URL's query is a signed token).
+      log.finest(
+        'onAuth ${task.taskId} (${task.group}): '
+        '${authTask == null ? 'kept the URL' : 'a URL at ${Uri.parse(authTask.url).host}'}',
+      );
     }
     authTask ??= task; // either original or newly authorized
     final newAuth = authTask.options?.auth;

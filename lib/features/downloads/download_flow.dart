@@ -107,6 +107,7 @@ DownloadNotices buildDownloadNotices(AppLocalizations l10n) => DownloadNotices(
   complete: l10n.noticeDownloaded,
   failed: l10n.noticeFailed,
   paused: l10n.noticePaused,
+  damaged: l10n.noticeDamaged,
   formatSize: (bytes) => formatBytes(l10n, bytes),
   downloadedFolder: l10n.noticeDownloadedFolder,
   downloadedSize: l10n.noticeDownloadedSize,
@@ -307,6 +308,7 @@ String problemText(AppLocalizations l10n, DownloadProblem? problem) =>
       DownloadProblem.storage => l10n.downloadProblemStorage,
       DownloadProblem.interrupted => l10n.downloadProblemInterrupted,
       DownloadProblem.server => l10n.downloadProblemServer,
+      DownloadProblem.damaged => l10n.downloadProblemDamaged,
       DownloadProblem.unknown || null => l10n.downloadProblemUnknown,
     };
 

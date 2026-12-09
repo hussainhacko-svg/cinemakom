@@ -1,6 +1,6 @@
 # Downloads: the reliability plan
 
-> **Status (2026-11-22):** D0 findings confirmed; D1–D6 merged (PR #4); its review list (`docs/DOWNLOADS_TODO.md`) fixed except the TV Details item (13, a design question). Awaiting on-device phone verification (D1 30-min check, D5 on the phone, D6 notification check, D7 release checklist). **Phase 2 (2026-12-08, §13): faster and verified downloads. F0 done (§13.6): A confirmed for the split (§13.3). F1 is next.** **Read it before touching `lib/core/downloads`, `downloads_repository.dart`, `download_store.dart` or the Downloads screens.**
+> **Status (2026-11-22):** D0 findings confirmed; D1–D6 merged (PR #4); its review list (`docs/DOWNLOADS_TODO.md`) fixed except the TV Details item (13, a design question). Awaiting on-device phone verification (D1 30-min check, D5 on the phone, D6 notification check, D7 release checklist). **Phase 2 (2026-12-08, §13): faster and verified downloads. F0 done (§13.6): A confirmed for the split (§13.3). F1, F2 and F3 done on Linux (§13.7, §13.9, §13.11), their device checks waiting (§13.8); the ranges stay off in the app until F4. F4 done on Linux (2026-12-09, §13.12): every recovery continues from the bytes saved in ranges, the app killed included; ranges are on by default on Linux since. F5 is next.** **Read it before touching `lib/core/downloads`, `downloads_repository.dart`, `download_store.dart` or the Downloads screens.**
 
 The goal: **a download the user starts always finishes**, whether the app is open, in the background or killed, and whatever happens to the network. When it can't finish, the app says why, shows how much is saved, and continues from there. The app never leaves stray files behind, and the finished video is the user's: they can see it in their file manager and do what they like with it.
 
@@ -31,6 +31,10 @@ The goal: **a download the user starts always finishes**, whether the app is ope
 | 12 | **Every finished file is verified** against its checksum (§13.2 rule 12) *(2026-12-08)*, whatever its size and however it was downloaded. | No file is ever called finished without proof. |
 | 13 | **Downloads can be hidden from the gallery on Android phones and tablets** *(2026-12-08)*: Settings → Downloads → Gallery and video apps, **shown by default**. Hiding puts a `.nomedia` file in `Movies/Cinemakom`; the files stay where they are (§5.6a). Not on Linux and Windows (no gallery scans the folder), and not offered on the TV. | A downloaded series fills the gallery and every photo or video picker. Shown by default so an update hides nothing people expect to find. |
 | 14 | **On Android 11 and later, hiding asks for the folder once** through Android's own folder screen *(2026-12-08)*, not for "All files access". | Android refuses the app's own `.nomedia` in `Movies/` (§5.6a). A grant for one folder is the smallest permission that works; "All files access" is a scary prompt, and Google Play restricts it. |
+| 15 | **Pausing never throws away saved bytes** *(2026-12-09)*: a Pause while the engine waits between two tries keeps the download's resume data, so Resume continues from it. | Pausing then lost everything on one connection and in ranges (§13.12); with a 16 GB film that's too much to lose to one tap. |
+| 16 | **One download at a time, in 4 ranges, on every platform** *(2026-12-09, the owner)*: Linux, Windows, Android phones and the TV. `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=1` brings one connection back (two downloads at a time) for a test. | The owner wants it fast everywhere. Linux has passed every download test in ranges (§13.12); on Android and Windows the range code hasn't run yet, so the §13.8 checks (items 8–13) now check the default, and a failure there is a bug to fix, not a reason to go back to 1. |
+| 17 | **"Downloaded" is said only for a verified file** *(2026-12-09)*: on Android the engine's own "complete" notification is held back, and the app posts "Downloaded" or "Damaged" after the check. | The engine said "Downloaded" before the check, and kept saying it when the file then failed (§13.8 item 7). |
+| 18 | **A damaged row's button shows a download arrow** *(2026-12-09)*, not Retry's ↻ (phone and desktop; the TV shows the words). | Download again fetches the file from 0, which isn't a retry. |
 
 ## 3. What is wrong today (root causes)
 
@@ -112,7 +116,7 @@ These are the contract. Each one gets a test (§9).
 
 ### 5.2 States and who may change them
 
-Statuses stay `queued`, `running`, `paused`, `failed` and `complete`. Two fields are added (§5.3): **`pausedByUser`** and **`startedOver`**.
+Statuses stay `queued`, `running`, `paused`, `failed` and `complete`, plus **`checking`** since F2 (§13.9): downloaded, its file being checked against the server's checksum. Two fields are added (§5.3): **`pausedByUser`** and **`startedOver`**.
 
 | Event | From | To |
 |---|---|---|
@@ -127,7 +131,11 @@ Statuses stay `queued`, `running`, `paused`, `failed` and `complete`. Two fields
 | User taps Pause on a task the engine can't pause (holding queue, or between retries) | `queued` | cancel it in the engine, `paused`, `pausedByUser = true`. Resume enqueues it; one that was between retries loses its partial file and says "Started over" |
 | Connectivity: no network (§5.5) | `running` | engine pause, `paused`, `pausedByUser = false`, shown as "Waiting for connection". If the engine can't pause it, it stays as it is. `queued` rows are left to the engine: cancelling one waiting to retry would throw its resume data away |
 | Connectivity: network back | `paused` with `pausedByUser = false` | Retry with a fresh URL (resume) |
-| Engine `complete` | any | `complete` (after the file checks in §5.6) |
+| Engine `complete` | any | `checking` (F2, §13.9): the file is read on its own isolate, outside `_serial` |
+| The check's answer: verified, or nothing to check against | `checking` | `complete`, `checked` = `verified` or `unverifiable` (after the file checks in §5.6) |
+| The check's answer: damaged | `checking` | `failed` (`damaged`), the file deleted; nothing downloads again until the user's Download again, which starts from 0 (decision 11) |
+| Any engine event, Pause or Resume | `checking` | ignored: the engine is done with the file |
+| Reconcile (the app stopped mid-check) | `checking` | the check starts again |
 | Engine `failed` (final) | any active | `failed` with a reason (§5.5) |
 | Engine `canceled`, within 30 s of the app's own cancel (rule 1, holding-queue pause, restart) | | ignored |
 | Any other engine `canceled` (the notification's Cancel), when the engine no longer has the task | any active | removed like an in-app cancel (§5.7) |
@@ -270,7 +278,8 @@ Configured **per task** (`configureNotificationForTask`), so the total size and 
 | Waiting (holding queue) | title | `Waiting for a slot · 4K · 27 GB` | Cancel | opens Downloads |
 | Paused by the user | title | `Paused · {progress}` | Resume, Cancel | opens Downloads |
 | Failed | title | the reason (§5.5), e.g. `Storage full: 12 GB more needed` | none | opens Downloads at that row |
-| Finished | title | `Downloaded · 27 GB · Movies/Cinemakom` | none | opens Downloads (offline play is one tap from there) |
+| Finished | title | `Downloaded · 27 GB · Movies/Cinemakom`, posted by the app after its check (§2 decision 17, §13.14); the engine's own is held back | none | opens Downloads (offline play is one tap from there) |
+| Damaged (failed its check) | title | `The file came out damaged · Download it again in Downloads` (§13.14) | none | opens Downloads |
 
 - The library can't show the downloaded bytes ("3.6 of 27 GB"), only `{progress}` in percent, so the body pairs the percent with the total.
 - The failed text is fixed when the task is queued, and the library has no placeholder for the reason, so the notification says "Download failed" and the app shows the reason.
@@ -366,6 +375,12 @@ Order: D0 → D1 → D2 → D3 → D4 → D5 → D6 → D7. D2 to D4 don't need 
 **The queue (unit, 2026-11-24):** a Resume, a new download's subtitles, a quality switch's size, a re-download and the permission dialog each hang while another download's Pause goes through at once; two Resumes at once start one; a Pause during an automatic retry's fetch wins; subtitles that arrive after a delete go with their folder.
 
 **Hidden from the gallery (§5.6a):** the repository (`hidden from the gallery` group, `FakeNoMediaFolder`): shown by default never touches the folder; hidden at start makes `.nomedia` and makes it again before a finished file is indexed; a refusal, another folder or no grant changes nothing and a finished download doesn't try; changes asked one after another apply in order. Settings (`widget_test.dart`, `Gallery and video apps`): hide and show with the grant (no dialog); on Android 11+ the dialog shows the three steps with Android's buttons, Not now, a refusal and another folder each leave the setting as it was with their message, Try again shows the steps again, and allowing saves it; Show without the grant asks too (the reinstall case); the note and dialog fit in Arabic at 2× text; computers have no row. Preferences: the default, reading and saving.
+
+**The CDN's failures on Linux (`integration_test/downloads_cdn_test.dart`, F1, §13.7):** the live CDN through `tool/cut_proxy.py` (a node's `503`, a cut transfer) and the local stand-in `tool/cdn_stand_in.py` (a cut, a changed file, a node going down, every node down, the front down, a silent connection), all byte-exact.
+
+**Every finished file checked, on Linux (`integration_test/downloads_verify_test.dart`, F2, §13.9):** one real file of each ETag kind verifies after a real download; a copy damaged on the way (the stand-in's `/_corrupt`) shows "Damaged", and Download again fetches it whole. The checker itself: `test/core/downloads/file_check_test.dart` (the four kinds, the eight damages).
+
+**Downloads in 4 ranges, on Linux (`integration_test/downloads_ranges_test.dart`, F3, §13.11):** on the live CDN, one connection then 4 ranges three times (at least 3× faster in each pair whose connection ran at the usual rate), every file verified, a fresh URL for every range's run; on the stand-in, 4 ranges at once with `If-Match`, the `.chunk` files beside the destination, the join by appending, and two downloads one at a time.
 
 **Recovery on Linux (`integration_test/downloads_recovery_test.dart`, live CDN):** a final failure, then Retry continues from the saved bytes; a URL about to expire is replaced before the run starts. Needs `WAYLAND_DISPLAY`/`DISPLAY` set in a shell without them.
 
@@ -471,19 +486,19 @@ Each ends with `fvm flutter analyze` clean, `fvm flutter test` green, and the li
 | | What | Done when |
 |---|---|---|
 | **F0** ✅ | **Prove the unknowns** *(done 2026-12-08, §13.6)* (a spike, thrown away after). 1) A local server that sends a `206` and closes cleanly halfway, and one that goes silent: what the engine reports on Linux and on the phone, and after how long. 2) `If-Match` as a task header: kept through the `302` and on resume; what a `412` becomes. 3) `ParallelDownloadTask` with the two minimal patches (size by `GET`, no `Accept-Ranges`) on Linux and the phone: 4 chunks, pause, resume, app killed, notification count, the foreground service, where chunk files go. 4) The time and space the join takes for a 4K film on the phone and the TV. | The answers are written here, and §13.3 is decided |
-| **F1** | **Safer, still one connection.** Rules 13–16: `If-Match`, short bodies and silent connections, node failover on a `503`, the URL rules. | On the live CDN, Linux and the phone: a newest-bucket file whose node answers `503` downloads through another node; a cut transfer resumes and finishes |
-| **F2** | **Verify every finished file** (rule 12): the size, then the MD5, `x-amz-meta-md5chksum`, or the multipart ETag with the part size its `-N` fits, all in one read of the file. Every file, whatever its size (decision 12). A row shows "Checking" while it reads the file. A mismatch deletes the file and shows "Damaged" with Download again; nothing is downloaded again without a tap (decision 11). Unit tests use the real files' checksums from API.md §3 (the four kinds) and the same eight kinds of damage. | A real download of each ETag kind verifies on Linux and the phone; a file changed by one byte shows "Damaged", and Download again fetches it whole. How long checking a 4K film takes on the phone and the TV is measured and written here |
-| **F3** | **One at a time, 4 ranges** (rule 11), the way §13.3 decides. | A 4K film downloads on the phone over Wi-Fi at least 3× faster than one connection, and verifies |
-| **F4** | **Recovery with ranges**: pause, resume, a final failure then Retry, the app killed, the network cut, a URL expiring, a `503` on one range. The janitor knows range files. | `downloads_test` and `downloads_recovery_test` pass with ranges, on Linux and the phone |
-| **F5** | **The screens**: speed, "Checking", "Damaged", "Started over" in English and Arabic, phone and TV. **The contract check**: `tool/api_contract_check.dart` checks no `Accept-Ranges`, `HEAD` → `403`, `If-Match` → `412`, the ETag kinds and the `302` to a node, so a CDN change shows up before users see it. | Screenshots in both languages; the contract check passes |
-| **F6** | **Proof.** The §10 checklist on a release APK on the phone, the TV and Windows, plus: 4 connections at most, a newest-bucket file, a cut network, a verified 4K film. | The owner signs off |
+| **F1** ✅ Linux | **Safer, still one connection.** *(done on Linux 2026-12-08, §13.7; the phone waits, §13.8)* Rules 13–16: `If-Match`, short bodies and silent connections, node failover on a `503`, the URL rules. | On the live CDN, Linux and the phone: a newest-bucket file whose node answers `503` downloads through another node; a cut transfer resumes and finishes |
+| **F2** ✅ Linux | **Verify every finished file** (rule 12): *(done on Linux 2026-12-08, §13.9; the phone and the TV wait, §13.8)* the size, then the MD5, `x-amz-meta-md5chksum`, or the multipart ETag with the part size its `-N` fits, all in one read of the file. Every file, whatever its size (decision 12). A row shows "Checking" while it reads the file. A mismatch deletes the file and shows "Damaged" with Download again; nothing is downloaded again without a tap (decision 11). Unit tests use the real files' checksums from API.md §3 (the four kinds) and the same eight kinds of damage. | A real download of each ETag kind verifies on Linux and the phone; a file changed by one byte shows "Damaged", and Download again fetches it whole. How long checking a 4K film takes on the phone and the TV is measured and written here |
+| **F3** ✅ Linux | **One at a time, 4 ranges** (rule 11), the way §13.3 decides. *(done on Linux 2026-12-09, §13.11; off in the app until F4, `CINEMAKOM_DOWNLOAD_RANGES`; the phone and Windows wait, §13.8)* | A 4K film downloads on the phone over Wi-Fi at least 3× faster than one connection, and verifies |
+| **F4** ✅ Linux | **Recovery with ranges** *(done on Linux 2026-12-09, §13.12; on by default on every platform since decision 16; the phone and Windows wait, §13.8)*: pause, resume, a final failure then Retry, the app killed, the network cut, a URL expiring, a `503` on one range. The janitor knows range files. | `downloads_test` and `downloads_recovery_test` pass with ranges, on Linux and the phone |
+| **F5** ✅ | **The screens** *(done 2026-12-09, §13.13)*: speed, "Checking", "Damaged", "Started over" in English and Arabic, phone and TV. **The contract check**: `tool/api_contract_check.dart` checks no `Accept-Ranges`, `HEAD` → `403`, `If-Match` → `412`, the ETag kinds and the `302` to a node, so a CDN change shows up before users see it. | Screenshots in both languages; the contract check passes |
+| **F6** | **Proof.** The §10 checklist on a release APK on the phone, the TV and Windows, plus: 4 connections at most, a newest-bucket file, a cut network, a verified 4K film. Worked through platform by platform in `docs/DOWNLOADS_TEST_PLAN.md` (deleted when done). | The owner signs off |
 
 Order: F0 → F1 → F2 → F3 → F4 → F5 → F6. F1 and F2 help on their own and can ship before the split.
 
 ### 13.5 Decided, and still open
 
 - Decided (2026-12-08, §2): A for the split (10), "Damaged" waits for the user (11), every file is verified (12).
-- **Node order for failover** (rule 14), a technical default: cndw1, cndw3, cndw4, cndw5, cndw6, then cndw2, skipping the node that failed. cndw1 and cndw3 served every failing file in the deep dive; cndw2 is last because it was the one failing. F1 can change it if it finds a better rule.
+- **Node order for failover** (rule 14), a technical default: cndw1, cndw3, cndw4, cndw5, cndw6, then cndw2, skipping the node that failed. cndw1 and cndw3 served every failing file in the deep dive; cndw2 is last because it was the one failing. Kept by F1 (§13.7): the file's own node first (from the redirect), then this order. A `503` from `cdn` itself goes straight to the nodes.
 - **F0's answers** (§13.6) confirmed A (2026-12-08); what its patches must do is the list under §13.3. On a `412`, F1 stops the engine's retries and starts over (§13.6 point 2). A silent connection is `timedOut` on desktop and a connection error on Android: F1 maps both to one state.
 
 ### 13.6 F0: what the spike found *(2026-12-08)*
@@ -522,3 +537,233 @@ Order: F0 → F1 → F2 → F3 → F4 → F5 → F6. F1 and F2 help on their own
 - **What the code shows (not run):** a chunk task has no notification config (`notificationConfigForTaskUsingConfigSet` returns none for the `chunk` group), so on Android it can't run as a foreground service; it has no `Auth` URL refresh (the chunk task is built without the parent's `options`); on Android, every chunk message (enqueue, status, progress, pause) goes through the app's Dart side and back (`postOnBackgroundChannel` → `NativeDownloader`), so with the app killed the parent may wait forever; and a chunk's final failure cancels the other chunks and fails the parent **with no resume data**, so everything downloaded is lost (resume data exists only after a pause). The phone confirmed the Dart round trip: after the kill, nothing ran until the app did.
 
 **Not run:** Windows (Linux's engine is the same Dart code), and a chunk's final failure (read in the code, above).
+
+### 13.7 F1: safer, still one connection *(done on Linux 2026-12-08; the phone is waiting, §13.8)*
+
+**What changed.**
+- **A probe before every run** (rules 13, 14): a new download, a Resume, a Retry, a restart, Download again and a quality switch each ask `ApiClient.probeStream` (API.md §3, *How the app reaches a file*) for byte 0 first. The probe gives the URL on the node that serves the file, its size and its ETag. The engine downloads from that node URL, so it never goes back to a node that refused.
+  - **No node serves the file** (`503` from all six): the row fails at once as "This quality isn't available" (`unavailable`), with nothing queued. A `404`/`410` from the probe does the same.
+  - **No probe** (offline, a timeout, a `403`): the download goes ahead with the API's URL as before, and the engine's own answer decides.
+- **`If-Match`** (rule 13): the ETag the probe saw is saved with the download (`downloads.etag`, schema 5) and sent on every engine request. A Resume probes with it first: a `412` there starts over at once with the new file's ETag and size ("Started over"). A `412` from the engine (the file changed mid-run) does the same, once; a second `412` in a row fails the row (`passingProblems` doesn't include it).
+- **No engine retries for answers a retry can't change**: a 4xx (but 408 and 429) or a `503` ends the task at once (our patch, third_party/README.md, Dart and Kotlin). F0 saw a `412` retried with the stale `If-Match` and a node's `503` retried on the same node, for up to 17 minutes. The repository acts instead: a `503` goes through its server-retry path, whose Resume probes again and so lands on another node.
+- **Short bodies and silent connections** (rule 15): F0 found both fail on every platform (§13.6). The one difference, a silent connection being `timedOut` on desktop and a connection error on Android, is gone: both are `connection` now (`engine_status_test`), so both resume from their bytes.
+- **The URL's lifetime is never trusted** (rule 16): the engine's `Auth` hook gets a fresh URL before every run (the token is always "expired", so `onAuth` runs each time), kept on the same node as the task's (`onSameNode`), so a failover isn't undone by the refresh. `downloadUrlRefreshMargin` is gone, and the comments that assumed 6 hours are corrected (`minStreamValidity` stays 6 h: it's how fresh the API's answer must be, not a promise).
+- The log names the node and what refused: `node=cndw1.shabakaty.com (503 at cndw2.shabakaty.com)`, the front included (`503 at cdn.shabakaty.com`), hosts only, never the query.
+- `event_log.dart` no longer imports Flutter, so `ApiClient` is pure Dart again and `tool/api_contract_check.dart` runs (it had been broken since `d61951a`).
+
+**How it was checked.**
+- **Unit:** `test/network/api_client_test.dart` (`probeStream`, 10 tests: the redirect's node, the order, the front's `503`, every node `503` → gone with each node asked once, `If-Match` and `412`, a `403` not asked elsewhere, a network error, a `200`, no query in the log; `cdn URLs`); `test/data/downloads_repository_test.dart` (group *F1: nodes, If-Match and files that changed*, 9 tests); `test/core/downloads/engine_status_test.dart` (the retry rule, silent connections and cut bodies on both platforms, the refresh before every run); the schema-4 → 5 migration (`database_migration_test`) and the store's round trip.
+- **Linux, `integration_test/downloads_cdn_test.dart`:** the real `DownloadsRepository` and background_downloader, 8 cases, all passing (2026-12-08, 2 min 38 s, about 210 MB from the CDN):
+  1. **Live, a node that answers `503`:** movie 3161351 at 240p (`vascinc2-27-mp4`, 155,710,174 bytes): `503` at cndw2, served by cndw1, downloaded in 19–42 s, the size and the MD5 equal to the ETag; through a proxy that saw every engine connection: all to cndw1, none to cndw2.
+  2. **Live, a cut transfer:** Friends S1E1 at 240p (49,429,155 bytes) through `tool/cut_proxy.py`, which closed the first tunnel to the node after 15,000,000 bytes: it resumed from its bytes (34.5 MB came after the cut, the rest of the file and no more) and finished byte-exact (MD5 = ETag), in 12–16 s.
+  3. –8. **A local stand-in** (`tool/cdn_stand_in.py`: a front that redirects and three nodes that behave like cndwN, each failure on demand): a cut resumes from 8 MiB with `If-Match` on every request; the file changing mid-download gets one `412` and starts over at once with the new file (the MD5 of the new one, never glued); a node going down mid-download continues from 8 MiB on the next node; every node `503` fails as `unavailable` in under 10 s with each node asked; the front's `503` is served by a node; a silent connection fails after 60 s and continues from 4 MiB (66 s in all).
+- `integration_test/downloads_test.dart` and `downloads_recovery_test.dart` still pass (live CDN). The recovery test used to force a final failure by resuming with a URL nothing answers; rule 16's refresh now replaces that URL and the download just finishes, so it forces the failure with a proxy nothing answers instead.
+- The Kotlin patch compiles (`flutter build apk --debug`); it hasn't run yet (§13.8).
+
+### 13.8 Waiting for a device
+
+Checks that need the phone, the TV or Windows, queued while the owner was away. Each says what to run and what must be seen.
+
+**The phone (OnePlus, Android 15), F1:**
+1. **The Kotlin retry patch:** `integration_test/downloads_cdn_test.dart` on the phone (debug build; the stand-in through `adb reverse tcp:8790..8793`; the live cases need the proxy: `adb reverse tcp:8799`). The test sets the proxy through `Config.proxy`, which only the desktop engine reads; on Android, case 2 needs another way to cut the connection (Wi-Fi off for a moment, or skip it there). Must see: cases 1 and 3–8 pass; in case 4 one `412` in the stand-in's log, never three (no retries); in case 6 the row fails in seconds.
+2. **A release APK, by hand:** download a newest-bucket film at 240p (3161351, or any title whose node answers `503`): it must finish, and Settings → Help → Activity log must show `node=cndw… (503 at cndw2…)`. Turn Wi-Fi off mid-download for a minute, then on: it continues from its bytes.
+3. **The notification after a final `412` or `503`:** with the patch the task fails at once instead of retrying; the notification must say "Stopped" (or go away as the row restarts), never stay on "Downloading".
+
+**The phone and the TV, F2:**
+4. **How long checking takes** (F2's "Done when"): on a release APK, download a 4K film (and, for the TV, the same film), then read Settings → Help → Activity log: the line `<id> checking -> complete … verified (…, N ms, M MB/s)` is the time. F0's Dart MD5 read ran at 74 MB/s on the phone and 48 MB/s on the TV (§13.6), so a 16 GB film may take 3.5–6 minutes; write the numbers in §13.9.
+5. **One file of each ETag kind verifies on the phone:** `integration_test/downloads_verify_test.dart` (debug build; the stand-in through `adb reverse tcp:8790..8793` for case 5). Must see: all five pass.
+6. **The screen while it checks:** "Checking" on the row (phone and TV), no Pause, scrolling stays smooth (the check runs on its own isolate). A damaged file: "The file came out damaged" and Download again, in English and Arabic.
+7. **The notification after a damaged check**: *decided 2026-12-09 (§2, decision 17), built in §13.14; its phone check is item 14.*
+
+**The phone, F3** (the Kotlin patches, §13.10 1–4, are compiled but have never run; since decision 16 the app downloads in 4 ranges on Android too, so these check the default):
+8. **Ranges on the phone:** `integration_test/downloads_ranges_test.dart` (debug build; the stand-in through `adb reverse tcp:8790..8793`). Cases 2 and 3 read the files in the test's folder and the system temp folder, which on Android is the app's cache: it may need a small change there. Must see: the four ranges start together with `If-Match`, the `.chunk` files sit beside the destination (in Movies/Cinemakom, not app storage), the join leaves only the file, it verifies, and the second download waits for the first. Case 1 (live, 2.9 GB): at least 3× faster in all.
+9. **With the screen off** (§13.3 item 7, F3's first proof on the phone): a release build with the ranges turned on (`fvm flutter build apk --release --split-per-abi --dart-define=CINEMAKOM_DOWNLOAD_RANGES=4`), a 4K film, the screen locked for its whole download. Must see: it finishes, verifies, and the activity log shows no `paused` or `failed`; the notification shows one download, not five (the chunks are tasks too; the library gives the `chunk` group no notification config, `base_downloader.dart` `notificationConfigForTaskUsingConfigSet`, and the phone must show that).
+10. **The holding queue's recount** (Kotlin patch 2, `calculateState`): kill the app mid-download in ranges, reopen it: the chunks must not take the parent's slot (the next download in the queue must not wait forever). Until F4 the download itself may start over.
+
+**The phone, F4 part 1** (the Kotlin side of A–E, §13.12, compiled, never run):
+12. **Recovery in ranges on the phone:** `downloads_test`, `downloads_recovery_test` and `downloads_cdn_test` with `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=4` (debug builds; the stand-in through `adb reverse tcp:8790..8793`; on Android `Config.proxy` isn't read, so the dead-proxy steps need another way to cut the connection, e.g. Wi-Fi off for a moment). Must see: as on Linux; in particular a chunk's final failure keeps every chunk's bytes (Retry continues), a chunk's retry continues from its bytes, and after a node's `503` the chunks move to the node the app chose. Whether a chunk's own resume data survives its final failure on Android isn't known (on desktop it does); `KeptResumeStore.keepRanges` keeps it either way.
+
+13. **The app killed on the phone, in ranges** (patch F is desktop only): a release build with `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=4`, a film, the app force-stopped at about 30%, then opened again. Must see what it does now (F0 saw it wait for the app, then start over, each range asked for twice): if it still starts over, Android needs its own patch F (partial files named after the task, the chunk list kept at the start).
+
+**The phone, decisions 15 and 17** (§13.14; the Kotlin of patch H compiles into a release APK, it has never run):
+14. **"Downloaded" only after the check** (decision 17, patch H): a release APK, a short episode (240p), the app in the background. Must see: while it downloads, the usual notification with Pause and Cancel; when the bytes are in, it goes away, and "Downloaded · <size> · Movies/Cinemakom" comes once the activity log says `checking -> complete`, never before; a tap opens Downloads. Then delete the download: the notification goes. A damaged file, with the stand-in through `adb reverse tcp:8790..8793` (`downloads_verify_test`'s damaged case on a debug build): "The file came out damaged · Download it again in Downloads", and tapping Download again takes it away. In Arabic too. Also on Android 14 or later (the job's notification, `UIDTJobService`): the verdict must stay after the job ends (it has its own ID, so the job's removal can't reach it).
+15. **Pause between two tries keeps the bytes** (decision 15): a release APK, a film, Wi-Fi off mid-download until the row says it waits for a connection, Pause, Wi-Fi on, Resume. Must see: it continues from its bytes (no "Started over"); the activity log has `stop: resume data kept` and `paused (user, engine stop)`. On Android the engine's retry after a dead connection already kept its bytes (the 2026-12-07 Kotlin change, `third_party/README.md`), so only the pause is new there.
+
+**Windows, F3:**
+11. **Ranges on Windows:** `integration_test/downloads_ranges_test.dart` with the stand-in. The join renames the first chunk over the destination (deleted first: Windows refuses a rename onto a file), and a leading dot doesn't hide a file there (a `.chunk` file shows in Explorer while it downloads: acceptable, for the owner's review). Must see: all three cases pass.
+
+**Windows, F1 and F2:** nothing new (the same Dart engine and checker as Linux); CI runs the unit tests there.
+
+### 13.9 F2: every finished file is checked *(done on Linux 2026-12-08; the phone and the TV are waiting, §13.8)*
+
+**What changed.**
+- **A new status, `checking`** (§5.2): when the engine says a file is complete, the row shows "Checking" (phone and TV, English and Arabic) until the file has been read once. Then it's `complete`, or `failed` with the new problem **`damaged`**: "The file came out damaged", the file deleted, and Download again instead of Retry. Nothing downloads again without that tap (decision 11; `damaged` isn't a passing problem). Download again starts from 0 with a fresh probe.
+- **The checker** (`lib/core/downloads/file_check.dart`) applies rule 12 in one read, with one MD5 stream: the whole file's MD5 against a plain ETag or against `x-amz-meta-md5chksum` (now saved with the ETag, schema 6), else part MD5s at the part size the `-N` fits (32 MiB or 1 GiB) against the multipart ETag.
+  - **The checksum decides, not the size field:** a file whose checksum matches is the server's, byte for byte, so a wrong size on record can never delete a good file. The size decides only when there's nothing else to check against.
+  - **Nothing to check against** (no ETag, a form never seen, a part count no part size fits): the file is kept and complete, recorded as `unverifiable` (`downloads.checked`), never "Damaged". A part count that fits no part size can't be told from the CDN starting a new part size, so it never deletes a file.
+  - It runs on **its own isolate**, outside the repository's queue: Pause, other downloads and the screens go on while a film is read. Deleting the row kills the isolate. The app stopping mid-check leaves the row `checking`, and the next start checks it again (reconcile). Engine events for a row being checked are ignored.
+- Files finished before F2 have `checked` = `null` and aren't checked again.
+
+**How it was checked.**
+- **Unit** (`test/core/downloads/file_check_test.dart`, 51 tests, real files): the expected checksums come from another implementation (Python's `hashlib`) over the same bytes. Each of the four kinds passes. Each of the eight damages of API.md §3 (one bit at the start, middle or end; 1 MiB of zeros in the middle or at the end; 1 byte or 1 MiB short; 1 byte long) fails for every kind, with the size known and without it. Also: three real 32 MiB parts; a file ending on a part boundary; the other part size never counted; the unverifiable forms; a wrong size field never failing a good file; the isolate's answer and progress; cancel.
+- **The repository** (group *F2: every finished file is checked*, 10 tests): "Checking" with the probe's size, ETag and md5chksum; verified, unverifiable and damaged; no automatic retry of a damaged file; Download again from 0 with a fresh probe and no `If-Match`; Pause, Resume and late engine events ignored; delete mid-check; the cleanup keeps the file; a restart mid-check checks again directly, with no probe and never "interrupted". A mutation run removed four of its guards one at a time; each made a test fail.
+- **Screens:** phone (`test/features/downloads_test.dart`) and TV (`test/tv/tv_tabs_test.dart`): "Checking" with no Pause, then downloaded; damaged with Download again, which starts from 0; Arabic RTL; no TV traps with both new states, in English and Arabic.
+- **Linux, `integration_test/downloads_verify_test.dart`** (the real repository, engine and isolate; 9 min 14 s, about 2.4 GB), all passing:
+
+  | File | Size | ETag | Checked by | Check took |
+  |---|---|---|---|---|
+  | 16675 240p | 14,551,646 | plain MD5 | `md5` (and the test's own MD5) | 105 ms |
+  | 18970 240p | 209,756,124 | `-7`, with md5chksum | `md5chksum` (and the test's own MD5) | 960 ms (218 MB/s) |
+  | 15689 720p | 1,078,348,191 | `-33` | parts 32 MiB × 33 | 4.8 s (223 MB/s) |
+  | 3161219 720p | 1,074,031,672 | `-2` | parts 1 GiB × 2 | 4.8 s (226 MB/s) |
+
+  On the stand-in, a copy with one bit changed on the way (`/_corrupt`) was "Damaged" in 153 ms and deleted; nothing was asked of the server in the next 8 s; Download again fetched it whole (`bytes=0-` twice in all) and it verified.
+- **Speed:** about 220 MB/s on this PC, so a 16.84 GB 4K film takes about 75 s. On the phone and the TV, see §13.8 item 4.
+
+### 13.10 F3: the design *(2026-12-08, before the code)*
+
+What A's patches (§13.3) become in our copy of background_downloader, from reading its 9.6.8 code (`lib/src/chunk.dart`, `lib/src/desktop/parallel_download_isolate.dart`, `desktop_downloader.dart`, Kotlin `ParallelDownloadTaskRunner.kt`, `HoldingQueue.kt`):
+
+1. **The size by `GET` 0-0** (patch 1): the parent's first request is a `GET` with `Range: bytes=0-0` and the task's headers (so `If-Match` too: a changed file is a `412` before any chunk starts), not `HEAD` (`403` on the nodes). The size is the `Content-Range` total; a `206` with it counts as range support. The spike's two patches, in Dart and Kotlin.
+2. **Chunks don't count in the holding queue** (patch 2): a `chunk`-group task always starts; `maxConcurrent` counts parents only. With rule 11 the app runs one download at a time (`maxRunning` 1) and its 4 chunks run beside it. Dart `_advanceQueue`, Kotlin `HoldingQueue`.
+3. **Chunk files beside the destination** (patch 3): a chunk downloads into our `.partial` folder like any task and finishes as `.<file name>.<n>.chunk` in the destination's folder (hidden: a leading dot), never the temporary folder. The join appends chunks 2–4 to chunk 1 (each deleted once appended), then renames chunk 1 to the file: finishing needs the file's size plus one chunk, and the rename is in one folder.
+4. **The URL refresh on chunks** (patch 4): a chunk task gets the parent's `options` (our `Auth` hook) and the parent's metadata (the quality) in its own metadata; `refreshSignedUrl` reads a chunk's parent ID and quality, and keeps the chunk's own node and `Range`.
+5. **One switch, off until it's proven**: `BackgroundFileDownloader(chunks:)` and the repository's `ParallelDownloadTask` path. With `chunks: 1` (the default until F4 proves recovery with ranges) nothing changes: one task, two at a time, as today. With 4 it's one download at a time in 4 ranges. Android stays at 1 until the phone has run F3 and F4's checks (§13.8): Kotlin patches 1–4 are written and compiled, not run.
+6. **Not in F3** (F4): a chunk's final failure keeping the others' bytes (today it cancels them and the parent fails with no resume data), the app killed mid-download (today it starts over), the janitor knowing chunk files, `KeptResumeStore`'s second format. F3 proves the straight path: start, finish, join, check, and the speed.
+
+**Done when (F3):** on Linux, a real 1080p film downloads in 4 ranges through the real repository, at least 3× faster than one connection, joins by appending, and verifies (F2); the holding queue starts the 4 chunks with one parent; the URL refresh runs on chunks. On the phone: the same, with the screen off (§13.3 item 7), queued in §13.8.
+
+### 13.11 F3: one download at a time, in 4 ranges *(done on Linux 2026-12-09; the phone and Windows are waiting, §13.8 items 8–11)*
+
+What was built (§13.10's design, as planned, plus what the proof turned up):
+- **Patches 1–4 in Dart and Kotlin** (`third_party/README.md`). Kotlin compiles (an arm64 debug APK); it has not run yet.
+- **The switch:** `BackgroundFileDownloader(chunks:)`, from `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=N` (`downloadRanges`, default 1: the app is unchanged until F4; since F4, 4 on Linux and 1 elsewhere, §13.12; since decision 16, 4 everywhere). `setChunks` changes it on a running engine; the holding queue's limit follows it (1 in ranges, 2 otherwise).
+- **The URL refresh's trace:** `refreshSignedUrl` runs in the engine's isolate (desktop) or a background isolate (Android), whose `logEvent` reaches neither the activity log nor the console: a log line there is lost. So the engine logs each run's `onAuth` (`isolate.dart`, task ID, group and host only), which its isolates forward to the main isolate in debug builds. *For the owner's review:* the activity log of a release build still shows no refreshes; F5 could send them back with the task's updates.
+- **The stand-in** gained `?slowFrom=&slowRate=`: an answer from that byte on is slower, so the last range finishes after the others and the waiting `.chunk` files can be seen.
+
+**Linux, `integration_test/downloads_ranges_test.dart`** (the real repository and engine; 10 min 31 s, about 4.3 GB), all passing:
+- **Speed, live CDN** (Friends S1E1 1080p, 709,533,626 bytes, node cndw5), one connection then 4 ranges, three times:
+
+  | Pair | One connection | 4 ranges | |
+  |---|---|---|---|
+  | 1 | 210.5 s (3.4 MB/s) | 41.7 s (17.0 MB/s) | **5.0×** |
+  | 2 | 174.8 s (4.1 MB/s) | 48.0 s (14.8 MB/s) | **3.6×** |
+  | 3 | 87.3 s (8.1 MB/s) | 39 s | 2.2× (one connection above the usual rate) |
+
+  Every file verified (`md5chksum`, 3.2 s each). Every run got a fresh URL on the same node: the parent's and each of the 4 ranges' (`onAuth … (chunk): a URL at cndw5.shabakaty.com`), one for a single connection.
+- **Why the test judges 3× per pair, at the usual rate:** one connection usually gets 3.4–4.1 MB/s (F0: 4.0), but within minutes the same node gave it 8.1, 12.0 and 12.9 MB/s. 4 ranges get 13–17 MB/s, and curl gets the same in 4 ranges over the whole file (15.0 and 20.1 MB/s, timed to the last byte), so the engine costs nothing of its own. Against a 12 MB/s connection no split can be 3× faster on this line, and a total over the pairs is decided by one burst (two earlier runs: 1.4× and 2.6×). So the test asks: the ranges faster in every pair, at least 3× in every pair whose one connection ran at 7 MB/s or less, and at least one such pair (or it fails and asks for a rerun, never passing without judging).
+- **The slowest range sets the time:** curl's 4 ranges of the same file took 26, 47, 28 and 35 s; the file was done at 47. *For the owner's review, after F4:* splitting what's left of a slow range when another finishes (or more, smaller ranges) would close that gap; not planned.
+- **The stand-in:** one parent and 4 ranges start within the same second under a holding queue of 1, each with `If-Match`; the parts download into `.partial` (never the temporary folder), finish as `.<file>.0.chunk`…`.3.chunk` beside the destination, and the join leaves only the file, which verifies (MD5, 156 ms).
+- **One at a time:** two downloads queued together: the second stays queued until the first is checked, then runs in its own 4 ranges (its first range 4.1 s after the first's last began); both verify.
+- **Nothing else changed:** the unit suite (1572 passed), `downloads_test`, `downloads_recovery_test` and `downloads_cdn_test` on one connection, after the holding-queue patch.
+
+### 13.12 F4: recovery with ranges *(done on Linux 2026-12-09)*
+
+**Found by running the tests in ranges** (`--dart-define=CINEMAKOM_DOWNLOAD_RANGES=4` now reaches `downloads_test`, `downloads_recovery_test`, `downloads_cdn_test` and `downloads_verify_test`): pause and resume already worked; everything else lost bytes or stalled.
+- A chunk's final failure canceled the other chunks (their bytes deleted) and failed the parent with no resume data, so Retry started over; and `KeptResumeStore` only knew one partial file a download, so it dropped the parent's resume data (a chunk list, `requiredStartByte` −1).
+- A chunk's retry re-enqueued it: its range started over (the silent-connection case refetched `bytes=8388608-16777215` whole).
+- Chunks' retries ignored F1's rule: a `503` or `412` on a range was retried for up to 17 minutes.
+- A resumed chunk kept its old URL, so after a node's `503` the app's choice of another node never reached the chunks (the refresh keeps a chunk on its own node).
+- The janitor gave a download one temp-file slot (a download in ranges has four), protected files by the download's ID (a chunk's resume data is under the chunk's), and never cleaned a `.chunk` file left beside a destination.
+
+**What changed** (patches A–E, `third_party/README.md`, Dart and Kotlin):
+- **A.** F1's rule for chunks: no retries for an answer a retry can't change.
+- **B.** A chunk's final failure pauses the others and gives the parent its chunk list as resume data, then fails it: Retry continues every chunk from its bytes.
+- **C.** On resume, an unfinished chunk is running again (a saved `failed` would fail the parent on the first update).
+- **D.** A resumed chunk takes the parent's URL (the node the app chose), keeping its own `Range`.
+- **E.** A chunk's retry resumes from its resume data (a `retryChild` message), never restarts its range; not once the download has stopped.
+- **The app:** `KeptResumeStore.keepRanges` (the chunk list, and each unfinished chunk's resume data with its partial file), given back on Retry for any chunk the engine has none for; `protectedTempFiles` lists every chunk's partial file under its download; the janitor gives a download as many slots as it has ranges (`Downloader.tempFilesPerDownload`) and deletes a `.chunk` file only when no unfinished download that can continue owns it.
+- **The tests**, so they judge one connection and ranges alike: the stand-in's cuts and silences at 4 MiB (inside a range); each case follows the answer that was cut and checks that the same range continued from the cut byte and was never fetched again from its start; the live cut by the total through all node tunnels (the file once, within 2 MiB). `tool/cut_proxy.py` now cuts the first tunnels that **reach** the threshold, so a download's one-byte probe doesn't take the cut. `downloads_test` kills its connections with a dead proxy instead of a refused URL (the refresh replaces a refused URL since rule 16).
+
+**Proven on Linux, in ranges and on one connection:** `downloads_test` (pause, resume, offline play, a dead connection while the saved bytes hold), `downloads_recovery_test` (a final failure, then Retry from 31.8%; an expiring URL), all 8 of `downloads_cdn_test` (in ranges: the node's `503`, the live cut with 49 MB through 6 tunnels, the cut with `If-Match`, the changed file, the node down mid-download, every node down, the front's `503`, the silent connection in 63 s), and `downloads_ranges_test`'s stand-in cases. Mutation checks: without D, case 5 fails (the chunks never leave the dead node); without E, case 8 fails (the range starts over); the janitor's slot test fails with one slot. Unit tests: `kept_resume_store_test` (the second format), `downloads_janitor_test` (slots, protected chunks, `.chunk` files). The Kotlin side of A–E compiles; it hasn't run (§13.8 item 12).
+
+**Found, for the owner's review:** pausing while the engine waits to retry (a dead connection, between two tries) cancels the engine's task, since the engine can't pause it, and its resume data goes with it, so Resume starts over ("Started over", §5.2, on one connection as in ranges). With a 16 GB film that's a lot to lose to one tap. *Decided 2026-12-09 (§2, decision 15), built in §13.14.*
+
+**The app killed** *(2026-12-09)*. On desktop the engine wrote resume data only on a pause or a failure, and gave a partial file a random name, so a run killed mid-download left bytes nobody could find: the next start's `rescheduleKilledTasks` enqueued it again from 0, and the old partial files waited for the janitor. In ranges it was worse: chunks never get records of their own on desktop (their updates go straight to the parent's isolate), so nothing knew which range was where. **Patch F** (desktop, `third_party/README.md`):
+- A partial file is named after its task (`tempFilenameFor`, in the app's own `.partial` folder or the engine's private one, never a shared temp folder); a run that isn't a resume starts that file over.
+- A download in ranges stores its chunk list as its resume data as soon as it makes the chunks (a pause or a failure replaces it, as before).
+- At the next start, `rescheduleKilledTasks` asks `continueKilledTasks` (`desktop/killed_tasks.dart`) first: for a single download, resume data from its partial file (the bytes so far are the file's length: the engine only appends, and F2's check reads the whole file at the end; the ETag is the task's `If-Match`, so a file that changed is refused with a `412`, never mixed); for a download in ranges, the stored chunk list, a range whose file is whole beside the destination counted done, every other range continued from its partial file. Chunks are never enqueued on their own (the parent resumes them). What can't be continued starts over, as before. Android is unchanged (its partial files are named by the Kotlin side; §13.8 item 13).
+
+**Proven on Linux** by `tool/killed_download_test.sh` (`integration_test/downloads_killed_test.dart`, two runs on the same isolated app data, the first killing itself with `SIGKILL` at 40% of the stand-in's 32 MiB at 1 MB/s a connection): in ranges, killed with 16.25 MB counted and 17.8 MB on disk, every range continued from its 4,456,448th byte and the nodes were asked for exactly the 15.7 MB left; on one connection, continued from byte 14,417,920 (all that was saved), 19.1 MB asked for. Both verify and leave no partial or range file. Mutation check: with the random name back, the test fails (it starts over).
+
+**Found while proving it** *(2026-12-09)*:
+- **Retry tapped right after a failure could start over.** The app keeps a failed download's resume data in a background step after the failure arrives (`_keep`); in ranges it first reads every chunk's resume data, and `canResume` and Retry ran before it finished, so they found nothing (`downloads_recovery_test` in ranges caught it). Retry and `canResume` now wait for a keep still being written.
+- **A failure's text put the signed URL in the activity log.** Dart's `ClientException` names the URL it failed on, query included (`AWSAccessKeyId`, `Signature`), and the engine's status passed that text on as the failure's detail, which `_fail` logs and stores on the row. It's now scrubbed where it's made (`ApiClient.scrubForLog`; `engine_status_test`). This predates F4, so the owner's own log may hold such lines from earlier failures (it never leaves the device).
+- `downloads_verify_test` in ranges: the four ETag kinds verify (the 1 GB files in 53 s each); its damaged-copy case now expects every range fetched whole twice rather than one `bytes=0-`.
+
+**Ranges on by default on Linux** *(2026-12-09; since decision 16, on every platform)*: §13.10 kept them off "until F4 proves recovery with ranges"; on Linux it has, so `downloadRanges` is 4 there without the define, and 1 on Windows and Android until their checks run (§13.8 items 11–13). `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=1` brings one connection back on Linux. To undo, set the Linux default back to 1 in `downloads_repository.dart`.
+
+### 13.13 F5: the screens and the contract check *(done 2026-12-09)*
+
+**The screens.** Speed, "Checking", "Damaged" (Download again) and "Started over" were already on the rows from F1 and F2 (phone and desktop `downloads_screen.dart`, TV `tv_downloads_screen.dart`, both languages in the ARB files). F5 adds them to the screenshot runs, so a design review sees every state:
+- `integration_test/screenshots_test.dart`, *phone: downloads* and *phone: downloads in Arabic* (`70-phone-downloads`, `74-phone-downloads-ar`): a download with its speed and time left, no space, Checking (a 4K film; the check held open by `FakeFileChecks.hold`, the file a sparse 16 GB stand-in), damaged with its ↻ button ("Download again"), started over at 0 bytes, then the finished ones.
+- `integration_test/tv_screenshots_test.dart`, *TV downloads, every state* (`tv-{en,ar}-20…22`), reached by remote keys from Home: the same rows plus downloaded; the ring on the row being checked (Details and Cancel, no Pause) and on the damaged row's Download again.
+
+Looked at in both languages (2026-12-09): every state reads right, RTL included (`joinMeta` keeps the speed and the sizes in order). *For the owner's review:* on the phone the damaged row's button uses the same ↻ icon as Retry (its tooltip and the menu say "Download again"); the TV shows the words.
+
+**The contract check** (`tool/api_contract_check.dart`, section *video CDN (downloads)*, one byte a request, hosts only in its output): `cdn` answers `302` to a `cndwN` node keeping the path and query; one byte from the node is a `206` with the total in `Content-Range`; no `Accept-Ranges`; the ETag is an MD5, or a multipart ETag a part size of `cdnPartSizes` fits (a one-part ETag fits both, as the checker allows); `x-amz-meta-md5chksum`, when sent, is a base64 MD5; `HEAD` at the node is `403`; `If-Match` with the ETag is `206`, with another `412`. **It passes against the live CDN (2026-12-09), with the rest of the contracts.**
+
+**Left for F6** (and §13.8): the device checks, and one thing for the owner's review carried from earlier: the URL refreshes missing from a release build's activity log (§13.11). The engine's "Downloaded" before the check (§13.8 item 7) became decision 17 (§13.14).
+
+### 13.14 Before F6: decisions 15–18 *(2026-12-09)*
+
+**15. Pausing never throws away saved bytes.** A Pause while the engine waits between two tries (a dead connection) can't pause the engine's task, so the app cancelled it, and the engine's cancel cleared its resume data: Resume said "Started over" (found in F4, §13.12). Now `Downloader.stop` keeps the resume data first, the way a final failure does (`KeptResumeStore`), then cancels the task; its `canceled` leaves the kept data alone, and the partial file stays. The repository's pause uses `stop` wherever `pause` returns false (the holding queue too, where there is nothing to keep and Resume enqueues it, as before).
+
+**Found while proving it: the engine's own retry started the file over on desktop.** The desktop engine drops a task's resume data when a run starts; a resume whose connection died before the server answered then failed with nothing, so the retry 2 s later fetched the file from 0. **Patch G** (`third_party/README.md`) posts the resume data back on such a failure, as the Android side already did (2026-12-07).
+
+**16. One download at a time, in 4 ranges, everywhere** (the owner, 2026-12-09): `downloadRanges` is 4 on every platform without the define (`test/data/download_ranges_switch_test.dart`). On Android and Windows the range code is still unproven on a device: §13.8 items 8–13 now check what users get, and a failure there must be fixed in ranges.
+
+**17. "Downloaded" only for a verified file.** The task's notification has no `complete` kind any more (per task and global), so on Android the engine takes its notification away when the bytes are in. After the check the repository calls `Downloader.showVerdict`: "Downloaded · <size> · Movies/Cinemakom" (the old complete text), or "The file came out damaged · Download it again in Downloads" (`noticeDamaged`, English and Arabic). **Patch H** posts it through the library's `UpdateNotificationWorker` under an ID of its own (`"verdict:<task>"`), so the engine's late removal of its notification, on Android 14's jobs 200 ms after the job ends, can't take it away; a tap is the task's tap (opens Downloads). Enqueue, resume, cancel and deleting the download take it away. Nothing changes on Linux and Windows (no notifications). *For the owner's review:* a download that finishes while the app's Flutter side isn't running (the process kept only for the job) is checked at the next start, so its notification goes away with nothing in its place until then.
+
+**18. A damaged row's button shows a download arrow** (phone and desktop; the TV shows the words): Download again fetches the file from 0, which isn't a retry.
+
+**Proven on Linux** (2026-12-09): `fvm flutter analyze` clean, `fvm flutter test` green (1581, among them pause between two tries continuing without "Started over", the verdict only after the check and cleared on delete, and the damaged row's arrow). `downloads_test` live, in ranges and on one connection: resumed into a dead connection, the engine's retry continued from the saved bytes (lowest 14.8% after 13.6% saved; without patch G it fell to 0.0% after 19.0%), and a Pause between two tries kept them (`stop: resume data kept`; with the old cancel back, Resume said `startedOver=true`). In ranges the engine pauses the parent itself, so `stop` isn't needed there. And, with every change in, both ways: `downloads_recovery_test` (2 cases), `downloads_cdn_test` (8) and `tool/killed_download_test.sh` passed. The release APK builds with patch H's Kotlin; it runs on the phone in §13.8 items 14 and 15.
+
+### 13.15 The TV's first run in ranges *(2026-12-09, `docs/DOWNLOADS_TEST_PLAN.md` T-1)*
+
+The first time the Android range code ran (the TCL TV, Android 14, 32-bit), `downloads_test` in 4 ranges failed at its last step: after the dead connection, Pause and Retry, the row went back to paused and never finished (timed out at 5 min 46 s).
+
+**Why:** while the connection was dead, each range's failure scheduled its own retry 4–32 s later (`ParallelDownloadTaskRunner.chunkStatusUpdate`), and nothing stopped it when the download was paused or resumed. Each waiting retry then ran a **second copy of its range** beside the one the resume had started: one copy moved the partial file into place, the other failed on it ("The source file doesn't exist") and fetched its range again from the start ("resume not possible"). The desktop engine already had this rule (patch E: "not once the download has stopped"); the Kotlin side didn't.
+
+**Fixed (patch I, `third_party/README.md`):** after its wait, a range's retry is dropped when the run of the download it belongs to has stopped (paused, failed or done); a resume runs its ranges again itself.
+
+**Proven on the TV:** `downloads_test` passes in 4 ranges twice (49 and 50 s, each with 4 retries dropped: `no retry, task 4328 has stopped`) and on one connection (58 s); no range started over or ran twice in any run. Also seen: `Config.proxy` *is* read on Android (the dead-proxy steps cut every connection there too), so §13.8 items 1 and 12 can use it.
+
+**Also changed:** `downloads_test`'s timeouts print the last 40 lines of the activity log, which a profile build on a device doesn't print otherwise.
+
+**`downloads_verify_test` on the TV** (T-2): all five pass; 1 GB checks in 24 s (45 MB/s, `file_check.dart` on its own isolate). Its first run found a **test-tool bug**: the stand-in's `/_corrupt` marked the next answer longer than a byte, which in ranges could be a range that doesn't hold the byte it changes, so nothing was damaged and the case failed (the file was rightly called complete). On Linux the range holding it had come first. Now it marks the next answer that holds that byte.
+
+**Speed on the TV** (T-5, `downloads_ranges_test`, **Medium** 710 MB): one connection 3.6 MB/s, 4 ranges 10.9–12.4 MB/s (3.0× and 3.5×). The TV itself tops out at 11–12 MB/s (this PC: 22 MB/s in 4 ranges at the same time; its storage writes 177 MB/s), so a one-connection burst of 11.3 MB/s was as fast as the ranges (0.9×: the join). The test's rule for such a burst pair is now at least 0.8×, not "faster".
+
+### 13.16 Ranges in `Movies/` on Android: patch J *(2026-12-09, the TV, test plan T-4)*
+
+The first downloads on the TV's **release** build (720p Friends episodes, into `Movies/Cinemakom`) all failed: each started over once ("resume error (HTTP 416) -> restarting from 0"), then failed at 70–98% with `416 Requested Range Not Satisfiable`. The test runs had passed because their files went to the app's private folder.
+
+**Why:** a finished range is moved from the engine's temporary file to its `.chunk` file beside the video, and Android refused that file: `open failed: EPERM (Operation not permitted)`. **Android 11+ lets an app create a file in a shared media folder only if its extension is that folder's media type.** Probed on the TV from inside the app (`dart:io`, the app's own rights): in `Movies/Cinemakom`, `.t.mp4.1.chunk`, `t.mp4.1.chunk` and `.t.mp4.part` are refused; `.t.1.chunk.mp4`, `.t.mp4`, `t.1.part.mp4` and `t.mp4` can be created, appended to and renamed (the same rule that refused the app's own `.nomedia` there, §5.6a). The range's retry then resumed with all its bytes, asking past its end: the CDN's `416`.
+
+**Fixed (patch J, `third_party/README.md`):** a range's file is `.<file name>.<n>.chunk<.ext>`, e.g. `.Friends S01E01 720p.mp4.1.chunk.mp4`, on every platform; still hidden, still beside the video, still joined by appending and a rename. The janitor knows both names (`_chunkName`; an old `.chunk` left by an earlier version is still cleaned), and `downloads_ranges_test` checks the new ending.
+
+**Proven on the TV (release APK):** Friends S01E01 720p (283 MB) in 17.3 s with the join, verified (md5chksum, 10.6 s); S01E02 (262 MB) in 14.9 s, verified in 8.1 s; one download at a time, each started when the last one's bytes were in. No `EPERM`, no `416`. The engine's move from its temporary file (`Android/data/…/.partial`) into `Movies` is a rename here (no `Files.move failed … copyTo` fallback in logcat).
+
+**For the phone (P-22):** the range files now end in `.mp4` while they download. They are hidden (a leading dot), but whether the phone's gallery or the system video picker lists them for that time must be seen.
+
+### 13.17 The bar reaches 100% before the join: patch K *(2026-12-09, the TV, the owner)*
+
+**What the owner saw (T-4):** in ranges a download's bar stopped short of 100% at the end, stood there, showed 100% for a split second, then Checking.
+
+**Why:** the engine sends a range's progress at most every 500 ms and only for a 2% step, and a range's own "100%" never reaches the parent. When the last range finished, the bar stood at the ranges' last progress (97–99%) while the engine joined the four files (seconds on the TV for a 280 MB episode); the 100% came with "complete", after the join, and the check followed at once.
+
+**Fixed (patch K, `third_party/README.md`):** when a range completes it counts as all its bytes and the parent's progress goes out at once, on Android and desktop. When the last range finishes the bar is at 100% (a full bar, the notification too) for the join, then Checking.
+
+**Proven:** `downloads_test` records when the bar first reaches 100% and whether the video's file exists yet (the join renames range 0 to it at its end). In ranges it now reaches 100% before the join (Linux, 240p: 45 ms before complete, the file not yet joined); with patch K taken out the test fails (100% 1 ms before complete, after the join). One connection is unchanged (its 100% is its last byte). On the TV: seen by the owner (test plan T-4).
+
+### 13.18 Speeds of hundreds of MB/s: the speed over at least 400 ms *(2026-12-09, the TV, the owner)*
+
+**What the owner saw:** on the TV, after patch K, the speed sometimes showed very large numbers, once 800 MB/s (the line gives ~12 MB/s).
+
+**Why:** the engine's speed is the bytes since its last update over the time since it, smoothed (¾ the old speed, ¼ the new). Its updates are at least 500 ms apart, but patch K's (a range done) is sent at once: the four ranges finish within milliseconds of each other, each update's jump (the range's bytes since its last throttled progress, 1–2 MB) over a few ms is hundreds of MB/s, and the smoothing carries it for seconds.
+
+**Fixed (with patch K, `third_party/README.md`):** a new speed only over at least 400 ms; an update sooner keeps the speed, and its bytes count towards the next (as updates in the same millisecond already did), on Android and desktop.
+
+**Proven:** `downloads_test` compares the fastest speed the engine reports with the download's average (it fails at 3×). With patch K and without the fix: top 84 and 57 MB/s against 20 and 14 (failed); with patch K taken out, 10.6–10.7 against 13–15 (patch K is the cause); with the fix, 15.1/13.4 MB/s against 19.1/12.5 in 4 ranges, 7.8 against 5.4 on one connection (passed). On the TV: seen by the owner (test plan T-4).
+

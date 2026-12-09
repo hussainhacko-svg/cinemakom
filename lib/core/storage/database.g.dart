@@ -1833,6 +1833,37 @@ class $DownloadsTable extends Downloads
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _etagMeta = const VerificationMeta('etag');
+  @override
+  late final GeneratedColumn<String> etag = GeneratedColumn<String>(
+    'etag',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _md5ChecksumMeta = const VerificationMeta(
+    'md5Checksum',
+  );
+  @override
+  late final GeneratedColumn<String> md5Checksum = GeneratedColumn<String>(
+    'md5_checksum',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _checkedMeta = const VerificationMeta(
+    'checked',
+  );
+  @override
+  late final GeneratedColumn<String> checked = GeneratedColumn<String>(
+    'checked',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     videoId,
@@ -1863,6 +1894,9 @@ class $DownloadsTable extends Downloads
     updatedAt,
     completedAt,
     contentUri,
+    etag,
+    md5Checksum,
+    checked,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2081,6 +2115,27 @@ class $DownloadsTable extends Downloads
         contentUri.isAcceptableOrUnknown(data['content_uri']!, _contentUriMeta),
       );
     }
+    if (data.containsKey('etag')) {
+      context.handle(
+        _etagMeta,
+        etag.isAcceptableOrUnknown(data['etag']!, _etagMeta),
+      );
+    }
+    if (data.containsKey('md5_checksum')) {
+      context.handle(
+        _md5ChecksumMeta,
+        md5Checksum.isAcceptableOrUnknown(
+          data['md5_checksum']!,
+          _md5ChecksumMeta,
+        ),
+      );
+    }
+    if (data.containsKey('checked')) {
+      context.handle(
+        _checkedMeta,
+        checked.isAcceptableOrUnknown(data['checked']!, _checkedMeta),
+      );
+    }
     return context;
   }
 
@@ -2202,6 +2257,18 @@ class $DownloadsTable extends Downloads
         DriftSqlType.string,
         data['${effectivePrefix}content_uri'],
       ),
+      etag: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}etag'],
+      ),
+      md5Checksum: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}md5_checksum'],
+      ),
+      checked: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}checked'],
+      ),
     );
   }
 
@@ -2269,6 +2336,20 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
 
   /// MediaStore content URI on Android, if finishing used MediaStore.
   final String? contentUri;
+
+  /// The file's ETag (quotes included) when its download started: every
+  /// request sends it as `If-Match`, so a file that changed on the server is
+  /// never glued to the old one (docs/DOWNLOADS.md §13.2 rule 13).
+  final String? etag;
+
+  /// `x-amz-meta-md5chksum` (the whole file's MD5, base64), when the CDN
+  /// sent it: one of the checksums a finished file is checked against
+  /// (docs/DOWNLOADS.md §13.2 rule 12).
+  final String? md5Checksum;
+
+  /// What checking the finished file found: `verified` or `unverifiable`
+  /// (`DownloadCheck`); `null` for files finished before checks existed.
+  final String? checked;
   const DownloadRow({
     required this.videoId,
     required this.titleId,
@@ -2298,6 +2379,9 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     this.updatedAt,
     this.completedAt,
     this.contentUri,
+    this.etag,
+    this.md5Checksum,
+    this.checked,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2360,6 +2444,15 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     if (!nullToAbsent || contentUri != null) {
       map['content_uri'] = Variable<String>(contentUri);
     }
+    if (!nullToAbsent || etag != null) {
+      map['etag'] = Variable<String>(etag);
+    }
+    if (!nullToAbsent || md5Checksum != null) {
+      map['md5_checksum'] = Variable<String>(md5Checksum);
+    }
+    if (!nullToAbsent || checked != null) {
+      map['checked'] = Variable<String>(checked);
+    }
     return map;
   }
 
@@ -2419,6 +2512,13 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       contentUri: contentUri == null && nullToAbsent
           ? const Value.absent()
           : Value(contentUri),
+      etag: etag == null && nullToAbsent ? const Value.absent() : Value(etag),
+      md5Checksum: md5Checksum == null && nullToAbsent
+          ? const Value.absent()
+          : Value(md5Checksum),
+      checked: checked == null && nullToAbsent
+          ? const Value.absent()
+          : Value(checked),
     );
   }
 
@@ -2456,6 +2556,9 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       updatedAt: serializer.fromJson<DateTime?>(json['updatedAt']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
       contentUri: serializer.fromJson<String?>(json['contentUri']),
+      etag: serializer.fromJson<String?>(json['etag']),
+      md5Checksum: serializer.fromJson<String?>(json['md5Checksum']),
+      checked: serializer.fromJson<String?>(json['checked']),
     );
   }
   @override
@@ -2490,6 +2593,9 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       'updatedAt': serializer.toJson<DateTime?>(updatedAt),
       'completedAt': serializer.toJson<DateTime?>(completedAt),
       'contentUri': serializer.toJson<String?>(contentUri),
+      'etag': serializer.toJson<String?>(etag),
+      'md5Checksum': serializer.toJson<String?>(md5Checksum),
+      'checked': serializer.toJson<String?>(checked),
     };
   }
 
@@ -2522,6 +2628,9 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     Value<DateTime?> updatedAt = const Value.absent(),
     Value<DateTime?> completedAt = const Value.absent(),
     Value<String?> contentUri = const Value.absent(),
+    Value<String?> etag = const Value.absent(),
+    Value<String?> md5Checksum = const Value.absent(),
+    Value<String?> checked = const Value.absent(),
   }) => DownloadRow(
     videoId: videoId ?? this.videoId,
     titleId: titleId ?? this.titleId,
@@ -2553,6 +2662,9 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
     contentUri: contentUri.present ? contentUri.value : this.contentUri,
+    etag: etag.present ? etag.value : this.etag,
+    md5Checksum: md5Checksum.present ? md5Checksum.value : this.md5Checksum,
+    checked: checked.present ? checked.value : this.checked,
   );
   DownloadRow copyWithCompanion(DownloadsCompanion data) {
     return DownloadRow(
@@ -2604,6 +2716,11 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
       contentUri: data.contentUri.present
           ? data.contentUri.value
           : this.contentUri,
+      etag: data.etag.present ? data.etag.value : this.etag,
+      md5Checksum: data.md5Checksum.present
+          ? data.md5Checksum.value
+          : this.md5Checksum,
+      checked: data.checked.present ? data.checked.value : this.checked,
     );
   }
 
@@ -2637,7 +2754,10 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
           ..write('addedAt: $addedAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('completedAt: $completedAt, ')
-          ..write('contentUri: $contentUri')
+          ..write('contentUri: $contentUri, ')
+          ..write('etag: $etag, ')
+          ..write('md5Checksum: $md5Checksum, ')
+          ..write('checked: $checked')
           ..write(')'))
         .toString();
   }
@@ -2672,6 +2792,9 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
     updatedAt,
     completedAt,
     contentUri,
+    etag,
+    md5Checksum,
+    checked,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2704,7 +2827,10 @@ class DownloadRow extends DataClass implements Insertable<DownloadRow> {
           other.addedAt == this.addedAt &&
           other.updatedAt == this.updatedAt &&
           other.completedAt == this.completedAt &&
-          other.contentUri == this.contentUri);
+          other.contentUri == this.contentUri &&
+          other.etag == this.etag &&
+          other.md5Checksum == this.md5Checksum &&
+          other.checked == this.checked);
 }
 
 class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
@@ -2736,6 +2862,9 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
   final Value<DateTime?> updatedAt;
   final Value<DateTime?> completedAt;
   final Value<String?> contentUri;
+  final Value<String?> etag;
+  final Value<String?> md5Checksum;
+  final Value<String?> checked;
   final Value<int> rowid;
   const DownloadsCompanion({
     this.videoId = const Value.absent(),
@@ -2766,6 +2895,9 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     this.updatedAt = const Value.absent(),
     this.completedAt = const Value.absent(),
     this.contentUri = const Value.absent(),
+    this.etag = const Value.absent(),
+    this.md5Checksum = const Value.absent(),
+    this.checked = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DownloadsCompanion.insert({
@@ -2797,6 +2929,9 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     this.updatedAt = const Value.absent(),
     this.completedAt = const Value.absent(),
     this.contentUri = const Value.absent(),
+    this.etag = const Value.absent(),
+    this.md5Checksum = const Value.absent(),
+    this.checked = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : videoId = Value(videoId),
        titleId = Value(titleId),
@@ -2835,6 +2970,9 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? completedAt,
     Expression<String>? contentUri,
+    Expression<String>? etag,
+    Expression<String>? md5Checksum,
+    Expression<String>? checked,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2866,6 +3004,9 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
       if (updatedAt != null) 'updated_at': updatedAt,
       if (completedAt != null) 'completed_at': completedAt,
       if (contentUri != null) 'content_uri': contentUri,
+      if (etag != null) 'etag': etag,
+      if (md5Checksum != null) 'md5_checksum': md5Checksum,
+      if (checked != null) 'checked': checked,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2899,6 +3040,9 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     Value<DateTime?>? updatedAt,
     Value<DateTime?>? completedAt,
     Value<String?>? contentUri,
+    Value<String?>? etag,
+    Value<String?>? md5Checksum,
+    Value<String?>? checked,
     Value<int>? rowid,
   }) {
     return DownloadsCompanion(
@@ -2930,6 +3074,9 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
       updatedAt: updatedAt ?? this.updatedAt,
       completedAt: completedAt ?? this.completedAt,
       contentUri: contentUri ?? this.contentUri,
+      etag: etag ?? this.etag,
+      md5Checksum: md5Checksum ?? this.md5Checksum,
+      checked: checked ?? this.checked,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3021,6 +3168,15 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
     if (contentUri.present) {
       map['content_uri'] = Variable<String>(contentUri.value);
     }
+    if (etag.present) {
+      map['etag'] = Variable<String>(etag.value);
+    }
+    if (md5Checksum.present) {
+      map['md5_checksum'] = Variable<String>(md5Checksum.value);
+    }
+    if (checked.present) {
+      map['checked'] = Variable<String>(checked.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3058,6 +3214,9 @@ class DownloadsCompanion extends UpdateCompanion<DownloadRow> {
           ..write('updatedAt: $updatedAt, ')
           ..write('completedAt: $completedAt, ')
           ..write('contentUri: $contentUri, ')
+          ..write('etag: $etag, ')
+          ..write('md5Checksum: $md5Checksum, ')
+          ..write('checked: $checked, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4269,6 +4428,9 @@ typedef $$DownloadsTableCreateCompanionBuilder = DownloadsCompanion Function({
   Value<DateTime?> updatedAt,
   Value<DateTime?> completedAt,
   Value<String?> contentUri,
+  Value<String?> etag,
+  Value<String?> md5Checksum,
+  Value<String?> checked,
   Value<int> rowid,
 });
 typedef $$DownloadsTableUpdateCompanionBuilder = DownloadsCompanion Function({
@@ -4300,6 +4462,9 @@ typedef $$DownloadsTableUpdateCompanionBuilder = DownloadsCompanion Function({
   Value<DateTime?> updatedAt,
   Value<DateTime?> completedAt,
   Value<String?> contentUri,
+  Value<String?> etag,
+  Value<String?> md5Checksum,
+  Value<String?> checked,
   Value<int> rowid,
 });
 
@@ -4449,6 +4614,21 @@ class $$DownloadsTableFilterComposer
 
   ColumnFilters<String> get contentUri => $composableBuilder(
     column: $table.contentUri,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get etag => $composableBuilder(
+    column: $table.etag,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get md5Checksum => $composableBuilder(
+    column: $table.md5Checksum,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get checked => $composableBuilder(
+    column: $table.checked,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4601,6 +4781,21 @@ class $$DownloadsTableOrderingComposer
     column: $table.contentUri,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get etag => $composableBuilder(
+    column: $table.etag,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get md5Checksum => $composableBuilder(
+    column: $table.md5Checksum,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get checked => $composableBuilder(
+    column: $table.checked,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$DownloadsTableAnnotationComposer
@@ -4715,6 +4910,17 @@ class $$DownloadsTableAnnotationComposer
     column: $table.contentUri,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get etag =>
+      $composableBuilder(column: $table.etag, builder: (column) => column);
+
+  GeneratedColumn<String> get md5Checksum => $composableBuilder(
+    column: $table.md5Checksum,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get checked =>
+      $composableBuilder(column: $table.checked, builder: (column) => column);
 }
 
 class $$DownloadsTableTableManager
@@ -4776,6 +4982,9 @@ class $$DownloadsTableTableManager
                 Value<DateTime?> updatedAt = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
                 Value<String?> contentUri = const Value.absent(),
+                Value<String?> etag = const Value.absent(),
+                Value<String?> md5Checksum = const Value.absent(),
+                Value<String?> checked = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DownloadsCompanion(
                 videoId: videoId,
@@ -4806,6 +5015,9 @@ class $$DownloadsTableTableManager
                 updatedAt: updatedAt,
                 completedAt: completedAt,
                 contentUri: contentUri,
+                etag: etag,
+                md5Checksum: md5Checksum,
+                checked: checked,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4838,6 +5050,9 @@ class $$DownloadsTableTableManager
                 Value<DateTime?> updatedAt = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
                 Value<String?> contentUri = const Value.absent(),
+                Value<String?> etag = const Value.absent(),
+                Value<String?> md5Checksum = const Value.absent(),
+                Value<String?> checked = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DownloadsCompanion.insert(
                 videoId: videoId,
@@ -4868,6 +5083,9 @@ class $$DownloadsTableTableManager
                 updatedAt: updatedAt,
                 completedAt: completedAt,
                 contentUri: contentUri,
+                etag: etag,
+                md5Checksum: md5Checksum,
+                checked: checked,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

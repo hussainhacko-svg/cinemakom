@@ -572,9 +572,134 @@ void main() {
       pathOf: (d) async => p.join(d.directory, d.fileName),
       // Would give the failed row a slot (and keep the newer stray).
       canResume: (_) async => true,
-      protectedTemp: {'f': kept.path},
+      protectedTemp: {
+        'f': [kept.path],
+      },
     );
     expect(kept.existsSync(), isTrue);
     expect(stray.existsSync(), isFalse);
+  });
+
+  // docs/DOWNLOADS.md §13.12: downloads in ranges.
+  test('a download in ranges keeps a temp file per range', () async {
+    final files = [
+      for (var i = 0; i < 6; i++)
+        _write(
+          p.join(tempDir.path, '${DownloadsJanitor.tempFilePrefix}r$i'),
+          100,
+          modified: now.subtract(Duration(hours: 2, minutes: i)),
+        ),
+    ];
+    await DownloadsJanitor(clock: () => now).sweep(
+      rows: [
+        _row(
+          'r',
+          dir: dlRoot.path,
+          fileName: 'r.mp4',
+          status: DownloadStatus.running,
+        ),
+      ],
+      tempDirs: [tempDir.path],
+      downloadRoots: [dlRoot.path],
+      pathOf: (d) async => p.join(d.directory, d.fileName),
+      canResume: (_) async => true,
+      tempFilesPerDownload: 4,
+    );
+    // The newest four stay (its ranges), the two older go.
+    expect(
+      [for (final f in files) f.existsSync()],
+      [true, true, true, true, false, false],
+    );
+  });
+
+  test('a paused download in ranges with every chunk protected keeps them '
+      'and gives no slot to a stray', () async {
+    final chunks = [
+      for (var i = 0; i < 4; i++)
+        _write(
+          p.join(tempDir.path, '${DownloadsJanitor.tempFilePrefix}c$i'),
+          100,
+          modified: now.subtract(const Duration(hours: 3)),
+        ),
+    ];
+    final stray = _write(
+      p.join(tempDir.path, '${DownloadsJanitor.tempFilePrefix}stray'),
+      100,
+      modified: now.subtract(const Duration(hours: 1)),
+    );
+    await DownloadsJanitor(clock: () => now).sweep(
+      rows: [
+        _row(
+          'r',
+          dir: dlRoot.path,
+          fileName: 'r.mp4',
+          status: DownloadStatus.paused,
+        ),
+      ],
+      tempDirs: [tempDir.path],
+      downloadRoots: [dlRoot.path],
+      pathOf: (d) async => p.join(d.directory, d.fileName),
+      canResume: (_) async => true,
+      protectedTemp: {
+        'r': [for (final c in chunks) c.path],
+      },
+      tempFilesPerDownload: 4,
+    );
+    expect(chunks.every((c) => c.existsSync()), isTrue);
+    expect(stray.existsSync(), isFalse);
+  });
+
+  test('finished chunks beside a file stay while their download can '
+      'continue, and go when nothing owns them', () async {
+    final dir = p.join(dlRoot.path, 'Show');
+    // Since patch J they end in the video's own extension (Android refuses
+    // any other in Movies/, docs/DOWNLOADS.md §13.16)
+    String chunk(String file, int n) =>
+        p.join(dir, '.$file.$n.chunk${p.extension(file)}');
+    final paused = _write(chunk('paused.mp4', 0), 10);
+    final failedLive = _write(chunk('failed.mp4', 1), 10);
+    final failedDead = _write(chunk('dead.mp4', 2), 10);
+    final finished = _write(chunk('done.mp4', 3), 10);
+    final orphan = _write(chunk('gone.mp4', 0), 10);
+    // One left by a version before patch J, its download gone
+    final oldOrphan = _write(p.join(dir, '.old.mp4.1.chunk'), 10);
+    // A hidden video that isn't a range file stays
+    final hidden = _write(p.join(dir, '.mine.mp4'), 10);
+    _write(p.join(dir, 'done.mp4'), 10);
+    final report = await DownloadsJanitor(clock: () => now).sweep(
+      rows: [
+        _row(
+          'p',
+          dir: dir,
+          fileName: 'paused.mp4',
+          status: DownloadStatus.paused,
+        ),
+        _row(
+          'f',
+          dir: dir,
+          fileName: 'failed.mp4',
+          status: DownloadStatus.failed,
+        ),
+        _row(
+          'x',
+          dir: dir,
+          fileName: 'dead.mp4',
+          status: DownloadStatus.failed,
+        ),
+        _row('d', dir: dir, fileName: 'done.mp4'),
+      ],
+      tempDirs: [tempDir.path],
+      downloadRoots: [dlRoot.path],
+      pathOf: (d) async => p.join(d.directory, d.fileName),
+      canResume: (id) async => id != 'x',
+    );
+    expect(paused.existsSync(), isTrue);
+    expect(failedLive.existsSync(), isTrue);
+    expect(failedDead.existsSync(), isFalse);
+    expect(finished.existsSync(), isFalse);
+    expect(orphan.existsSync(), isFalse);
+    expect(oldOrphan.existsSync(), isFalse);
+    expect(hidden.existsSync(), isTrue);
+    expect(report.removedTempFiles, 4);
   });
 }

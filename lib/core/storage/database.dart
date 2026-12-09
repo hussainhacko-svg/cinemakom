@@ -149,6 +149,20 @@ class Downloads extends Table {
   /// MediaStore content URI on Android, if finishing used MediaStore.
   TextColumn get contentUri => text().nullable()();
 
+  /// The file's ETag (quotes included) when its download started: every
+  /// request sends it as `If-Match`, so a file that changed on the server is
+  /// never glued to the old one (docs/DOWNLOADS.md §13.2 rule 13).
+  TextColumn get etag => text().nullable()();
+
+  /// `x-amz-meta-md5chksum` (the whole file's MD5, base64), when the CDN
+  /// sent it: one of the checksums a finished file is checked against
+  /// (docs/DOWNLOADS.md §13.2 rule 12).
+  TextColumn get md5Checksum => text().nullable()();
+
+  /// What checking the finished file found: `verified` or `unverifiable`
+  /// (`DownloadCheck`); `null` for files finished before checks existed.
+  TextColumn get checked => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {videoId};
 }
@@ -174,9 +188,11 @@ class AppDatabase extends _$AppDatabase {
 
   /// 1: watch history (Phase 4). 2: favorites and hidden Continue titles.
   /// 3: downloads. 4: downloads reliability fields (DOWNLOADS.md §5.3).
-  /// 5: new-episode checks (WATCHED.md §4).
+  /// 5: new-episode checks (WATCHED.md §4) on apple, or ETag (DOWNLOADS.md
+  /// §13, F1) on main. 6: md5chksum and file check (F2) on main.
+  /// 7: unified schema (series_checks + ETag + md5chksum + file check).
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -195,7 +211,32 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(downloads, downloads.updatedAt);
         await m.addColumn(downloads, downloads.contentUri);
       }
-      if (from < 5) await m.createTable(seriesChecks);
+      if (from < 7) {
+        final hasSeriesChecks = await customSelect(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+          "AND name = 'series_checks'",
+        ).get();
+        if (hasSeriesChecks.isEmpty) {
+          await m.createTable(seriesChecks);
+        }
+        if (from >= 3) {
+          final cols = {
+            for (final row in await customSelect(
+              'PRAGMA table_info("downloads")',
+            ).get())
+              row.read<String>('name'),
+          };
+          if (!cols.contains('etag')) {
+            await m.addColumn(downloads, downloads.etag);
+          }
+          if (!cols.contains('md5_checksum')) {
+            await m.addColumn(downloads, downloads.md5Checksum);
+          }
+          if (!cols.contains('checked')) {
+            await m.addColumn(downloads, downloads.checked);
+          }
+        }
+      }
     },
   );
 }

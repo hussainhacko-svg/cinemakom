@@ -8,8 +8,10 @@ import '../../core/diagnostics/event_log.dart';
 import '../../core/downloads/background_file_downloader.dart';
 import '../../core/downloads/connectivity_monitor.dart';
 import '../../core/downloads/downloader.dart';
+import '../../core/downloads/file_check.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_providers.dart';
+import '../../core/network/cdn.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/platform/storage_space.dart';
 import '../../core/storage/preferences.dart';
@@ -112,6 +114,7 @@ class DownloadsRepository {
     required this._root,
     ConnectivityMonitor? connectivity,
     DownloadsJanitor? janitor,
+    StartFileCheck? fileCheck,
     this.styledSubtitles = true,
     this._hideFromGallery = false,
     this._noMedia = const NoMediaFolder(),
@@ -135,7 +138,12 @@ class DownloadsRepository {
   }) : _clock = clock ?? DateTime.now,
        _elapsed = elapsed ?? _stopwatch(),
        _connectivity = connectivity ?? const AlwaysOnlineConnectivity(),
-       _janitor = janitor ?? DownloadsJanitor(clock: clock);
+       _janitor = janitor ?? DownloadsJanitor(clock: clock),
+       _startCheck = fileCheck ?? FileCheck.start;
+
+  /// Checks a finished file (§13.2 rule 12); one at most per download.
+  final StartFileCheck _startCheck;
+  final _checks = <String, FileCheck>{};
 
   final DownloadStore _store;
   final Downloader _downloader;
@@ -265,6 +273,7 @@ class DownloadsRepository {
   final _autoRetried = <String>{};
   final _timeoutRetried = <String>{};
   final _restartRetried = <String>{};
+  final _changedRetried = <String>{};
   final _serverRetries = <String, int>{};
 
   /// Active timers (cancelled in [dispose] so tests never leak timers).
@@ -349,6 +358,10 @@ class DownloadsRepository {
 
   void dispose() {
     _disposed = true;
+    for (final c in _checks.values) {
+      c.cancel();
+    }
+    _checks.clear();
     _eventsSub?.cancel();
     _connectivitySub?.cancel();
     _rescheduleTimer?.cancel();
@@ -459,6 +472,7 @@ class DownloadsRepository {
     _autoRetried.remove(id);
     _timeoutRetried.remove(id);
     _restartRetried.remove(id);
+    _changedRetried.remove(id);
     _serverRetries.remove(id);
     _reconnectAttempts.remove(id);
     _slowRetries.remove(id);
@@ -489,8 +503,16 @@ class DownloadsRepository {
   /// its `canceled` event doesn't delete the row (rule 1 still removes the
   /// engine's task, resume data and record).
   Future<void> _cancelTask(String id) async {
+    _stopCheck(id);
     _internalCancelAt[id] = _elapsed();
     await _downloader.cancel(id);
+  }
+
+  /// [_cancelTask], keeping the task's resume data ([Downloader.stop]).
+  Future<void> _stopTask(String id) async {
+    _stopCheck(id);
+    _internalCancelAt[id] = _elapsed();
+    await _downloader.stop(id);
   }
 
   void _armStallGuard(String id) {
@@ -787,6 +809,7 @@ class DownloadsRepository {
         canResume: _downloader.canResume,
         exclude: exclude,
         protectedTemp: protectedTemp,
+        tempFilesPerDownload: _downloader.tempFilesPerDownload,
       );
     } on Object catch (e) {
       _log('janitor error: $e');
@@ -853,6 +876,12 @@ class DownloadsRepository {
             unawaited(_restoreMissingSubtitles(d, path));
           }
         }
+        continue;
+      }
+      // Downloaded, and the app stopped while checking it: check it again
+      // (the engine may have forgotten the task by now; the file is there).
+      if (d.status == DownloadStatus.checking) {
+        await _complete(d);
         continue;
       }
       final info = known[d.videoId];
@@ -1073,8 +1102,16 @@ class DownloadsRepository {
     // engine events must not.
     await _downloader.askForStorage();
     await _downloader.askToNotify();
+    // Where the file is served from, and its ETag, outside the queue too.
+    final probe = await _api.probeStream(source.url);
     final queued = await _serial(
-      () => _download(item, episode: episode, source: source, bytes: bytes),
+      () => _download(
+        item,
+        episode: episode,
+        source: source,
+        bytes: bytes,
+        probe: probe,
+      ),
     );
     // Subtitles come after the video started: a download never waits on
     // them, and the queue never waits on the network.
@@ -1117,6 +1154,7 @@ class DownloadsRepository {
     Episode? episode,
     required VideoSource source,
     int? bytes,
+    StreamProbe? probe,
   }) async {
     final videoId = episode?.id ?? item.id;
     final existing = await _store.get(videoId);
@@ -1172,19 +1210,28 @@ class DownloadsRepository {
       baseDirectory: spot.baseDirectory,
       directory: spot.directory,
       fileName: spot.fileName,
-      totalBytes: bytes,
+      totalBytes: bytes ?? _sizeFrom(probe),
       downloadedBytes: 0,
       status: DownloadStatus.queued,
       pausedByUser: false,
       startedOver: false,
       addedAt: now,
       updatedAt: now,
+      etag: _etagFrom(probe),
+      md5Checksum: _md5From(probe),
     );
     await _store.put(download);
     _log(
-      '$videoId none -> queued quality=${source.label} bytes=0/${bytes ?? "?"}',
+      '$videoId none -> queued quality=${source.label} '
+      'bytes=0/${download.totalBytes ?? "?"}${_nodeNote(probe)}',
     );
-    if (!await _downloader.enqueue(_job(download, source.url))) {
+    if (_probeProblem(probe) case final problem?) {
+      await _fail(download, problem);
+      return null;
+    }
+    if (!await _downloader.enqueue(
+      _job(download, _urlFrom(probe, source.url)),
+    )) {
       await _fail(download, DownloadProblem.unknown);
       return null;
     }
@@ -1233,6 +1280,43 @@ class DownloadsRepository {
     }
   }
 
+  /// The URL to download from: the node [probe] found serving the file
+  /// (§13 rule 14), else [fallback], the front's URL, whose redirect the
+  /// engine follows.
+  static String _urlFrom(StreamProbe? probe, String fallback) =>
+      probe is ProbeServed ? probe.url : fallback;
+
+  static String? _etagFrom(StreamProbe? probe) =>
+      probe is ProbeServed ? probe.etag : null;
+
+  static String? _md5From(StreamProbe? probe) =>
+      probe is ProbeServed ? probe.md5 : null;
+
+  static int? _sizeFrom(StreamProbe? probe) =>
+      probe is ProbeServed && (probe.size ?? 0) > 0 ? probe.size : null;
+
+  /// What [probe] says can't be downloaded at all: a file no node serves
+  /// (every node answered 503, docs/API.md §3) or one the CDN says isn't
+  /// there. Anything else (the network, a refused link) is left to the
+  /// engine and its retries, from the front's URL.
+  static DownloadProblem? _probeProblem(StreamProbe? probe) => switch (probe) {
+    ProbeGone() => DownloadProblem.unavailable,
+    ProbeRefused(status: 404 || 410) => DownloadProblem.unavailable,
+    _ => null,
+  };
+
+  /// For the log: the node that serves the file when it isn't the first
+  /// one tried, or why there's none. Hosts only, never a query.
+  static String _nodeNote(StreamProbe? probe) => switch (probe) {
+    ProbeServed(:final tried) when tried.isNotEmpty =>
+      ' node=${Uri.parse(probe.url).host} (503 at '
+          '${[for (final t in tried) Uri.parse(t).host].join(", ")})',
+    ProbeGone() => ' (503 from every node)',
+    ProbeFailed(:final reason) => ' (no probe: $reason)',
+    ProbeRefused(:final status) => ' (probe: HTTP $status)',
+    _ => '',
+  };
+
   /// The CDN serves ranges (206, strong ETag) but sends no `Accept-Ranges`
   /// on a plain 200, so background_downloader would think a download can't
   /// be paused or resumed. Asking for the whole file as a range from the
@@ -1245,7 +1329,12 @@ class DownloadsRepository {
     return DownloadJob(
       taskId: d.videoId,
       url: url,
-      headers: {...ApiClient.defaultHeaders, ..._wholeFile},
+      headers: {
+        ...ApiClient.defaultHeaders,
+        ..._wholeFile,
+        // §13 rule 13: a file that changed answers 412, never other bytes.
+        'If-Match': ?d.etag,
+      },
       spot: FileSpot(d.baseDirectory, d.directory, d.fileName),
       displayName: name,
       quality: d.quality,
@@ -1360,17 +1449,17 @@ class DownloadsRepository {
     try {
       final paused = await _downloader.pause(videoId);
       if (!paused) {
-        // Not running in the engine: in the holding queue (nothing saved
-        // yet), or between retries, which the engine can't pause. Cancel it
-        // and mark it paused; Resume enqueues it (docs/DOWNLOADS.md §5.2).
-        // One between retries loses its resume data that way, and Resume
-        // says "Started over".
-        await _cancelTask(videoId);
+        // Not running in the engine: in the holding queue, or between
+        // retries, which the engine can't pause. Stop it, keeping what it
+        // saved, and mark it paused: Resume continues from those bytes, or
+        // enqueues it when there are none (docs/DOWNLOADS.md §5.2, §2
+        // decision 15).
+        await _stopTask(videoId);
       }
       _userPausedAt[videoId] = _elapsed();
       _lastProgressSavedAt.remove(videoId);
       _log(
-        '$videoId ${d.status.name} -> paused (user${paused ? '' : ', engine cancel'}) '
+        '$videoId ${d.status.name} -> paused (user${paused ? '' : ', engine stop'}) '
         'bytes=$done/${d.totalBytes ?? "?"}',
       );
       await _store.put(
@@ -1472,26 +1561,46 @@ class DownloadsRepository {
     if (first == null || first.status == DownloadStatus.complete) {
       return const ResumeFailed();
     }
+    // Downloaded, its file being checked: nothing to resume, whoever asks.
+    if (first.status == DownloadStatus.checking) return _alreadyGoing(first);
     if (!when(first)) return _alreadyGoing(first);
+    // A damaged file was deleted: its Download again starts from 0, with
+    // the file as the server has it now (decision 11).
+    if (first.problem == DownloadProblem.damaged) forceRestart = true;
 
     List<VideoSource>? sources;
     int? size;
     int? realSize;
+    StreamProbe? probe;
+    var changed = false;
     if (switchTo != null) {
-      size = await sizeOf(switchTo);
+      probe = await _api.probeStream(switchTo.url);
+      size = _sizeFrom(probe) ?? await sizeOf(switchTo);
     } else {
       try {
         sources = await _media.streams(videoId, fresh: true);
       } on Object {
         sources = null;
       }
+      final exact = sources?.where((s) => s.label == first.quality).firstOrNull;
+      if (exact != null) {
+        // The node that serves it now, and whether it's still the same file
+        // (§13 rules 13 and 14). A restart takes whatever is there now.
+        probe = await _api.probeStream(
+          exact.url,
+          ifMatch: forceRestart ? null : first.etag,
+        );
+        if (probe is ProbeChanged) {
+          changed = true;
+          probe = await _api.probeStream(exact.url);
+        }
+      }
       // A file at its place but no size on record: finished while the app
       // wasn't listening, or a copy cut short. The real size tells.
-      final exact = sources?.where((s) => s.label == first.quality).firstOrNull;
       if (exact != null &&
           (first.totalBytes ?? 0) <= 0 &&
           File(await _downloader.pathOf(_spot(first))).existsSync()) {
-        final bytes = await sizeOf(exact);
+        final bytes = _sizeFrom(probe) ?? await sizeOf(exact);
         realSize = bytes != null && bytes > 0 ? bytes : null;
       }
     }
@@ -1502,6 +1611,7 @@ class DownloadsRepository {
       if (d == null || d.status == DownloadStatus.complete) {
         return const ResumeFailed();
       }
+      if (d.status == DownloadStatus.checking) return _alreadyGoing(d);
       if (!when(d)) return _alreadyGoing(d);
       if (!automatic) _clearRetryCounters(videoId);
       return _applyResume(
@@ -1510,15 +1620,19 @@ class DownloadsRepository {
         switchTo: switchTo,
         switchSize: size,
         realSize: realSize,
-        forceRestart: forceRestart,
+        forceRestart: forceRestart || changed,
+        changed: changed,
         automatic: automatic,
+        probe: probe,
       );
     });
   }
 
   /// A resume that found nothing to do: started already, or stopped again.
   static ResumeOutcome _alreadyGoing(Download d) =>
-      d.status == DownloadStatus.queued || d.status == DownloadStatus.running
+      d.status == DownloadStatus.queued ||
+          d.status == DownloadStatus.running ||
+          d.status == DownloadStatus.checking
       ? const ResumeStarted(startedOver: false)
       : const ResumeFailed();
 
@@ -1530,9 +1644,11 @@ class DownloadsRepository {
     required List<VideoSource>? sources,
     required bool forceRestart,
     required bool automatic,
+    bool changed = false,
     VideoSource? switchTo,
     int? switchSize,
     int? realSize,
+    StreamProbe? probe,
   }) async {
     var d = row;
     final videoId = d.videoId;
@@ -1540,7 +1656,7 @@ class DownloadsRepository {
 
     if (switchTo != null) {
       // The user confirmed another quality: start over in it (rule 1).
-      return _restartIn(d, switchTo, bytes: switchSize);
+      return _restartIn(d, switchTo, bytes: switchSize, probe: probe);
     }
 
     if (sources == null) {
@@ -1569,7 +1685,15 @@ class DownloadsRepository {
         available: sources,
       );
     }
-    final url = exact.url;
+    if (_probeProblem(probe) case final problem?) {
+      _log('${d.videoId} ${d.status.name} -> not served${_nodeNote(probe)}');
+      await _fail(d, problem);
+      return ResumeFailed(problem);
+    }
+    if (changed) {
+      _log('$videoId the file changed on the server (412) -> starting over');
+    }
+    final url = _urlFrom(probe, exact.url);
     if ((d.totalBytes ?? 0) <= 0 && realSize != null) {
       final file = File(await _downloader.pathOf(_spot(d)));
       if (file.existsSync() && file.lengthSync() == realSize) {
@@ -1598,7 +1722,8 @@ class DownloadsRepository {
         )) {
       _log(
         '$videoId ${d.status.name} -> queued (resume) '
-        'bytes=${queued.downloadedBytes}/${queued.totalBytes ?? "?"}',
+        'bytes=${queued.downloadedBytes}/${queued.totalBytes ?? "?"}'
+        '${_nodeNote(probe)}',
       );
       return const ResumeStarted(startedOver: false);
     }
@@ -1611,6 +1736,13 @@ class DownloadsRepository {
       downloadedBytes: 0,
       startedOver: hadProgress || forceRestart,
       updatedAt: _clock(),
+      // A new start takes the file as it is now (§13 rules 12 and 13).
+      etag: _etagFrom(probe),
+      clearEtag: _etagFrom(probe) == null,
+      md5Checksum: _md5From(probe),
+      clearMd5Checksum: _md5From(probe) == null,
+      totalBytes: _sizeFrom(probe),
+      clearChecked: true,
     );
     await _store.put(restarted);
     await _sweep(exclude: {videoId});
@@ -1632,8 +1764,13 @@ class DownloadsRepository {
     VideoSource source, {
     required int? bytes,
     bool startedOver = true,
+    StreamProbe? probe,
   }) async {
     final videoId = d.videoId;
+    if (_probeProblem(probe) case final problem?) {
+      _log('$videoId ${source.label} not served${_nodeNote(probe)}');
+      return ResumeFailed(problem);
+    }
     await _cancelTask(videoId);
     var moved = d;
     if (source.label != d.quality) {
@@ -1689,15 +1826,20 @@ class DownloadsRepository {
       startedOver: startedOver && d.downloadedBytes > 0,
       clearProblem: true,
       updatedAt: _clock(),
+      etag: _etagFrom(probe),
+      clearEtag: _etagFrom(probe) == null,
+      md5Checksum: _md5From(probe),
+      clearMd5Checksum: _md5From(probe) == null,
+      clearChecked: true,
     );
     await _store.put(next);
     _userPausedAt.remove(videoId);
     await _sweep(exclude: {videoId});
     _log(
       '$videoId quality ${d.quality} -> ${source.label} (restart) '
-      'bytes=0/${bytes ?? "?"}',
+      'bytes=0/${bytes ?? "?"}${_nodeNote(probe)}',
     );
-    if (!await _downloader.enqueue(_job(next, source.url))) {
+    if (!await _downloader.enqueue(_job(next, _urlFrom(probe, source.url)))) {
       await _fail(next, DownloadProblem.unknown);
       return const ResumeFailed(DownloadProblem.unknown);
     }
@@ -1743,7 +1885,8 @@ class DownloadsRepository {
           }
           source = exact;
         }
-        final bytes = await sizeOf(source);
+        final probe = await _api.probeStream(source.url);
+        final bytes = _sizeFrom(probe) ?? await sizeOf(source);
         // Subtitles removed with the video come back now, not after it.
         final dir = p.dirname(await _downloader.pathOf(_spot(first)));
         final lost = first.subtitles.any(
@@ -1770,7 +1913,13 @@ class DownloadsRepository {
           _clearMissing(videoId);
           final row = saved.isNotEmpty ? d.copyWith(subtitles: saved) : d;
           _log('$videoId complete (file removed) -> downloading again');
-          return _restartIn(row, source, bytes: bytes, startedOver: false);
+          return _restartIn(
+            row,
+            source,
+            bytes: bytes,
+            startedOver: false,
+            probe: probe,
+          );
         });
       });
 
@@ -1815,7 +1964,12 @@ class DownloadsRepository {
     if (d == null) return;
     _forget(videoId);
     _clearMissing(videoId);
-    if (d.status.isActive) await _cancelTask(videoId);
+    if (d.status.isActive) {
+      await _cancelTask(videoId);
+    } else {
+      // Its "Downloaded" or "Damaged" goes with it (decision 17)
+      unawaited(_downloader.clearVerdict(videoId));
+    }
     _setProgress(videoId, null);
     await _store.remove(videoId);
     _log('${d.videoId} ${d.status.name} -> deleted');
@@ -1930,6 +2084,10 @@ class DownloadsRepository {
   Future<void> _onEvent(DownloaderEvent event) async {
     final d = await _store.get(event.taskId);
     if (d == null) return;
+    // The engine is done with a file being checked: a late event (a second
+    // `complete`, progress, the `canceled` of a task the app cleared) has
+    // nothing to change. The check's own answer decides ([_afterCheck]).
+    if (d.status == DownloadStatus.checking) return;
     switch (event) {
       case DownloaderProgress():
         // Each run that isn't a resume (the engine's own retries) reports
@@ -2114,11 +2272,84 @@ class DownloadsRepository {
     await _delete(d.videoId);
   }
 
+  /// The engine finished [d]'s file: check it against the server's
+  /// checksum before it counts as downloaded (§13.2 rule 12). The check reads
+  /// the whole file (about a minute for a 4K film on a phone), so it runs on
+  /// its own isolate, outside the queue: pauses and other downloads go on.
+  /// [_afterCheck] applies what it found.
   Future<void> _complete(Download d) async {
     _setProgress(d.videoId, null);
     _forget(d.videoId);
     _clearMissing(d.videoId);
+    if (_checks.containsKey(d.videoId)) return;
     final videoPath = await _downloader.pathOf(_spot(d));
+    if (d.status != DownloadStatus.checking) {
+      _log(
+        '${d.videoId} ${d.status.name} -> checking '
+        'bytes=${d.totalBytes ?? "?"} etag=${_etagKind(d.etag)}'
+        '${d.md5Checksum == null ? "" : " md5chksum"}',
+      );
+    }
+    final checking = d.copyWith(
+      status: DownloadStatus.checking,
+      downloadedBytes: d.totalBytes ?? d.downloadedBytes,
+      pausedByUser: false,
+      clearProblem: true,
+      updatedAt: _clock(),
+    );
+    await _store.put(checking);
+    final check = _startCheck(
+      videoPath,
+      size: d.totalBytes,
+      etag: d.etag,
+      md5b64: d.md5Checksum,
+    );
+    _checks[d.videoId] = check;
+    unawaited(
+      check.result.then((r) async {
+        if (_disposed || !identical(_checks[d.videoId], check)) return;
+        await _serial(() => _afterCheck(d.videoId, check, videoPath, r));
+      }),
+    );
+  }
+
+  /// What [check] found about [videoId]'s file at [videoPath]: finished, or
+  /// deleted and "Damaged" (decision 11: nothing downloads again by itself).
+  /// A row deleted, cancelled or restarted meanwhile is left alone.
+  Future<void> _afterCheck(
+    String videoId,
+    FileCheck check,
+    String videoPath,
+    FileCheckResult r,
+  ) async {
+    if (!identical(_checks[videoId], check)) return;
+    _checks.remove(videoId);
+    final d = await _store.get(videoId);
+    if (d == null || d.status != DownloadStatus.checking) return;
+    final now = _clock();
+    if (r.outcome == FileCheckOutcome.damaged) {
+      _log(
+        '$videoId checking -> failed reason=damaged (${r.how}, '
+        '${r.took.inMilliseconds} ms) -> file deleted',
+      );
+      try {
+        await File(videoPath).delete();
+      } on FileSystemException {
+        // Gone already, or held open (Windows): the janitor takes it later.
+      }
+      await _store.put(
+        d.copyWith(
+          status: DownloadStatus.failed,
+          problem: DownloadProblem.damaged,
+          problemDetail: r.how,
+          downloadedBytes: 0,
+          startedOver: false,
+          updatedAt: now,
+        ),
+      );
+      _tellVerdict(d, ok: false);
+      return;
+    }
     int? size;
     try {
       size = await File(videoPath).length();
@@ -2127,21 +2358,56 @@ class DownloadsRepository {
     }
     await _keepHidden();
     await scanMediaFile(videoPath);
-    final now = _clock();
-    _log('${d.videoId} ${d.status.name} -> complete bytes=${size ?? "?"}');
-    await _store.put(
-      d.copyWith(
-        status: DownloadStatus.complete,
-        totalBytes: size,
-        downloadedBytes: size ?? d.downloadedBytes,
-        pausedByUser: false,
-        startedOver: false,
-        updatedAt: now,
-        completedAt: now,
-        clearProblem: true,
-      ),
+    final checked = r.outcome == FileCheckOutcome.verified
+        ? DownloadCheck.verified
+        : DownloadCheck.unverifiable;
+    final mbps = r.took.inMilliseconds > 0 && size != null
+        ? ' ${(size / 1e3 / r.took.inMilliseconds).toStringAsFixed(0)} MB/s'
+        : '';
+    _log(
+      '$videoId checking -> complete bytes=${size ?? "?"} '
+      '${checked.name} (${r.how}, ${r.took.inMilliseconds} ms$mbps)',
     );
+    final done = d.copyWith(
+      status: DownloadStatus.complete,
+      totalBytes: size,
+      downloadedBytes: size ?? d.downloadedBytes,
+      pausedByUser: false,
+      startedOver: false,
+      updatedAt: now,
+      completedAt: now,
+      clearProblem: true,
+      checked: checked,
+    );
+    await _store.put(done);
+    _tellVerdict(done, ok: true);
     await _sweep();
+  }
+
+  /// The system notification for what the check of [d]'s file found
+  /// (docs/DOWNLOADS.md §2, decision 17): "Downloaded" with the size and
+  /// the folder, or damaged. Only now: the engine says nothing at the end.
+  void _tellVerdict(Download d, {required bool ok}) {
+    final n = _notices;
+    if (n == null) return;
+    final name = _displayName(d);
+    final body = ok
+        ? _taskNotice(d, name)!.completeBody
+        : n.damaged ?? n.failed;
+    unawaited(
+      _downloader.showVerdict(d.videoId, title: name, body: body, ok: ok),
+    );
+  }
+
+  /// Stops checking [videoId]'s file, if it is (the row is going away or
+  /// starting over).
+  void _stopCheck(String videoId) => _checks.remove(videoId)?.cancel();
+
+  static String _etagKind(String? etag) {
+    if (etag == null) return 'none';
+    final e = etag.replaceAll('"', '');
+    final dash = e.lastIndexOf('-');
+    return dash < 0 ? 'md5' : 'parts${e.substring(dash)}';
   }
 
   Future<void> _failed(Download d, DownloaderStatus e) async {
@@ -2164,6 +2430,15 @@ class DownloadsRepository {
     if (e.timedOut && _timeoutRetried.add(d.videoId)) {
       _log('${d.videoId} timed out -> auto-retrying once');
       _resumeLater(d.videoId, when: _notPausedByUser);
+      return;
+    }
+
+    // HTTP 412: the file changed on the server since the download started
+    // (If-Match, §13 rule 13). Its bytes can't be continued: start over with
+    // the file as it is now, once, and say so ("Started over").
+    if (code == 412 && _changedRetried.add(d.videoId)) {
+      _log('${d.videoId} HTTP 412 (the file changed) -> starting over');
+      _resumeLater(d.videoId, forceRestart: true, when: _notPausedByUser);
       return;
     }
 
@@ -2281,13 +2556,29 @@ final noMediaFolderProvider = Provider<NoMediaFolder>(
   (ref) => const NoMediaFolder(),
 );
 
+/// Ranges per download (docs/DOWNLOADS.md §13.10, §13.12): 4 on every
+/// patched platform (Android, desktop), one download at a time (the owner,
+/// 2026-12-09, §2 decision 16); 1 on iOS until `third_party/background_downloader/ios`
+/// has the holding-queue and parallel-download patches (otherwise `HoldingQueue`
+/// with `maxConcurrent = 1` deadlocks on chunk tasks).
+/// `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=N` overrides it.
+int get downloadRanges =>
+    switch (const int.fromEnvironment('CINEMAKOM_DOWNLOAD_RANGES')) {
+      > 0 && final n => n,
+      _ => isIos ? 1 : 4,
+    };
+
 final downloaderProvider = Provider<Downloader>(
-  (ref) => BackgroundFileDownloader(),
+  (ref) => BackgroundFileDownloader(chunks: downloadRanges),
 );
 
 /// Downloads for the whole app session (never disposed: it follows the
 /// engine's events). Tests override [downloadStoreProvider] and
 /// [downloaderProvider].
+/// Checks finished downloads on a background isolate (§13.2 rule 12).
+/// Overridden in widget tests, whose fake clock never lets an isolate answer.
+final fileCheckProvider = Provider<StartFileCheck>((ref) => FileCheck.start);
+
 final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
   final repo = DownloadsRepository(
     store: ref.watch(downloadStoreProvider),
@@ -2301,6 +2592,7 @@ final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
         ref.read(settingsProvider).downloadsInGallery ==
         DownloadsInGallery.hide,
     noMedia: ref.watch(noMediaFolderProvider),
+    fileCheck: ref.watch(fileCheckProvider),
   );
   ref.onDispose(repo.dispose);
   return repo;

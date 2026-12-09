@@ -729,6 +729,7 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                     "pause" -> methodPause(call)
                     "pauseAll" -> methodPauseAll(call)
                     "updateNotification" -> methodUpdateNotification(call)
+                    "verdictNotification" -> methodVerdictNotification(call) // Cinemakom
                     "moveToSharedStorage" -> methodMoveToSharedStorage(call)
                     "pathInSharedStorage" -> methodPathInSharedStorage(call)
                     "openFile" -> methodOpenFile(call)
@@ -1198,6 +1199,26 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                 taskJsonMapString,
                 notificationConfigJsonString,
                 taskStatusOrdinal
+            )
+            null
+        }
+
+    /**
+     * Cinemakom (patch H): posts the app's verdict on a finished file (status
+     * complete or failed, with the notification in the config), or removes it
+     * (status null), under its own notification ID
+     * ([UpdateNotificationWorker.verdictNotificationIdFor]). A tap is the
+     * task's tap, as on the engine's notifications.
+     */
+    private suspend fun methodVerdictNotification(call: MethodCall): Any? =
+        withContext(defaultScope.coroutineContext) {
+            val args = call.arguments as List<*>
+            NotificationService.createUpdateNotificationWorker(
+                applicationContext,
+                args[0] as String,
+                args[1] as String,
+                args[2] as Int?,
+                verdict = true
             )
             null
         }
