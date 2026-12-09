@@ -231,7 +231,7 @@ The range code on Android (our Kotlin patches) has **never run**, nor the "Downl
 The same Android engine as the phone, so most of the phone's results carry over; the TV adds the remote, its own Downloads screen, its storage, and its sleep. Keep it awake for long runs: `tool/tv_keep_awake.sh on <tv-ip:port>` (and `off` after).
 
 **Automatic** (debug builds, they wipe the app's data):
-- [ ] T-1 `integration_test/downloads_test.dart -d <tv-ip:port>`.
+- [x] T-1 `integration_test/downloads_test.dart -d <tv-ip:port>` — 2026-12-09: ❌ first run in ranges (paused at the end, 5 min 46 s: stale range retries ran twice, DOWNLOADS.md §13.15); fixed by patch I, then passes: 4 ranges 49 s and 50 s, one connection 58 s, no range restarted. Run as `flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=…` (`flutter test` hangs on the TV).
 - [ ] T-2 `integration_test/downloads_verify_test.dart -d <tv-ip:port>` with the stand-in (`adb reverse`).
 - [ ] T-3 `fvm flutter test integration_test/tv_screenshots_test.dart -d linux`: the TV Downloads screen in every state, both languages (look at `tv-*-20…22`).
 

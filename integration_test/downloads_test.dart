@@ -13,6 +13,7 @@ import 'package:background_downloader/background_downloader.dart'
     show Config, FileDownloader;
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
+import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/database.dart';
@@ -61,7 +62,23 @@ void main() {
   }) async {
     final end = DateTime.now().add(Duration(seconds: seconds));
     while (!done()) {
-      if (DateTime.now().isAfter(end)) fail('Timed out waiting for $what');
+      if (DateTime.now().isAfter(end)) {
+        // A profile build on a device doesn't print the activity log: show
+        // the downloads' last lines, the app's own account of what happened
+        for (final e
+            in EventLog.instance.recent
+                .where((e) => e.tag == 'downloads')
+                .toList()
+                .reversed
+                .take(40)
+                .toList()
+                .reversed) {
+          debugPrint(
+            'log ${e.at.toIso8601String().substring(11, 23)} ${e.message}',
+          );
+        }
+        fail('Timed out waiting for $what');
+      }
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 200)),
       );

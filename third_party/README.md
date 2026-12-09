@@ -178,4 +178,9 @@ after its check (H). Everything else is upstream's:
      can't take it away; a tap is the task's tap. In Dart,
      `FileDownloader.verdictNotification` (`file_downloader.dart`,
      `base_downloader.dart`, `native_downloader.dart`); a no-op off Android.
+  I. (Android, 2026-12-09, docs/DOWNLOADS.md §13.15) A chunk's retry,
+     waiting 4–32 s after a failure, is dropped once the download's run has
+     stopped (`ParallelDownloadTaskRunner.chunkStatusUpdate`, the
+     completer already completed): before, it ran a second copy of the
+     chunk beside the one the resume started (E's rule on desktop).
   Marked `Cinemakom`.

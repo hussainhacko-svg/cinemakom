@@ -717,3 +717,15 @@ Looked at in both languages (2026-12-09): every state reads right, RTL included 
 
 **Proven on Linux** (2026-12-09): `fvm flutter analyze` clean, `fvm flutter test` green (1581, among them pause between two tries continuing without "Started over", the verdict only after the check and cleared on delete, and the damaged row's arrow). `downloads_test` live, in ranges and on one connection: resumed into a dead connection, the engine's retry continued from the saved bytes (lowest 14.8% after 13.6% saved; without patch G it fell to 0.0% after 19.0%), and a Pause between two tries kept them (`stop: resume data kept`; with the old cancel back, Resume said `startedOver=true`). In ranges the engine pauses the parent itself, so `stop` isn't needed there. And, with every change in, both ways: `downloads_recovery_test` (2 cases), `downloads_cdn_test` (8) and `tool/killed_download_test.sh` passed. The release APK builds with patch H's Kotlin; it runs on the phone in §13.8 items 14 and 15.
 
+### 13.15 The TV's first run in ranges *(2026-12-09, `docs/DOWNLOADS_TEST_PLAN.md` T-1)*
+
+The first time the Android range code ran (the TCL TV, Android 14, 32-bit), `downloads_test` in 4 ranges failed at its last step: after the dead connection, Pause and Retry, the row went back to paused and never finished (timed out at 5 min 46 s).
+
+**Why:** while the connection was dead, each range's failure scheduled its own retry 4–32 s later (`ParallelDownloadTaskRunner.chunkStatusUpdate`), and nothing stopped it when the download was paused or resumed. Each waiting retry then ran a **second copy of its range** beside the one the resume had started: one copy moved the partial file into place, the other failed on it ("The source file doesn't exist") and fetched its range again from the start ("resume not possible"). The desktop engine already had this rule (patch E: "not once the download has stopped"); the Kotlin side didn't.
+
+**Fixed (patch I, `third_party/README.md`):** after its wait, a range's retry is dropped when the run of the download it belongs to has stopped (paused, failed or done); a resume runs its ranges again itself.
+
+**Proven on the TV:** `downloads_test` passes in 4 ranges twice (49 and 50 s, each with 4 retries dropped: `no retry, task 4328 has stopped`) and on one connection (58 s); no range started over or ran twice in any run. Also seen: `Config.proxy` *is* read on Android (the dead-proxy steps cut every connection there too), so §13.8 items 1 and 12 can use it.
+
+**Also changed:** `downloads_test`'s timeouts print the last 40 lines of the activity log, which a profile build on a device doesn't print otherwise.
+

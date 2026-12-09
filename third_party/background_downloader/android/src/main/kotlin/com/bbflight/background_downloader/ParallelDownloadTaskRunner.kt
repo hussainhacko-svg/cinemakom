@@ -218,6 +218,15 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 "Chunk task with taskId ${chunkTask.taskId} failed, waiting $waitTimeSeconds seconds before retrying. ${chunkTask.retriesRemaining} retries remaining"
             )
             delay(waitTimeSeconds * 1000L)
+            // Cinemakom (patch I, docs/DOWNLOADS.md §13.15): not once this run of
+            // the download has stopped (paused, failed or done). Its chunks were
+            // paused with it and a resume runs them again itself; a retry
+            // waiting here ran a second copy of the chunk beside the resumed
+            // one, and the two moved each other's partial file away
+            if (parallelTaskStatusUpdateCompleter.isCompleted) {
+                Log.i(TAG, "Chunk task ${chunkTask.taskId}: no retry, task ${task.taskId} has stopped")
+                return
+            }
             // Cinemakom (§13.12): from its bytes, as a single download's retry
             // does (before, the chunk was enqueued again and started over)
             postOnBackgroundChannel(
