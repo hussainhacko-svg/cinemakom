@@ -299,6 +299,66 @@ int seasonEpisodesToQueue(WidgetRef ref, List<Episode> season) {
   return season.where((e) => !have.contains(e.id)).length;
 }
 
+/// What a stopped download's button does: the owner's rule (2026-12-10) is
+/// that "Try again" never hides whether the saved bytes are kept.
+enum RetryKind {
+  /// Nothing saved yet: "Try again".
+  tryAgain,
+
+  /// Continues from the bytes it saved: "Continue".
+  continueSaved,
+
+  /// Its saved bytes can't be used (no resume data): "Start over", and the
+  /// row says it can't continue.
+  startOver,
+
+  /// The file came out damaged: "Download again" (decision 18).
+  downloadAgain,
+}
+
+/// [RetryKind] of a failed download, asking the engine whether its bytes can
+/// be continued. Keyed by the row's id, saved bytes and last change, so it
+/// asks again when the row changes.
+final retryKindProvider = FutureProvider.autoDispose
+    .family<RetryKind, (String, int, DateTime?, DownloadProblem?)>((
+      ref,
+      key,
+    ) async {
+      final (videoId, saved, _, problem) = key;
+      if (problem == DownloadProblem.damaged) return RetryKind.downloadAgain;
+      if (saved <= 0) return RetryKind.tryAgain;
+      return await ref.read(downloaderProvider).canResume(videoId)
+          ? RetryKind.continueSaved
+          : RetryKind.startOver;
+    });
+
+(String, int, DateTime?, DownloadProblem?) _retryKey(Download d) =>
+    (d.videoId, d.downloadedBytes, d.updatedAt, d.problem);
+
+/// Until the engine has answered: the bytes are there unless it says
+/// otherwise.
+RetryKind _retryGuess(Download d) => d.problem == DownloadProblem.damaged
+    ? RetryKind.downloadAgain
+    : d.downloadedBytes <= 0
+    ? RetryKind.tryAgain
+    : RetryKind.continueSaved;
+
+/// [retryKindProvider] of [d], watched (a row).
+RetryKind watchRetryKind(WidgetRef ref, Download d) =>
+    ref.watch(retryKindProvider(_retryKey(d))).value ?? _retryGuess(d);
+
+/// [retryKindProvider] of [d] now (a menu as it opens).
+RetryKind readRetryKind(WidgetRef ref, Download d) =>
+    ref.read(retryKindProvider(_retryKey(d))).value ?? _retryGuess(d);
+
+/// The button label of a stopped download of [kind].
+String retryLabel(AppLocalizations l10n, RetryKind kind) => switch (kind) {
+  RetryKind.tryAgain => l10n.retry,
+  RetryKind.continueSaved => l10n.downloadContinue,
+  RetryKind.startOver => l10n.downloadStartOver,
+  RetryKind.downloadAgain => l10n.downloadAgain,
+};
+
 String problemText(AppLocalizations l10n, DownloadProblem? problem) =>
     switch (problem) {
       DownloadProblem.network => l10n.downloadProblemNetwork,

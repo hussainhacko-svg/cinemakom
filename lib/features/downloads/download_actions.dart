@@ -196,10 +196,8 @@ List<Choice<_Action>> _downloadChoices(
       else if (d.status != DownloadStatus.checking)
         Choice(
           _Action.resume,
-          d.problem == DownloadProblem.damaged
-              ? l10n.downloadAgain
-              : d.status == DownloadStatus.failed
-              ? l10n.retry
+          d.status == DownloadStatus.failed
+              ? retryLabel(l10n, readRetryKind(ref, d))
               : l10n.downloadResume,
         ),
       Choice(_Action.details, l10n.downloadDetails),

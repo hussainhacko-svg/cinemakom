@@ -204,6 +204,9 @@ class _ActiveRow extends ConsumerWidget {
     final repo = ref.read(downloadsRepositoryProvider);
     final fraction = downloadFraction(d, progress);
     final sizes = downloadSizesLabel(l10n, d, progress);
+    final retry = d.status == DownloadStatus.failed
+        ? watchRetryKind(ref, d)
+        : null;
     // Two caption lines: state + saved bytes, then live speed and time left.
     final status = switch (d.status) {
       DownloadStatus.running => context.joinMeta([
@@ -223,7 +226,8 @@ class _ActiveRow extends ConsumerWidget {
       ]),
       DownloadStatus.failed => context.joinMeta([
         problemText(l10n, d.problem),
-        ?sizes,
+        // Its saved bytes can't be used: say so before Start over
+        if (retry == RetryKind.startOver) l10n.downloadCantContinue else ?sizes,
       ]),
       DownloadStatus.checking => l10n.downloadChecking,
       DownloadStatus.complete => '',
@@ -249,10 +253,8 @@ class _ActiveRow extends ConsumerWidget {
           IconButton(
             tooltip: running
                 ? l10n.downloadPause
-                : d.problem == DownloadProblem.damaged
-                ? l10n.downloadAgain
-                : d.status == DownloadStatus.failed
-                ? l10n.retry
+                : retry != null
+                ? retryLabel(l10n, retry)
                 : l10n.downloadResume,
             onPressed: () => running
                 ? repo.pause(d.videoId)
@@ -260,12 +262,15 @@ class _ActiveRow extends ConsumerWidget {
             icon: Icon(
               running
                   ? Icons.pause_rounded
-                  // Download again fetches it from 0: not a retry (§2, 18)
-                  : d.problem == DownloadProblem.damaged
-                  ? Icons.download_rounded
-                  : d.status == DownloadStatus.failed
-                  ? Icons.refresh_rounded
-                  : Icons.play_arrow_rounded,
+                  : switch (retry) {
+                      // Download again fetches it from 0: not a retry (§2, 18)
+                      RetryKind.downloadAgain => Icons.download_rounded,
+                      RetryKind.startOver => Icons.restart_alt_rounded,
+                      RetryKind.tryAgain => Icons.refresh_rounded,
+                      // Continues from its bytes, like Resume
+                      RetryKind.continueSaved ||
+                      null => Icons.play_arrow_rounded,
+                    },
               size: 22,
             ),
           ),

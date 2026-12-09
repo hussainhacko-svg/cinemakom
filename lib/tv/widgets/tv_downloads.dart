@@ -268,12 +268,7 @@ Future<void> tvDownloadMenu(
         TvChoice(_Action.delete, l10n.downloadDelete),
       ],
       DownloadStatus.failed => [
-        TvChoice(
-          _Action.retry,
-          d.problem == DownloadProblem.damaged
-              ? l10n.downloadAgain
-              : l10n.retry,
-        ),
+        TvChoice(_Action.retry, retryLabel(l10n, readRetryKind(ref, d))),
         TvChoice(_Action.cancel, l10n.downloadCancel),
         TvChoice(_Action.details, l10n.downloadDetails),
         TvChoice(_Action.open, l10n.tvGoToDownloads),
@@ -480,7 +475,8 @@ Future<void> tvDownloadDetails(
     selected: d.status == DownloadStatus.failed,
     choices: [
       // Being checked: nothing to try again (its Details are just facts)
-      if (d.status == DownloadStatus.failed) TvChoice(true, l10n.retry),
+      if (d.status == DownloadStatus.failed)
+        TvChoice(true, retryLabel(l10n, readRetryKind(ref, d))),
       TvChoice(false, l10n.tvOk),
     ],
   );

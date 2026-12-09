@@ -313,7 +313,49 @@ void main() {
       );
       expect(find.textContaining('3.6 GB of 27 GB'), findsOneWidget);
       expect(find.textContaining('Stopped: interrupted'), findsOneWidget);
+      // Its bytes can't be used: it says so, not "1.0 GB of 4.0 GB" (the
+      // owner, 2026-12-10)
+      expect(
+        find.textContaining("Can't continue · it starts over"),
+        findsOneWidget,
+      );
+      expect(find.textContaining('1.0 GB of 4.0 GB'), findsNothing);
+      expect(find.text('Start over'), findsOneWidget);
+    });
+
+    testWidgets('a failed row that can continue: Continue, with its saved '
+        'bytes', (tester) async {
+      final store = MemoryDownloadStore([
+        Download(
+          videoId: 'f1',
+          titleId: 'f1',
+          title: const LocalizedText(en: 'Dune'),
+          kind: VideoKind.movies,
+          quality: '1080p',
+          baseDirectory: 'root',
+          directory: _dir,
+          fileName: 'f1.mp4',
+          status: DownloadStatus.failed,
+          // Not one the app continues by itself (the storage, not the network)
+          problem: DownloadProblem.storage,
+          totalBytes: 4 * 1024 * 1024 * 1024,
+          downloadedBytes: 1024 * 1024 * 1024,
+          addedAt: DateTime(2026, 11, 20),
+        ),
+      ]);
+      final downloader = FakeDownloader();
+      final tv = await _openTab(
+        tester,
+        3,
+        downloads: store,
+        downloader: downloader,
+        freeSpace: 50 * 1024 * 1024 * 1024,
+      );
       expect(find.textContaining('1.0 GB of 4.0 GB'), findsOneWidget);
+      expect(find.textContaining("Can't continue"), findsNothing);
+      await tv.right();
+      expect(tv.focused, 'Continue');
+      expect(find.text('Try again'), findsNothing);
     });
 
     testWidgets('a download that finishes on screen turns into its row', (
@@ -471,7 +513,8 @@ void main() {
     });
 
     testWidgets(
-      'a failed row: Try again · Details · Cancel; Details says why',
+      'a failed row that must start over: Start over · Details · Cancel; '
+      'Details says why',
       (tester) async {
         final store = MemoryDownloadStore([
           Download(
@@ -499,7 +542,7 @@ void main() {
         );
         expect(tv.focused, startsWith('Dune'));
         await tv.right();
-        expect(tv.focused, 'Try again');
+        expect(tv.focused, 'Start over');
         await tv.right();
         expect(tv.focused, 'Details');
         await tv.ok();
@@ -508,7 +551,7 @@ void main() {
           find.textContaining('Progress: 1.0 GB of 4.0 GB'),
           findsOneWidget,
         );
-        expect(tv.focused, 'Try again');
+        expect(tv.focused, 'Start over');
         await tv.back();
         expect(tv.focused, 'Details');
         await tv.right();

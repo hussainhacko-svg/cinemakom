@@ -186,6 +186,9 @@ class _ActiveRow extends ConsumerWidget {
     final fraction = downloadFraction(d, progress);
     final sizes = downloadSizesLabel(l10n, d, progress);
     final percent = l10n.tvPercent((fraction * 100).round());
+    final retry = d.status == DownloadStatus.failed
+        ? watchRetryKind(ref, d)
+        : null;
     // "42% · 1080p · 3.2 MB/s · 4 min left" with saved bytes in idle states.
     final meta = switch (d.status) {
       DownloadStatus.running => context.joinMeta([
@@ -213,7 +216,8 @@ class _ActiveRow extends ConsumerWidget {
       ]),
       DownloadStatus.failed => context.joinMeta([
         problemText(l10n, d.problem),
-        ?sizes,
+        // Its saved bytes can't be used: say so before Start over
+        if (retry == RetryKind.startOver) l10n.downloadCantContinue else ?sizes,
       ]),
       DownloadStatus.checking => context.joinMeta([
         l10n.downloadChecking,
@@ -228,7 +232,7 @@ class _ActiveRow extends ConsumerWidget {
         () => tvResumeDownload(context, ref, d),
       ),
       DownloadStatus.failed => (
-        d.problem == DownloadProblem.damaged ? l10n.downloadAgain : l10n.retry,
+        retryLabel(l10n, retry!),
         () => tvResumeDownload(context, ref, d),
       ),
       // Downloaded and being checked: nothing to pause.

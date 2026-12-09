@@ -1277,5 +1277,11 @@
   "frameRateNoWheel": "Wheel: nothing",
   "@frameRateNoWheel": {"description": "Frame-rate panel: the mouse wheel sent nothing during the last scroll"},
   "frameRateWheel": "Wheel: {events, plural, =1{1 event} other{{events} events}} of {delta} px, {gap} ms apart",
-  "@frameRateWheel": {"description": "Frame-rate panel: what the mouse wheel sent during the last scroll: how many events, how far each, how often", "placeholders": {"events": {"type": "int"}, "delta": {"type": "String"}, "gap": {"type": "String"}}}
+  "@frameRateWheel": {"description": "Frame-rate panel: what the mouse wheel sent during the last scroll: how many events, how far each, how often", "placeholders": {"events": {"type": "int"}, "delta": {"type": "String"}, "gap": {"type": "String"}}},
+  "downloadContinue": "Continue",
+  "@downloadContinue": {"description": "The button of a stopped download that continues from the bytes it saved"},
+  "downloadStartOver": "Start over",
+  "@downloadStartOver": {"description": "The button of a stopped download whose saved bytes are lost: it downloads again from the start"},
+  "downloadCantContinue": "Can't continue · it starts over",
+  "@downloadCantContinue": {"description": "A stopped download's saved bytes can't be used: Start over downloads it from the start"}
 }

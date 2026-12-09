@@ -382,6 +382,63 @@ void main() {
     expect(find.textContaining('توقف: خطأ في الخادم'), findsOneWidget);
   });
 
+  // The owner (2026-12-10): a stopped download's button never hides whether
+  // its saved bytes are kept. Continue when they are; when they can't be
+  // used the row says so and the button is Start over.
+  for (final arabic in [false, true]) {
+    testWidgets('a stopped download: Continue with its bytes, or Start over '
+        "when they can't be used (${arabic ? 'Arabic' : 'English'})", (
+      tester,
+    ) async {
+      const gb = 1024 * 1024 * 1024;
+      final downloader = FakeDownloader()
+        ..resumable['c1'] = true
+        ..resumable['s1'] = false;
+      final store = MemoryDownloadStore([
+        for (final (id, title) in [('c1', 'Dune'), ('s1', 'Arrival')])
+          _row(
+            id,
+            titleId: id,
+            title: title,
+            status: DownloadStatus.failed,
+            // A reason that never continues by itself.
+            problem: DownloadProblem.storage,
+            bytes: 4 * gb,
+            downloadedBytes: 1 * gb,
+          ),
+      ]);
+      await pumpApp(
+        tester,
+        downloads: store,
+        downloader: downloader,
+        store: arabic
+            ? MemoryPreferenceStore({PreferenceKeys.language: 'ar'})
+            : null,
+      );
+      if (arabic) {
+        await tester.tap(findTab('التنزيلات'));
+        await tester.pumpAndSettle();
+      } else {
+        await _openDownloads(tester);
+      }
+      if (arabic) {
+        expect(find.byTooltip('متابعة'), findsOneWidget);
+        expect(find.byTooltip('البدء من جديد'), findsOneWidget);
+        expect(find.textContaining('لا يمكن المتابعة'), findsOneWidget);
+      } else {
+        expect(find.byTooltip('Continue'), findsOneWidget);
+        expect(find.byTooltip('Start over'), findsOneWidget);
+        expect(find.byTooltip('Try again'), findsNothing);
+        expect(
+          find.textContaining("Can't continue · it starts over"),
+          findsOneWidget,
+        );
+        // Only the one that continues shows its saved bytes
+        expect(find.textContaining('1.0 GB of 4.0 GB'), findsOneWidget);
+      }
+    });
+  }
+
   // docs/DOWNLOADS.md §13.2 rule 12, decision 11.
   testWidgets('a file being checked says "Checking", with nothing to pause '
       'or resume; then it is downloaded', (tester) async {

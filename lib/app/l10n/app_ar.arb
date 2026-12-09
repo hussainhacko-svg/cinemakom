@@ -297,5 +297,8 @@
   "frameRateGaps": "بين الإطارات {typical} م.ث، أطولها {longest} · {late, plural, =0{لا تأخير} =1{إطار متأخر} other{{late} متأخرة}}",
   "frameRateWork": "أطول بناء {build} م.ث، ورسم {raster} م.ث",
   "frameRateNoWheel": "العجلة: لا شيء",
-  "frameRateWheel": "العجلة: {events, plural, =1{حدث واحد} other{{events} حدث}} بمقدار {delta} بكسل، كل {gap} م.ث"
+  "frameRateWheel": "العجلة: {events, plural, =1{حدث واحد} other{{events} حدث}} بمقدار {delta} بكسل، كل {gap} م.ث",
+  "downloadContinue": "متابعة",
+  "downloadStartOver": "البدء من جديد",
+  "downloadCantContinue": "لا يمكن المتابعة · سيبدأ من جديد"
 }
