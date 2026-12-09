@@ -729,3 +729,5 @@ The first time the Android range code ran (the TCL TV, Android 14, 32-bit), `dow
 
 **Also changed:** `downloads_test`'s timeouts print the last 40 lines of the activity log, which a profile build on a device doesn't print otherwise.
 
+**`downloads_verify_test` on the TV** (T-2): all five pass; 1 GB checks in 24 s (45 MB/s, `file_check.dart` on its own isolate). Its first run found a **test-tool bug**: the stand-in's `/_corrupt` marked the next answer longer than a byte, which in ranges could be a range that doesn't hold the byte it changes, so nothing was damaged and the case failed (the file was rightly called complete). On Linux the range holding it had come first. Now it marks the next answer that holds that byte.
+

@@ -232,7 +232,7 @@ The same Android engine as the phone, so most of the phone's results carry over;
 
 **Automatic** (debug builds, they wipe the app's data):
 - [x] T-1 `integration_test/downloads_test.dart -d <tv-ip:port>` — 2026-12-09: ❌ first run in ranges (paused at the end, 5 min 46 s: stale range retries ran twice, DOWNLOADS.md §13.15); fixed by patch I, then passes: 4 ranges 49 s and 50 s, one connection 58 s, no range restarted. Run as `flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=…` (`flutter test` hangs on the TV).
-- [ ] T-2 `integration_test/downloads_verify_test.dart -d <tv-ip:port>` with the stand-in (`adb reverse`).
+- [x] T-2 `integration_test/downloads_verify_test.dart -d <tv-ip:port>` with the stand-in (`adb reverse`) — 2026-12-09: ❌ case 5 first (the stand-in damaged nothing: its `/_corrupt` went to the first range, which didn't hold the damaged byte; a test-tool bug, fixed in `tool/cdn_stand_in.py`), then all 5 pass in 3 min 46 s. Checks: 14.6 MB 0.27 s, 210 MB 3.8 s (md5chksum), 1,078 MB 23.7 s (parts 32 MiB × 33, 45 MB/s), 1,074 MB 23.8 s (1 GiB × 2); the damaged copy `failed reason=damaged` in 0.6 s, deleted, whole again on Download again. The 1 GB files downloaded in about 67 s each in 4 ranges (~16 MB/s).
 - [ ] T-3 `fvm flutter test integration_test/tv_screenshots_test.dart -d linux`: the TV Downloads screen in every state, both languages (look at `tv-*-20…22`).
 
 **By hand, on the release APK, with the remote only:**

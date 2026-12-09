@@ -31,10 +31,11 @@ Control (GET on the front; each answers JSON):
   /_silent?after=<bytes>    the next node answer longer than <after> stops
                             sending after <after> bytes and keeps the
                             connection open
-  /_corrupt                 the next node answer longer than a byte sends
-                            its file's middle byte changed (one bit), the
+  /_corrupt                 the next node answer that holds the file's
+                            middle byte sends it changed (one bit), the
                             ETag and size as always: a copy damaged on the
-                            way, for the finished-file check
+                            way, for the finished-file check (in ranges,
+                            whichever range holds it, in any order)
   /_change                  the file changes now
   /_log                     every request so far
 
@@ -228,7 +229,8 @@ class Handler(BaseHTTPRequestHandler):
             silent = (STATE['silent'].pop(0)
                       if STATE['silent'] and length > STATE['silent'][0]
                       else None)
-            corrupt = length > 1 and STATE['corrupt'] > 0
+            corrupt = (length > 1 and STATE['corrupt'] > 0 and
+                       start <= size // 2 <= end)
             if corrupt:
                 STATE['corrupt'] -= 1
         entry.update(answer=status, start=start, end=end)
