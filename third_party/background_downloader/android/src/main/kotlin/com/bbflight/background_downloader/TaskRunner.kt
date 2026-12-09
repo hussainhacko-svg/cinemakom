@@ -1173,8 +1173,11 @@ open class TaskRunner(
         val timeSinceLastUpdate = now - lastProgressUpdateTime
         // updates within the same millisecond (e.g. from parallel download chunks) would
         // divide by zero and make networkSpeed NaN or Infinity, so they keep the current
-        // speed, and their bytes count towards the next update
-        if (timeSinceLastUpdate > 0) {
+        // speed, and their bytes count towards the next update.
+        // Cinemakom (patch K', docs/DOWNLOADS.md §13.18): so does any update
+        // sooner than 400 ms (a finished chunk's, sent at once): over a few ms
+        // its jump made speeds of hundreds of MB/s
+        if (timeSinceLastUpdate >= 400) {
             lastProgressUpdateTime = now
             val bytesSinceLastUpdate = bytesTotal - bytesTotalAtLastProgressUpdate
             bytesTotalAtLastProgressUpdate = bytesTotal

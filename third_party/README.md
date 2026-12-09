@@ -194,4 +194,8 @@ after its check (H). Everything else is upstream's:
      `desktop/parallel_download_isolate.dart`). Before, a chunk's last
      progress was its last throttled one (below 1), so the bar stood short
      of 100% for the whole join and reached it only with "complete".
+     With it, the speed is sampled over at least 400 ms (`updateProgressAndNotify`
+     in `TaskRunner.kt`, `processProgressUpdateInIsolate` in
+     `desktop/isolate.dart`; §13.18): K's update comes a few ms after the
+     last, and its jump made speeds of hundreds of MB/s.
   Marked `Cinemakom`.

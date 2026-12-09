@@ -171,8 +171,17 @@ void main() {
     // file not there yet when the bar is full is 100% shown during the join
     final dest = File(p.join(row!.directory, row!.fileName));
     bool? joinedAtFull;
+    // The fastest speed the engine reported against the download's average:
+    // an update sent off the usual 500 ms beat (patch K's) made speeds of
+    // hundreds of MB/s on the TV (docs/DOWNLOADS.md §13.18)
+    var topSpeed = 0.0;
+    final resumedAt = DateTime.now();
+    final bytesAtResume = row!.downloadedBytes;
     final finishWatch = container.read(downloaderProvider).events.listen((e) {
       if (completeAt != null || e.taskId != pilot.id) return;
+      if (e is DownloaderProgress && (e.bytesPerSecond ?? 0) > topSpeed) {
+        topSpeed = e.bytesPerSecond!;
+      }
       if (e is DownloaderProgress && e.fraction >= 1) {
         if (fullAt == null) {
           fullAt = DateTime.now();
@@ -199,6 +208,14 @@ void main() {
       ' before complete, the file ${joinedAtFull == true ? 'joined' : 'not joined'} yet',
     );
     expect(fullAt, isNotNull, reason: 'the bar reaches 100%');
+    final average =
+        (low.bytes! - bytesAtResume) /
+        (completeAt!.difference(resumedAt).inMicroseconds / 1e6);
+    debugPrint(
+      'speed: top ${(topSpeed / 1e6).toStringAsFixed(1)} MB/s, '
+      'average ${(average / 1e6).toStringAsFixed(1)} MB/s',
+    );
+    expect(topSpeed, lessThan(average * 3), reason: 'no made-up speed');
     if (downloadRanges > 1) {
       expect(joinedAtFull, isFalse, reason: '100% shown before the join');
     }

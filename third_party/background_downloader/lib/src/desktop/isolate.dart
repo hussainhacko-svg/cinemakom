@@ -374,7 +374,11 @@ void processProgressUpdateInIsolate(
         bytesTotal = (progress * expectedFileSize).floor();
       }
       final timeSinceLastUpdate = now.difference(lastProgressUpdateTime);
-      if (timeSinceLastUpdate.inMicroseconds > 0) {
+      // Cinemakom (patch K', docs/DOWNLOADS.md §13.18): a new speed only
+      // over at least 400 ms. An update sooner (a finished chunk's, sent at
+      // once) keeps the speed, and its bytes count towards the next: over a
+      // few ms its jump made speeds of hundreds of MB/s.
+      if (timeSinceLastUpdate.inMilliseconds >= 400) {
         lastProgressUpdateTime = now;
         final bytesSinceLastUpdate =
             bytesTotal - bytesTotalAtLastProgressUpdate;
@@ -388,7 +392,7 @@ void processProgressUpdateInIsolate(
           _ when networkSpeed == -1.0 => currentNetworkSpeed,
           _ => (networkSpeed * 3 + currentNetworkSpeed) / 4.0,
         };
-      } else if (timeSinceLastUpdate.inMicroseconds < 0) {
+      } else if (timeSinceLastUpdate.isNegative) {
         lastProgressUpdateTime = now;
       }
       final timeRemaining = calculateTimeRemaining(

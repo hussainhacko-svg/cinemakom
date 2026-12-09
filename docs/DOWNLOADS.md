@@ -755,3 +755,13 @@ The first downloads on the TV's **release** build (720p Friends episodes, into `
 
 **Proven:** `downloads_test` records when the bar first reaches 100% and whether the video's file exists yet (the join renames range 0 to it at its end). In ranges it now reaches 100% before the join (Linux, 240p: 45 ms before complete, the file not yet joined); with patch K taken out the test fails (100% 1 ms before complete, after the join). One connection is unchanged (its 100% is its last byte). On the TV: seen by the owner (test plan T-4).
 
+### 13.18 Speeds of hundreds of MB/s: the speed over at least 400 ms *(2026-12-09, the TV, the owner)*
+
+**What the owner saw:** on the TV, after patch K, the speed sometimes showed very large numbers, once 800 MB/s (the line gives ~12 MB/s).
+
+**Why:** the engine's speed is the bytes since its last update over the time since it, smoothed (¾ the old speed, ¼ the new). Its updates are at least 500 ms apart, but patch K's (a range done) is sent at once: the four ranges finish within milliseconds of each other, each update's jump (the range's bytes since its last throttled progress, 1–2 MB) over a few ms is hundreds of MB/s, and the smoothing carries it for seconds.
+
+**Fixed (with patch K, `third_party/README.md`):** a new speed only over at least 400 ms; an update sooner keeps the speed, and its bytes count towards the next (as updates in the same millisecond already did), on Android and desktop.
+
+**Proven:** `downloads_test` compares the fastest speed the engine reports with the download's average (it fails at 3×). With patch K and without the fix: top 84 and 57 MB/s against 20 and 14 (failed); with patch K taken out, 10.6–10.7 against 13–15 (patch K is the cause); with the fix, 15.1/13.4 MB/s against 19.1/12.5 in 4 ranges, 7.8 against 5.4 on one connection (passed). On the TV: seen by the owner (test plan T-4).
+
