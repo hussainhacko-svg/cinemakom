@@ -61,6 +61,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../test/helpers/fake_downloader.dart';
+import '../test/helpers/fake_file_check.dart';
 
 final _dir = Directory(
   Platform.isAndroid
@@ -121,6 +122,10 @@ Future<void> _pump(
           downloads ?? MemoryDownloadStore(),
         ),
         downloaderProvider.overrideWithValue(downloader ?? FakeDownloader()),
+        // A check that never answers: a "Checking" row stays checking
+        fileCheckProvider.overrideWithValue(
+          (FakeFileChecks()..hold = true).start,
+        ),
       ],
       child: const CinemakomApp(),
     ),
@@ -575,6 +580,7 @@ void main() {
       int bytes = 2 * gb,
       DownloadProblem? problem,
       String quality = '1080p',
+      bool startedOver = false,
     }) => Download(
       videoId: id,
       titleId: titleId ?? id,
@@ -589,6 +595,7 @@ void main() {
       fileName: '$id.mp4',
       status: status,
       problem: problem,
+      startedOver: startedOver,
       totalBytes: bytes,
       addedAt: DateTime(2026, 11, 19),
     );
@@ -609,6 +616,31 @@ void main() {
         status: DownloadStatus.failed,
         problem: DownloadProblem.noSpace,
       ),
+      // docs/DOWNLOADS.md §13 (F5): a file being checked, one that came out
+      // damaged (Download again), and one whose bytes were lost
+      row(
+        '301561',
+        'Avengers: Endgame',
+        '730ACA64-4DF2-55D8-1F93-82D5FC797DF1_poster_medium_thumb.jpg',
+        status: DownloadStatus.checking,
+        quality: '2160p',
+        bytes: 16 * gb,
+      ),
+      row(
+        '3158525',
+        'Other Mommy',
+        '688F6978-E550-3DC6-54C9-399FD85B4ADF_poster_medium_thumb.jpg',
+        status: DownloadStatus.failed,
+        problem: DownloadProblem.damaged,
+      ),
+      row(
+        '3158537',
+        'Never Surrender',
+        '99A25CF4-2214-DDAF-797A-DB73DB8E21D8_poster_medium_thumb.jpg',
+        // restarted from 0, no bytes yet: "Started over" until they come
+        status: DownloadStatus.running,
+        startedOver: true,
+      ),
       row(
         '3119279',
         'Eve of Destruction',
@@ -628,8 +660,16 @@ void main() {
           quality: '360p',
         ),
     ]);
+    // The file being checked is there (sparse: no disk), or the row
+    // would read "file removed"
+    final checking = File('${Directory.systemTemp.path}/301561.mp4');
+    (checking.openSync(
+      mode: FileMode.write,
+    )..truncateSync(16 * gb)).closeSync();
+    addTearDown(() => checking.deleteSync());
     final downloader = FakeDownloader()
-      ..knownStates['3157703'] = DownloaderState.running;
+      ..knownStates['3157703'] = DownloaderState.running
+      ..knownStates['3158537'] = DownloaderState.running;
     return (store, downloader);
   }
 

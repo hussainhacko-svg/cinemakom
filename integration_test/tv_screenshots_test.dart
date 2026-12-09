@@ -9,13 +9,17 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:cinemakom/core/player/media_kit_engine.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart' show VideoKind;
 import 'package:cinemakom/core/storage/preferences.dart';
+import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
+import 'package:cinemakom/data/repositories/download_store.dart';
+import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/main.dart' show noRetry;
 import 'package:cinemakom/tv/tv_app.dart';
@@ -23,10 +27,13 @@ import 'package:cinemakom/tv/tv_router.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart';
 
+import '../test/helpers/fake_downloader.dart';
+import '../test/helpers/fake_file_check.dart';
 import '../test/tv/tv_driver.dart';
 
 final _dir = Directory(
@@ -90,7 +97,11 @@ const _back = LogicalKeyboardKey.escape;
 
 const _min = Duration(minutes: 1);
 
-Future<void> _pump(WidgetTester tester, {required bool arabic}) async {
+Future<void> _pump(
+  WidgetTester tester, {
+  required bool arabic,
+  List<Override> overrides = const [],
+}) async {
   tester.view
     ..physicalSize = const Size(960, 540) * 2
     ..devicePixelRatio = 2;
@@ -120,6 +131,7 @@ Future<void> _pump(WidgetTester tester, {required bool arabic}) async {
             ),
           ]),
         ),
+        ...overrides,
       ],
       child: const TvApp(),
     ),
@@ -219,6 +231,132 @@ void main() {
       await _wait(tester, 1000); // the seek settles
       await _key(tester, _back); // leave
       await _wait(tester, 1000);
+    });
+
+    // docs/DOWNLOADS.md §13 (F5): every state a download row can show, in
+    // memory (no engine): downloading with its speed, started over,
+    // checking, damaged (Download again), no space, and downloaded.
+    testWidgets('TV downloads, every state ($l)', (tester) async {
+      const gb = 1024 * 1024 * 1024;
+      const poster = 'https://cnth2.shabakaty.com/vascin-poster-images/';
+      Download row(
+        String id,
+        String title,
+        String image,
+        DownloadStatus status, {
+        DownloadProblem? problem,
+        bool startedOver = false,
+        String quality = '1080p',
+        int bytes = 2 * gb,
+      }) => Download(
+        videoId: id,
+        titleId: id,
+        title: LocalizedText(en: title),
+        posterUrl: '$poster$image',
+        kind: VideoKind.movies,
+        quality: quality,
+        baseDirectory: 'root',
+        directory: Directory.systemTemp.path,
+        fileName: '$id.mp4',
+        status: status,
+        problem: problem,
+        startedOver: startedOver,
+        totalBytes: bytes,
+        downloadedBytes: status == DownloadStatus.running && !startedOver
+            ? bytes ~/ 3
+            : 0,
+        addedAt: DateTime(2026, 11, 19),
+      );
+      final store = MemoryDownloadStore([
+        row(
+          '3157703',
+          'The Beast',
+          'EC21480E-8A60-E47C-05A8-1C2FC08888DC_poster_medium_thumb.jpg',
+          DownloadStatus.running,
+          bytes: 3 * gb,
+        ),
+        row(
+          '3158537',
+          'Never Surrender',
+          '99A25CF4-2214-DDAF-797A-DB73DB8E21D8_poster_medium_thumb.jpg',
+          // restarted from 0, no bytes yet: "Started over" until they come
+          DownloadStatus.running,
+          startedOver: true,
+        ),
+        row(
+          '301561',
+          'Avengers: Endgame',
+          '730ACA64-4DF2-55D8-1F93-82D5FC797DF1_poster_medium_thumb.jpg',
+          DownloadStatus.checking,
+          quality: '2160p',
+          bytes: 16 * gb,
+        ),
+        row(
+          '3158525',
+          'Other Mommy',
+          '688F6978-E550-3DC6-54C9-399FD85B4ADF_poster_medium_thumb.jpg',
+          DownloadStatus.failed,
+          problem: DownloadProblem.damaged,
+        ),
+        row(
+          '3158531',
+          'Heartland',
+          '5F822ED6-2C66-ADCB-8B9C-12AE905FAAAE_poster_medium_thumb.jpg',
+          DownloadStatus.failed,
+          problem: DownloadProblem.noSpace,
+        ),
+        row(
+          '3119279',
+          'Eve of Destruction',
+          '4E5E5E90-65C3-D435-FEF5-F40D6D3A7BE4_poster_medium_thumb.jpg',
+          DownloadStatus.complete,
+          quality: '720p',
+          bytes: 283327732,
+        ),
+      ]);
+      // The file being checked is there (sparse: no disk), or the row
+      // would read "file removed"
+      final checking = File('${Directory.systemTemp.path}/301561.mp4');
+      (checking.openSync(
+        mode: FileMode.write,
+      )..truncateSync(16 * gb)).closeSync();
+      addTearDown(() => checking.deleteSync());
+      final downloader = FakeDownloader()
+        ..knownStates['3157703'] = DownloaderState.running
+        ..knownStates['3158537'] = DownloaderState.running;
+      await _pump(
+        tester,
+        arabic: arabic,
+        overrides: [
+          downloadStoreProvider.overrideWithValue(store),
+          downloaderProvider.overrideWithValue(downloader),
+          // A check that never answers: the "Checking" row stays checking
+          fileCheckProvider.overrideWithValue(
+            (FakeFileChecks()..hold = true).start,
+          ),
+        ],
+      );
+      await _wait(tester, 3000);
+      downloader.send(
+        const DownloaderProgress(
+          '3157703',
+          fraction: 0.42,
+          bytesPerSecond: 14.6 * 1024 * 1024,
+          timeLeft: Duration(minutes: 2),
+        ),
+      );
+      // Home, then the Downloads tab by remote: up to the tabs, three along
+      await _key(tester, _up, times: 3);
+      await _key(tester, along, times: 3);
+      await _key(tester, _down);
+      await _shot(tester, '$l-20-downloads-states', wait: 3000);
+      // Down to the file being checked (active rows come first), then the
+      // damaged one: its Download again button
+      await _key(tester, _down, times: 2);
+      await _shot(tester, '$l-21-downloads-checking', wait: 1500);
+      await _key(tester, _down);
+      await _key(tester, along);
+      await _shot(tester, '$l-22-downloads-damaged', wait: 1500);
     });
   }
 }
