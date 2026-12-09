@@ -220,6 +220,24 @@ Future<void> chunkStatusUpdate(
     });
   } else {
     // no retry
+    // Cinemakom (patch K, docs/DOWNLOADS.md §13.17): a finished chunk counts
+    // as all its bytes, and the parent says so at once: its own last
+    // progress (below 1, throttled) left the bar short of 100% until the
+    // join was done
+    if (update.status == TaskStatus.complete) {
+      final chunk = chunks.firstWhereOrNull((c) => c.task == chunkTask);
+      if (chunk != null && chunk.progress < 1) {
+        chunk.progress = 1;
+        final parentProgress = parentTaskProgress();
+        processProgressUpdateInIsolate(
+          task,
+          parentProgress,
+          sendPort,
+          parallelDownloadContentLength,
+        );
+        lastProgressUpdate = parentProgress;
+      }
+    }
     final newStatusUpdate = updateChunkStatus(update);
     switch (newStatusUpdate) {
       case TaskStatus.complete:

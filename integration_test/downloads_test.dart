@@ -162,6 +162,27 @@ void main() {
     expect(savedAtPause, greaterThan(0));
 
     fraction = -1;
+    // When the bar first reached 100% against when the engine said
+    // complete: in ranges, the join's time when the finished ranges count
+    // as all their bytes (patch K, docs/DOWNLOADS.md §13.17); 0 without it,
+    // as on one connection, where the last byte is the end
+    DateTime? fullAt, completeAt;
+    // In ranges the join renames range 0 to the video's name at its end: the
+    // file not there yet when the bar is full is 100% shown during the join
+    final dest = File(p.join(row!.directory, row!.fileName));
+    bool? joinedAtFull;
+    final finishWatch = container.read(downloaderProvider).events.listen((e) {
+      if (completeAt != null || e.taskId != pilot.id) return;
+      if (e is DownloaderProgress && e.fraction >= 1) {
+        if (fullAt == null) {
+          fullAt = DateTime.now();
+          joinedAtFull = dest.existsSync();
+        }
+      } else if (e is DownloaderStatus && e.state == DownloaderState.complete) {
+        completeAt = DateTime.now();
+      }
+    });
+    addTearDown(finishWatch.cancel);
     await tester.runAsync(() => repo.resume(pilot.id));
     // It continues from the partial file: progress never starts over.
     await until(tester, 'progress after resuming', () => fraction >= 0);
@@ -172,6 +193,15 @@ void main() {
       () => row?.status == DownloadStatus.complete,
       seconds: 300,
     );
+    debugPrint(
+      'the bar at 100% '
+      '${fullAt == null ? 'never' : '${completeAt!.difference(fullAt!).inMilliseconds} ms'}'
+      ' before complete, the file ${joinedAtFull == true ? 'joined' : 'not joined'} yet',
+    );
+    expect(fullAt, isNotNull, reason: 'the bar reaches 100%');
+    if (downloadRanges > 1) {
+      expect(joinedAtFull, isFalse, reason: '100% shown before the join');
+    }
     final file = File(p.join(row!.directory, row!.fileName));
     expect(file.lengthSync(), low.bytes);
     for (final s in row!.subtitles) {

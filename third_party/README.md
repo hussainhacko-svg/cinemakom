@@ -188,4 +188,10 @@ after its check (H). Everything else is upstream's:
      (`ParallelDownloadTaskRunner.kt`, `desktop/parallel_download_isolate.dart`).
      Android refuses any file in `Movies/` whose extension isn't a video's
      (EPERM), so every download in ranges there failed.
+  K. (2026-12-09, docs/DOWNLOADS.md §13.17) A chunk that completes counts as
+     all its bytes, and the parent's progress is sent at once
+     (`chunkStatusUpdate` in `ParallelDownloadTaskRunner.kt` and
+     `desktop/parallel_download_isolate.dart`). Before, a chunk's last
+     progress was its last throttled one (below 1), so the bar stood short
+     of 100% for the whole join and reached it only with "complete".
   Marked `Cinemakom`.

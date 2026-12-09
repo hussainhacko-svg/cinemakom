@@ -238,6 +238,20 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 })
         } else {
             // no retry
+            // Cinemakom (patch K, docs/DOWNLOADS.md §13.17): a finished chunk
+            // counts as all its bytes, and the parent says so at once: its own
+            // last progress (below 1, throttled) left the bar short of 100%
+            // until the join was done
+            if (status == TaskStatus.complete) {
+                val update = stateMutex.withLock {
+                    if (chunk.progress < 1.0) {
+                        Pair(updateChunkProgress(chunk, 1.0), parallelDownloadContentLength)
+                    } else null
+                }
+                if (update != null) {
+                    updateProgressAndNotify(update.first, update.second, task)
+                }
+            }
             val newStatusUpdate = stateMutex.withLock { updateChunkStatus(chunk, status) }
             if (newStatusUpdate != null) {
                 when (newStatusUpdate) {

@@ -745,3 +745,13 @@ The first downloads on the TV's **release** build (720p Friends episodes, into `
 
 **For the phone (P-22):** the range files now end in `.mp4` while they download. They are hidden (a leading dot), but whether the phone's gallery or the system video picker lists them for that time must be seen.
 
+### 13.17 The bar reaches 100% before the join: patch K *(2026-12-09, the TV, the owner)*
+
+**What the owner saw (T-4):** in ranges a download's bar stopped short of 100% at the end, stood there, showed 100% for a split second, then Checking.
+
+**Why:** the engine sends a range's progress at most every 500 ms and only for a 2% step, and a range's own "100%" never reaches the parent. When the last range finished, the bar stood at the ranges' last progress (97–99%) while the engine joined the four files (seconds on the TV for a 280 MB episode); the 100% came with "complete", after the join, and the check followed at once.
+
+**Fixed (patch K, `third_party/README.md`):** when a range completes it counts as all its bytes and the parent's progress goes out at once, on Android and desktop. When the last range finishes the bar is at 100% (a full bar, the notification too) for the join, then Checking.
+
+**Proven:** `downloads_test` records when the bar first reaches 100% and whether the video's file exists yet (the join renames range 0 to it at its end). In ranges it now reaches 100% before the join (Linux, 240p: 45 ms before complete, the file not yet joined); with patch K taken out the test fails (100% 1 ms before complete, after the join). One connection is unchanged (its 100% is its last byte). On the TV: seen by the owner (test plan T-4).
+
