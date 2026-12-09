@@ -436,7 +436,7 @@ Everything changed since §8.8 (Flutter 3.47.9 → 3.50.2, window_manager 0.7.2 
 (A lurch: a refresh that moved more than twice the one before plus 4 px. Step change: the mean change in pixels moved from one refresh to the next, over the mean.) With the fix, the panel costs nothing visible: the glide with the panel on is as smooth as before with it off. The panel's own line for that run: 305.5 fps on the 240 Hz screen (§8.12's finding: the main monitor's 300 Hz), 7 late frames of 2,373. Without the glide, each notch is one frame on its own, and the panel doesn't count a lone frame as a burst, so it logs nothing: it can't rate jump scrolling. Only the screen capture shows it: 100 px at once, then nothing until the next notch.
 
 - [x] The panel's sum cheap at any burst length *(2026-12-10)*
-- [ ] The owner's check on Windows of the release build, with the panel on, the glide on and off.
+- [x] The owner's check on Windows of the release build (`ec33124`, the installer), the panel on: "scrolling feels smooth now" *(2026-12-10)*
 
 ## 9. Risks
 
