@@ -777,3 +777,7 @@ The first downloads on the TV's **release** build (720p Friends episodes, into `
 
 **Proven on the phone:** `downloads_test` and `downloads_recovery_test`, 4 ranges and one connection, all pass. Retry continues from its bytes (paused 17.5%, Retry from 31.7–33.4%: the chunks run on until they stop). Pauses take 305–415 ms, and 1 ms between tries. On Linux: the whole unit suite, `downloads_test` both ways and `downloads_recovery_test` pass.
 
+### 13.20 The cut proxy on Android: idle tunnels *(2026-12-09, the phone, test plan P-3)*
+
+`downloads_cdn_test` case 2 failed on the phone in 4 ranges, though the file was complete and byte-exact: the proxy's count was 45 MB for a 49.4 MB file. **The download was right; the count was wrong.** Android's HTTP client keeps idle connections open for reuse. Case 1's last range's tunnel closed during case 2 (39 MB in its log), and case 2's own three tunnels (12.4 + 12.4 + 18.8 MB, about 49.5 MB with the 6 MB cut) closed after the test read the log. `tool/cut_proxy.py` now logs only tunnels opened since `/_arm`, lists the open ones too (`"open": true`, their bytes so far), and `/_arm` closes every tunnel still open (an idle one would be reused, its bytes not counted). Then the whole test passes on the phone, 4 ranges and one connection (case 2: 49 MB through 5 and 2 tunnels; the changed file's `412` once per run), and on Linux.
+

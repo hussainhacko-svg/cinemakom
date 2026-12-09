@@ -9,9 +9,14 @@ CDN's nodes) that reach --cut-after bytes from the server are closed there
 other tunnel is passed through. TLS stays end to end: the proxy only counts bytes.
 
 Each tunnel is logged as one JSON line when it closes: the host, the bytes
-each way, and whether it was cut. GET http://<proxy>/_log returns them all;
+each way, and whether it was cut. GET http://<proxy>/_log returns the
+tunnels opened since the last /_arm, the closed ones and those still open
+(`"open": true`, their bytes so far): Android keeps idle connections open
+for reuse, so a tunnel may close long after its download, and one opened
+before /_arm may close after it (docs/DOWNLOADS.md §13.20).
 GET /_arm?cuts=<n>&after=<bytes> sets how many of the next tunnels are cut,
-and where, and clears the log.
+and where, clears the log and closes every tunnel still open (an idle one
+would be reused, its bytes not counted).
 
   tool/cut_proxy.py [--port 8799] [--cut-after 10000000] [--cuts 1]
 """
@@ -24,6 +29,8 @@ import time
 ARGS = None
 LOCK = threading.Lock()
 LOG = []
+OPEN = {}  # id -> (entry, sockets) of a tunnel still open
+GENERATION = 0  # /_arm's count: a tunnel opened before it isn't logged
 CUTS_LEFT = 0
 
 
@@ -56,7 +63,7 @@ def pipe(src, dst, counter, key, limit=None, on_limit=None):
 
 
 def handle(client):
-    global CUTS_LEFT
+    global CUTS_LEFT, GENERATION
     try:
         head = b''
         while b'\r\n\r\n' not in head:
@@ -73,6 +80,14 @@ def handle(client):
                 CUTS_LEFT = int(q.get('cuts', '1'))
                 ARGS.cut_after = int(q.get('after', ARGS.cut_after))
                 LOG.clear()
+                GENERATION += 1
+                for _, sockets in OPEN.values():
+                    for sock in sockets:
+                        try:
+                            sock.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                OPEN.clear()
                 body = json.dumps({'cuts': CUTS_LEFT,
                                    'after': ARGS.cut_after}).encode()
             client.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: application/json'
@@ -81,7 +96,8 @@ def handle(client):
             return
         if method == 'GET' and target.endswith('/_log'):
             with LOCK:
-                body = json.dumps(LOG).encode()
+                live = [dict(e(), open=True) for e, _ in OPEN.values()]
+                body = json.dumps(LOG + live).encode()
             client.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: application/json'
                            b'\r\nContent-Length: %d\r\nConnection: close\r\n'
                            b'\r\n' % len(body) + body)
@@ -99,6 +115,16 @@ def handle(client):
         opened = time.time()
         state = {'cut': False}
 
+        def entry_now():
+            return {'host': host, 'down': counter['down'],
+                    'up': counter['up'], 'cut': state['cut'],
+                    'seconds': round(time.time() - opened, 2)}
+
+        tunnel = object()
+        with LOCK:
+            generation = GENERATION
+            OPEN[id(tunnel)] = (entry_now, (client, upstream))
+
         def cut_now():
             global CUTS_LEFT
             with LOCK:
@@ -114,11 +140,11 @@ def handle(client):
         pipe(upstream, client, counter, 'down',
              ARGS.cut_after if cut else None, cut_now)
         a.join(timeout=5)
-        entry = {'host': host, 'down': counter['down'], 'up': counter['up'],
-                 'cut': state['cut'],
-                 'seconds': round(time.time() - opened, 2)}
+        entry = entry_now()
         with LOCK:
-            LOG.append(entry)
+            OPEN.pop(id(tunnel), None)
+            if generation == GENERATION:
+                LOG.append(entry)
         print(json.dumps(entry), flush=True)
     except Exception as e:  # noqa: BLE001 - a test tool: log and go on
         print(json.dumps({'error': repr(e)}), flush=True)
