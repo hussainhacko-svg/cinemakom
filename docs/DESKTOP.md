@@ -418,13 +418,13 @@ Everything changed since §8.8 (Flutter 3.47.9 → 3.50.2, window_manager 0.7.2 
 
 ### 8.13 The frame-rate panel made the scrolling it measured stutter (2026-12-10, Windows)
 
-**What happened.** With the panel on (Settings → Help → Frame rate on screen), a long scroll on Windows stuttered: the list stood still for about a quarter of a second, then jumped 150–250 px. The panel was the cause. On Windows the app draws at the screen's rate (§8.12), so 10 s of scrolling at 300 Hz is a burst of 3,000 frames. The panel sums up the running burst every 250 ms, and the sum sorted every gap again for each gap (`late` called `typicalGap`, which sorted a copy each time): O(n² log n). A trace of the profile app (VM timeline, CPU samples) showed 9 frames of 98–240 ms in one scroll, each spent almost entirely in `FrameRateHud`'s build sorting doubles. On Linux it never showed, because there the app draws at most 60 frames a second (§8.11), so bursts stay small.
+**What happened.** With the panel on (Settings → Help → Frame rate on screen), a long scroll on Windows stuttered: the list stood still for about a quarter of a second, then jumped 150–250 px. The panel was the cause. On Windows the app draws at the screen's rate (§8.12), so 10 s of scrolling at 300 Hz is a burst of 3,000 frames. The panel sums up the running burst every 250 ms, and the sum sorted every gap again for each gap (`late` called `typicalGap`, which sorted a copy each time): O(n² log n). A trace of the profile app (`tool/ui_trace.py`: VM timeline, CPU samples) showed 9 frames of 98–240 ms in one scroll, each spent almost entirely in `FrameRateHud`'s build sorting doubles. On Linux it never showed, because there the app draws at most 60 frames a second (§8.11), so bursts stay small.
 
 **The fix.** The sum sorts once (`late final`), and the wheel events are a list, not a lazy filter read by index. Test: `frame_rate_hud_test.dart`, "a long burst at 300 Hz stays cheap to sum up" (3,000 frames at 3.3 ms: the slowest frame took 140 ms before the fix, about 7 ms after; it fails above 50 ms).
 
 **`CINEMAKOM_SMOOTH_WHEEL=0`** in the environment turns the glide off (`SmoothWheel.enabled`): the wheel jumps a notch at a time, as Flutter does by itself. It lets one build be compared with and without the glide.
 
-**Measured on the owner's PC** (release builds, the window maximised on the 240 Hz monitor, Home, 150 notches sent through SendInput about 125 ms apart). The screen was captured at every refresh (Desktop Duplication, `dxcam`), and each refresh's movement was found by phase correlation, as `tool/screen_motion.py` does on Linux:
+**Measured on the owner's PC** (release builds, the window maximised on the 240 Hz monitor, Home, 150 notches sent through SendInput about 125 ms apart). The screen was captured at every refresh (Desktop Duplication, `dxcam`), and each refresh's movement was found by phase correlation (`tool/screen_motion_win.py`; `tool/screen_motion.py` does the same from a recording on Linux):
 
 | Build | refreshes captured | still mid-scroll | largest step | step change / mean | lurches |
 |---|---|---|---|---|---|
