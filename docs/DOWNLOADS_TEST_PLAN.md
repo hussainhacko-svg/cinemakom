@@ -188,8 +188,8 @@ The range code on Android (our Kotlin patches) has **never run**, nor the "Downl
 **Known gap:** an app killed mid-download probably **starts over** on Android (the desktop fix, patch F, has no Android version; F0 saw it start over). P-9 finds out; if so, it's fixed before sign-off.
 
 **Automatic** (debug builds; they wipe the app's data, §0.4; stand-in through `adb reverse`):
-- [ ] P-1 `integration_test/downloads_test.dart -d <phone>` (4 ranges; then `CINEMAKOM_DOWNLOAD_RANGES=1`).
-- [ ] P-2 `integration_test/downloads_recovery_test.dart -d <phone>`, 4 and 1.
+- [x] P-1 `integration_test/downloads_test.dart -d <phone>` (4 ranges; then `CINEMAKOM_DOWNLOAD_RANGES=1`) — 2026-12-09, over Wi-Fi adb, `flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart` (the driver prints "All tests passed" even when a test failed: read the `+N -M` line). Passes: 4 ranges 1 min 4 s (10.2–12.8 MB/s average, top 10.7–13.1: no made-up speed; 100% 147–195 ms before the join), one connection 1 min 34–50 s (2.6–4.4 MB/s). Pause took the full 10 s between tries until patch L marked waiting chunks (§13.19).
+- [x] P-2 `integration_test/downloads_recovery_test.dart -d <phone>`, 4 and 1 — 2026-12-09: ❌ first in 4 ranges (Retry started at 14.7% after 18.7% paused: a resume right after a pause started some ranges from 0, DOWNLOADS.md §13.19); fixed by patch L and `pause()` waiting for the engine's paused, then passes both ways (Retry from 31.7–33.4% after 17.5%).
 - [ ] P-3 `integration_test/downloads_cdn_test.dart -d <phone>`, 4 and 1 (`Config.proxy` isn't read on Android: the live cut needs Wi-Fi off for a moment, or is skipped). In the changed-file case the stand-in's log shows one `412`, never three (§13.8 item 1).
 - [ ] P-4 `integration_test/downloads_ranges_test.dart -d <phone>`: the 4 ranges start together with `If-Match`, the `.chunk` files sit beside the video in `Movies/Cinemakom`, the join leaves only the file, and the second download waits (§13.8 item 8; cases 2–3 may need the test's temp folder changed for Android).
 - [ ] P-5 `integration_test/downloads_verify_test.dart -d <phone>`: all five cases (§13.8 item 5).

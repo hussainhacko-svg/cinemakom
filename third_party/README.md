@@ -198,4 +198,10 @@ after its check (H). Everything else is upstream's:
      in `TaskRunner.kt`, `processProgressUpdateInIsolate` in
      `desktop/isolate.dart`; §13.18): K's update comes a few ms after the
      last, and its jump made speeds of hundreds of MB/s.
+  L. (2026-12-09, docs/DOWNLOADS.md §13.19) Android: a download in ranges
+     says paused (or failed) only once its chunks have stopped, up to 10 s
+     (`awaitChunksStopped` in `ParallelDownloadTaskRunner.kt`), and a chunk
+     waiting to retry is `waitingToRetry`, not running. Before, the parent
+     said paused at once and a resume right after found no resume data for
+     some chunks: they started from 0.
   Marked `Cinemakom`.

@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -156,6 +157,7 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                         // 'pause' is signalled by adding the taskId to a static list
                         if (BDPlugin.pausedTaskIds.remove(task.taskId)) {
                             pauseAllChunkTasks()
+                            awaitChunksStopped()
                             val chunksSnapshot = stateMutex.withLock { chunks.toList() }
                             postOnBackgroundChannel(
                                 "resumeData",
@@ -211,6 +213,9 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
         }
         // first check for fail -> retry
         if (status == TaskStatus.failed && chunkTask.retriesRemaining > 0) {
+            // Cinemakom (patch L, §13.19): no runner while it waits, so
+            // nothing answers a pause: not running, or a pause waits for it
+            stateMutex.withLock { chunk.status = TaskStatus.waitingToRetry }
             chunkTask.retriesRemaining--
             val waitTimeSeconds = 2 shl (min(chunkTask.retries - chunkTask.retriesRemaining - 1, 8))
             Log.i(
@@ -267,6 +272,7 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                         // every chunk from its bytes; before, every chunk was
                         // canceled and its bytes deleted
                         pauseAllChunkTasks()
+                        awaitChunksStopped()
                         val chunksSnapshot = stateMutex.withLock { chunks.toList() }
                         postOnBackgroundChannel(
                             "resumeData",
@@ -393,6 +399,32 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
     private suspend fun pauseAllChunkTasks() {
         val chunkTasks = stateMutex.withLock { chunks.map { it.task } }
         postOnBackgroundChannel("pauseTasks", task, bdJson.encodeToString<List<Task>>(chunkTasks))
+    }
+
+    /**
+     * Cinemakom (patch L, docs/DOWNLOADS.md §13.19): waits, up to 10 s, until
+     * no chunk is still running or about to run, after [pauseAllChunkTasks].
+     * A chunk's resume data is stored before its paused status reaches here
+     * (the Dart side passes statuses on 100 ms later), so a resume right
+     * after the parent's paused or failed finds every chunk's resume data.
+     * Before, the parent said paused at once: a resume within that time found
+     * none for some chunks, and enqueued them from 0, losing their bytes.
+     */
+    private suspend fun awaitChunksStopped() {
+        val started = System.currentTimeMillis()
+        val stopped = withTimeoutOrNull(10_000L) {
+            while (stateMutex.withLock {
+                    chunks.any { it.status == TaskStatus.running || it.status == TaskStatus.enqueued }
+                }) {
+                delay(50)
+            }
+            true
+        }
+        Log.i(
+            TAG,
+            "Task ${task.taskId}: chunks ${if (stopped == true) "stopped" else "still running after 10 s"} " +
+                    "in ${System.currentTimeMillis() - started} ms"
+        )
     }
 
     /**

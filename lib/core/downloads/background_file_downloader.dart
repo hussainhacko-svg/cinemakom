@@ -78,6 +78,14 @@ class BackgroundFileDownloader implements Downloader {
   /// Tasks [stop] is cancelling: their `canceled` leaves the kept resume
   /// data alone.
   final _stopping = <String>{};
+
+  /// Tasks [pause] has asked to pause, until the engine says they have:
+  /// completed by their `paused` (or a final state).
+  final _pausing = <String, Completer<void>>{};
+
+  /// How long [pause] waits for the engine's `paused`: longer than a
+  /// download in ranges waits for its chunks (10 s, patch L).
+  static const _pauseWait = Duration(seconds: 15);
   final _events = StreamController<DownloaderEvent>.broadcast();
   final _taps = StreamController<String>.broadcast();
   bool _started = false;
@@ -235,6 +243,9 @@ class BackgroundFileDownloader implements Downloader {
     final id = update.task.taskId;
     switch (update) {
       case TaskStatusUpdate(:final status, :final exception):
+        if (status == TaskStatus.paused || status.isFinalState) {
+          _pausing.remove(id)?.complete();
+        }
         // The engine has just cleared this task's resume data. A failure
         // keeps it for Retry; a finished or cancelled task needs none.
         if (status.isFinalState) {
@@ -476,9 +487,34 @@ class BackgroundFileDownloader implements Downloader {
   }
 
   @override
+  /// Returns once the engine says the task has paused, when its resume data
+  /// is stored: a resume before that found none and started over. A
+  /// download in ranges says so only when its chunks have stopped, which
+  /// takes a moment on Android (patch L, docs/DOWNLOADS.md §13.19).
   Future<bool> pause(String taskId) async {
     final task = await _known(taskId);
-    return task != null && await _fd.pause(task);
+    if (task == null) return false;
+    final paused = _pausing.putIfAbsent(taskId, Completer<void>.new);
+    if (!await _fd.pause(task)) {
+      if (_pausing[taskId] == paused) _pausing.remove(taskId);
+      return false;
+    }
+    final started = DateTime.now();
+    try {
+      await paused.future.timeout(_pauseWait);
+    } on TimeoutException {
+      logEvent(
+        'downloads',
+        '$taskId: no paused from the engine after ${_pauseWait.inSeconds} s',
+      );
+    } finally {
+      if (_pausing[taskId] == paused) _pausing.remove(taskId);
+    }
+    final ms = DateTime.now().difference(started).inMilliseconds;
+    if (ms > 1000) {
+      logEvent('downloads', '$taskId: the engine paused in $ms ms');
+    }
+    return true;
   }
 
   @override

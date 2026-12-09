@@ -765,3 +765,15 @@ The first downloads on the TV's **release** build (720p Friends episodes, into `
 
 **Proven:** `downloads_test` compares the fastest speed the engine reports with the download's average (it fails at 3×). With patch K and without the fix: top 84 and 57 MB/s against 20 and 14 (failed); with patch K taken out, 10.6–10.7 against 13–15 (patch K is the cause); with the fix, 15.1/13.4 MB/s against 19.1/12.5 in 4 ranges, 7.8 against 5.4 on one connection (passed). On the TV: seen by the owner (test plan T-4).
 
+### 13.19 A resume right after a pause lost bytes on Android: patch L *(2026-12-09, the phone, test plan P-1, P-2)*
+
+**What failed:** the first Android run of `downloads_recovery_test` in 4 ranges (the OnePlus): paused at 18.7%, Retry started at 14.7%, so bytes were lost. The test after it failed too, on the first one's leftovers.
+
+**Why (logcat):** on Pause, the parent asked the Dart side to pause its chunks and said "paused" at once. The chunks stopped and stored their resume data 50–200 ms later. A resume within that time (the test resumes at once; a user who taps twice does too) found no resume data for some chunks, and `resumeChunkTasks` enqueued them from 0 ("Starting task", not "Resuming"). The failure branch (a chunk failed, the others paused) did the same.
+
+**Fixed:**
+- **Patch L (`third_party/README.md`):** the parent says paused or failed only once no chunk is running or about to run (up to 10 s; ~360 ms on the phone). A chunk's resume data is stored before its paused status reaches the parent (the Dart side passes statuses on 100 ms later). A chunk waiting to retry is `waitingToRetry`: it has no runner to answer a pause, so the parent waited the full 10 s for it (the pause between tries in `downloads_test`; now 1 ms).
+- **`BackgroundFileDownloader.pause`** returns once the engine's own `paused` (or a final state) has arrived, up to 15 s. The repository marked the row paused when the engine *accepted* the pause, so a Resume before the parent's resume data was stored started the download over (`downloads_test` on the phone with patch L alone: the first progress after Resume was 0).
+
+**Proven on the phone:** `downloads_test` and `downloads_recovery_test`, 4 ranges and one connection, all pass. Retry continues from its bytes (paused 17.5%, Retry from 31.7–33.4%: the chunks run on until they stop). Pauses take 305–415 ms, and 1 ms between tries. On Linux: the whole unit suite, `downloads_test` both ways and `downloads_recovery_test` pass.
+
