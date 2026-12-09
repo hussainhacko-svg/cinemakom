@@ -505,8 +505,12 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 Chunk(
                     parentTask = task,
                     url = task.urls[i % task.urls.size],
-                    // Cinemakom (§13.10 patch 3): beside the destination, hidden
-                    filename = ".${task.filename}.$i.chunk",
+                    // Cinemakom (§13.10 patch 3): beside the destination, hidden.
+                    // Patch J (docs/DOWNLOADS.md §13.16): ending in the video's
+                    // own extension, or Android refuses the file in Movies/
+                    // (EPERM: a shared folder takes only its own media types)
+                    filename = ".${task.filename}.$i.chunk" +
+                        task.filename.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" },
                     from = from,
                     to = to
                 )

@@ -544,7 +544,10 @@ List<Chunk> createChunks(
           parentTask: task,
           url: task.urls[i % task.urls.length],
           // Cinemakom (§13.10 patch 3): beside the destination, hidden.
-          filename: '.${task.filename}.$i.chunk',
+          // Patch J (docs/DOWNLOADS.md §13.16): ending in the video's own
+          // extension, the same name as on Android, which refuses any other
+          // in Movies/.
+          filename: '.${task.filename}.$i.chunk${p.extension(task.filename)}',
           fromByte: from,
           toByte: to,
         );

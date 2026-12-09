@@ -222,7 +222,7 @@ void main() {
       for (final f in root.listSync(recursive: true))
         if (f is File &&
             (f.path.contains('com.bbflight.background_downloader') ||
-                f.path.endsWith('.chunk')))
+                f.path.contains('.chunk')))
           f.path,
     ];
     expect(left, isEmpty);

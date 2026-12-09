@@ -218,7 +218,7 @@ The range code on Android (our Kotlin patches) has **never run**, nor the "Downl
 - [ ] P-19 C-7: **Big**'s check time (§13.8 item 4): ______ (expected 3.5–6 min for 16 GB); "Checking" on the row, no Pause, scrolling stays smooth while it checks.
 - [ ] P-20 C-8 delete and cleanup: Settings → Apps → Cinemakom → Storage drops; no `.chunk` left in `Movies/Cinemakom`.
 - [ ] P-21 C-9 the files: in `Movies/Cinemakom`, **Open with…** another player with subtitles, offline play in the app, "File removed" after deleting it in the file manager.
-- [ ] P-22 Settings → Downloads → Gallery and video apps: hidden, a new download finishes hidden; shown again, it's back (§5.6a).
+- [ ] P-22 Settings → Downloads → Gallery and video apps: hidden, a new download finishes hidden; shown again, it's back (§5.6a). Also, with the downloads **shown**: while a download runs, its range files (`.<name>.<n>.chunk.mp4`, patch J) must not appear in the gallery or the system video picker.
 - [ ] P-23 C-10 storage full.
 - [ ] P-24 C-11 the screens in English and Arabic, portrait and landscape, and at 2× text size.
 - [ ] P-25 C-12 the long run: **Big** with the app in the background (and one download over 6 hours, or on a throttled network: Android 15's limit, DOWNLOADS.md §12).

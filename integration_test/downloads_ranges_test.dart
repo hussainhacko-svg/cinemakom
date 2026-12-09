@@ -300,19 +300,22 @@ void main() {
     );
     // Beside the file while it ran, hidden; never in the temporary folder;
     // nothing left but the file.
-    final chunkFiles = seen.where((n) => n.endsWith('.chunk')).toSet();
+    final chunkFiles = seen.where((n) => n.contains('.chunk')).toSet();
     debugPrint('[ranges] 2 seen: ${seen.toList()..sort()}');
     expect(chunkFiles, hasLength(greaterThanOrEqualTo(3)));
     for (final f in chunkFiles) {
       expect(File(f).parent.path, file.parent.path);
       expect(File(f).uri.pathSegments.last, startsWith('.${d.fileName}.'));
+      // Patch J: the video's own extension last, or Android refuses it in
+      // Movies/ (docs/DOWNLOADS.md §13.16)
+      expect(f, endsWith('.chunk.mp4'));
     }
     expect(tmpSeen, isEmpty);
     final left = [
       for (final f in dir.listSync(recursive: true))
         if (f is File) f.uri.pathSegments.last,
     ];
-    expect(left.where((n) => n.endsWith('.chunk')), isEmpty);
+    expect(left.where((n) => n.contains('.chunk')), isEmpty);
   }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('3. stand-in: two downloads queued, one at a time', () async {

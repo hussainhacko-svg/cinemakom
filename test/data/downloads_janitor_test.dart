@@ -652,12 +652,19 @@ void main() {
   test('finished chunks beside a file stay while their download can '
       'continue, and go when nothing owns them', () async {
     final dir = p.join(dlRoot.path, 'Show');
-    String chunk(String file, int n) => p.join(dir, '.$file.$n.chunk');
+    // Since patch J they end in the video's own extension (Android refuses
+    // any other in Movies/, docs/DOWNLOADS.md §13.16)
+    String chunk(String file, int n) =>
+        p.join(dir, '.$file.$n.chunk${p.extension(file)}');
     final paused = _write(chunk('paused.mp4', 0), 10);
     final failedLive = _write(chunk('failed.mp4', 1), 10);
     final failedDead = _write(chunk('dead.mp4', 2), 10);
     final finished = _write(chunk('done.mp4', 3), 10);
     final orphan = _write(chunk('gone.mp4', 0), 10);
+    // One left by a version before patch J, its download gone
+    final oldOrphan = _write(p.join(dir, '.old.mp4.1.chunk'), 10);
+    // A hidden video that isn't a range file stays
+    final hidden = _write(p.join(dir, '.mine.mp4'), 10);
     _write(p.join(dir, 'done.mp4'), 10);
     final report = await DownloadsJanitor(clock: () => now).sweep(
       rows: [
@@ -691,6 +698,8 @@ void main() {
     expect(failedDead.existsSync(), isFalse);
     expect(finished.existsSync(), isFalse);
     expect(orphan.existsSync(), isFalse);
-    expect(report.removedTempFiles, 3);
+    expect(oldOrphan.existsSync(), isFalse);
+    expect(hidden.existsSync(), isTrue);
+    expect(report.removedTempFiles, 4);
   });
 }

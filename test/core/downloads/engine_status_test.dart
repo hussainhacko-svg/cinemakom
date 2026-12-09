@@ -394,7 +394,7 @@ void main() {
     final chunk = Chunk(
       parentTask: parent,
       url: parent.url,
-      filename: '.Friends 240p.mp4.2.chunk',
+      filename: '.Friends 240p.mp4.2.chunk.mp4',
       fromByte: 100,
       toByte: 199,
     ).task;

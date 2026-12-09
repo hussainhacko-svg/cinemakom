@@ -183,4 +183,9 @@ after its check (H). Everything else is upstream's:
      stopped (`ParallelDownloadTaskRunner.chunkStatusUpdate`, the
      completer already completed): before, it ran a second copy of the
      chunk beside the one the resume started (E's rule on desktop).
+  J. (2026-12-09, docs/DOWNLOADS.md §13.16) A chunk's file name ends in the
+     destination's own extension: `.<file name>.<n>.chunk<.ext>`
+     (`ParallelDownloadTaskRunner.kt`, `desktop/parallel_download_isolate.dart`).
+     Android refuses any file in `Movies/` whose extension isn't a video's
+     (EPERM), so every download in ranges there failed.
   Marked `Cinemakom`.

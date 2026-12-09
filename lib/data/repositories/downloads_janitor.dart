@@ -5,6 +5,10 @@ import 'package:path/path.dart' as p;
 import '../../core/diagnostics/event_log.dart';
 import '../models/download.dart';
 
+/// A range file's name: `.<file name>.<n>.chunk`, then the video's own
+/// extension since patch J (docs/DOWNLOADS.md §13.16).
+final _chunkName = RegExp(r'^\..+\.\d+\.chunk(\.[^./]+)?$');
+
 /// What [DownloadsJanitor.sweep] removed.
 class JanitorReport {
   const JanitorReport({
@@ -372,8 +376,9 @@ class DownloadsJanitor {
     return (videos, subs, dirs, bytes);
   }
 
-  /// `.<file name>.<n>.chunk` files under [roots] (the finished chunks of a
-  /// download in ranges, waiting for the join): kept while their row is
+  /// `.<file name>.<n>.chunk<.ext>` files under [roots] (the finished chunks
+  /// of a download in ranges, waiting for the join; before patch J, without
+  /// the `<.ext>`, docs/DOWNLOADS.md §13.16): kept while their row is
   /// running, queued or paused, or failed and can resume; deleted when no
   /// such row owns them. Returns (files, bytes).
   Future<(int, int)> _sweepChunkFiles({
@@ -392,9 +397,7 @@ class DownloadsJanitor {
           followLinks: false,
         )) {
           final name = p.basename(entity.path);
-          if (entity is File &&
-              name.startsWith('.') &&
-              name.endsWith('.chunk')) {
+          if (entity is File && _chunkName.hasMatch(name)) {
             chunkFiles.add(entity);
           }
         }

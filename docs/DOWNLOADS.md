@@ -733,3 +733,15 @@ The first time the Android range code ran (the TCL TV, Android 14, 32-bit), `dow
 
 **Speed on the TV** (T-5, `downloads_ranges_test`, **Medium** 710 MB): one connection 3.6 MB/s, 4 ranges 10.9–12.4 MB/s (3.0× and 3.5×). The TV itself tops out at 11–12 MB/s (this PC: 22 MB/s in 4 ranges at the same time; its storage writes 177 MB/s), so a one-connection burst of 11.3 MB/s was as fast as the ranges (0.9×: the join). The test's rule for such a burst pair is now at least 0.8×, not "faster".
 
+### 13.16 Ranges in `Movies/` on Android: patch J *(2026-12-09, the TV, test plan T-4)*
+
+The first downloads on the TV's **release** build (720p Friends episodes, into `Movies/Cinemakom`) all failed: each started over once ("resume error (HTTP 416) -> restarting from 0"), then failed at 70–98% with `416 Requested Range Not Satisfiable`. The test runs had passed because their files went to the app's private folder.
+
+**Why:** a finished range is moved from the engine's temporary file to its `.chunk` file beside the video, and Android refused that file: `open failed: EPERM (Operation not permitted)`. **Android 11+ lets an app create a file in a shared media folder only if its extension is that folder's media type.** Probed on the TV from inside the app (`dart:io`, the app's own rights): in `Movies/Cinemakom`, `.t.mp4.1.chunk`, `t.mp4.1.chunk` and `.t.mp4.part` are refused; `.t.1.chunk.mp4`, `.t.mp4`, `t.1.part.mp4` and `t.mp4` can be created, appended to and renamed (the same rule that refused the app's own `.nomedia` there, §5.6a). The range's retry then resumed with all its bytes, asking past its end: the CDN's `416`.
+
+**Fixed (patch J, `third_party/README.md`):** a range's file is `.<file name>.<n>.chunk<.ext>`, e.g. `.Friends S01E01 720p.mp4.1.chunk.mp4`, on every platform; still hidden, still beside the video, still joined by appending and a rename. The janitor knows both names (`_chunkName`; an old `.chunk` left by an earlier version is still cleaned), and `downloads_ranges_test` checks the new ending.
+
+**Proven on the TV (release APK):** Friends S01E01 720p (283 MB) in 17.3 s with the join, verified (md5chksum, 10.6 s); S01E02 (262 MB) in 14.9 s, verified in 8.1 s; one download at a time, each started when the last one's bytes were in. No `EPERM`, no `416`. The engine's move from its temporary file (`Android/data/…/.partial`) into `Movies` is a rename here (no `Files.move failed … copyTo` fallback in logcat).
+
+**For the phone (P-22):** the range files now end in `.mp4` while they download. They are hidden (a leading dot), but whether the phone's gallery or the system video picker lists them for that time must be seen.
+
