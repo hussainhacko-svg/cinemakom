@@ -13,6 +13,7 @@ import 'package:background_downloader/background_downloader.dart'
     show Config, FileDownloader;
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
+import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/database.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
@@ -307,16 +308,64 @@ void main() {
     // A proxy nothing answers: every connection dies, whatever the URL (a
     // refused URL no longer does: the engine gets a fresh one before every
     // run, docs/DOWNLOADS.md rule 16).
-    await tester.runAsync(
+    Future<void> deadConnections() => tester.runAsync(
       () => FileDownloader().configure(
         globalConfig: [(Config.proxy, ('127.0.0.1', 1))],
       ),
     );
-    final engine = container.read(downloaderProvider);
-    await tester.runAsync(() => engine.resume(pilot.id, low.source.url));
+    Future<void> liveConnections() => tester.runAsync(
+      () => FileDownloader().configure(globalConfig: [(Config.proxy, false)]),
+    );
+
+    // Resumed while the connection is dead, then it comes back: the
+    // engine's own retry continues from the saved bytes and never starts
+    // the file over (third_party/README.md, patch G). The engine's own
+    // progress, which the repository doesn't smooth: once bytes flow, none
+    // is below what was saved.
+    final engineFractions = <double>[];
+    final engineEvents = container.read(downloaderProvider).events.listen((e) {
+      if (e is DownloaderProgress && e.taskId == pilot.id && e.fraction > 0) {
+        engineFractions.add(e.fraction);
+      }
+    });
+    addTearDown(engineEvents.cancel);
+    await deadConnections();
+    await tester.runAsync(() => repo.resume(pilot.id));
+    // The first try fails at once, the engine's next comes 2 s later
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(seconds: 3)),
+    );
+    engineFractions.clear();
+    await liveConnections();
+    final savedFraction = saved / row!.totalBytes!;
+    await until(
+      tester,
+      'the engine continuing after its retry',
+      () => engineFractions.any((f) => f > savedFraction + 0.02),
+      seconds: 60,
+    );
+    final lowestAfter = engineFractions.reduce((a, b) => a < b ? a : b);
+    debugPrint(
+      'engine retry: lowest ${(lowestAfter * 100).toStringAsFixed(1)}% '
+      'after ${(savedFraction * 100).toStringAsFixed(1)}% saved',
+    );
+    expect(
+      lowestAfter,
+      greaterThanOrEqualTo(savedFraction * 0.99),
+      reason: 'the retry continued from the saved bytes',
+    );
+    await tester.runAsync(() => repo.pause(pilot.id));
+    await until(tester, 'paused after the retry', () {
+      return row?.status == DownloadStatus.paused;
+    });
+    final saved2 = row!.downloadedBytes;
+    await deadConnections();
+    // Resume as the app does: the probe (not through the proxy) finds the
+    // file, then every engine connection dies
+    await tester.runAsync(() => repo.resume(pilot.id));
     // The engine's first retries come 2 s and 4 s apart.
     final watchUntil = DateTime.now().add(const Duration(seconds: 8));
-    var lowest = saved;
+    var lowest = saved2;
     while (DateTime.now().isBefore(watchUntil)) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 200)),
@@ -324,19 +373,22 @@ void main() {
       await refresh!();
       if (row!.downloadedBytes < lowest) lowest = row!.downloadedBytes;
     }
-    debugPrint('while retrying: ${row?.status}, lowest $lowest of $saved');
-    expect(lowest, saved, reason: 'the saved bytes held');
+    debugPrint('while retrying: ${row?.status}, lowest $lowest of $saved2');
+    expect(lowest, saved2, reason: 'the saved bytes held');
 
     await tester.runAsync(() => repo.pause(pilot.id));
     await until(tester, 'paused again', () {
       return row?.status == DownloadStatus.paused;
     });
-    await tester.runAsync(
-      () => FileDownloader().configure(globalConfig: [(Config.proxy, false)]),
-    );
+    await liveConnections();
     final outcome = await tester.runAsync(() => repo.resume(pilot.id));
     debugPrint('Retry: $outcome');
-    expect(outcome, isA<ResumeStarted>());
+    // The pause came between two tries, which the engine can't pause: the
+    // bytes saved must still be there (docs/DOWNLOADS.md §2, decision 15)
+    expect(
+      outcome,
+      isA<ResumeStarted>().having((o) => o.startedOver, 'startedOver', false),
+    );
     await until(
       tester,
       'complete after Retry (${row?.status})',

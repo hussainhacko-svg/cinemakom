@@ -508,6 +508,13 @@ class DownloadsRepository {
     await _downloader.cancel(id);
   }
 
+  /// [_cancelTask], keeping the task's resume data ([Downloader.stop]).
+  Future<void> _stopTask(String id) async {
+    _stopCheck(id);
+    _internalCancelAt[id] = _elapsed();
+    await _downloader.stop(id);
+  }
+
   void _armStallGuard(String id) {
     if (_disposed) return;
     _stallTimers.remove(id)?.cancel();
@@ -1443,17 +1450,17 @@ class DownloadsRepository {
     try {
       final paused = await _downloader.pause(videoId);
       if (!paused) {
-        // Not running in the engine: in the holding queue (nothing saved
-        // yet), or between retries, which the engine can't pause. Cancel it
-        // and mark it paused; Resume enqueues it (docs/DOWNLOADS.md §5.2).
-        // One between retries loses its resume data that way, and Resume
-        // says "Started over".
-        await _cancelTask(videoId);
+        // Not running in the engine: in the holding queue, or between
+        // retries, which the engine can't pause. Stop it, keeping what it
+        // saved, and mark it paused: Resume continues from those bytes, or
+        // enqueues it when there are none (docs/DOWNLOADS.md §5.2, §2
+        // decision 15).
+        await _stopTask(videoId);
       }
       _userPausedAt[videoId] = _elapsed();
       _lastProgressSavedAt.remove(videoId);
       _log(
-        '$videoId ${d.status.name} -> paused (user${paused ? '' : ', engine cancel'}) '
+        '$videoId ${d.status.name} -> paused (user${paused ? '' : ', engine stop'}) '
         'bytes=$done/${d.totalBytes ?? "?"}',
       );
       await _store.put(
@@ -1958,7 +1965,12 @@ class DownloadsRepository {
     if (d == null) return;
     _forget(videoId);
     _clearMissing(videoId);
-    if (d.status.isActive) await _cancelTask(videoId);
+    if (d.status.isActive) {
+      await _cancelTask(videoId);
+    } else {
+      // Its "Downloaded" or "Damaged" goes with it (decision 17)
+      unawaited(_downloader.clearVerdict(videoId));
+    }
     _setProgress(videoId, null);
     await _store.remove(videoId);
     _log('${d.videoId} ${d.status.name} -> deleted');
@@ -2336,6 +2348,7 @@ class DownloadsRepository {
           updatedAt: now,
         ),
       );
+      _tellVerdict(d, ok: false);
       return;
     }
     int? size;
@@ -2356,20 +2369,35 @@ class DownloadsRepository {
       '$videoId checking -> complete bytes=${size ?? "?"} '
       '${checked.name} (${r.how}, ${r.took.inMilliseconds} ms$mbps)',
     );
-    await _store.put(
-      d.copyWith(
-        status: DownloadStatus.complete,
-        totalBytes: size,
-        downloadedBytes: size ?? d.downloadedBytes,
-        pausedByUser: false,
-        startedOver: false,
-        updatedAt: now,
-        completedAt: now,
-        clearProblem: true,
-        checked: checked,
-      ),
+    final done = d.copyWith(
+      status: DownloadStatus.complete,
+      totalBytes: size,
+      downloadedBytes: size ?? d.downloadedBytes,
+      pausedByUser: false,
+      startedOver: false,
+      updatedAt: now,
+      completedAt: now,
+      clearProblem: true,
+      checked: checked,
     );
+    await _store.put(done);
+    _tellVerdict(done, ok: true);
     await _sweep();
+  }
+
+  /// The system notification for what the check of [d]'s file found
+  /// (docs/DOWNLOADS.md §2, decision 17): "Downloaded" with the size and
+  /// the folder, or damaged. Only now: the engine says nothing at the end.
+  void _tellVerdict(Download d, {required bool ok}) {
+    final n = _notices;
+    if (n == null) return;
+    final name = _displayName(d);
+    final body = ok
+        ? _taskNotice(d, name)!.completeBody
+        : n.damaged ?? n.failed;
+    unawaited(
+      _downloader.showVerdict(d.videoId, title: name, body: body, ok: ok),
+    );
   }
 
   /// Stops checking [videoId]'s file, if it is (the row is going away or

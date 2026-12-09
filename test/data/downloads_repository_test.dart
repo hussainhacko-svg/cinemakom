@@ -810,34 +810,74 @@ void main() {
       },
     );
 
-    test(
-      'pause while in holding queue cancels engine task and Resume enqueues it',
-      () async {
-        await env.start();
-        await env.repo.download(
-          movie,
-          source: await env.source('720p'),
-          bytes: 5000,
+    test('pause while in holding queue stops the engine task and Resume enqueues it', () async {
+      await env.start();
+      await env.repo.download(
+        movie,
+        source: await env.source('720p'),
+        bytes: 5000,
+      );
+      // Holding-queue tasks return false from pause().
+      env.downloader.pauseReturns = false;
+      await env.repo.pause(movie.id);
+
+      final paused = (await env.store.get(movie.id))!;
+      expect(paused.status, DownloadStatus.paused);
+      expect(paused.pausedByUser, isTrue);
+      expect(env.downloader.stopped, contains(movie.id));
+      expect(env.downloader.canceled, isEmpty, reason: 'nothing dropped');
+
+      // Resume has no partial file -> enqueues fresh without startedOver.
+      env.downloader.resumeAllowed = false;
+      await env.repo.resume(movie.id);
+      expect(env.downloader.enqueued, hasLength(2));
+      final resumed = (await env.store.get(movie.id))!;
+      expect(resumed.status, DownloadStatus.queued);
+      expect(resumed.pausedByUser, isFalse);
+      expect(resumed.startedOver, isFalse);
+    });
+
+    test('pause between two tries keeps the bytes: Resume continues from '
+        'them (decision 15)', () async {
+      await env.start();
+      await env.repo.download(
+        movie,
+        source: await env.source('720p'),
+        bytes: 5000,
+      );
+      env.downloader
+        ..send(const DownloaderStatus('3119279', DownloaderState.running))
+        ..send(
+          const DownloaderProgress(
+            '3119279',
+            fraction: 0.4,
+            expectedBytes: 5000,
+          ),
         );
-        // Holding-queue tasks return false from pause().
-        env.downloader.pauseReturns = false;
-        await env.repo.pause(movie.id);
+      await env.settle();
+      // The connection dies: the engine waits to retry, and can't pause it
+      env.downloader.send(
+        const DownloaderStatus('3119279', DownloaderState.queued),
+      );
+      await env.settle();
+      env.downloader.pauseReturns = false;
+      await env.repo.pause(movie.id);
+      expect(env.downloader.stopped, [movie.id]);
+      expect(env.downloader.canceled, isEmpty);
+      final paused = (await env.store.get(movie.id))!;
+      expect(
+        (paused.status, paused.downloadedBytes),
+        (DownloadStatus.paused, 2000),
+      );
 
-        final paused = (await env.store.get(movie.id))!;
-        expect(paused.status, DownloadStatus.paused);
-        expect(paused.pausedByUser, isTrue);
-        expect(env.downloader.canceled, contains(movie.id));
-
-        // Resume has no partial file -> enqueues fresh without startedOver.
-        env.downloader.resumeAllowed = false;
-        await env.repo.resume(movie.id);
-        expect(env.downloader.enqueued, hasLength(2));
-        final resumed = (await env.store.get(movie.id))!;
-        expect(resumed.status, DownloadStatus.queued);
-        expect(resumed.pausedByUser, isFalse);
-        expect(resumed.startedOver, isFalse);
-      },
-    );
+      final outcome = await env.repo.resume(movie.id);
+      expect(
+        outcome,
+        isA<ResumeStarted>().having((o) => o.startedOver, 'startedOver', false),
+      );
+      expect(env.downloader.resumed.single.$1, movie.id);
+      expect(env.downloader.enqueued, hasLength(1), reason: 'not again');
+    });
 
     test('failure reasons and auto-actions match §5.5 table', () async {
       await env.start();
@@ -1470,7 +1510,7 @@ void main() {
     test('the app\'s own cancels never remove the row', () async {
       await env.start();
       await env.repo.download(movie, source: await env.source('720p'));
-      // Pausing in the holding queue cancels the engine task.
+      // Pausing in the holding queue stops the engine task.
       env.downloader.pauseReturns = false;
       await env.repo.pause(movie.id);
       env.downloader.send(
@@ -2821,6 +2861,38 @@ void main() {
       expect(
         DownloadsRepository.passingProblems,
         isNot(contains(DownloadProblem.damaged)),
+      );
+    });
+
+    test('the notification says "Downloaded" only after the check, or '
+        'that it came out damaged (decision 17)', () async {
+      final (e, _) = await finished();
+      expect(e.downloader.verdicts, isEmpty, reason: 'not while it checks');
+      e.checks.release();
+      await e.settle();
+      expect(e.downloader.verdicts, [
+        (
+          taskId: movie.id,
+          title: 'Eve of Destruction',
+          body: 'Downloaded',
+          ok: true,
+        ),
+      ]);
+      // Deleting it takes the notification away
+      await e.repo.delete(movie.id);
+      expect(e.downloader.clearedVerdicts, [movie.id]);
+
+      final (d, _) = await finished();
+      d.checks.outcome = FileCheckOutcome.damaged;
+      d.checks.release();
+      await d.settle();
+      expect(d.downloader.verdicts.single.ok, isFalse);
+      expect(
+        d.downloader.verdicts.single.body,
+        'Stopped',
+        reason:
+            'the '
+            'failed text where no damaged one is given',
       );
     });
 

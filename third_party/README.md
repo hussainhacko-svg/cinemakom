@@ -88,8 +88,9 @@ BSD-3-Clause, `LICENSE`), without its example app, tests, test server,
 `doc/`, upstream's agent and test notes, and its iOS code (Apple platforms
 aren't supported, AGENTS.md).
 
-**Changed:** one Android function, the retries, and downloads in ranges
-(`ParallelDownloadTask`) on both platforms. Everything else is upstream's:
+**Changed:** one Android function, the retries, downloads in ranges
+(`ParallelDownloadTask`) on both platforms, and the app's own notification
+after its check (H). Everything else is upstream's:
 
 - **A resume that fails before reading anything keeps its partial file**
   (2026-12-07, docs/DOWNLOADS.md): in `DownloadTaskRunner.kt`,
@@ -161,4 +162,20 @@ aren't supported, AGENTS.md).
      `continueKilledTasks` (`base_downloader.dart`, desktop in the new
      `desktop/killed_tasks.dart`) to resume what it can find before
      enqueuing the rest, never a chunk by itself.
+  G. (desktop, 2026-12-09, docs/DOWNLOADS.md §2 decision 15) A resume that
+     fails before the server answers (a dead connection) posts back the
+     resume data it started with (`desktop/download_isolate.dart`): the
+     engine drops a task's resume data when a run starts, so its own retry
+     started the file over (Android's `prepResumeAfterFailure` change above
+     does the same there).
+  H. (Android, 2026-12-09, docs/DOWNLOADS.md §2 decision 17) The app's own
+     notification after its check of a finished file: a new channel method
+     `verdictNotification` (`BDPlugin.kt`) runs `UpdateNotificationWorker`
+     with a `verdict` flag, which posts the task's complete or error
+     notification from the config it's given, or removes it, under an ID of
+     its own (`verdictNotificationIdFor`, used by `Notifications.kt`'s
+     `updateNotification`), so the engine's removal of its own notification
+     can't take it away; a tap is the task's tap. In Dart,
+     `FileDownloader.verdictNotification` (`file_downloader.dart`,
+     `base_downloader.dart`, `native_downloader.dart`); a no-op off Android.
   Marked `Cinemakom`.

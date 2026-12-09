@@ -640,6 +640,30 @@ final class AndroidDownloader._internal() extends NativeDownloader {
 
   factory AndroidDownloader() => _singleton;
 
+  // Cinemakom (patch H): posted by the native `UpdateNotificationWorker`
+  // under an ID of its own
+  @override
+  Future<void> verdictNotification(
+    Task task,
+    TaskNotification? notification, {
+    required bool ok,
+  }) async {
+    final config = TaskNotificationConfig(
+      taskOrGroup: task,
+      complete: ok ? notification : null,
+      error: ok ? null : notification,
+    );
+    // null removes it (the native side reads the list by position)
+    final status = notification == null
+        ? null
+        : (ok ? TaskStatus.complete : TaskStatus.failed).index;
+    await NativeDownloader.methodChannel.invokeMethod('verdictNotification', [
+      jsonEncode(task.toJson()),
+      jsonEncode(config.toJson()),
+      status,
+    ]);
+  }
+
   @override
   Future<bool> enqueue(Task task) async {
     await _registerCallbackDispatcher(task);

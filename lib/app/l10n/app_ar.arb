@@ -150,6 +150,7 @@
   "downloadEpisodeCount": "{count, plural, =1{حلقة واحدة} =2{حلقتان} few{{count} حلقات} other{{count} حلقة}}",
   "noticeDownloading": "جارٍ التنزيل",
   "noticeDownloaded": "اكتمل التنزيل",
+  "noticeDamaged": "وصل الملف تالفًا · نزّله مجددًا من التنزيلات",
   "noticeFailed": "توقف التنزيل",
   "noticePaused": "التنزيل متوقف مؤقتًا",
   "settingsDownloads": "التنزيلات",

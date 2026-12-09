@@ -74,6 +74,10 @@ class BackgroundFileDownloader implements Downloader {
   /// [canResume] wait for them, or a Retry tapped at once would start over
   /// (a download in ranges reads each chunk's resume data first).
   final _keeping = <String, Future<void>>{};
+
+  /// Tasks [stop] is cancelling: their `canceled` leaves the kept resume
+  /// data alone.
+  final _stopping = <String>{};
   final _events = StreamController<DownloaderEvent>.broadcast();
   final _taps = StreamController<String>.broadcast();
   bool _started = false;
@@ -244,6 +248,8 @@ class BackgroundFileDownloader implements Downloader {
                 if (_keeping[id] == keep) _keeping.remove(id);
               }),
             );
+          } else if (status == TaskStatus.canceled && _stopping.remove(id)) {
+            // stop() kept it before cancelling
           } else if (status != TaskStatus.failed) {
             unawaited(_kept.remove(id));
           }
@@ -277,7 +283,8 @@ class BackgroundFileDownloader implements Downloader {
         '{displayName}',
         '${n.running} · {progress} · {networkSpeed} · {timeRemaining}',
       ),
-      complete: TaskNotification('{displayName}', n.complete),
+      // No complete notification: the engine's would come before the
+      // check, so the app posts its own after it (showVerdict, decision 17)
       error: TaskNotification('{displayName}', n.failed),
       paused: TaskNotification('{displayName}', '${n.paused} · {progress}'),
       progressBar: true,
@@ -438,8 +445,10 @@ class BackgroundFileDownloader implements Downloader {
   @override
   Future<bool> enqueue(DownloadJob job) async {
     // A task with this ID may linger from an earlier attempt.
+    _stopping.remove(job.taskId);
     await _fd.database.deleteRecordWithId(job.taskId);
     final task = _task(job);
+    unawaited(_verdict(task, null));
     _configureNotice(task, job.notice);
     return _fd.enqueue(task);
   }
@@ -452,7 +461,7 @@ class BackgroundFileDownloader implements Downloader {
       task,
       running: TaskNotification(n.runningTitle, n.runningBody),
       paused: TaskNotification(n.pausedTitle, n.pausedBody),
-      complete: TaskNotification(n.completeTitle, n.completeBody),
+      // complete: none, the app says it after its check (showVerdict)
       error: TaskNotification(n.errorTitle, n.errorBody),
       progressBar: true,
     );
@@ -481,6 +490,7 @@ class BackgroundFileDownloader implements Downloader {
     final restored = await _restoreKept(taskId);
     final task = await _known(taskId);
     if (task == null || !restored) return false;
+    unawaited(_verdict(task, null));
     _configureNotice(task, notice);
     // Resume sends the task it's given, so the partial file continues from
     // the fresh signed URL (docs/PLAN.md Phase 6), with every retry again
@@ -496,8 +506,79 @@ class BackgroundFileDownloader implements Downloader {
     return ok;
   }
 
+  /// Keeps the engine's resume data the way a final failure does, then
+  /// cancels the task: the engine can't pause one waiting to retry, and its
+  /// cancel clears that data. The partial file stays (a task between tries
+  /// has no isolate to delete it), protected by the kept data.
+  @override
+  Future<void> stop(String taskId) async {
+    await _keeping[taskId];
+    final saved = await _storage.retrieveResumeData(taskId);
+    if (saved != null) {
+      final keep = _keep(saved).onError((Object _, StackTrace _) {});
+      _keeping[taskId] = keep;
+      await keep;
+      if (_keeping[taskId] == keep) _keeping.remove(taskId);
+    }
+    logEvent(
+      'downloads',
+      '$taskId stop: ${saved == null
+          ? 'the engine had no resume data'
+          : await _kept.usable(taskId) != null
+          ? 'resume data kept'
+          : 'resume data not usable (start ${saved.requiredStartByte})'}',
+    );
+    _stopping.add(taskId);
+    await _fd.cancelTaskWithId(taskId);
+    await _fd.database.deleteRecordWithId(taskId);
+  }
+
+  @override
+  Future<void> showVerdict(
+    String taskId, {
+    required String title,
+    required String body,
+    required bool ok,
+  }) async {
+    if (!isAndroid) return;
+    final task = await _known(taskId);
+    if (task == null) {
+      logEvent('downloads', '$taskId verdict: no task to notify for');
+      return;
+    }
+    await _verdict(task, TaskNotification(title, body), ok: ok);
+  }
+
+  @override
+  Future<void> clearVerdict(String taskId) async {
+    if (!isAndroid) return;
+    final task = await _known(taskId);
+    if (task != null) await _verdict(task, null);
+  }
+
+  /// [FileDownloader.verdictNotification] (our patch H), which never
+  /// throws here: a notification is never worth a failed download.
+  Future<void> _verdict(
+    Task task,
+    TaskNotification? notification, {
+    bool ok = true,
+  }) async {
+    if (!isAndroid) return;
+    try {
+      await _fd.verdictNotification(task, notification, ok: ok);
+    } on Object catch (e) {
+      logEvent(
+        'downloads',
+        '${task.taskId} verdict notification failed: ${e.runtimeType}',
+      );
+    }
+  }
+
   @override
   Future<void> cancel(String taskId) async {
+    _stopping.remove(taskId);
+    final known = await _known(taskId);
+    if (known != null) unawaited(_verdict(known, null));
     await _kept.remove(taskId);
     await _fd.cancelTaskWithId(taskId);
     await _fd.database.deleteRecordWithId(taskId);

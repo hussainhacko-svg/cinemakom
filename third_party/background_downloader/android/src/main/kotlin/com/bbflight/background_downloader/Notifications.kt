@@ -494,7 +494,8 @@ object NotificationService {
         context: Context,
         taskJson: String,
         notificationConfigJson: String?,
-        taskStatusOrdinal: Int?
+        taskStatusOrdinal: Int?,
+        verdict: Boolean = false // Cinemakom (patch H)
     ) {
         // create dummy TaskWorker
         val requestBuilder = OneTimeWorkRequestBuilder<UpdateNotificationWorker>()
@@ -504,6 +505,7 @@ object NotificationService {
         if (taskStatusOrdinal != null) {
             dataBuilder.putInt(UpdateNotificationWorker.keyTaskStatusOrdinal, taskStatusOrdinal)
         }
+        dataBuilder.putBoolean(UpdateNotificationWorker.keyVerdict, verdict)
         requestBuilder.setInputData(dataBuilder.build())
         val workManager = WorkManager.getInstance(context)
         workManager.enqueue(requestBuilder.build())
@@ -561,7 +563,12 @@ object NotificationService {
             return
         }
         // need to show a notification
-        taskWorker.notificationId = taskWorker.task.taskId.hashCode()
+        // Cinemakom (patch H): the app's verdict after its check has an ID of
+        // its own, so the engine's late removal of its notification can't
+        // take it away
+        taskWorker.notificationId =
+            (taskWorker as? UpdateNotificationWorker)?.verdictNotificationId
+                ?: taskWorker.task.taskId.hashCode()
         if (!createdNotificationChannel) {
             createNotificationChannel(taskWorker.appContext)
         }

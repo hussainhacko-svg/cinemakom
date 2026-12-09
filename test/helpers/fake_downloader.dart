@@ -122,6 +122,35 @@ class FakeDownloader implements Downloader {
     knownProgress.remove(taskId);
   }
 
+  /// [showVerdict]'s notifications, and [clearVerdict]'s task IDs.
+  final verdicts = <({String taskId, String title, String body, bool ok})>[];
+  final clearedVerdicts = <String>[];
+
+  @override
+  Future<void> showVerdict(
+    String taskId, {
+    required String title,
+    required String body,
+    required bool ok,
+  }) async {
+    verdicts.add((taskId: taskId, title: title, body: body, ok: ok));
+  }
+
+  @override
+  Future<void> clearVerdict(String taskId) async {
+    clearedVerdicts.add(taskId);
+  }
+
+  /// Tasks [stop]ped: unlike [cancel], their resume data stays.
+  final stopped = <String>[];
+
+  @override
+  Future<void> stop(String taskId) async {
+    stopped.add(taskId);
+    knownStates.remove(taskId);
+    knownProgress.remove(taskId);
+  }
+
   @override
   Future<bool> canResume(String taskId) async =>
       resumable[taskId] ?? resumeAllowed;

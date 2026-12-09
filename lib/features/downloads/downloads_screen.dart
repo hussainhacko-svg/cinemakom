@@ -260,6 +260,9 @@ class _ActiveRow extends ConsumerWidget {
             icon: Icon(
               running
                   ? Icons.pause_rounded
+                  // Download again fetches it from 0: not a retry (§2, 18)
+                  : d.problem == DownloadProblem.damaged
+                  ? Icons.download_rounded
                   : d.status == DownloadStatus.failed
                   ? Icons.refresh_rounded
                   : Icons.play_arrow_rounded,

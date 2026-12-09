@@ -800,6 +800,16 @@ abstract base class BaseDownloader {
     List<TaskRecord> records,
   ) async => killed;
 
+  /// Cinemakom (patch H, docs/DOWNLOADS.md §2 decision 17): the app's own
+  /// [notification] for [task] after its check of the finished file, as the
+  /// task's complete notification when [ok] or its error notification, or
+  /// removes it when [notification] is null. Android only; elsewhere nothing.
+  Future<void> verdictNotification(
+    Task task,
+    TaskNotification? notification, {
+    required bool ok,
+  }) async {}
+
   /// Attempt to resume this [task]
   ///
   /// Returns true if successful

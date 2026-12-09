@@ -107,6 +107,7 @@ DownloadNotices buildDownloadNotices(AppLocalizations l10n) => DownloadNotices(
   complete: l10n.noticeDownloaded,
   failed: l10n.noticeFailed,
   paused: l10n.noticePaused,
+  damaged: l10n.noticeDamaged,
   formatSize: (bytes) => formatBytes(l10n, bytes),
   downloadedFolder: l10n.noticeDownloadedFolder,
   downloadedSize: l10n.noticeDownloadedSize,

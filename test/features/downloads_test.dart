@@ -425,6 +425,15 @@ void main() {
     await _openDownloads(tester);
     expect(find.textContaining('The file came out damaged'), findsOneWidget);
     expect(find.byTooltip('Retry'), findsNothing);
+    // A download arrow, not Retry's ↻ (docs/DOWNLOADS.md §2, decision 18)
+    expect(
+      find.descendant(
+        of: find.byTooltip('Download again'),
+        matching: find.byIcon(Icons.download_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.refresh_rounded), findsNothing);
     await tester.tap(find.byTooltip('Download again'));
     await _io(tester);
     expect(downloader.resumed, isEmpty);

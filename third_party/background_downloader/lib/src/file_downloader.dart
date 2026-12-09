@@ -1216,6 +1216,22 @@ interface class FileDownloader {
     return this;
   }
 
+  /// Cinemakom (patch H, docs/DOWNLOADS.md §2 decision 17): shows the app's
+  /// own [notification] for [task] once it has checked the finished file:
+  /// the complete kind when [ok], the error kind when not; null removes it.
+  /// It has its own notification ID, so the engine's removal of the task's
+  /// notification never takes it away; tapping it is the task's tap.
+  /// Android only.
+  Future<void> verdictNotification(
+    Task task,
+    TaskNotification? notification, {
+    bool ok = true,
+  }) => _downloader.verdictNotification(
+    withNamespacedGroup(task),
+    notification,
+    ok: ok,
+  );
+
   /// Configure notification for a group of tasks
   ///
   /// The configuration determines what notifications are shown,

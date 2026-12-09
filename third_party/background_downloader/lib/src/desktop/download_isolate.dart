@@ -74,6 +74,12 @@ Future<void> doDownloadTask(
     );
     return;
   }
+  // Cinemakom (patch G): the engine dropped this task's resume data when the
+  // run started. A resume that fails before the server answers (a dead
+  // connection) gives it back, so the retry continues from the same bytes
+  // instead of starting the file over (Android keeps it the same way)
+  final resumedFrom = isResume ? resumeData : null;
+  var answered = false;
   try {
     final client = DesktopDownloader.httpClientForUrl(downloadTask.url);
     final request = http.Request(
@@ -101,6 +107,7 @@ Future<void> doDownloadTask(
         request.body = post;
     }
     final response = await client.send(request).timeout(requestTimeout);
+    answered = true;
     if (!isCanceled) {
       eTagHeader = response.headers['etag'] ?? response.headers['ETag'];
       final acceptRangesHeader = response.headers['accept-ranges'];
@@ -169,6 +176,16 @@ Future<void> doDownloadTask(
   if (isCanceled) {
     // cancellation overrides other results
     resultStatus = TaskStatus.canceled;
+  }
+  if (resumedFrom != null &&
+      !answered &&
+      resultStatus == TaskStatus.failed) {
+    sendPort.send((
+      'resumeData',
+      resumedFrom.data,
+      resumedFrom.requiredStartByte,
+      resumedFrom.eTag,
+    ));
   }
   await processStatusUpdateInIsolate(downloadTask, resultStatus, sendPort);
 }

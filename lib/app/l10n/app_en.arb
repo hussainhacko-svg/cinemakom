@@ -730,6 +730,10 @@
   "@noticeDownloaded": {
     "description": "System notification when a download finishes"
   },
+  "noticeDamaged": "The file came out damaged · Download it again in Downloads",
+  "@noticeDamaged": {
+    "description": "System notification when a finished download fails its check and is deleted (docs/DOWNLOADS.md §2, decision 17)"
+  },
   "noticeFailed": "Download stopped",
   "@noticeFailed": {
     "description": "System notification when a download fails"
