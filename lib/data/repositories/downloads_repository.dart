@@ -2557,15 +2557,15 @@ final noMediaFolderProvider = Provider<NoMediaFolder>(
   (ref) => const NoMediaFolder(),
 );
 
-/// Ranges per download (docs/DOWNLOADS.md §13.10, §13.12): 4 where F4
-/// proved their recovery (Linux), 1 elsewhere until its checks ran there
-/// (§13.8: the phone, Windows). `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=N`
-/// sets it on any platform (1: one connection, two downloads at a time).
+/// Ranges per download (docs/DOWNLOADS.md §13.10, §13.12): 4 on every
+/// platform, one download at a time (the owner, 2026-12-09, §2 decision
+/// 16). `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=N` sets it (1: one
+/// connection, two downloads at a time).
 final int downloadRanges = switch (const int.fromEnvironment(
   'CINEMAKOM_DOWNLOAD_RANGES',
 )) {
   > 0 && final n => n,
-  _ => isLinux ? 4 : 1,
+  _ => 4,
 };
 
 final downloaderProvider = Provider<Downloader>(
