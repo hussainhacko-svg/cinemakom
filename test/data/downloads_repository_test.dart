@@ -66,6 +66,7 @@ class Env {
     Duration progressSaveInterval = const Duration(seconds: 2),
     Duration reconcileCooldown = const Duration(seconds: 5),
     Duration serverRetryBaseDelay = const Duration(seconds: 2),
+    Duration systemStopRetryDelay = const Duration(milliseconds: 30),
     DateTime Function()? clock,
     Duration Function()? elapsed,
     Duration userPauseGrace = const Duration(seconds: 3),
@@ -95,6 +96,7 @@ class Env {
       progressSaveInterval: progressSaveInterval,
       reconcileCooldown: reconcileCooldown,
       serverRetryBaseDelay: serverRetryBaseDelay,
+      systemStopRetryDelay: systemStopRetryDelay,
       hideFromGallery: hideFromGallery,
       noMedia: noMedia,
       fileCheck: checks.start,
@@ -1166,6 +1168,99 @@ void main() {
       expect((await env.store.get('e1'))!.status, DownloadStatus.queued);
       expect((await env.store.get('e2'))!.status, DownloadStatus.paused);
       expect((await env.store.get('e2'))!.pausedByUser, isTrue);
+    });
+
+    // docs/DOWNLOADS.md §13.21: Android stops a download's job when the
+    // network goes, often before the app hears it: a network failure.
+    test('a network failure just before the network goes waits for it, '
+        'and continues when it is back', () async {
+      // "Just before" is real time: the usual clock moves a minute a call
+      env.repo.dispose();
+      env.connectivity.close();
+      env.dir.deleteSync(recursive: true);
+      env = Env(clock: DateTime.now);
+      await env.start();
+      await env.repo.download(movie, source: await env.source('720p'));
+      env.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.4, expectedBytes: 1000),
+      );
+      await env.settle();
+      env.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          detail: 'TaskException: Task was stopped by the system',
+        ),
+      );
+      await env.settle();
+      expect((await env.store.get(movie.id))!.status, DownloadStatus.failed);
+
+      env.connectivity.setOnline(false);
+      await env.settle();
+      final waiting = (await env.store.get(movie.id))!;
+      expect(waiting.isWaitingForConnection, isTrue);
+      expect(waiting.downloadedBytes, 400);
+
+      env.connectivity.setOnline(true);
+      await env.settle();
+      expect(env.downloader.resumed.map((r) => r.$1), [movie.id]);
+      expect(env.downloader.enqueued, hasLength(1), reason: 'not again from 0');
+    });
+
+    test('a stop by the system with the network up continues from its '
+        'bytes in seconds, not a slow retry', () async {
+      await env.start();
+      await env.repo.download(movie, source: await env.source('720p'));
+      env.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.4, expectedBytes: 1000),
+      );
+      await env.settle();
+      env.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          detail: 'TaskException: Task was stopped by the system',
+        ),
+      );
+      await env.settle();
+      expect((await env.store.get(movie.id))!.status, DownloadStatus.failed);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(env.downloader.resumed.map((r) => r.$1), [movie.id]);
+      expect((await env.store.get(movie.id))!.status, DownloadStatus.queued);
+      expect(env.downloader.enqueued, hasLength(1), reason: 'not again from 0');
+    });
+
+    test('a network failure while offline waits for the connection; one '
+        'that cannot continue from its bytes stays failed', () async {
+      await env.start();
+      await env.repo.download(movie, source: await env.source('720p'));
+      env.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.4, expectedBytes: 1000),
+      );
+      await env.settle();
+      // The engine can't pause it (stopping already), then it fails
+      env.downloader.pauseReturns = false;
+      env.connectivity.setOnline(false);
+      await env.settle();
+      env.downloader.send(
+        const DownloaderStatus('3119279', DownloaderState.failed),
+      );
+      await env.settle();
+      expect((await env.store.get(movie.id))!.isWaitingForConnection, isTrue);
+
+      // Without its resume data it would start over: failed, for the user
+      await env.store.put(
+        (await env.store.get(movie.id))!
+            .copyWith(status: DownloadStatus.running),
+      );
+      env.downloader.resumeAllowed = false;
+      env.downloader.send(
+        const DownloaderStatus('3119279', DownloaderState.failed),
+      );
+      await env.settle();
+      final failed = (await env.store.get(movie.id))!;
+      expect(failed.status, DownloadStatus.failed);
+      expect(failed.problem, DownloadProblem.network);
     });
 
     test('quality gone on Retry asks instead of switching silently; switchTo starts over', () async {

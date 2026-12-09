@@ -204,4 +204,15 @@ after its check (H). Everything else is upstream's:
      waiting to retry is `waitingToRetry`, not running. Before, the parent
      said paused at once and a resume right after found no resume data for
      some chunks: they started from 0.
+  M. (2026-12-10, docs/DOWNLOADS.md §13.21) Android: a download in ranges
+     stopped by the system (the network gone: its job's constraint) keeps
+     its chunks as a failure does: pauses them, stores their list as resume
+     data and fails "stopped by the system" (`keepChunksAfterStop`, from the
+     tester and from `process`'s catch, where the stop's cancel lands). Its
+     `finally` completes the run's completer, so no chunk retry outlives it
+     (patch I's check). `TaskRunner.isTaskCanceled` is protected for it.
+     Before, the chunks were canceled, their resume data lost and their
+     files deleted by the app's cleanup; then, with the keep, their retries
+     ran when the network came back beside the app's resume: two copies of
+     each chunk on one file, a 416 and a start over.
   Marked `Cinemakom`.

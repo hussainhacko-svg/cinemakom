@@ -125,6 +125,7 @@ class DownloadsRepository {
     this.rescheduleGrace = const Duration(seconds: 6),
     this.reconcileCooldown = const Duration(seconds: 5),
     this.serverRetryBaseDelay = const Duration(seconds: 2),
+    this.systemStopRetryDelay = const Duration(seconds: 5),
     this.userPauseGrace = const Duration(seconds: 3),
     this.internalCancelWindow = const Duration(seconds: 30),
     this.reconnectRetryBaseDelay = const Duration(seconds: 5),
@@ -185,6 +186,10 @@ class DownloadsRepository {
 
   /// Initial backoff for automatic HTTP 5xx retries (2 s, 4 s, 8 s).
   final Duration serverRetryBaseDelay;
+
+  /// How long after Android stopped a download's job, the network still up,
+  /// it continues ([_scheduleSystemStopRetry]).
+  final Duration systemStopRetryDelay;
 
   /// After the app pauses a task, how long the engine's last progress and
   /// `running` events (sent while it stops) are ignored. Later ones mean
@@ -679,6 +684,18 @@ class DownloadsRepository {
         } finally {
           _pendingNetworkPause.remove(d.videoId);
         }
+      }
+      // Android stops a download's job when the network goes (its
+      // constraint), often before the app hears the network is gone: that
+      // arrived as a network failure. It waits for the connection too
+      // (docs/DOWNLOADS.md §13.21).
+      for (final d in rows) {
+        if (d.status != DownloadStatus.failed ||
+            d.problem != DownloadProblem.network ||
+            _clock().difference(d.updatedAt ?? DateTime(0)) > _justFailed) {
+          continue;
+        }
+        await _waitForConnection(d, 'failed (network) just before');
       }
     } else {
       for (final d in rows) {
@@ -2497,11 +2514,44 @@ class DownloadsRepository {
     return _fail(d, problem, detail: e.detail);
   }
 
+  /// How recent a network failure counts as the network going (see
+  /// [_onConnectivity]).
+  static const _justFailed = Duration(seconds: 30);
+
+  /// Makes [d] wait for the connection ("Waiting for connection", resumed
+  /// when the network is back) if it can continue from its bytes. False when
+  /// it can't: it stays as it is.
+  Future<bool> _waitForConnection(Download d, String why) async {
+    if (d.downloadedBytes > 0 && !await _downloader.canResume(d.videoId)) {
+      return false;
+    }
+    _clearTimers(d.videoId);
+    _setProgress(d.videoId, null);
+    _log(
+      '${d.videoId} ${d.status.name} -> paused (waiting for connection; '
+      '$why) bytes=${d.downloadedBytes}/${d.totalBytes ?? "?"}',
+    );
+    await _store.put(
+      d.copyWith(
+        status: DownloadStatus.paused,
+        pausedByUser: false,
+        updatedAt: _clock(),
+      ),
+    );
+    return true;
+  }
+
   Future<void> _fail(
     Download d,
     DownloadProblem problem, {
     String? detail,
   }) async {
+    // The network is gone: not a failure, a wait (docs/DOWNLOADS.md §13.21)
+    if (problem == DownloadProblem.network &&
+        !_online &&
+        await _waitForConnection(d, 'offline')) {
+      return;
+    }
     _clearTimers(d.videoId);
     _lastProgressSavedAt.remove(d.videoId);
     _log(
@@ -2519,7 +2569,45 @@ class DownloadsRepository {
       ),
     );
     await _sweep();
-    if (passingProblems.contains(problem)) _scheduleSlowRetry(d.videoId);
+    if (problem == DownloadProblem.network &&
+        _online &&
+        (detail?.contains('stopped by the system') ?? false)) {
+      _scheduleSystemStopRetry(d.videoId);
+    } else if (passingProblems.contains(problem)) {
+      _scheduleSlowRetry(d.videoId);
+    }
+  }
+
+  /// Android stopped the download's job ("Task was stopped by the system"),
+  /// but the network is up: nothing to wait for, so it continues from its
+  /// bytes in [systemStopRetryDelay], not a slow retry's 2 min. If the stop
+  /// was the network going, the app hears it within that time and the
+  /// download waits for the connection instead (docs/DOWNLOADS.md §13.21).
+  void _scheduleSystemStopRetry(String id) {
+    if (_disposed) return;
+    _log(
+      '$id stopped by the system -> continuing in '
+      '${systemStopRetryDelay.inSeconds} s',
+    );
+    _retryTimers.remove(id)?.cancel();
+    _retryTimers[id] = Timer(systemStopRetryDelay, () {
+      _retryTimers.remove(id);
+      if (_disposed || !_online) return;
+      unawaited(
+        _serial(() async {
+          final d = await _store.get(id);
+          if (d == null || !_failedPassing(d)) return;
+          if (d.downloadedBytes > 0 && !await _downloader.canResume(id)) {
+            // It would start over: left to the user's Retry, as a slow
+            // retry does
+            _scheduleSlowRetry(id);
+            return;
+          }
+          _autoContinuedAt[id] = _elapsed();
+          _resumeLater(id, when: _failedPassing);
+        }),
+      );
+    });
   }
 
   /// The files every other row holds or will hold: a download's file only

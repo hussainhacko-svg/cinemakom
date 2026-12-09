@@ -690,7 +690,8 @@ open class TaskRunner(
         hasDeliveredResult = true
     }
 
-    private fun isTaskCanceled(): Boolean =
+    // Cinemakom (patch M): protected, for ParallelDownloadTaskRunner
+    protected fun isTaskCanceled(): Boolean =
         BDPlugin.canceledTaskIds.contains(task.taskId) ||
             BDPlugin.cancelUpdateSentForTaskId.containsKey(task.taskId)
 

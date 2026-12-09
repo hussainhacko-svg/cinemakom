@@ -149,7 +149,11 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                         // check if task is stopped (canceled), paused or timed out
                         if (context.isTaskStopped) {
                             withContext(NonCancellable) {
-                                cancelAllChunkTasks()
+                                if (isTaskCanceled()) {
+                                    cancelAllChunkTasks()
+                                } else {
+                                    keepChunksAfterStop()
+                                }
                                 parallelTaskStatusUpdateCompleter.complete(TaskStatus.failed)
                             }
                             break
@@ -173,7 +177,12 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 // wait for all chunks to finish
                 return@withContext parallelTaskStatusUpdateCompleter.await()
             } catch (e: Exception) {
-
+                // Cinemakom (patch M): a stop by the system cancels this
+                // coroutine, so it ends here, mostly before the tester sees it
+                if (context.isTaskStopped && !isTaskCanceled()) {
+                    withContext(NonCancellable) { keepChunksAfterStop() }
+                    return@withContext TaskStatus.failed
+                }
                 Log.i(TAG, "Exception for taskId ${task.taskId}: $e")
                 taskException = TaskException(
                     ExceptionType.general,
@@ -181,6 +190,13 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 )
                 return@withContext TaskStatus.failed
             } finally {
+                // Cinemakom (patch M, §13.21): this run has stopped, however
+                // it ended (the catch above too: a stop by the system), so no
+                // chunk retry waiting in [chunkStatusUpdate] runs after it
+                // (patch I's check). Before, a stop's retries were enqueued
+                // 2 s later, ran when the network came back, and the app's
+                // resume ran the same chunks again: two copies on one file
+                parallelTaskStatusUpdateCompleter.complete(TaskStatus.failed)
                 enqueueJob?.cancelAndJoin()
                 testerJob?.cancelAndJoin()
             }
@@ -399,6 +415,33 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
     private suspend fun pauseAllChunkTasks() {
         val chunkTasks = stateMutex.withLock { chunks.map { it.task } }
         postOnBackgroundChannel("pauseTasks", task, bdJson.encodeToString<List<Task>>(chunkTasks))
+    }
+
+    /**
+     * Cinemakom (patch M, docs/DOWNLOADS.md §13.21): stopped by the system
+     * (the network gone: the job's constraint), not canceled. Keeps the
+     * chunks as a failure does, so the download continues from their bytes;
+     * before, they were canceled, their resume data dropped, and the app's
+     * cleanup deleted their files. Once only.
+     */
+    private var keptAfterStop = false
+
+    private suspend fun keepChunksAfterStop() {
+        if (keptAfterStop) return
+        keptAfterStop = true
+        Log.i(TAG, "Task ${task.taskId} stopped by the system: keeping its chunks")
+        pauseAllChunkTasks()
+        awaitChunksStopped()
+        val chunksSnapshot = stateMutex.withLock { chunks.toList() }
+        postOnBackgroundChannel(
+            "resumeData",
+            task,
+            bdJson.encodeToString<List<Chunk>>(chunksSnapshot)
+        )
+        taskException = TaskException(
+            ExceptionType.general,
+            description = "Task was stopped by the system"
+        )
     }
 
     /**

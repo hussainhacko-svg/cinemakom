@@ -781,3 +781,21 @@ The first downloads on the TV's **release** build (720p Friends episodes, into `
 
 `downloads_cdn_test` case 2 failed on the phone in 4 ranges, though the file was complete and byte-exact: the proxy's count was 45 MB for a 49.4 MB file. **The download was right; the count was wrong.** Android's HTTP client keeps idle connections open for reuse. Case 1's last range's tunnel closed during case 2 (39 MB in its log), and case 2's own three tunnels (12.4 + 12.4 + 18.8 MB, about 49.5 MB with the 6 MB cut) closed after the test read the log. `tool/cut_proxy.py` now logs only tunnels opened since `/_arm`, lists the open ones too (`"open": true`, their bytes so far), and `/_arm` closes every tunnel still open (an idle one would be reused, its bytes not counted). Then the whole test passes on the phone, 4 ranges and one connection (case 2: 49 MB through 5 and 2 tunnels; the changed file's `412` once per run), and on Linux.
 
+### 13.21 The network gone on Android: wait, keep the bytes, continue *(2026-12-10, the TV, test plan T-7)*
+
+**What the owner saw (T-7, the TV's Wi-Fi off mid-download):** "Stopped: no connection" with Try again. Nothing continued when the Wi-Fi came back, and Try again started the download over from 0.
+
+**Why (the app's log and a logcat kept on the TV, `logcat -f /data/local/tmp/…`, as adb drops with the Wi-Fi):**
+1. Android stops a download's job when the network goes (its constraint). The stop reached the app ~1.3 s *before* the app heard the network was gone, so it was a failure ("stopped by the system", reason network, a slow retry in 2 min), not "Waiting for connection".
+2. The parent of a download in ranges **canceled** its chunks on a stop. A cancel drops their resume data, so nothing could continue: the network's return found nothing to resume, and Try again's cleanup deleted the four range files (511 MB) and started over.
+3. Kept (first try of the fix, below), the chunks' own retries, scheduled 2 s after their connections broke, weren't stopped: the stop ends the parent in `process`'s catch, and patch I's check looks at a completer only the other ways out complete. They ran when the network came back, beside the app's resume: two copies of each chunk on one file, a `416` and a start over.
+
+**Fixed:**
+- **Patch M (`third_party/README.md`):** a stop by the system keeps the chunks (paused, their list stored as resume data), from wherever it lands; however the parent's run ends, it marks itself stopped, so no chunk retry outlives it.
+- **The app:** a network failure while offline, or within 30 s before the app hears the network is gone, becomes **Waiting for connection** when it can continue from its bytes (`_waitForConnection`), and continues by itself when the network is back. A stop by the system with the network still up continues in 5 s, not a slow retry's 2 min (`systemStopRetryDelay`).
+- **What the button says** (the owner, 2026-12-10: "Try again" made the user start the download over): a stopped download that can continue from its bytes says **Continue**, with what it saved; one whose bytes can't be used says **"Can't continue · it starts over"** and its button is **Start over**; Try again only when nothing was saved; Download again for a damaged file (`RetryKind`, `retryKindProvider` in `download_flow.dart`, the phone, desktop and TV rows, menus and Details).
+
+**Proven:**
+- `cmd jobscheduler timeout` (Android's own stop, adb up): "keeping its chunks", the 4 paused in 406 ms, no file deleted; continued from 197 MB, verified (md5, 961 MB).
+- **T-7 on the TV, the real Wi-Fi off and on:** at 255 MB of 1,011, "Waiting for connection"; the 4 range retries dropped ("no retry, task has stopped"); the network back, every range resumed once, from its bytes, and the file verified (md5). Unit tests: both orders of the stop and the network's going, the 5 s continue, Continue / Start over in English and Arabic, on phone and TV.
+
