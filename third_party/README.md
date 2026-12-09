@@ -215,4 +215,16 @@ after its check (H). Everything else is upstream's:
      files deleted by the app's cleanup; then, with the keep, their retries
      ran when the network came back beside the app's resume: two copies of
      each chunk on one file, a 416 and a start over.
+  N. (2026-12-10, docs/DOWNLOADS.md §13.22) Android's patch F: a download
+     running when the app was killed continues from its bytes. Partial files
+     are named after their task (`tempFilenameFor`, as Dart's); a parent
+     stores its chunk list as resume data when it makes them; WorkManager's
+     own re-runs are skipped for a chunk unless the parent run that knows it
+     is live in the process (`ParallelDownloadTaskRunner.ownsChunk`), and
+     always for a parent; `NativeDownloader.continueKilledTasks` runs
+     `continueKilled` (killed_tasks.dart, which now takes the folder and
+     accepts a chunk list stored with either start byte) in the configured
+     temp folder. Before, WorkManager restarted the chunks from 0 with no
+     parent, the app's start enqueued the parent from 0 beside them, and a
+     416 started it over.
   Marked `Cinemakom`.

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -8,6 +9,8 @@ import 'package:flutter/widgets.dart';
 
 import 'base_downloader.dart';
 import 'chunk.dart';
+import 'database.dart';
+import 'desktop/killed_tasks.dart';
 import 'exceptions.dart';
 import 'file_downloader.dart';
 import 'models.dart';
@@ -383,6 +386,23 @@ abstract base class NativeDownloader extends BaseDownloader {
       taskIds,
     );
     return results?.cast<bool>() ?? tasksToPause.map((task) => false).toList();
+  }
+
+  /// Cinemakom (patch N): the temp folder the app configured, where the
+  /// partial files are (named after their task since patch N)
+  static String? partialDir;
+
+  /// Cinemakom (patch N, docs/DOWNLOADS.md §13.22): a download running when
+  /// the app was killed continues from its bytes, as on desktop (patch F).
+  /// Android only, and only with a configured temp folder (the app's).
+  @override
+  Future<Set<Task>> continueKilledTasks(
+    Set<Task> killed,
+    List<TaskRecord> records,
+  ) async {
+    final dir = partialDir;
+    if (!Platform.isAndroid || dir == null) return killed;
+    return continueKilled(this, killed, records, partialDir: dir);
   }
 
   @override
@@ -788,6 +808,7 @@ final class AndroidDownloader._internal() extends NativeDownloader {
         final cleanPath = (path.isNotEmpty && path != Config.never)
             ? path
             : null;
+        NativeDownloader.partialDir = cleanPath;
         await NativeDownloader.methodChannel.invokeMethod(
           'configTempFilePath',
           cleanPath,
@@ -795,6 +816,7 @@ final class AndroidDownloader._internal() extends NativeDownloader {
 
       case (Config.tempFilePath, null):
       case (Config.tempFilePath, false):
+        NativeDownloader.partialDir = null;
         await NativeDownloader.methodChannel.invokeMethod(
           'configTempFilePath',
           null,

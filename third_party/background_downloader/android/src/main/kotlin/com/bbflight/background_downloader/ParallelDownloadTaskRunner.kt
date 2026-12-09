@@ -32,8 +32,41 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
     private var lastTaskStatus = TaskStatus.enqueued
     private val stateMutex = Mutex()
 
+    /** Cinemakom (patch N): the ids of this run's chunks, see [ownsChunk] */
+    @Volatile
+    private var chunkTaskIds: Set<String> = emptySet()
+
+    companion object {
+        /**
+         * Cinemakom (patch N, docs/DOWNLOADS.md §13.22): whether a run of the
+         * [chunkTask] belongs to a parent run in this process that knows it
+         *
+         * WorkManager runs a chunk's work again by itself: after the app was
+         * force-stopped, killed, or the device restarted, and after it stopped
+         * the work. A parent that isn't running, or a parent run that made other
+         * chunks, would never hear from it, and its parent's resume runs the same
+         * chunk too: two copies on one file
+         */
+        fun ownsChunk(chunkTask: Task): Boolean {
+            val parentId = try {
+                bdJson.decodeFromString<ChunkTaskMetaData>(chunkTask.metaData).parentTaskId
+            } catch (_: Exception) {
+                return false
+            }
+            val parent = BDPlugin.parallelDownloadTaskWorkers[parentId] ?: return false
+            return chunkTask.taskId in parent.chunkTaskIds
+        }
+    }
+
     override fun determineIfResume(): Boolean {
         chunksJsonString = context.getInputString(keyResumeDataData) ?: ""
+        if (chunksJsonString.isNotEmpty()) {
+            chunkTaskIds = try {
+                bdJson.decodeFromString<List<Chunk>>(chunksJsonString).map { it.task.taskId }.toSet()
+            } catch (_: Exception) {
+                emptySet()
+            }
+        }
         return chunksJsonString.isNotEmpty()
     }
 
@@ -82,8 +115,19 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                             val createdChunks = stateMutex.withLock {
                                 createChunks(task, connection.headerFields).also {
                                     chunks = it
+                                    chunkTaskIds = it.map { chunk -> chunk.task.taskId }.toSet()
                                 }
                             }
+                            // Cinemakom (patch N, docs/DOWNLOADS.md §13.22): the chunk
+                            // list is the parent's resume data from the start, as on
+                            // desktop (patch F), so the next start finds the chunks of
+                            // a download killed while running; a pause, a failure or a
+                            // stop replaces it
+                            postOnBackgroundChannel(
+                                "resumeData",
+                                task,
+                                bdJson.encodeToString<List<Chunk>>(createdChunks)
+                            )
                             for (chunk in createdChunks) {
                                 // Ask Dart side to enqueue the child task. Updates related to the child
                                 // will be sent to this (parent) task (the child's metaData is the parent taskId).

@@ -581,7 +581,7 @@ Checks that need the phone, the TV or Windows, queued while the owner was away. 
 **The phone, F4 part 1** (the Kotlin side of A–E, §13.12, compiled, never run):
 12. **Recovery in ranges on the phone:** `downloads_test`, `downloads_recovery_test` and `downloads_cdn_test` with `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=4` (debug builds; the stand-in through `adb reverse tcp:8790..8793`; on Android `Config.proxy` isn't read, so the dead-proxy steps need another way to cut the connection, e.g. Wi-Fi off for a moment). Must see: as on Linux; in particular a chunk's final failure keeps every chunk's bytes (Retry continues), a chunk's retry continues from its bytes, and after a node's `503` the chunks move to the node the app chose. Whether a chunk's own resume data survives its final failure on Android isn't known (on desktop it does); `KeptResumeStore.keepRanges` keeps it either way.
 
-13. **The app killed on the phone, in ranges** (patch F is desktop only): a release build with `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=4`, a film, the app force-stopped at about 30%, then opened again. Must see what it does now (F0 saw it wait for the app, then start over, each range asked for twice): if it still starts over, Android needs its own patch F (partial files named after the task, the chunk list kept at the start).
+13. *(Done on the TV, 2026-12-10, §13.22: patch N, Android's patch F; the phone's P-9 still to run.)* **The app killed on the phone, in ranges** (patch F is desktop only): a release build with `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=4`, a film, the app force-stopped at about 30%, then opened again. Must see what it does now (F0 saw it wait for the app, then start over, each range asked for twice): if it still starts over, Android needs its own patch F (partial files named after the task, the chunk list kept at the start).
 
 **The phone, decisions 15 and 17** (§13.14; the Kotlin of patch H compiles into a release APK, it has never run):
 14. **"Downloaded" only after the check** (decision 17, patch H): a release APK, a short episode (240p), the app in the background. Must see: while it downloads, the usual notification with Pause and Cancel; when the bytes are in, it goes away, and "Downloaded · <size> · Movies/Cinemakom" comes once the activity log says `checking -> complete`, never before; a tap opens Downloads. Then delete the download: the notification goes. A damaged file, with the stand-in through `adb reverse tcp:8790..8793` (`downloads_verify_test`'s damaged case on a debug build): "The file came out damaged · Download it again in Downloads", and tapping Download again takes it away. In Arabic too. Also on Android 14 or later (the job's notification, `UIDTJobService`): the verdict must stay after the job ends (it has its own ID, so the job's removal can't reach it).
@@ -798,4 +798,24 @@ The first downloads on the TV's **release** build (720p Friends episodes, into `
 **Proven:**
 - `cmd jobscheduler timeout` (Android's own stop, adb up): "keeping its chunks", the 4 paused in 406 ms, no file deleted; continued from 197 MB, verified (md5, 961 MB).
 - **T-7 on the TV, the real Wi-Fi off and on:** at 255 MB of 1,011, "Waiting for connection"; the 4 range retries dropped ("no retry, task has stopped"); the network back, every range resumed once, from its bytes, and the file verified (md5). Unit tests: both orders of the stop and the network's going, the 5 s continue, Continue / Start over in English and Arabic, on phone and TV.
+
+### 13.22 The app killed on Android: continue from each range's bytes (patch N) *(2026-12-10, the TV, test plan T-8)*
+
+**What the owner saw (T-8, the app force-stopped at 30%):** opened again, the download started over from 0. It finished and verified, having fetched ~1.7 GB for a 1.06 GB file.
+
+**Why (the app's log and a logcat kept on the TV):** patch F, which continues a killed download, was desktop only (§13.12). On Android:
+1. A force-stop cancels the app's jobs. WorkManager, which runs the chunks, starts its interrupted works again by itself when the app's process starts (attempt 1): the 4 chunks ran **from 0**, into new partial files (named at random, so the old bytes couldn't be found), with no parent; the parent, a user-initiated job (JobScheduler), wasn't run again.
+2. 5 s later the engine's `rescheduleKilledTasks` found the parent missing and enqueued it **from 0** (there was no resume data: the engine writes it only on a pause, a failure or a stop). It made 4 new chunks on the same 4 chunk files: 8 writers, a `416`, a start over.
+
+**Fixed (patch N, `third_party/README.md`):**
+- partial files are named after their task, as on desktop;
+- a parent stores its chunk list as resume data when it makes them;
+- WorkManager's own re-run of a chunk is skipped unless the parent run that knows it is running in the process; a parent's re-run is always skipped (the app continues it; in a process with no app its chunks can't even be enqueued);
+- at the next start, `continueKilledTasks` rebuilds each range's resume data from its partial file (`killed_tasks.dart`, shared with desktop, in the app's temp folder) and resumes the parent with all four.
+
+**Proven:**
+- **T-8 on the TV:** force-stopped at 30% (335 MB of 823 in the four range files), opened again: the 4 re-runs skipped ("its parent isn't running it"); the download continued at 40% (299 MB the row's), the same 4 files growing; verified (md5).
+- The desktop kill test (`tool/killed_download_test.sh` 4 and 1) passes with the shared code changed.
+
+**Not checked:** the TV switched off at the wall (the owner skipped it for now). After a restart the parent's job is gone (not persisted) and the chunks' re-runs are skipped, so it should go the same way. A process killed without a force-stop (memory) may run the parent's job again by itself, from 0 (the chunk rule keeps the old chunks out of it); not seen yet.
 

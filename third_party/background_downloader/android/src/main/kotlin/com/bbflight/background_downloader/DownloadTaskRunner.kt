@@ -184,8 +184,11 @@ class DownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) {
                 if (!tempDir.exists()) {
                     tempDir.mkdirs()
                 }
+                // Cinemakom (patch N, docs/DOWNLOADS.md §13.22): named after the
+                // task, as on desktop (patch F), so the next start finds the
+                // bytes of a run killed with the app and continues from them
                 tempFilePath =
-                    tempFilePath.ifEmpty { "${tempDir.absolutePath}/com.bbflight.background_downloader${Random.nextInt()}" }
+                    tempFilePath.ifEmpty { "${tempDir.absolutePath}/${tempFilenameFor(task.taskId)}" }
 
                 // confirm enough storage space for download
                 if (insufficientSpace(context.appContext, contentLength)) {
@@ -707,3 +710,10 @@ class DownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) {
     }
 
 }
+
+/**
+ * Cinemakom (patch N): the partial file's name of the task with [taskId], as the
+ * Dart side's `tempFilenameFor` (utils.dart) builds it
+ */
+fun tempFilenameFor(taskId: String): String =
+    "com.bbflight.background_downloader." + taskId.replace(Regex("[^A-Za-z0-9_-]"), "_")

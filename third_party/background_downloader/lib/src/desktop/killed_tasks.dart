@@ -36,14 +36,20 @@ final _log = Logger('KilledTasks');
 /// Of the [killed] tasks, resumes those whose bytes are found and returns
 /// the rest, to be enqueued from 0. A chunk is never returned: its parent
 /// resumes it, or it's dropped with a parent that's gone.
+///
+/// Partial files are looked for in [partialDir] (on Android, patch N: the
+/// configured temp folder), else in desktop's.
 Future<Set<Task>> continueKilled(
   BaseDownloader downloader,
   Set<Task> killed,
-  List<TaskRecord> records,
-) async {
+  List<TaskRecord> records, {
+  String? partialDir,
+}) async {
   final rest = <Task>{};
   final dir =
-      DesktopDownloader.tempFilePath ?? await defaultPrivateTempDirPath();
+      partialDir ??
+      DesktopDownloader.tempFilePath ??
+      await defaultPrivateTempDirPath();
   final killedIds = {for (final t in killed) t.taskId};
   for (final task in killed) {
     try {
@@ -146,13 +152,19 @@ Future<bool> _continueRanges(
   ParallelDownloadTask task,
   String dir,
 ) async {
-  // The chunk list the parent stored when it made them (patch F), or at
-  // its last pause or failure
+  // The chunk list the parent stored when it made them (patch F, on
+  // Android patch N), or at its last pause or failure. Desktop stores it
+  // with -1 for its start byte, Android with 0: either is the list
   final stored = await downloader.getResumeData(task.taskId);
-  if (stored == null || stored.requiredStartByte != -1) return false;
-  final chunks =
-      jsonDecode(stored.data, reviver: Chunk.listReviver) as List<dynamic>;
-  if (chunks.isEmpty) return false;
+  if (stored == null) return false;
+  final List<dynamic> chunks;
+  try {
+    chunks =
+        jsonDecode(stored.data, reviver: Chunk.listReviver) as List<dynamic>;
+  } on Object {
+    return false;
+  }
+  if (chunks.isEmpty || chunks.any((c) => c is! Chunk)) return false;
   var saved = 0;
   final resumeData = <ResumeData>[];
   for (final chunk in chunks.cast<Chunk>()) {
