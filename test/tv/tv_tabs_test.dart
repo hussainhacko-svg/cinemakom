@@ -16,6 +16,7 @@ import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
+import 'package:cinemakom/tv/focus/tv_nav.dart' show tvFocusIsLost;
 import 'package:cinemakom/tv/screens/details/tv_details_screen.dart';
 import 'package:cinemakom/tv/tv_app.dart';
 
@@ -368,6 +369,62 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Checking'), findsNothing);
       expect(find.text('Delete'), findsOneWidget);
+    });
+
+    testWidgets('Details open while it checks: when it finishes the focus '
+        'stays on the screen', (tester) async {
+      // The owner's find on the TV (2026-12-09): the panel went with the
+      // checking row it was opened from, and the ring was gone for good.
+      final store = MemoryDownloadStore([
+        _download('3119279', status: DownloadStatus.running, createFile: false),
+      ]);
+      final downloader = FakeDownloader();
+      final checks = FakeFileChecks()..hold = true;
+      final tv = await _openTab(
+        tester,
+        3,
+        downloads: store,
+        downloader: downloader,
+        fileChecks: checks,
+      );
+      await tester.runAsync(() async {
+        File(p.join(_dir, '3119279.mp4')).writeAsBytesSync(const [0]);
+        downloader.knownStates['3119279'] = DownloaderState.complete;
+        downloader.send(
+          const DownloaderStatus('3119279', DownloaderState.complete),
+        );
+        for (var i = 0; i < 20; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Checking'), findsOneWidget);
+      await tv.focusLabel('Details');
+      await tv.ok();
+      await tester.pumpAndSettle();
+      expect(find.text('DETAILS'), findsOneWidget);
+      // Nothing to try again while it's checked
+      expect(find.text('Try again'), findsNothing);
+      expect(tv.focused, 'OK');
+      checks.release();
+      await tester.runAsync(() async {
+        for (var i = 0; i < 10; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      // Closed with OK, the row it was opened from gone (finished)
+      expect(find.text('DETAILS'), findsOneWidget);
+      await tv.ok();
+      await tester.pumpAndSettle();
+      expect(find.text('DETAILS'), findsNothing);
+      expect(tvFocusIsLost(), isFalse, reason: 'focus at "${tv.focused}"');
+      // And the remote moves it.
+      await tv.down();
+      await tv.up();
+      expect(tvFocusIsLost(), isFalse);
     });
 
     testWidgets('a damaged file says so; its button is Download again, which '

@@ -477,8 +477,12 @@ Future<void> tvDownloadDetails(
       if (sizes != null)
         '${l10n.downloadDetailProgress}: ${context.isolate(sizes)}',
     ].join('\n'),
-    selected: true,
-    choices: [TvChoice(true, l10n.retry), TvChoice(false, l10n.tvOk)],
+    selected: d.status == DownloadStatus.failed,
+    choices: [
+      // Being checked: nothing to try again (its Details are just facts)
+      if (d.status == DownloadStatus.failed) TvChoice(true, l10n.retry),
+      TvChoice(false, l10n.tvOk),
+    ],
   );
   if (retry == true && context.mounted) await tvResumeDownload(context, ref, d);
 }

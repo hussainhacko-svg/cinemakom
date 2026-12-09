@@ -366,6 +366,9 @@ bool tvFocusIsLost() {
   if (tvAutofocusPending > 0) return false;
   final focus = FocusManager.instance.primaryFocus;
   if (focus == null || focus.context == null) return true;
+  // An item of a route going away (a panel sliding out) can't take focus any
+  // more: it's lost, though it holds focus until the route is gone.
+  if (!focus.canRequestFocus) return true;
   if (focus is TvItemNode) return !(focus.zone?.isActive ?? false);
   return !tvIsEditingText(focus);
 }

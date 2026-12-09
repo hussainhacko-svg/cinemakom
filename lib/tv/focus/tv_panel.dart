@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/marquee_colors.dart';
 import '../theme/tv_space.dart';
+import 'tv_scopes.dart';
 import 'tv_screen.dart';
 
 /// Opens a panel from the end edge (docs/TV.md §5.2): every picker uses it.
@@ -22,12 +23,21 @@ Future<T?> showTvSidePanel<T>(
   double scrim = 0.72,
 }) async {
   final opener = FocusManager.instance.primaryFocus;
+  // The page under the panel: it may outlive the item that opened it
+  final page = TvPageScope.maybeOf(context);
   final result = await Navigator.of(
     context,
     rootNavigator: true,
   ).push<T>(_TvPanelRoute<T>(builder: builder, width: width, scrim: scrim));
-  if (opener != null && opener.context != null && opener.canRequestFocus) {
+  // Its context outlives the widget (defunct, not null): ask if it's mounted
+  if (opener != null &&
+      (opener.context?.mounted ?? false) &&
+      opener.canRequestFocus) {
     opener.requestFocus();
+  } else {
+    // The opener is gone (a download that finished while its Details were
+    // open): the page finds focus again, or the ring is lost for good
+    page?.recoverFocus();
   }
   return result;
 }

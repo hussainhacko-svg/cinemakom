@@ -38,6 +38,12 @@ abstract interface class TvPage {
 
   /// The first zone: focusing it scrolls the page to the top.
   TvNavZone? get firstZone;
+
+  /// After the frame, puts focus back on the page if nothing useful has it
+  /// (R11): where it was, else the initial zone. For a panel closing when
+  /// the item that opened it has gone (a download that finished while its
+  /// Details were open).
+  void recoverFocus();
 }
 
 class TvPageScope extends InheritedWidget {
