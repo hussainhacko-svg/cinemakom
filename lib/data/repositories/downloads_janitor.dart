@@ -9,6 +9,12 @@ import '../models/download.dart';
 /// extension since patch J (docs/DOWNLOADS.md §13.16).
 final _chunkName = RegExp(r'^\..+\.\d+\.chunk(\.[^./]+)?$');
 
+/// Whether [name] is one of the range files of the download whose video is
+/// named [videoName] (`.<video name>.<n>.chunk<.ext>`, docs/DOWNLOADS.md
+/// §13.16).
+bool isChunkFileOf(String name, String videoName) =>
+    _chunkName.hasMatch(name) && name.startsWith('.$videoName.');
+
 /// What [DownloadsJanitor.sweep] removed.
 class JanitorReport {
   const JanitorReport({
@@ -142,6 +148,7 @@ class DownloadsJanitor {
     );
     removedTemp += chunkResult.$1;
     reclaimed += chunkResult.$2;
+    removedDirs += chunkResult.$3;
 
     // The paths rows own. Only a failed row's leftover video may go; a
     // complete, queued, running or paused row's file is kept (a queued or
@@ -380,8 +387,10 @@ class DownloadsJanitor {
   /// of a download in ranges, waiting for the join; before patch J, without
   /// the `<.ext>`, docs/DOWNLOADS.md §13.16): kept while their row is
   /// running, queued or paused, or failed and can resume; deleted when no
-  /// such row owns them. Returns (files, bytes).
-  Future<(int, int)> _sweepChunkFiles({
+  /// such row owns them. A title's folder they leave empty goes too (a
+  /// download in ranges canceled while its chunks were still being written:
+  /// docs/DOWNLOADS.md §13.22, T-11). Returns (files, bytes, folders).
+  Future<(int, int, int)> _sweepChunkFiles({
     required List<Download> rows,
     required Iterable<String> roots,
     required Future<String> Function(Download) pathOf,
@@ -405,7 +414,8 @@ class DownloadsJanitor {
         continue;
       }
     }
-    if (chunkFiles.isEmpty) return (0, 0);
+    if (chunkFiles.isEmpty) return (0, 0, 0);
+    final rootDirs = {for (final r in roots) _norm(r)};
     // Each live row's folder and chunk-name prefix.
     final owners = <(String, String)>[];
     for (final d in rows) {
@@ -422,6 +432,7 @@ class DownloadsJanitor {
     }
     var files = 0;
     var bytes = 0;
+    final emptied = <Directory>{};
     for (final file in chunkFiles) {
       final dir = _norm(file.parent.path);
       final name = p.basename(file.path);
@@ -430,9 +441,22 @@ class DownloadsJanitor {
       if (_deleteFileSync(file)) {
         files++;
         bytes += size;
+        if (!rootDirs.contains(dir)) emptied.add(file.parent);
       }
     }
-    return (files, bytes);
+    var dirs = 0;
+    for (final folder in emptied) {
+      try {
+        if (folder.existsSync() &&
+            folder.listSync(followLinks: false).isEmpty) {
+          folder.deleteSync();
+          dirs++;
+        }
+      } on FileSystemException {
+        // Not empty or already gone.
+      }
+    }
+    return (files, bytes, dirs);
   }
 
   Future<(int, int)> _sweepTempFiles({

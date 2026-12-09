@@ -2005,6 +2005,18 @@ class DownloadsRepository {
     }
     try {
       final folder = Directory(dir);
+      // Its range files too: canceled in ranges, the engine removes them
+      // after this, and the folder they left would stay (T-11, §13.22)
+      final name = p.basename(video);
+      await for (final e in folder.list(followLinks: false)) {
+        if (e is File && isChunkFileOf(p.basename(e.path), name)) {
+          try {
+            await e.delete();
+          } on FileSystemException {
+            // Gone already.
+          }
+        }
+      }
       if (await folder.list().isEmpty) await folder.delete();
     } on FileSystemException {
       // Not empty, or gone.

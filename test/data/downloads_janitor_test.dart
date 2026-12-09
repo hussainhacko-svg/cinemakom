@@ -702,4 +702,42 @@ void main() {
     expect(hidden.existsSync(), isTrue);
     expect(report.removedTempFiles, 4);
   });
+
+  test('a title folder left with only stray range files goes with them; the '
+      'download folder itself stays', () async {
+    // T-11 on the TV: canceled in ranges, its range files were removed after
+    // the delete looked at the folder, so the folder stayed, empty
+    final show = p.join(dlRoot.path, 'Show (2026)');
+    final chunks = [
+      for (var i = 0; i < 4; i++)
+        _write(p.join(show, '.Show S01E01.mp4.$i.chunk.mp4'), 10),
+    ];
+    // A folder with something else in it stays
+    final kept = p.join(dlRoot.path, 'Kept');
+    _write(p.join(kept, '.gone.mp4.0.chunk.mp4'), 10);
+    final mine = _write(p.join(kept, 'notes.txt'), 10);
+    // A stray range file right in the download folder: the folder stays
+    _write(p.join(dlRoot.path, '.top.mp4.0.chunk.mp4'), 10);
+    final report = await DownloadsJanitor(clock: () => now).sweep(
+      rows: const [],
+      tempDirs: [tempDir.path],
+      downloadRoots: [dlRoot.path],
+      pathOf: (d) async => p.join(d.directory, d.fileName),
+      canResume: (_) async => false,
+    );
+    expect(chunks.any((c) => c.existsSync()), isFalse);
+    expect(Directory(show).existsSync(), isFalse);
+    expect(mine.existsSync(), isTrue);
+    expect(dlRoot.existsSync(), isTrue);
+    expect(report.removedTempFiles, 6);
+    expect(report.removedDirs, 1);
+  });
+
+  test('isChunkFileOf matches only that video\'s range files', () {
+    expect(isChunkFileOf('.a b.mp4.0.chunk.mp4', 'a b.mp4'), isTrue);
+    expect(isChunkFileOf('.a b.mp4.3.chunk', 'a b.mp4'), isTrue);
+    expect(isChunkFileOf('.a b.mp4.0.chunk.mp4', 'a.mp4'), isFalse);
+    expect(isChunkFileOf('a b.mp4', 'a b.mp4'), isFalse);
+    expect(isChunkFileOf('.a b.mp4.x.chunk.mp4', 'a b.mp4'), isFalse);
+  });
 }

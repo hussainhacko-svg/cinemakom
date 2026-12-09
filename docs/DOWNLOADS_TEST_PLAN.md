@@ -252,7 +252,7 @@ The same Android engine as the phone, so most of the phone's results carry over;
 - [ ] T-8 C-6 force-stop from the TV's settings (or `adb shell am force-stop`) mid-download, and the TV switched off at the wall and on again. — 2026-12-10: force-stop ❌ first (started over from 0: the known gap below), fixed by patch N (DOWNLOADS.md §13.22), then ✅ continued at 40% and verified. **The wall switch: skipped for now by the owner**, still to do.
 - [ ] T-9 **The TV's own sleep:** the screen saver and sleep after a while with a download running: it finishes, or continues from its bytes when woken.
 - [ ] T-10 C-7: **Big**'s check time on the TV: ______ (§13.8 item 4).
-- [ ] T-11 C-8 delete and cleanup; the TV's free space comes back.
+- [x] T-11 C-8 delete and cleanup; the TV's free space comes back. — 2026-12-10: two episodes deleted (1.6 GB): their videos, subtitles and folder gone, out of the media library, no partial or range file left; 44.9 GB free. Found: an empty title folder from a download in ranges canceled earlier (its range files went after the delete looked at the folder). Fixed: Delete and Cancel take the download's range files first, and the janitor removes a folder its range-file sweep empties.
 - [ ] T-12 C-9 offline play of a downloaded 4K film with subtitles (the network off), seeks.
 - [ ] T-13 C-10 storage full: the panel doesn't offer what doesn't fit.
 - [ ] T-14 C-11 the screens in English and Arabic; Back always leaves.

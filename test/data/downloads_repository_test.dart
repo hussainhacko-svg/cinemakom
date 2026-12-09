@@ -1356,6 +1356,23 @@ void main() {
       await env.settle();
       expect(failedTemp.existsSync(), isFalse);
     });
+    test('canceling a download in ranges takes its range files and its '
+        'empty folder with it (T-11)', () async {
+      await env.start();
+      await env.repo.download(movie, source: await env.source('720p'));
+      final job = env.downloader.enqueued.single;
+      final dir = Directory(job.spot.directory)..createSync(recursive: true);
+      final name = job.spot.fileName;
+      final chunks = [
+        for (var i = 0; i < 4; i++)
+          File(p.join(dir.path, '.$name.$i.chunk${p.extension(name)}'))
+            ..writeAsBytesSync(List.filled(64, i)),
+      ];
+      await env.repo.cancel(movie.id);
+      await env.settle();
+      expect(chunks.any((c) => c.existsSync()), isFalse);
+      expect(dir.existsSync(), isFalse);
+    });
   });
 
   group('D5 outside changes & D6 notifications', () {
