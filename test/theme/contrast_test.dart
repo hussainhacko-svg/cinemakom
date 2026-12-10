@@ -30,6 +30,13 @@ void main() {
     'ember': MarqueeColors.ember,
   };
 
+  test('bulb on the tab bar\'s bulbGlow pill is readable (>= 4.5:1)', () {
+    expect(
+      contrast(MarqueeColors.bulb, MarqueeColors.bulbGlow),
+      greaterThanOrEqualTo(4.5),
+    );
+  });
+
   for (final s in surfaces.entries) {
     for (final t in texts.entries) {
       test('${t.key} on ${s.key} is readable (>= 4.5:1)', () {

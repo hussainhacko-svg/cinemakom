@@ -6,10 +6,12 @@ import '../widgets/pressable.dart';
 /// The phone's tab bar (DESIGN.md §5, decided 2026-12-08): a `booth`
 /// capsule floating over the page, 16 dp in from the sides and 12 dp above
 /// the bottom edge (and the system's navigation bar), with five icons in
-/// equal slots that never move. A `boothRaised` pill sits behind the
-/// current tab's `bulb` icon and glides to the next one when the tab
-/// changes; the others are `dust`. The names are tooltips (a long press)
-/// and what screen readers say.
+/// equal slots that never move. A `bulbGlow` pill with a `bulbEdge` rim
+/// sits behind the current tab's filled `bulb` icon, with a small `bulb`
+/// dot under it (a marquee bulb), and glides to the next one when the tab
+/// changes; the others are outlined and `dust` (owner, 2026-12-10: the bar
+/// felt flat with a `boothRaised` pill). The names are tooltips (a long
+/// press) and what screen readers say.
 ///
 /// No ripple: the gliding pill is the tap's answer. (The first version
 /// grew the current tab to show its name; a tap's ripple was sized to the
@@ -30,7 +32,8 @@ class FloatingTabBar extends StatelessWidget {
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final List<({IconData icon, String label})> destinations;
+  final List<({IconData icon, IconData selectedIcon, String label})>
+  destinations;
 
   /// The tab that shows a `bulb` dot while it isn't current (Downloads,
   /// while a download runs), and what screen readers add to its name.
@@ -60,6 +63,11 @@ class FloatingTabBar extends StatelessWidget {
   static const pillShape = RoundedSuperellipseBorder(
     borderRadius: BorderRadius.all(Radius.circular(pillHeight / 2)),
   );
+
+  /// The marquee bulb under the current icon: its size, and its space
+  /// above the pill's bottom edge.
+  static const bulbSize = 4.0;
+  static const bulbInset = 6.0;
 
   /// The space between the pill and the capsule, on every side.
   static const gap = (height - pillHeight) / 2;
@@ -114,11 +122,31 @@ class FloatingTabBar extends StatelessWidget {
                           top: (height - pillHeight) / 2,
                           width: pill,
                           height: pillHeight,
-                          child: const DecoratedBox(
-                            key: ValueKey('tab-pill'),
+                          child: DecoratedBox(
+                            key: const ValueKey('tab-pill'),
                             decoration: ShapeDecoration(
-                              color: MarqueeColors.boothRaised,
-                              shape: pillShape,
+                              color: MarqueeColors.bulbGlow,
+                              shape: pillShape.copyWith(
+                                side: const BorderSide(
+                                  color: MarqueeColors.bulbEdge,
+                                ),
+                              ),
+                            ),
+                            child: const Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Padding(
+                                padding: EdgeInsets.only(bottom: bulbInset),
+                                child: SizedBox.square(
+                                  key: ValueKey('tab-bulb'),
+                                  dimension: bulbSize,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: MarqueeColors.bulb,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -129,7 +157,9 @@ class FloatingTabBar extends StatelessWidget {
                                 width: slot,
                                 height: height,
                                 child: _Tab(
-                                  icon: destinations[i].icon,
+                                  icon: i == selectedIndex
+                                      ? destinations[i].selectedIcon
+                                      : destinations[i].icon,
                                   label: destinations[i].label,
                                   index: i,
                                   count: destinations.length,
@@ -157,7 +187,7 @@ class FloatingTabBar extends StatelessWidget {
 }
 
 /// One tab: its slot is the touch target; its icon fades between `dust`
-/// and `bulb` as the pill comes and goes.
+/// and `bulb` as the pill comes and goes, and is filled while current.
 class _Tab extends StatelessWidget {
   const _Tab({
     required this.icon,

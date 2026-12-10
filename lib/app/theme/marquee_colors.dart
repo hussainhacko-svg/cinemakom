@@ -49,6 +49,13 @@ abstract final class MarqueeColors {
   /// A primary button held down with the mouse (docs/DESKTOP.md §4).
   static const bulbDeep = Color(0xFFDCA53A);
 
+  /// The floating tab bar's pill behind the current tab: [bulb] at 14 %
+  /// over [booth], kept opaque so it costs no blending (DESIGN.md §5).
+  static const bulbGlow = Color(0xFF3F301A);
+
+  /// The pill's 1 dp edge: [bulb] at 30 % over [booth].
+  static const bulbEdge = Color(0xFF614921);
+
   /// Text and icons on [bulb].
   static const onBulb = Color(0xFF1A1208);
 
