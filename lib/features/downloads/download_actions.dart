@@ -445,7 +445,13 @@ Future<void> showDownloadDetails(
             ],
             Text(l10n.downloadDetailPath, style: text.caption),
             const SizedBox(height: 2),
-            SelectableText(path, style: text.caption),
+            // A path reads left to right in Arabic too: in RTL its leading
+            // "/" moved to the end.
+            SelectableText(
+              path,
+              textDirection: TextDirection.ltr,
+              style: text.caption,
+            ),
           ],
         ),
       ),
