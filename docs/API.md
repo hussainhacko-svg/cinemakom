@@ -291,7 +291,7 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
 - Examples: Friends S1E1 is 49,429,155 bytes at 240p and 709,533,626 at 1080p. The biggest file in the survey is a 4K film of **43.5 GB** (8546); two more are over 32 GB. The Odyssey (2026) at 4K is 28.6 GB (docs/DOWNLOADS.md §3.6).
 
 **Resume.**
-- Downloads ask for `Range: bytes=0-` from the start, which gets a `206` for the whole file. background_downloader sees a 206 and allows pause and resume; resuming adds its offset to that range.
+- Downloads ask for `Range: bytes=0-` from the start, which gets a `206` for the whole file. background_downloader sees a 206 and allows pause and resume; resuming adds its offset to that range. In 4 ranges (the default since 2026-12-09) each range is a `Range: bytes=a-b` of its own, resumed the same way.
 - Checked live on Linux (2026-11-19): pause at 11%, resume with a fresh signed URL, and the file finished at its exact size.
 - **Every node serves the same bytes.** One 1 MB range of one file fetched with one signed URL from all six nodes gave identical MD5s. Two files showed the same ETag and size on all six.
 - A paused or failed download is resumed with a fresh URL (`streams(fresh: true)`), which can be one with only seconds left (Signed URLs, above).
@@ -357,7 +357,7 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
   - It took 120 s: 29 MB/s while all 8 ran, 25.1 MB/s on average, each connection about 4 MB/s.
   - No retries, no errors. All 3,008,743,945 bytes arrived, and the part MD5s gave the ETag exactly.
 - So on a line faster than ~4 MB/s, a download split into ranges is several times faster. On a slower line it gains nothing.
-- **background_downloader's `ParallelDownloadTask` can't use this as it is**, on both platforms:
+- **background_downloader's `ParallelDownloadTask` can't use this as it is**, on both platforms (our copy is patched to, docs/DOWNLOADS.md §13.10–§13.11):
   - It starts with a **`HEAD`** request (`parallel_download_isolate.dart`, `ParallelDownloadTaskRunner.kt`). `cdn` redirects it, and the node answers `403`.
   - It refuses to split a file without **`Accept-Ranges: bytes`** ("Server does not accept ranges - cannot chunk download"), which this CDN never sends.
   - This comes from reading the library's 9.6.8 code and from the probes above; a `ParallelDownloadTask` wasn't run.
@@ -643,10 +643,12 @@ It has no endpoint the website lacks that returns data. App IDs, keys and tokens
   - It treats `Accept-Ranges: bytes` or a `206` as "resumable", so the 206 from the range is what makes resume work here too.
 - **No fresh URLs:** a retry reuses the URL stored with the download (`DownloadManager.retryDownload`). The app never asks for a new signed URL, so a download that outlives its URL (up to 7 days, §3) can't continue.
 - **Subtitles:** it downloads every non-`vtt` track (`srt` and the styled `ass`) as separate download tasks, beside the video.
-- Where Cinemakom stands today:
-  - It already does better on fresh URLs: background_downloader is fed one before each run (docs/DOWNLOADS.md §5.5).
-  - It downloads on any network, not Wi-Fi only, and 2 at once.
-  - Like the official app, it uses one connection per file. It doesn't verify the finished file against its ETag, and it doesn't switch nodes on a 503. On resume, background_downloader doesn't send `If-Match`: it compares the response's ETag with the stored one after the request (`DownloadTaskRunner.kt`, `download_isolate.dart`). §3 shows the servers allow a checksum, `If-Match` and another node.
+- Where Cinemakom stands (2026-12-10, docs/DOWNLOADS.md §13):
+  - A fresh URL before every run, on the node that serves the file (`probeStream`, §3 *How the app reaches a file*); a `503` moves to another node, and a `503` from every node fails at once as not available.
+  - **One download at a time, in 4 parallel ranges** (about 4× one connection on a fast line), through our patches to background_downloader's `ParallelDownloadTask` (`third_party/background_downloader`).
+  - `If-Match` with the probe's ETag on every request; a `412` starts over with the new file.
+  - **Every finished file is checked** against its ETag or `x-amz-meta-md5chksum` (`file_check.dart`) before it's called downloaded.
+  - Any network, not Wi-Fi only.
 
 ## 7. Keeping this reliable
 - **The parsers never throw.** They skip bad records, and `tool/api_contract_check.dart` checks that no *valid* record is skipped (parser yield = raw count). It also checks every behaviour this file documents and the code relies on: search encoding and page size, `AdvancedSearch` semantics, sort codes, paging ends, stream freshness, styled subtitles, sprite geometry, placeholders, banner links, intro ranges and the status page.
@@ -687,7 +689,7 @@ It has no endpoint the website lacks that returns data. App IDs, keys and tokens
 - **The official app's downloads:** FileDownloader 1.7.7, one connection, 3 at once, Wi-Fi only, `If-Match` on resume, never a fresh URL.
 
 **Still open (low risk):**
-- Whether the 503s of `vascinc2-27-mp4` (§3, Node failures) go away. They lasted at least from 16:06 to 21:26 UTC on 2026-12-07. Re-run the node check before building node failover, and again before relying on it.
+- Whether the 503s of `vascinc2-27-mp4` (§3, Node failures) go away. They lasted at least from 16:06 to 21:26 UTC on 2026-12-07 and were still there on 2026-12-10 (cndw2 and `cdn`, §3 *How the app reaches a file*). Node failover is built (downloads and the player), so the app copes either way.
 - Why slow downloads with expired URLs were sometimes cut after 8–10 minutes (§3, Signed URLs over an expiry). Only 3 cuts in 9 long runs, all with expired URLs; it didn't reproduce on demand.
 - Where the 4 MB/s per-connection cap comes from (the CDN or the network on the way), and whether it is the same on other ISPs.
 - Why `allVideoInfo` answers an empty 200 for a few series roots (e.g. 1184051) whose episodes still play. The app shows them as unavailable.
