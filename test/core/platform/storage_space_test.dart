@@ -33,6 +33,9 @@ void main() {
   test('a folder not made yet counts its nearest parent', () async {
     final base = Directory.systemTemp.path;
     final deeper = [base, 'not', 'made', 'yet'].join(Platform.pathSeparator);
-    expect(await freeBytes(deeper), await freeBytes(base));
+    final below = await freeBytes(deeper);
+    expect(below, isNotNull);
+    // Other tests write to the same disk between the two reads.
+    expect((below! - (await freeBytes(base))!).abs(), lessThan(64 << 20));
   }, skip: Platform.isLinux || Platform.isWindows ? false : 'desktop only');
 }
