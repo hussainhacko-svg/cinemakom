@@ -127,6 +127,7 @@ class DownloadsRepository {
     this.serverRetryBaseDelay = const Duration(seconds: 2),
     this.systemStopRetryDelay = const Duration(seconds: 5),
     this.userPauseGrace = const Duration(seconds: 3),
+    this.quietLimit,
     this.internalCancelWindow = const Duration(seconds: 30),
     this.reconnectRetryBaseDelay = const Duration(seconds: 5),
     this.slowRetryDelays = const [
@@ -169,6 +170,21 @@ class DownloadsRepository {
 
   /// Minimum interval between persisting running progress to the database.
   final Duration progressSaveInterval;
+
+  /// A running download that gets no bytes for this long while the network
+  /// is up is paused (its bytes kept) and resumed with a fresh URL; `null`
+  /// leaves it to the engine. On desktop the ranges retry inside the engine,
+  /// unseen, and a resume right after the network came back could leave a
+  /// range never running again: the download waited, "running", for good
+  /// (docs/DOWNLOADS.md §13.23, fault 4).
+  final Duration? quietLimit;
+
+  /// The bytes each running download had when they last grew, and when.
+  final _bytesSeen = <String, (int, Duration)>{};
+
+  /// When [_retryReconnect]'s tries ran out, per download.
+  final _gaveUpAt = <String, Duration>{};
+  Timer? _quietTimer;
 
   /// How long an engine `paused` the app didn't ask for waits for the next
   /// run before the engine is asked again (rule 4). Foreground mode leaves
@@ -369,6 +385,7 @@ class DownloadsRepository {
     _checks.clear();
     _eventsSub?.cancel();
     _connectivitySub?.cancel();
+    _quietTimer?.cancel();
     _rescheduleTimer?.cancel();
     _rescheduleTimer = null;
     for (final t in _stallTimers.values) {
@@ -639,6 +656,12 @@ class DownloadsRepository {
       _connectivitySub = _connectivity.onChanged.listen(
         (online) => unawaited(_serial(() => _onConnectivity(online))),
       );
+      if (quietLimit case final limit?) {
+        _quietTimer = Timer.periodic(
+          limit ~/ 6,
+          (_) => unawaited(_serial(_checkQuiet)),
+        );
+      }
     }
   }
 
@@ -658,32 +681,7 @@ class DownloadsRepository {
     if (!online) {
       for (final d in rows) {
         if (d.status != DownloadStatus.running) continue;
-        final done = _currentBytes(d);
-        _pendingNetworkPause.add(d.videoId);
-        try {
-          if (!await _downloader.pause(d.videoId)) {
-            // Not running in the engine any more (finishing, failing or
-            // between retries): its own events say what happened.
-            _log('${d.videoId} offline: engine could not pause, left as is');
-            continue;
-          }
-          _clearTimers(d.videoId);
-          _setProgress(d.videoId, null);
-          _log(
-            '${d.videoId} running -> paused (waiting for connection) '
-            'bytes=$done/${d.totalBytes ?? "?"}',
-          );
-          await _store.put(
-            d.copyWith(
-              status: DownloadStatus.paused,
-              pausedByUser: false,
-              downloadedBytes: done,
-              updatedAt: _clock(),
-            ),
-          );
-        } finally {
-          _pendingNetworkPause.remove(d.videoId);
-        }
+        await _pauseToWait(d, 'offline');
       }
       // Android stops a download's job when the network goes (its
       // constraint), often before the app hears the network is gone: that
@@ -705,6 +703,83 @@ class DownloadsRepository {
         _resumeLater(d.videoId, when: (d) => d.isWaitingForConnection);
       }
       await _continueFailed('network back');
+    }
+  }
+
+  /// Pauses running [d] as "Waiting for connection", keeping its bytes;
+  /// false when the engine had nothing running to pause.
+  Future<bool> _pauseToWait(Download d, String why) async {
+    final done = _currentBytes(d);
+    _pendingNetworkPause.add(d.videoId);
+    try {
+      if (!await _downloader.pause(d.videoId)) {
+        // Not running in the engine any more (finishing, failing or
+        // between retries): its own events say what happened.
+        _log('${d.videoId} $why: engine could not pause, left as is');
+        return false;
+      }
+      _clearTimers(d.videoId);
+      _setProgress(d.videoId, null);
+      _bytesSeen.remove(d.videoId);
+      _log(
+        '${d.videoId} running -> paused (waiting for connection'
+        '${why == 'offline' ? '' : ', $why'}) '
+        'bytes=$done/${d.totalBytes ?? "?"}',
+      );
+      await _store.put(
+        d.copyWith(
+          status: DownloadStatus.paused,
+          pausedByUser: false,
+          downloadedBytes: done,
+          updatedAt: _clock(),
+        ),
+      );
+      return true;
+    } finally {
+      _pendingNetworkPause.remove(d.videoId);
+    }
+  }
+
+  /// [quietLimit]'s watch: a running download whose bytes haven't grown for
+  /// that long, with the network up, is paused and resumed from its bytes,
+  /// which runs every range again. Not in its last percent (the join).
+  Future<void> _checkQuiet() async {
+    final limit = quietLimit;
+    if (_disposed || limit == null || !_online) return;
+    final now = _elapsed();
+    final running = {
+      for (final d in await _store.all())
+        if (d.status == DownloadStatus.running) d.videoId: d,
+    };
+    _bytesSeen.removeWhere((id, _) => !running.containsKey(id));
+    // Waiting with the network up: the CDN or the API didn't answer its
+    // resume and the tries ran out (the CDN down, not the network). Before
+    // the watch, the engine failed it after ~25 min and the slow retries
+    // went on; now it tries again every [slowRetryDelays]' first wait, so it
+    // still continues by itself when they're back.
+    for (final MapEntry(key: id, value: at) in [..._gaveUpAt.entries]) {
+      if (now - at < slowRetryDelays.first) continue;
+      _gaveUpAt.remove(id);
+      final d = await _store.get(id);
+      if (d == null || !d.isWaitingForConnection) continue;
+      _reconnectAttempts.remove(id);
+      _log('$id waiting with the network up -> resuming');
+      _resumeLater(id, when: (d) => d.isWaitingForConnection);
+    }
+    for (final d in running.values) {
+      final seen = _bytesSeen[d.videoId];
+      if (seen == null) {
+        _bytesSeen[d.videoId] = (_currentBytes(d), now);
+        continue;
+      }
+      if (now - seen.$2 < limit) continue;
+      if ((_progress[d.videoId]?.fraction ?? 0) >= _endFraction) continue;
+      _bytesSeen.remove(d.videoId);
+      final why = 'no bytes for ${limit.inSeconds} s';
+      if (await _pauseToWait(d, why)) {
+        _log('${d.videoId} $why -> resuming');
+        _resumeLater(d.videoId, when: (d) => d.isWaitingForConnection);
+      }
     }
   }
 
@@ -774,6 +849,7 @@ class DownloadsRepository {
     final attempt = (_reconnectAttempts[id] ?? 0) + 1;
     if (attempt > reconnectRetries) {
       _log('$id still no fresh URL after $reconnectRetries tries: waiting');
+      _gaveUpAt[id] = _elapsed();
       return;
     }
     _reconnectAttempts[id] = attempt;
@@ -2136,6 +2212,10 @@ class DownloadsRepository {
             d.status == DownloadStatus.paused;
         if (stopped && !_runsAgain(d, done: done)) return;
         _stallTimers.remove(d.videoId)?.cancel();
+        final seen = _bytesSeen[d.videoId];
+        if (seen == null || done > seen.$1) {
+          _bytesSeen[d.videoId] = (done, _elapsed());
+        }
         // The last percent: if the engine goes quiet now, its `complete` may
         // be stuck on the native side (seen on the TCL: 99% until the
         // Downloads tab's reconcile fetched it). The guard asks for it.
@@ -2687,6 +2767,8 @@ final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
     api: ref.watch(apiClientProvider),
     root: ref.watch(downloadRootProvider),
     connectivity: ref.watch(connectivityMonitorProvider),
+    // docs/DOWNLOADS.md §13.23, fault 4: desktop's ranges retry unseen.
+    quietLimit: isAndroid ? null : const Duration(seconds: 90),
     styledSubtitles: !isAndroid,
     hideFromGallery:
         ref.read(settingsProvider).downloadsInGallery ==

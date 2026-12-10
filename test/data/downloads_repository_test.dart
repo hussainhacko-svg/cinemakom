@@ -70,6 +70,8 @@ class Env {
     DateTime Function()? clock,
     Duration Function()? elapsed,
     Duration userPauseGrace = const Duration(seconds: 3),
+    Duration? quietLimit,
+    List<Duration>? slowRetryDelays,
     bool hideFromGallery = false,
   }) : dir = Directory.systemTemp.createTempSync('dl-test') {
     api = fixtureApi([
@@ -90,6 +92,8 @@ class Env {
       clock: clock ?? () => DateTime(2026, 11, 19, 12, tick++),
       elapsed: elapsed,
       userPauseGrace: userPauseGrace,
+      quietLimit: quietLimit,
+      slowRetryDelays: slowRetryDelays ?? const [Duration(minutes: 2)],
       reconnectRetryBaseDelay: const Duration(milliseconds: 10),
       rescheduleGrace: rescheduleGrace,
       stallGuardDuration: stallGuardDuration,
@@ -1170,6 +1174,71 @@ void main() {
       expect((await env.store.get('e2'))!.pausedByUser, isTrue);
     });
 
+    // docs/DOWNLOADS.md §13.23, fault 4: on desktop a range could stay
+    // unrun after a resume, and the download sat "running" for good.
+    group('a download that gets no bytes', () {
+      late Env quiet;
+      setUp(() => quiet = Env(quietLimit: const Duration(milliseconds: 120)));
+      tearDown(() async {
+        quiet.repo.dispose();
+        quiet.connectivity.close();
+      });
+
+      Future<void> startOne() async {
+        await quiet.start();
+        await quiet.repo.download(
+          series,
+          episode: ep('e1', 1, 1),
+          source: const VideoSource(url: 'https://x/1', resolution: '720p'),
+          bytes: 10000,
+        );
+        quiet.downloader.send(
+          const DownloaderProgress('e1', fraction: 0.4, expectedBytes: 10000),
+        );
+        await quiet.settle();
+      }
+
+      test('is paused with its bytes and resumed', () async {
+        await startOne();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(quiet.downloader.resumed.map((r) => r.$1), ['e1']);
+        expect(
+          EventLog.instance.recent.map((e) => e.message),
+          containsAllInOrder([
+            contains(
+              'e1 running -> paused (waiting for connection, no bytes '
+              'for 0 s) bytes=4000/10000',
+            ),
+            contains('e1 no bytes for 0 s -> resuming'),
+          ]),
+        );
+      });
+
+      test('is left alone while its bytes grow', () async {
+        await startOne();
+        for (var i = 1; i <= 10; i++) {
+          quiet.downloader.send(
+            DownloaderProgress(
+              'e1',
+              fraction: 0.4 + i / 100,
+              expectedBytes: 10000,
+            ),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+        }
+        expect(quiet.downloader.resumed, isEmpty);
+        expect((await quiet.store.get('e1'))!.status, DownloadStatus.running);
+      });
+
+      test('offline, waits for the network as before', () async {
+        await startOne();
+        quiet.connectivity.setOnline(false);
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(quiet.downloader.resumed, isEmpty);
+        expect((await quiet.store.get('e1'))!.isWaitingForConnection, isTrue);
+      });
+    });
+
     // docs/DOWNLOADS.md §13.21: Android stops a download's job when the
     // network goes, often before the app hears it: a network failure.
     test('a network failure just before the network goes waits for it, '
@@ -1721,6 +1790,46 @@ void main() {
       await e.settle();
       expect(e.downloader.resumed.map((r) => r.$1), [movie.id]);
       expect((await e.store.get(movie.id))!.status, DownloadStatus.queued);
+    });
+
+    // docs/DOWNLOADS.md §13.23, fault 4: the CDN down with the network up.
+    test('no bytes with the CDN down: waits, tries again after its tries ran '
+        'out, and continues when the CDN is back', () async {
+      var down = false;
+      final e = Env(
+        routes: [
+          (
+            (ApiRequest r) => down && r.path.startsWith('transcoddedFiles'),
+            (ApiRequest r) => offline,
+          ),
+        ],
+        userPauseGrace: Duration.zero,
+        quietLimit: const Duration(milliseconds: 120),
+        slowRetryDelays: const [Duration(milliseconds: 300)],
+      );
+      addTearDown(() {
+        e.repo.dispose();
+        e.connectivity.close();
+        e.dir.deleteSync(recursive: true);
+      });
+      down = true;
+      await running(e);
+      // Quiet: paused, its resume fails 5 times (10 ms to 160 ms apart).
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      expect((await e.store.get(movie.id))!.isWaitingForConnection, isTrue);
+      expect(e.downloader.resumed, isEmpty);
+      expect(
+        EventLog.instance.recent.map((l) => l.message),
+        contains(contains('still no fresh URL after 5 tries: waiting')),
+      );
+      down = false;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await e.settle();
+      expect(
+        EventLog.instance.recent.map((l) => l.message),
+        contains(contains('waiting with the network up -> resuming')),
+      );
+      expect(e.downloader.resumed.map((r) => r.$1), [movie.id]);
     });
 
     test('high 6: a season\'s episodes each carry their size', () async {
