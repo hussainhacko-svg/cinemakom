@@ -464,20 +464,33 @@ void main() {
       expect(tester.getRect(row).right - chevron.right, MarqueeSpace.l);
     }, variant: _desktop);
 
-    testWidgets('Details: the synopsis at most 500, the episodes 900', (
-      tester,
-    ) async {
+    testWidgets('Details: the synopsis at most 500 (580 in the wide header), '
+        'the episodes 900', (tester) async {
+      await pumpApp(tester, width: 1100, height: 800, devicePixelRatio: 1);
+      await _push(tester, '/home/title/4328');
+      final narrow = find.byWidgetPredicate(
+        (w) =>
+            w is ConstrainedBox &&
+            w.constraints.maxWidth == MarqueeSpace.measure,
+      );
+      expect(narrow, findsOneWidget);
+      expect(
+        tester.getSize(narrow).width,
+        lessThanOrEqualTo(MarqueeSpace.measure),
+      );
+
+      await tester.pumpWidget(const SizedBox());
       await pumpApp(tester, width: 1920, height: 1080, devicePixelRatio: 1);
       await _push(tester, '/home/title/4328');
       final synopsis = find.byWidgetPredicate(
         (w) =>
             w is ConstrainedBox &&
-            w.constraints.maxWidth == MarqueeSpace.measure,
+            w.constraints.maxWidth == MarqueeSpace.measureLarge,
       );
       expect(synopsis, findsOneWidget);
       expect(
         tester.getSize(synopsis).width,
-        lessThanOrEqualTo(MarqueeSpace.measure),
+        lessThanOrEqualTo(MarqueeSpace.measureLarge),
       );
       final episodes = find.text('EPISODES');
       expect(episodes, findsOneWidget);

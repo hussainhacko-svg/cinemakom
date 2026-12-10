@@ -323,6 +323,42 @@
   "@castAndCrew": {
     "description": "Section heading on details"
   },
+  "aboutTitle": "About",
+  "@aboutTitle": {
+    "description": "Heading of the facts panel beside a wide details header"
+  },
+  "factDirectedBy": "Directed by",
+  "@factDirectedBy": {
+    "description": "A fact in the About panel: the directors"
+  },
+  "factWrittenBy": "Written by",
+  "@factWrittenBy": {
+    "description": "A fact in the About panel: the writers"
+  },
+  "factStarring": "Starring",
+  "@factStarring": {
+    "description": "A fact in the About panel: the first actors"
+  },
+  "factAudio": "Audio",
+  "@factAudio": {
+    "description": "A fact in the About panel: the audio languages"
+  },
+  "factSubtitles": "Subtitles",
+  "@factSubtitles": {
+    "description": "A fact in the About panel: the subtitle languages"
+  },
+  "factLength": "Length",
+  "@factLength": {
+    "description": "A fact in the About panel: a movie's running time, or a series' seasons"
+  },
+  "factOriginalTitle": "Original title",
+  "@factOriginalTitle": {
+    "description": "A fact in the About panel: the title in its own language"
+  },
+  "factListSeparator": ", ",
+  "@factListSeparator": {
+    "description": "Between names in an About panel fact (\"Michael Caine, Glenda Jackson\")"
+  },
   "moreLikeThis": "More like this",
   "@moreLikeThis": {
     "description": "Section heading on details"

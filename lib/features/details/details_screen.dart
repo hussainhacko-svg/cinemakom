@@ -26,6 +26,7 @@ import '../library/widgets/favorite_button.dart';
 import 'details_providers.dart';
 import 'play_target.dart';
 import 'title_menu.dart';
+import 'widgets/about_panel.dart';
 import 'widgets/credits_row.dart';
 import 'widgets/episode_list.dart';
 import '../../app/widgets/page_end.dart';
@@ -33,6 +34,14 @@ import '../../app/widgets/page_end.dart';
 /// From this content width the details header puts the text beside a large
 /// poster (the desktop two-column layout).
 const _wideHeader = 900.0;
+
+/// From this content width the header grows a size (a larger poster, title
+/// and synopsis) and an About panel takes the end of the row (DESIGN.md §8).
+/// A 1280 dp window is just past it.
+const _cinemaHeader = 1150.0;
+
+/// From this content width the poster and the About panel grow once more.
+const _cinemaLarge = 1500.0;
 
 /// A title's page, pushed inside the current tab (DESIGN.md §8): poster,
 /// title and metadata, Play and Trailer, synopsis, genres, episodes for a
@@ -191,17 +200,21 @@ class _Header extends ConsumerWidget {
     final external = details?.imdbUrl;
     final trailer = details?.trailerUrl;
 
-    final titleBlock = <Widget>[
+    // [cinema]: the wide header's larger sizes, with audio in the About
+    // panel instead.
+    List<Widget> titleBlock({required bool cinema}) => [
       // A long word steps the size down instead of breaking in half.
       WordFitTitle(
         arabicTitle ? title : title.toUpperCase(),
-        style: text.displayLargeFor(title),
+        style: cinema
+            ? text.displayWideFor(title)
+            : text.displayLargeFor(title),
       ),
       if (meta.isNotEmpty) ...[
-        const SizedBox(height: MarqueeSpace.s),
-        Text(meta, style: text.caption),
+        SizedBox(height: cinema ? MarqueeSpace.m : MarqueeSpace.s),
+        Text(meta, style: cinema ? text.captionLarge : text.caption),
       ],
-      if (audio.isNotEmpty) ...[
+      if (audio.isNotEmpty && !cinema) ...[
         const SizedBox(height: 2),
         Text(l10n.audioLanguages(audio), style: text.caption),
       ],
@@ -237,17 +250,24 @@ class _Header extends ConsumerWidget {
     );
 
     final description = item.description.resolve(arabic: arabic);
-    final extras = <Widget>[
-      const SizedBox(height: MarqueeSpace.l),
+    List<Widget> extras({required bool cinema}) => [
+      SizedBox(height: cinema ? MarqueeSpace.xxl : MarqueeSpace.l),
       actions,
       if (description != null && description.isNotEmpty) ...[
-        const SizedBox(height: MarqueeSpace.l),
+        SizedBox(height: cinema ? MarqueeSpace.xxl : MarqueeSpace.l),
         // About 70 characters a line, however wide the window.
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: MarqueeSpace.measure),
-            child: _Synopsis(description),
+            constraints: BoxConstraints(
+              maxWidth: cinema
+                  ? MarqueeSpace.measureLarge
+                  : MarqueeSpace.measure,
+            ),
+            child: _Synopsis(
+              description,
+              style: cinema ? text.bodyLarge : text.body,
+            ),
           ),
         ),
       ],
@@ -264,7 +284,15 @@ class _Header extends ConsumerWidget {
       child: LayoutBuilder(
         builder: (context, box) {
           final wide = box.maxWidth >= _wideHeader;
-          final posterWidth = wide ? 220.0 : 128.0;
+          final cinema = box.maxWidth >= _cinemaHeader;
+          final large = box.maxWidth >= _cinemaLarge;
+          final posterWidth = large
+              ? 320.0
+              : cinema
+              ? 260.0
+              : wide
+              ? 220.0
+              : 128.0;
           final poster = SizedBox(
             width: posterWidth,
             height: posterWidth * 1.5,
@@ -273,6 +301,35 @@ class _Header extends ConsumerWidget {
               borderRadius: const BorderRadius.all(MarqueeRadius.poster),
             ),
           );
+          if (cinema) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                poster,
+                const SizedBox(width: MarqueeSpace.huge),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.topStart,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ...titleBlock(cinema: true),
+                          ...extras(cinema: true),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: MarqueeSpace.huge),
+                SizedBox(
+                  width: large ? 360 : 320,
+                  child: AboutPanel(item: item, details: details),
+                ),
+              ],
+            );
+          }
           if (wide) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,7 +341,10 @@ class _Header extends ConsumerWidget {
                     constraints: const BoxConstraints(maxWidth: 720),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [...titleBlock, ...extras],
+                      children: [
+                        ...titleBlock(cinema: false),
+                        ...extras(cinema: false),
+                      ],
                     ),
                   ),
                 ),
@@ -304,12 +364,12 @@ class _Header extends ConsumerWidget {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: titleBlock,
+                      children: titleBlock(cinema: false),
                     ),
                   ),
                 ],
               ),
-              ...extras,
+              ...extras(cinema: false),
             ],
           );
         },
@@ -325,9 +385,10 @@ Future<void> _open(String url) async {
 
 /// The synopsis, four lines until expanded.
 class _Synopsis extends StatefulWidget {
-  const _Synopsis(this.text);
+  const _Synopsis(this.text, {required this.style});
 
   final String text;
+  final TextStyle style;
 
   @override
   State<_Synopsis> createState() => _SynopsisState();
@@ -341,7 +402,7 @@ class _SynopsisState extends State<_Synopsis> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final style = MarqueeText.of(context).body;
+    final style = widget.style;
     return LayoutBuilder(
       builder: (context, box) {
         final overflows = (TextPainter(

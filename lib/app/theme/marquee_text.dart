@@ -70,6 +70,12 @@ class MarqueeText {
   TextStyle displayLargeFor(String title) =>
       _displayLarge(arabicGlyphs: hasArabic(title));
 
+  /// The details title on a wide window (DESIGN.md §8, the wide header),
+  /// for a media title in either script.
+  TextStyle displayWideFor(String title) => _display
+      .copyWith(fontSize: 60, height: hasArabic(title) ? 1.3 : 0.95)
+      .withWeight(FontWeight.w800);
+
   TextStyle _heroTitle({required bool arabicGlyphs}) => _display
       .copyWith(fontSize: 58, height: arabicGlyphs ? 1.3 : 0.9)
       .withWeight(FontWeight.w900);
@@ -107,6 +113,32 @@ class MarqueeText {
         color: MarqueeColors.creamSoft,
       )
       .withWeight(FontWeight.w400);
+
+  /// The synopsis on a wide window, a step up from [body].
+  TextStyle get bodyLarge => _ui
+      .copyWith(
+        fontSize: 17,
+        height: arabic ? 1.65 : 1.55,
+        color: MarqueeColors.creamSoft,
+      )
+      .withWeight(FontWeight.w400);
+
+  /// Metadata beside a wide window's large poster, a step up from
+  /// [caption].
+  TextStyle get captionLarge => _ui
+      .copyWith(fontSize: 14, height: 1.4, color: MarqueeColors.dust)
+      .withWeight(FontWeight.w400);
+
+  /// A fact's name in the details' About panel ("DIRECTED BY"). Uppercase
+  /// in Latin only.
+  TextStyle get factLabel => _ui
+      .copyWith(
+        fontSize: 11,
+        height: arabic ? 1.5 : 1.2,
+        letterSpacing: _track(0.14, 11),
+        color: MarqueeColors.dust,
+      )
+      .withWeight(FontWeight.w600);
 
   /// Buttons.
   TextStyle get label =>

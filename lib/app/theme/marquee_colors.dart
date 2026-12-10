@@ -91,6 +91,10 @@ abstract final class MarqueeSpace {
   /// each on average in English), the synopsis (docs/DESKTOP.md §5.5).
   static const double measure = 500;
 
+  /// The same 70 characters in `bodyLarge`, the synopsis beside a wide
+  /// window's large poster.
+  static const double measureLarge = 580;
+
   /// The widest a list you read gets, at the start edge, on a wide window:
   /// episodes, Downloads, the Activity log (docs/DESKTOP.md §5.5). Poster
   /// rows and grids keep the whole width.
