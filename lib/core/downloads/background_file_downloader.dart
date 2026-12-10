@@ -630,6 +630,15 @@ class BackgroundFileDownloader implements Downloader {
     await _fd.database.deleteRecordWithId(taskId);
   }
 
+  @override
+  Future<void> forgetRecord(String taskId) async {
+    try {
+      await _fd.database.deleteRecordWithId(taskId);
+    } on Object catch (e) {
+      logEvent('downloads', '$taskId record not dropped: $e');
+    }
+  }
+
   /// Read from the storage rather than `taskCanResume`, which waits for a
   /// task in the holding queue to start (it could hang forever).
   @override

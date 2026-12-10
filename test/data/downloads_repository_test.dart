@@ -3150,6 +3150,25 @@ void main() {
       },
     );
 
+    // docs/DOWNLOADS.md §13.23, fault 5: a deleted download's "complete"
+    // record was taken for the next download of the same video.
+    test('a delete drops the engine\'s record, and a new download drops one '
+        'a delete left', () async {
+      final (e, _) = await finished();
+      e.checks.release();
+      await e.settle();
+      expect((await e.store.get(movie.id))!.status, DownloadStatus.complete);
+      final before = e.downloader.forgotten.length;
+      await e.repo.delete(movie.id);
+      expect(e.downloader.forgotten.skip(before), [movie.id]);
+      await e.repo.download(
+        movie,
+        source: const VideoSource(url: 'https://x/v.mp4', resolution: '240p'),
+        bytes: 10000,
+      );
+      expect(e.downloader.forgotten.skip(before), [movie.id, movie.id]);
+    });
+
     test('pause and resume do nothing while it checks', () async {
       final (e, _) = await finished();
       await e.repo.pause(movie.id);

@@ -225,6 +225,12 @@ abstract interface class Downloader {
 
   Future<void> cancel(String taskId);
 
+  /// Drops the engine's record of [taskId], finished or failed, and nothing
+  /// else (no event). A record left after its download was deleted was
+  /// taken, at the next start, for a new download of the same video
+  /// (docs/DOWNLOADS.md §13.23, fault 5).
+  Future<void> forgetRecord(String taskId);
+
   /// Tells the user what the check of [taskId]'s finished file found
   /// ([ok]: "Downloaded"; not: damaged), as the system notification on
   /// Android (docs/DOWNLOADS.md §2, decision 17). The engine's own

@@ -1261,6 +1261,9 @@ class DownloadsRepository {
     if (existing != null) {
       await _cancelTask(videoId);
       await _sweep(exclude: {videoId});
+    } else {
+      // A record a delete left (before §13.23, fault 5) isn't this one's.
+      await _downloader.forgetRecord(videoId);
     }
 
     final root = await _root();
@@ -2062,7 +2065,10 @@ class DownloadsRepository {
       await _cancelTask(videoId);
     } else {
       // Its "Downloaded" or "Damaged" goes with it (decision 17)
-      unawaited(_downloader.clearVerdict(videoId));
+      await _downloader.clearVerdict(videoId);
+      // and the engine's record of it: left, the next start took it for a
+      // new download of this video (§13.23, fault 5)
+      await _downloader.forgetRecord(videoId);
     }
     _setProgress(videoId, null);
     await _store.remove(videoId);

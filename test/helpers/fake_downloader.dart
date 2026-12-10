@@ -122,6 +122,17 @@ class FakeDownloader implements Downloader {
     knownProgress.remove(taskId);
   }
 
+  /// [forgetRecord]'s task IDs: their records are gone.
+  final forgotten = <String>[];
+
+  @override
+  Future<void> forgetRecord(String taskId) async {
+    forgotten.add(taskId);
+    knownStates.remove(taskId);
+    knownFailures.remove(taskId);
+    knownProgress.remove(taskId);
+  }
+
   /// [showVerdict]'s notifications, and [clearVerdict]'s task IDs.
   final verdicts = <({String taskId, String title, String body, bool ok})>[];
   final clearedVerdicts = <String>[];

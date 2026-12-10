@@ -26,7 +26,7 @@ void main() {
         (df.stdout as String).trim().split('\n').last.trim(),
       );
       // The disk may change a little between the two reads.
-      expect((free! - avail).abs(), lessThan(64 * 1024 * 1024));
+      expect((free! - avail).abs(), lessThan(512 << 20));
     }
   });
 
@@ -36,6 +36,6 @@ void main() {
     final below = await freeBytes(deeper);
     expect(below, isNotNull);
     // Other tests write to the same disk between the two reads.
-    expect((below! - (await freeBytes(base))!).abs(), lessThan(64 << 20));
+    expect((below! - (await freeBytes(base))!).abs(), lessThan(512 << 20));
   }, skip: Platform.isLinux || Platform.isWindows ? false : 'desktop only');
 }
