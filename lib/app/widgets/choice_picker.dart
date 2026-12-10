@@ -33,9 +33,12 @@ Future<T?> showChoicePicker<T>(
     return showModalBottomSheet<T>(
       context: context,
       useRootNavigator: true,
+      // Keeps the sheet below the status bar only: Android draws the app
+      // under its navigation bar, so the choices keep clear of it
+      // themselves, and the sheet's colour still reaches the screen's edge.
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => content,
+      builder: (_) => SafeArea(top: false, child: content),
     );
   }
   return showDialog<T>(
