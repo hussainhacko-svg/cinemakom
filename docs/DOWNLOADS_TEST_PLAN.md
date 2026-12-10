@@ -22,7 +22,7 @@ Keep to these so results compare across platforms and runs:
 |---|---|---|---|
 | **Short** | Friends S01E01 (4328) | 240p, 49 MB | fast checks: pause, cut, delete |
 | **Medium** | Friends S01E01 (4328) | 1080p, 710 MB | speed (the F3 measurement used it: 3.4–4.1 MB/s on one connection, 13–17 MB/s in 4 ranges) |
-| **Big** | a 4K film (pick one, write it here: ________) | 4K, 10–20 GB | long runs, screen off, the check's time |
+| **Big** | Resident Evil (3154586), 15.56 GB, cndw5, 1 GiB parts (`-15`) | 4K, 10–20 GB | long runs, screen off, the check's time |
 | **503 file** | movie 3161351 | 240p, 156 MB | its own node (cndw2) answers `503`: the download must move to another node |
 | **Gone** | movie 843 at 240p (or 782) | — | every node answers `503`: "Not available for download right now" at once, never retried |
 | **Season** | a series season, 5+ episodes | 240p or 480p | the queue: one at a time, the rest waiting |
@@ -114,33 +114,35 @@ Each platform section points back to these by number (`C-3` …) and adds what's
 Most of this already passed in development (docs/DOWNLOADS.md §13.12, §13.14). Here it's run once more as a gate, then by hand on the **AppImage**, which is what users get.
 
 **Automatic** (both ways: the default 4 ranges, then `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=1`; isolated `XDG_*`, `TMPDIR`):
-- [ ] L-1 `fvm flutter analyze` clean, `fvm flutter test` green.
-- [ ] L-2 `integration_test/downloads_test.dart` (C-3, C-4, C-9), 4 ranges and 1.
-- [ ] L-3 `integration_test/downloads_recovery_test.dart` (C-5 URL expiry, C-6 Retry), 4 and 1.
-- [ ] L-4 `integration_test/downloads_cdn_test.dart` with the stand-in and the cut proxy (C-5), 4 and 1.
-- [ ] L-5 `integration_test/downloads_verify_test.dart` with the stand-in (C-7; ~2.4 GB, ~10 min).
-- [ ] L-6 `integration_test/downloads_ranges_test.dart` with the stand-in (C-2's automatic speed pairs, the join, one at a time; ~4.3 GB, ~11 min).
-- [ ] L-7 `tool/killed_download_test.sh 4` and `tool/killed_download_test.sh 1` (C-6).
-- [ ] L-8 `fvm dart run tool/api_contract_check.dart`: the CDN's download contract still holds.
+- [x] L-1 `fvm flutter analyze` clean, `fvm flutter test` green. — 2026-12-10: clean (after `fvm flutter gen-l10n`: the generated localizations were older than the ARB files); 1620 passed, 2 skipped; again after each of the five fixes of L-12–L-17 (DOWNLOADS.md §13.23): 1632 passed, 2 skipped. On the final code L-2, L-3, L-4 and L-5 (4 ranges) and L-7 (4) passed again (23:11–23:19); L-6 wasn't rerun (its live 4.3 GB would have shared the line with L-18).
+- [x] L-2 `integration_test/downloads_test.dart` (C-3, C-4, C-9), 4 ranges and 1. — 2026-12-10: pass, 4 ranges (44 s) and one connection (1 min).
+- [x] L-3 `integration_test/downloads_recovery_test.dart` (C-5 URL expiry, C-6 Retry), 4 and 1. — 2026-12-10: both cases pass both ways.
+- [x] L-4 `integration_test/downloads_cdn_test.dart` with the stand-in and the cut proxy (C-5), 4 and 1. — 2026-12-10: all 8 cases, 4 ranges (1 min 48 s) and one connection (2 min 38 s).
+- [x] L-5 `integration_test/downloads_verify_test.dart` with the stand-in (C-7; ~2.4 GB, ~10 min). — 2026-12-10, 4 ranges: all 5 in 2 min 42 s. md5 14.6 MB 105 ms; md5chksum 210 MB 954 ms; 32 MiB × 33 (1,078 MB) 4.8 s; 1 GiB × 2 (1,074 MB) 4.8 s (220–226 MB/s); the damaged copy `failed reason=damaged` in 151 ms, deleted.
+- [x] L-6 `integration_test/downloads_ranges_test.dart` with the stand-in (C-2's automatic speed pairs, the join, one at a time; ~4.3 GB, ~11 min). — 2026-12-10: pass in 10 min 33 s. **Medium**, this PC's cable, node cndw5: one connection 158 / 152 / 164 s (4.5 / 4.7 / 4.3 MB/s), 4 ranges 49 / 40 / 39 s (14.4 / 17.6 / 18.2 MB/s): **3.2× / 3.8× / 4.2×**; every file verified (md5chksum, 3.2 s). The stand-in: 4 ranges at once with `If-Match`, the second download's ranges 4.1 s after the first's last.
+- [x] L-7 `tool/killed_download_test.sh 4` and `tool/killed_download_test.sh 1` (C-6). — 2026-12-10: pass both ways, and again with L-13's fix. (It can't see L-13's fault: the stand-in's URLs aren't signed, so its tasks carry no URL refresh.)
+- [x] L-8 `fvm dart run tool/api_contract_check.dart`: the CDN's download contract still holds. — 2026-12-10: 178 checks, "All contracts hold", the 9 of *video CDN (downloads)* included.
 
 **By hand, on the AppImage** (`tool/build_appimage.sh --install`):
-- [ ] L-9 C-1 start and queue.
-- [ ] L-10 C-2 speed, three pairs (the one-connection AppImage needs the define in `tool/build_appimage.sh`'s build):
+- [x] L-9 C-1 start and queue. — 2026-12-10, the laptop (Omarchy, Wi-Fi): **Short** queued, running in 0.1 s, checking after 35 s ("7 MB/s · 1 min left" on the row), verified (md5, 240 ms). **Season** (Friends S1 at 240p, 24 episodes): one at a time, each next one starting as the last turned checking; all 24 verified, no tap; the others "Waiting". (For review: the waiting rows of a season show in a jumbled order, DOWNLOADS.md §13.23.)
+- [x] L-10 C-2 speed, three pairs (the one-connection AppImage needs the define in `tool/build_appimage.sh`'s build): — 2026-12-10, the laptop on Wi-Fi, **Medium** (709.5 MB) at cndw5, back to back, the one-connection AppImage (`tool/build_appimage.sh` with `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=1`, one partial file seen) then the installed one (4 range files seen). Every file verified (md5chksum, 1.6–1.7 s).
 
   | Pair | One connection | 4 ranges | × |
   |---|---|---|---|
-  | 1 | | | |
-  | 2 | | | |
-  | 3 | | | |
+  | 1 | 168 s (4.2 MB/s) | 40 s (17.7 MB/s) | 4.2× |
+  | 2 | 221 s (3.2 MB/s) | 47 s (15.1 MB/s) | 4.7× |
+  | 3 | 229 s (3.1 MB/s) | 52 s (13.8 MB/s) | 4.4× |
 
-- [ ] L-11 C-3 pause and resume (with the app closed and opened in between).
-- [ ] L-12 C-4 the network: cable or Wi-Fi off, 2 and 20 minutes, Pause while it waits.
-- [ ] L-13 C-6 the app killed (`kill -9`) and a reboot mid-download.
-- [ ] L-14 C-8 delete and cleanup: nothing left in `~/.local/share/…/.partial` or beside the videos.
-- [ ] L-15 C-9 the files: in the videos folder (XDG), offline play, mpv plays them with subtitles, "File removed".
-- [ ] L-16 C-10 storage full (a small disk image or a nearly full partition as the download folder).
-- [ ] L-17 C-11 the screens in English and Arabic, and Settings → Downloads → the folder change.
-- [ ] L-18 C-12 the long run: **Big**, the machine left alone (the screen may lock). Check time: ______.
+  A trial pair just before (to check the script) caught a CDN burst on one connection: 45 s (15.8 MB/s), then 4 ranges 59 s (12.0 MB/s), slower. It's outside the three, but it shows a burst can beat the ranges.
+
+- [x] L-11 C-3 pause and resume (with the app closed and opened in between). — 2026-12-10, the laptop, Friends S02E01 1080p (677 MB): paused at 34% (272,528,744 bytes), a minute, resumed from 272,528,744; five quick Pause/Resumes, each from its bytes (380, 432, 478, 526, 564 MB); paused at 622,995,457, the window closed, the app opened, Resume from 622,995,457. No `startedOver`; verified (md5chksum, 3.1 s).
+- [x] L-12 C-4 the network: cable or Wi-Fi off, 2 and 20 minutes, Pause while it waits. — 2026-12-10, the laptop's Wi-Fi off (`nmcli radio wifi off` in its session), **Medium**: ❌ twice, then fixed. **First:** the 2-minute cut continued at once (its connections outlived it), but in the 20-minute one the row said "23 MB/s · 1 min left" throughout, never "Waiting for connection", and after the Wi-Fi came back the download sat still 5½ minutes before it continued; nothing on desktop watched the network (DOWNLOADS.md §13.23, fault 3). **Fixed;** then: 2 minutes at 20% and 20 minutes at 48%: "Waiting for connection · 136 MB of 677 MB" 2–3 s after the Wi-Fi went, running again from the same bytes 0.6 s after it came back, no start over, verified. **Pause between tries** (decision 15), with the network up and the CDN unreachable (a live-only route to a gateway that isn't there): Pause at 517 MB, the CDN back, still paused, Resume from 517 MB, verified; with ranges it's the engine's pause (`paused (user)`), not `stop: resume data kept`. **The flaky network** (Wi-Fi off 8 s in every 30 s, 10 minutes, a 6.2 GB film): 20 waits, 20 resumes from their bytes, no failure, no start over; ❌ but after the last, two ranges never ran again and the row showed a stale speed for 15 minutes (fault 4); a Pause and Resume continued them and it verified (parts 1 GiB × 6). **Fixed** (the 90 s watch); then the flaky network again (a 4.7 GB film): 20 waits, 20 resumes, the watch never needed, verified (parts 1 GiB × 5, 12.4 s). The CDN unreachable for 5 minutes with the network up: "Waiting for connection" 92 s later (the stale speed gone), its URL tries ran out, and 2 minutes after the last one it tried again and continued from its bytes (621 MB), verified.
+- [ ] L-13 C-6 the app killed (`kill -9`) and a reboot mid-download. — 2026-12-10, the laptop: ❌ then fixed. `kill -9` at 40% of a 1080p episode (4400): the reopened app's engine failed the task (`failed reason=network`, a `Null` cast) and the re-check continued it 5 s later from its bytes (DOWNLOADS.md §13.23, fault 1). Fixed; on the fixed AppImage: killed at 42% of a 1080p episode (4402, 709 MB), reopened: `running -> queued -> running` from 298,724,827 bytes, verified (md5chksum, 1.6 s), no failure. **The reboot is left for the owner** (the laptop asks for its disk password at boot).
+- [x] L-14 C-8 delete and cleanup: nothing left in `~/.local/share/…/.partial` or beside the videos. — 2026-12-10, the laptop (the partial folder is `<download folder>/.partial`, here `~/Videos/Cinemakom/.partial`): a running episode (its 4 range files gone at once), a paused one (4 range files, 367 MB: the folder went from 3.745 to 3.378 GB), a failed one (**Gone**), a finished one (**503 file**: its folder gone, 156 MB less): `.partial` empty, only finished rows left. Details shows the quality, size, file and Show in folder. **Cancel during Checking:** Call of Heroes 1080p (3.0 GB, `parts-90`): "Checking", the X, "Cancel download" 6.3 s into its check: `checking -> deleted`, the row and the file gone, nothing in `.partial`, and the check's end brought nothing back.
+- [x] L-15 C-9 the files: in the videos folder (XDG), offline play, mpv plays them with subtitles, "File removed". — 2026-12-10, the laptop: `~/Videos/Cinemakom/Friends (1994)/Friends S02E01 1080p.mp4` with `.ar.srt` and `.en.srt` beside it, no range or partial files left; mpv played it and listed both subtitles; in the app with the Wi-Fi off it played, seeked (→) and showed the Arabic subtitles; S01E03's mp4 removed with `rm`: "File removed", Download again fetched it and it verified (md5). **Not done:** C-9's two downloads with the same name at once: no live pair was found (the two "Heroes" 2006 titles split one season between them, so their files differ); `uniqueFileStem` has unit tests.
+- [x] L-16 C-10 storage full (a small disk image or a nearly full partition as the download folder). — 2026-12-10, the laptop, the folder on a 1.6 GB tmpfs: ❌ then fixed. The Guilt Trip 1080p (1.85 GB) started and ran (nothing checked free space on desktop; DOWNLOADS.md §13.23, fault 2), cancelled cleanly. On the fixed AppImage: "Storage full: 702 MB more needed", nothing queued, nothing on either disk; Downloads says "… · 1.5 GB free".
+- [x] L-17 C-11 the screens in English and Arabic, and Settings → Downloads → the folder change. — 2026-12-10, the laptop: **in Arabic** (mirrored, nothing cut): Downloading with speed and time left ("9 م.ب/ث · متبقٍ 3 د"), Waiting ("في الانتظار"), Paused, Waiting for connection ("بانتظار الاتصال · 171 م.ب من 1.4 غ.ب", the Wi-Fi off), Checking ("جارٍ التحقق"), Damaged ("وصل الملف تالفاً" with Download again: a real CDN download, 64 KiB of one range overwritten mid-run, `failed reason=damaged (parts 32 MiB x 46)`, the file deleted), Stopped with its reason (**Gone**: "غير متاح للتنزيل حاليًا"), File removed ("تم حذف الملف"), Downloaded, the right-click menu and Details. **In English:** the same rows across C-1–C-10, and "The file came out damaged" / "Not available for download right now"; Download again fetched the damaged film from 0 and it verified. Found and fixed: Details showed the path's leading `/` at its end in Arabic (now left to right), and a deleted download's record made a Gone row say "damaged" after a restart (DOWNLOADS.md §13.23, fault 5). **Not seen on screen:** "Started over" (the log has `startedOver=true` for Download again; with the range files deleted by hand the engine restarted those ranges itself, the bar went back from 294 to 205 MB with no "Started over", and the film verified). The folder change: Settings → Downloads → Download folder opens the system's folder picker; a new folder takes effect (`/run/user/1000/ck-full` for L-16, and back).
+- [x] L-18 C-12 the long run: **Big**, the machine left alone (the screen may lock). Check time: **40.7 s** (382 MB/s). — 2026-12-10, the laptop on Wi-Fi, the final AppImage: Resident Evil 4K (15,560,779,827 bytes, cndw5) `queued -> running` 23:10:36, `running -> checking` 23:28:08: 17 min 31 s, 14.8 MB/s (the last ~2 minutes the join of 15 ranges, in the last percent: the stall guard asked every 8 s, the 90 s watch rightly stayed out); verified (parts 1 GiB × 15). No `failed`, no start over, no wait in the log.
 - [ ] L-19 **Sign-off** (the owner).
 
 ---
@@ -169,12 +171,12 @@ Never run on Windows yet: the join (the first range renamed over the destination
   | 3 | | | |
 
 - [ ] W-10 C-3 pause and resume.
-- [ ] W-11 C-4 the network (Wi-Fi off / cable out).
+- [ ] W-11 C-4 the network (Wi-Fi off / cable out). Since 2026-12-10 Windows watches the network through `GetBestInterface` (DOWNLOADS.md §13.23, fault 3), untested on Windows: the row must say "Waiting for connection" a few seconds after the network goes, and continue by itself when it's back. Also the flaky network (L-12's 10 minutes).
 - [ ] W-12 C-6 killed in Task Manager, and a restart of Windows mid-download.
 - [ ] W-13 C-7: **Big**'s check time: ______.
 - [ ] W-14 C-8 delete and cleanup, including a video that's open in another player while it's deleted (Windows refuses: the app must not crash, and the janitor removes it later).
 - [ ] W-15 C-9 the files: in Videos (Local AppData for app data), offline play, VLC with subtitles, "File removed".
-- [ ] W-16 C-10 storage full (a small USB stick or VHD as the download folder).
+- [ ] W-16 C-10 storage full (a small USB stick or VHD as the download folder). Since 2026-12-10 Windows reads free space through `GetDiskFreeSpaceExW` (DOWNLOADS.md §13.23, fault 2), untested on Windows: "Storage full: N more needed", and Downloads shows "… free".
 - [ ] W-17 C-11 the screens in English and Arabic.
 - [ ] W-18 C-12 the long run (sleep turned off, or what happens when Windows sleeps: it must continue from its bytes after).
 - [ ] W-19 **Sign-off** (the owner).
