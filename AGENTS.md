@@ -28,7 +28,7 @@ fvm flutter test                         # unit + widget tests
 fvm dart run build_runner build -d       # only if freezed/drift codegen is in use
 fvm flutter run -d linux                 # quickest way to check UI on this machine
 fvm flutter run -d linux --dart-define=CINEMAKOM_TV=true  # the TV UI (lib/tv) in a 960×540 window: arrows, Enter = OK, Esc = Back
-fvm flutter run -d <android-device-id>   # `fvm flutter devices` to list
+fvm flutter run -d <android-device-id>   # `fvm flutter devices` to list. A debug build installs as "Cinemakom Dev" (io.github.sharon_xa.cinemakom.dev, its own data) beside the release app, never over it. With --pid-file, `kill -USR1` hot reloads and `kill -USR2` hot restarts. Judge smoothness, memory and playback on a release APK
 fvm dart run tool/api_contract_check.dart  # live API contract check
 fvm flutter test integration_test/screenshots_test.dart -d linux  # PNGs of the main screens in build/screenshots, for design review
 fvm flutter test integration_test/tv_screenshots_test.dart -d linux  # the TV UI at 960×540, driven by remote keys (live API, real stream), PNGs tv-* in build/screenshots

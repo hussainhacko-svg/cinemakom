@@ -33,7 +33,7 @@
         android:name="android.hardware.screen.landscape"
         android:required="false"/>
     <application
-        android:label="Cinemakom"
+        android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/tv_banner"

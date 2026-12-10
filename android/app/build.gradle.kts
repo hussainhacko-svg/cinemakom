@@ -29,6 +29,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "Cinemakom"
     }
 
     // Release builds are signed with the permanent release key, so every
@@ -57,6 +58,14 @@ android {
     }
 
     buildTypes {
+        // `flutter run` (a debug build) installs "Cinemakom Dev" beside the
+        // release app: a debug build is signed with the debug key, and over
+        // the release app's package name it would uninstall it, wiping the
+        // library, history and downloads.
+        debug {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Cinemakom Dev"
+        }
         release {
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
