@@ -133,7 +133,18 @@ void main() {
     final material = tester.widget<Material>(_capsule);
     expect(material.color, MarqueeColors.booth);
     final shape = material.shape! as RoundedSuperellipseBorder;
-    expect(shape.side.color, MarqueeColors.velvet);
+    expect(shape.side.color, MarqueeColors.velvetStrong);
+    // The top light: a 1 dp rimLight stroke inside the upper half.
+    expect(
+      find.byKey(const ValueKey('tab-top-light')),
+      paints
+        ..clipRect(rect: Rect.fromLTWH(0, 0, bar.width, bar.height / 2))
+        ..path(
+          color: MarqueeColors.rimLight,
+          style: PaintingStyle.stroke,
+          strokeWidth: 1,
+        ),
+    );
     expect(shape.borderRadius, const BorderRadius.all(Radius.circular(32)));
     // The pill and its focus ring: continuous corners too.
     final pill = tester.widget<DecoratedBox>(_pill).decoration;
@@ -231,9 +242,7 @@ void main() {
     );
   });
 
-  testWidgets('the current icon is filled, with a marquee bulb under it', (
-    tester,
-  ) async {
+  testWidgets('the current icon is filled', (tester) async {
     await pumpApp(tester);
     IconData? glyph(String tab) => tester
         .widget<Icon>(
@@ -244,26 +253,9 @@ void main() {
     expect(glyph('Library'), Icons.video_library_outlined);
     expect(glyph('Settings'), Icons.settings_outlined);
 
-    // The bulb: 4 dp, centred under the icon, 6 dp above the pill's edge.
-    final bulb = find.byKey(const ValueKey('tab-bulb'));
-    expect(bulb, findsOneWidget);
-    final pill = tester.getRect(_pill);
-    final dot = tester.getRect(bulb);
-    expect(dot.size, const Size.square(FloatingTabBar.bulbSize));
-    expect(dot.center.dx, moreOrLessEquals(pill.center.dx));
-    expect(pill.bottom - dot.bottom, FloatingTabBar.bulbInset);
-    final icon = tester.getRect(
-      find.descendant(of: findTab('Home'), matching: find.byType(Icon)),
-    );
-    expect(dot.top, greaterThanOrEqualTo(icon.bottom));
-
     await tapTab(tester, 'Library');
     expect(glyph('Library'), Icons.video_library);
     expect(glyph('Home'), Icons.home_outlined);
-    expect(
-      tester.getRect(bulb).center.dx,
-      moreOrLessEquals(tester.getCenter(findTab('Library')).dx),
-    );
   });
 
   testWidgets('the pill glides to the next tab; the icons never move', (

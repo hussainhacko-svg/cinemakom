@@ -6,13 +6,18 @@ const _platformChannel = MethodChannel(
 );
 
 bool _isTv = false;
+bool _isLowRamDevice = false;
 
 /// Test override for [isTv], mirroring [debugDefaultTargetPlatformOverride].
 @visibleForTesting
 bool? debugIsTvOverride;
 
-/// Queries native platform flags once at startup (currently Android TV
-/// Leanback / television UI mode, docs/TV.md).
+/// Test override for [isLowRamDevice].
+@visibleForTesting
+bool? debugIsLowRamDeviceOverride;
+
+/// Queries native platform flags once at startup: Android TV (Leanback /
+/// television UI mode, docs/TV.md) and a low-RAM device.
 Future<void> initPlatformInfo() async {
   if (!isAndroid) {
     _isTv = false;
@@ -23,7 +28,18 @@ Future<void> initPlatformInfo() async {
   } on Object {
     _isTv = false;
   }
+  try {
+    _isLowRamDevice =
+        (await _platformChannel.invokeMethod<bool>('isLowRamDevice')) ?? false;
+  } on Object {
+    _isLowRamDevice = false;
+  }
 }
+
+/// An Android Go class device (`ActivityManager.isLowRamDevice`, about
+/// 2 GB or less): heavy effects stay off there.
+bool get isLowRamDevice =>
+    (debugIsLowRamDeviceOverride ?? _isLowRamDevice) && isAndroid;
 
 /// Platform checks used across the app. Use these instead of `dart:io`
 /// `Platform` so the logic stays testable via [debugDefaultTargetPlatformOverride]

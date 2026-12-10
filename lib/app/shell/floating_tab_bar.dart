@@ -1,17 +1,21 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/marquee_colors.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/pressable.dart';
 
 /// The phone's tab bar (DESIGN.md §5, decided 2026-12-08): a `booth`
 /// capsule floating over the page, 16 dp in from the sides and 12 dp above
 /// the bottom edge (and the system's navigation bar), with five icons in
 /// equal slots that never move. A `bulbGlow` pill with a `bulbEdge` rim
-/// sits behind the current tab's filled `bulb` icon, with a small `bulb`
-/// dot under it (a marquee bulb), and glides to the next one when the tab
-/// changes; the others are outlined and `dust` (owner, 2026-12-10: the bar
-/// felt flat with a `boothRaised` pill). The names are tooltips (a long
-/// press) and what screen readers say.
+/// sits behind the current tab's filled `bulb` icon and glides to the
+/// next one when the tab changes; the others are outlined and `dust`.
+/// The capsule has a `velvetStrong` outline and a faint `rimLight` line
+/// inside its upper half, as if lit from above (owner, 2026-12-10: the
+/// bar felt flat). On a phone that can run it the capsule is liquid glass
+/// ([LiquidGlass], [liquidGlassProvider]), with a see-through `glassPill`.
+/// The names are tooltips (a long press) and what screen readers say.
 ///
 /// No ripple: the gliding pill is the tap's answer. (The first version
 /// grew the current tab to show its name; a tap's ripple was sized to the
@@ -20,7 +24,7 @@ import '../widgets/pressable.dart';
 /// It's the Scaffold's `bottomNavigationBar` with `extendBody`, so the page
 /// scrolls on under it and around it; pages leave [height] plus the system
 /// inset at their end (`pageEndSpace`) so their last item scrolls clear.
-class FloatingTabBar extends StatelessWidget {
+class FloatingTabBar extends ConsumerWidget {
   const FloatingTabBar({
     super.key,
     required this.selectedIndex,
@@ -64,11 +68,6 @@ class FloatingTabBar extends StatelessWidget {
     borderRadius: BorderRadius.all(Radius.circular(pillHeight / 2)),
   );
 
-  /// The marquee bulb under the current icon: its size, and its space
-  /// above the pill's bottom edge.
-  static const bulbSize = 4.0;
-  static const bulbInset = 6.0;
-
   /// The space between the pill and the capsule, on every side.
   static const gap = (height - pillHeight) / 2;
 
@@ -85,7 +84,8 @@ class FloatingTabBar extends StatelessWidget {
   static const maxWidth = 440.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final glass = ref.watch(liquidGlassProvider.select((m) => m.shown));
     final inset = MediaQuery.paddingOf(context).bottom;
     final still = MediaQuery.disableAnimationsOf(context);
     return Padding(
@@ -99,86 +99,110 @@ class FloatingTabBar extends StatelessWidget {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: maxWidth),
-          child: Material(
-            color: MarqueeColors.booth,
-            shape: const RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.all(Radius.circular(height / 2)),
-              side: BorderSide(color: MarqueeColors.velvet),
-            ),
-            child: SizedBox(
-              height: height,
-              child: Padding(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final width = box.maxWidth;
+              final slot = (width - 2 * _inner) / destinations.length;
+              final pill = slot - gap;
+              final rtl = Directionality.of(context) == TextDirection.rtl;
+              final tabs = Padding(
                 padding: const EdgeInsets.symmetric(horizontal: _inner),
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    final slot = box.maxWidth / destinations.length;
-                    final pill = slot - gap;
-                    return Stack(
-                      children: [
-                        AnimatedPositionedDirectional(
-                          duration: still ? Duration.zero : glide,
-                          curve: Curves.easeOutCubic,
-                          start: selectedIndex * slot + (slot - pill) / 2,
-                          top: (height - pillHeight) / 2,
-                          width: pill,
-                          height: pillHeight,
-                          child: DecoratedBox(
-                            key: const ValueKey('tab-pill'),
-                            decoration: ShapeDecoration(
-                              color: MarqueeColors.bulbGlow,
-                              shape: pillShape.copyWith(
-                                side: const BorderSide(
-                                  color: MarqueeColors.bulbEdge,
-                                ),
-                              ),
-                            ),
-                            child: const Align(
-                              alignment: Alignment.bottomCenter,
-                              child: Padding(
-                                padding: EdgeInsets.only(bottom: bulbInset),
-                                child: SizedBox.square(
-                                  key: ValueKey('tab-bulb'),
-                                  dimension: bulbSize,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: MarqueeColors.bulb,
-                                      shape: BoxShape.circle,
-                                    ),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < destinations.length; i++)
+                      SizedBox(
+                        width: slot,
+                        height: height,
+                        child: _Tab(
+                          icon: i == selectedIndex
+                              ? destinations[i].selectedIcon
+                              : destinations[i].icon,
+                          label: destinations[i].label,
+                          index: i,
+                          count: destinations.length,
+                          selected: i == selectedIndex,
+                          busy: i == busyIndex,
+                          busyLabel: busyLabel,
+                          pillWidth: pill,
+                          still: still,
+                          onGlass: glass,
+                          onTap: () => onSelected(i),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+              // The pill glides between slots, and the glass's lens with
+              // it: both from this one animation.
+              return TweenAnimationBuilder<double>(
+                tween: Tween(end: selectedIndex.toDouble()),
+                duration: still ? Duration.zero : glide,
+                curve: Curves.easeOutCubic,
+                child: tabs,
+                builder: (context, at, tabs) {
+                  final start = _inner + at * slot + (slot - pill) / 2;
+                  final pillRect = Rect.fromLTWH(
+                    rtl ? width - start - pill : start,
+                    (height - pillHeight) / 2,
+                    pill,
+                    pillHeight,
+                  );
+                  final capsule = Material(
+                    type: glass
+                        ? MaterialType.transparency
+                        : MaterialType.canvas,
+                    color: glass ? null : MarqueeColors.booth,
+                    // On glass the edge is the glass's own, lit by the
+                    // shader.
+                    shape: RoundedSuperellipseBorder(
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(height / 2),
+                      ),
+                      side: glass
+                          ? BorderSide.none
+                          : const BorderSide(color: MarqueeColors.velvetStrong),
+                    ),
+                    child: CustomPaint(
+                      key: const ValueKey('tab-top-light'),
+                      foregroundPainter: glass ? null : const _TopLight(),
+                      child: SizedBox(
+                        height: height,
+                        child: Stack(
+                          children: [
+                            Positioned.fromRect(
+                              rect: pillRect,
+                              child: DecoratedBox(
+                                key: const ValueKey('tab-pill'),
+                                decoration: ShapeDecoration(
+                                  color: glass
+                                      ? MarqueeColors.glassPill
+                                      : MarqueeColors.bulbGlow,
+                                  shape: pillShape.copyWith(
+                                    side: glass
+                                        ? BorderSide.none
+                                        : const BorderSide(
+                                            color: MarqueeColors.bulbEdge,
+                                          ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                        Row(
-                          children: [
-                            for (var i = 0; i < destinations.length; i++)
-                              SizedBox(
-                                width: slot,
-                                height: height,
-                                child: _Tab(
-                                  icon: i == selectedIndex
-                                      ? destinations[i].selectedIcon
-                                      : destinations[i].icon,
-                                  label: destinations[i].label,
-                                  index: i,
-                                  count: destinations.length,
-                                  selected: i == selectedIndex,
-                                  busy: i == busyIndex,
-                                  busyLabel: busyLabel,
-                                  pillWidth: pill,
-                                  still: still,
-                                  onTap: () => onSelected(i),
-                                ),
-                              ),
+                            tabs!,
                           ],
                         ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
+                      ),
+                    ),
+                  );
+                  if (!glass) return capsule;
+                  return LiquidGlass(
+                    radius: height / 2,
+                    lens: pillRect,
+                    lensRadius: pillHeight / 2,
+                    child: capsule,
+                  );
+                },
+              );
+            },
           ),
         ),
       ),
@@ -199,6 +223,7 @@ class _Tab extends StatelessWidget {
     required this.busyLabel,
     required this.pillWidth,
     required this.still,
+    required this.onGlass,
     required this.onTap,
   });
 
@@ -211,6 +236,10 @@ class _Tab extends StatelessWidget {
   final String? busyLabel;
   final double pillWidth;
   final bool still;
+
+  /// On liquid glass the others are `cream`, like Apple's: `dust` faded
+  /// over bright posters seen through it.
+  final bool onGlass;
   final VoidCallback onTap;
 
   @override
@@ -250,6 +279,8 @@ class _Tab extends StatelessWidget {
                       ? MarqueeColors.bulb
                       : s.hovered
                       ? MarqueeColors.cream
+                      : onGlass
+                      ? MarqueeColors.cream
                       : MarqueeColors.dust,
                 ),
                 duration: still ? Duration.zero : FloatingTabBar.glide,
@@ -286,4 +317,35 @@ class _Tab extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// The capsule's top light (DESIGN.md §5): a 1 dp `rimLight` line just
+/// inside the outline, along the upper half only, as if lit from above.
+/// A stroke, not a gradient or a shadow: no layer, no blur.
+class _TopLight extends CustomPainter {
+  const _TopLight();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The outline is the capsule's outer 1 dp; the light runs on the next.
+    const inset = 1.5;
+    final rect = (Offset.zero & size).deflate(inset);
+    final path = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.all(Radius.circular(rect.height / 2)),
+    ).getOuterPath(rect);
+    canvas
+      ..save()
+      ..clipRect(Rect.fromLTWH(0, 0, size.width, size.height / 2))
+      ..drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = MarqueeColors.rimLight,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_TopLight oldDelegate) => false;
 }

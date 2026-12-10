@@ -8,9 +8,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/brand/cinemakom_mark.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/router.dart';
+import '../../app/shell/nav_layout.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/choice_picker.dart';
+import '../../app/widgets/liquid_glass.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/reading_width.dart';
 import '../../app/widgets/tab_page.dart';
@@ -40,6 +42,7 @@ class SettingsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final text = MarqueeText.of(context);
     final settings = ref.watch(settingsProvider);
+    final glass = ref.watch(liquidGlassProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
 
@@ -128,6 +131,20 @@ class SettingsScreen extends ConsumerWidget {
                       settings.screenRotation,
                       notifier.setScreenRotation,
                     ),
+                  ),
+                // Only where the floating bar is shown and can be glass.
+                if (glass != LiquidGlassMode.unsupported &&
+                    navLayoutOf(context) == NavLayout.floating)
+                  SettingsRow(
+                    label: l10n.settingsLiquidGlass,
+                    value: switch (glass) {
+                      LiquidGlassMode.on => l10n.settingsLiquidGlassOn,
+                      LiquidGlassMode.slow => l10n.settingsLiquidGlassSlow,
+                      _ => l10n.settingsLiquidGlassOff,
+                    },
+                    onTap: () => ref
+                        .read(liquidGlassProvider.notifier)
+                        .setOn(glass != LiquidGlassMode.on),
                   ),
               ],
             ),

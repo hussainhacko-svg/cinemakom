@@ -1,6 +1,7 @@
 package io.github.sharon_xa.cinemakom
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
@@ -64,6 +65,12 @@ open class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "isTv" -> result.success(isTv)
+                // An Android Go class device (about 2 GB or less): the tab
+                // bar stays solid there, no liquid glass (DESIGN.md §5).
+                "isLowRamDevice" -> result.success(
+                    (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                        .isLowRamDevice,
+                )
                 // Free bytes where downloads go (docs/TV.md §7.4). The folder
                 // may not exist yet (Movies/Cinemakom before the first
                 // download): ask its nearest existing parent, same volume.

@@ -56,6 +56,19 @@ abstract final class MarqueeColors {
   /// The pill's 1 dp edge: [bulb] at 30 % over [booth].
   static const bulbEdge = Color(0xFF614921);
 
+  /// The floating tab bar's liquid glass: a darkening of [booth] at 36 %
+  /// over the page behind, which shows through blurred and vivid
+  /// (DESIGN.md §5).
+  static const glassTint = Color(0x5C221A14);
+
+  /// The selected tab's capsule on the glass: a frosted white sheen at
+  /// 10 %, like Apple's, with no border (the glass draws its rim).
+  static const glassPill = Color(0x1AFFFFFF);
+
+  /// The floating tab bar's top light: a 1 dp [cream] line at 8 % just
+  /// inside the capsule's upper half, as if lit from above (DESIGN.md §5).
+  static const rimLight = Color(0x14F4EAD7);
+
   /// Text and icons on [bulb].
   static const onBulb = Color(0xFF1A1208);
 

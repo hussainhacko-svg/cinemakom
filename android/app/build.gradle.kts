@@ -66,6 +66,12 @@ android {
             applicationIdSuffix = ".dev"
             manifestPlaceholders["appLabel"] = "Cinemakom Dev"
         }
+        // Profile builds too (the frame-time and memory tests): signed
+        // with the debug key, they would uninstall the release app as well.
+        getByName("profile") {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Cinemakom Dev"
+        }
         release {
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
