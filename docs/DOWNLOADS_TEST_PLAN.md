@@ -114,7 +114,7 @@ Each platform section points back to these by number (`C-3` …) and adds what's
 Most of this already passed in development (docs/DOWNLOADS.md §13.12, §13.14). Here it's run once more as a gate, then by hand on the **AppImage**, which is what users get.
 
 **Automatic** (both ways: the default 4 ranges, then `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=1`; isolated `XDG_*`, `TMPDIR`):
-- [x] L-1 `fvm flutter analyze` clean, `fvm flutter test` green. — 2026-12-10: clean (after `fvm flutter gen-l10n`: the generated localizations were older than the ARB files); 1620 passed, 2 skipped; again after each of the five fixes of L-12–L-17 (DOWNLOADS.md §13.23): 1632 passed, 2 skipped. On the final code L-2, L-3, L-4 and L-5 (4 ranges) and L-7 (4) passed again (23:11–23:19); L-6 wasn't rerun (its live 4.3 GB would have shared the line with L-18).
+- [x] L-1 `fvm flutter analyze` clean, `fvm flutter test` green. — 2026-12-10: clean (after `fvm flutter gen-l10n`: the generated localizations were older than the ARB files); 1620 passed, 2 skipped; again after each of the five fixes of L-12–L-17 (DOWNLOADS.md §13.23): 1632 passed, 2 skipped. On the final code L-2, L-3, L-4 and L-5 (4 ranges) and L-7 (4) passed again (23:11–23:19); L-6 wasn't rerun (its live 4.3 GB would have shared the line with L-18). 2026-12-11, with fault 6's fix: clean, 1634 passed, 2 skipped.
 - [x] L-2 `integration_test/downloads_test.dart` (C-3, C-4, C-9), 4 ranges and 1. — 2026-12-10: pass, 4 ranges (44 s) and one connection (1 min).
 - [x] L-3 `integration_test/downloads_recovery_test.dart` (C-5 URL expiry, C-6 Retry), 4 and 1. — 2026-12-10: both cases pass both ways.
 - [x] L-4 `integration_test/downloads_cdn_test.dart` with the stand-in and the cut proxy (C-5), 4 and 1. — 2026-12-10: all 8 cases, 4 ranges (1 min 48 s) and one connection (2 min 38 s).
@@ -213,7 +213,7 @@ The range code on Android (our Kotlin patches) has **never run**, nor the "Downl
 - [ ] P-12 **"Downloaded" only after the check** (decision 17, §13.8 item 14): the download notification goes when the bytes are in, and "Downloaded · size · Movies/Cinemakom" comes only after the log's `checking -> complete`; a tap opens Downloads; deleting the download takes it away. A damaged file (stand-in): "The file came out damaged · Download it again in Downloads"; Download again takes it away. In Arabic too.
 - [ ] P-13 C-3 pause and resume, from the app and from the notification.
 - [ ] P-14 C-4 airplane mode for 2 and 20 minutes; Pause while it waits, then Resume continues (decision 15, §13.8 item 15); a weak signal or throttled network for 30 minutes.
-- [ ] P-15 C-5 **503 file** on the release APK: it finishes, and the log shows the node change (§13.8 item 2). After a final failure the notification says "Stopped", never stays on "Downloading" (§13.8 item 3).
+- [ ] P-15 C-5 **503 file** on the release APK: it finishes, and the log shows the node change (§13.8 item 2); its quality picker shows a size for every quality (DOWNLOADS.md §13.23, fault 6; the TV too). After a final failure the notification says "Stopped", never stays on "Downloading" (§13.8 item 3).
 - [ ] P-16 A reboot mid-download: after opening the app, it continues from its bytes.
 - [ ] P-17 **Battery saver on**, and the app swiped away from recents mid-download: it continues (foreground job) or continues from its bytes when opened.
 - [ ] P-18 **An app update mid-download** (install the next APK over it while it downloads): the download continues from its bytes after the update, and finished downloads still play.

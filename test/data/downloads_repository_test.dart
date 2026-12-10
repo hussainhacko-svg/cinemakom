@@ -169,6 +169,55 @@ void main() {
           .query,
       contains('_'),
     );
+    expect(env.api.probes, isEmpty, reason: 'the front gave every size');
+  });
+
+  // DOWNLOADS.md §13.23: a quality whose node answers 503 had no size in
+  // the picker, though its download moved node.
+  test('choices: a size the front can\'t give is asked of the other nodes, '
+      'as a download would be', () async {
+    final e = Env(
+      routes: [
+        FakeApiClient.path('size:', (ApiRequest r) => null),
+        FakeApiClient.path(
+          'probe:',
+          (ApiRequest r) => ProbeServed(
+            url: r.path.substring('probe:'.length),
+            size: 155710174,
+            etag: null,
+            tried: const ['https://cndw2.shabakaty.com'],
+          ),
+        ),
+      ],
+    );
+    addTearDown(() {
+      e.repo.dispose();
+      e.connectivity.close();
+      e.dir.deleteSync(recursive: true);
+    });
+    final choices = await e.repo.choices(movie.id);
+    expect(choices, hasLength(5));
+    expect(choices.map((c) => c.bytes), everyElement(155710174));
+    expect(e.api.probes.map((p) => p.$1).toSet(), {
+      for (final c in choices) c.source.url,
+    });
+  });
+
+  test('choices: no size when no node serves the file', () async {
+    final e = Env(
+      routes: [
+        FakeApiClient.path('size:', (ApiRequest r) => null),
+        FakeApiClient.path('probe:', (ApiRequest r) => const ProbeGone()),
+      ],
+    );
+    addTearDown(() {
+      e.repo.dispose();
+      e.connectivity.close();
+      e.dir.deleteSync(recursive: true);
+    });
+    final choices = await e.repo.choices(movie.id);
+    expect(choices, hasLength(5));
+    expect(choices.map((c) => c.bytes), everyElement(isNull));
   });
 
   test('a movie: subtitles saved, the video queued with the headers', () async {

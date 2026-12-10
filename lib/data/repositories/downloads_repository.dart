@@ -1171,9 +1171,7 @@ class DownloadsRepository {
   Future<List<DownloadChoice>> choices(String videoId) async {
     final sources = [...await _media.streams(videoId, fresh: true)]
       ..sort((a, b) => (b.height ?? 0).compareTo(a.height ?? 0));
-    final sizes = await Future.wait(
-      sources.map((s) => _api.contentLength(s.url)),
-    );
+    final sizes = await Future.wait(sources.map(sizeOf));
     return [
       for (var i = 0; i < sources.length; i++)
         DownloadChoice(sources[i], sizes[i]),
@@ -1369,9 +1367,15 @@ class DownloadsRepository {
   }
 
   /// [source]'s file size from the CDN, or `null` when it doesn't say.
+  /// When the file's node answers `503` there's no size from the front, so
+  /// it's asked of the other nodes, as a download would be (§13.2 rule 14;
+  /// §13.23, the picker showed no size for such a quality).
   Future<int?> sizeOf(VideoSource source) async {
     try {
-      return await _api.contentLength(source.url);
+      final size = await _api.contentLength(source.url);
+      if (size != null) return size;
+      final probe = await _api.probeStream(source.url);
+      return probe is ProbeServed ? probe.size : null;
     } on Object {
       return null;
     }

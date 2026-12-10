@@ -288,6 +288,7 @@ Everything here was measured on the live CDN with URLs exactly as `transcoddedFi
 - The API never sends a file size.
 - To learn it, ask for one byte: `GET` with `Range: bytes=0-0` answers `206` with `Content-Range: bytes 0-0/<total>` (`ApiClient.contentLength`).
   - Only the headers are read, then the request is cancelled. A server that ignored the range would send the whole video, which `ResponseType.bytes` held in memory (2026-11-24). Dio reads a stream body itself, so only its `CancelToken` closes the connection.
+  - When the file's node answers `503` that request gets no size, so the size is asked of the other nodes, as a download is (`DownloadsRepository.sizeOf`, through `ApiClient.probeStream`; docs/DOWNLOADS.md §13.23, fault 6).
 - Examples: Friends S1E1 is 49,429,155 bytes at 240p and 709,533,626 at 1080p. The biggest file in the survey is a 4K film of **43.5 GB** (8546); two more are over 32 GB. The Odyssey (2026) at 4K is 28.6 GB (docs/DOWNLOADS.md §3.6).
 
 **Resume.**
