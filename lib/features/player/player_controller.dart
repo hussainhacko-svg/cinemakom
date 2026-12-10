@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_endpoints.dart' show VideoKind;
 import '../../core/network/api_providers.dart';
+import '../../core/network/cdn.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/player/exo_player_engine.dart';
 import '../../core/player/media_kit_engine.dart';
@@ -137,6 +138,14 @@ class PlayerController extends Notifier<PlayerState> {
   /// Between a load starting and the new file being opened, the old file
   /// may still play: its positions must not become the new start point.
   bool _switching = false;
+
+  /// Bumped by every open: an open that a newer one overtook while its node
+  /// was being looked for is dropped.
+  int _opens = 0;
+
+  /// How long an open waits for the node that serves the file before it
+  /// opens the API's URL as it is ([_servedUrl]).
+  static const nodeLookupLimit = Duration(seconds: 5);
 
   /// The last position known to play, for reopening after a failure.
   Duration _resumeAt = Duration.zero;
@@ -392,16 +401,53 @@ class PlayerController extends Notifier<PlayerState> {
   Future<void> _openCurrent(int session, {required Duration start}) async {
     final source = state.quality;
     if (source == null) return;
+    final open = ++_opens;
     _stallTicks = 0;
     _landing = start >= const Duration(seconds: 10);
+    final served = await _servedUrl(source);
+    if (!_isCurrent(session) || open != _opens) return;
+    if (served == null) {
+      // Retrying can't bring back a file no node has: the next quality
+      // down at once, with its own retries. The lowest is opened anyway,
+      // and the usual recovery ends in the error view.
+      _log('no node serves ${source.label}');
+      if (_lowerQuality(why: QualityDrop.stream)) {
+        _attempt = 0;
+        return;
+      }
+    }
     await engine.open(
-      EngineSource(source.url, headers: ApiClient.defaultHeaders),
+      EngineSource(served ?? source.url, headers: ApiClient.defaultHeaders),
       start: start,
       play: !_userPaused,
     );
     if (!_isCurrent(session)) return;
     _switching = false;
     await _applySubtitle();
+  }
+
+  /// The URL to open [source] at (docs/API.md §3, *Node failures*). The
+  /// API's URL goes through the CDN's front, which can answer `503` or send
+  /// the file to a node that does (cndw2, for The Gallerist's 4K and other
+  /// new files, 2026-12-10), so the node that serves it is found first, as
+  /// for downloads, and opened directly. `null` when every node answered
+  /// `503`: the file is gone. Otherwise (a downloaded file, not the CDN,
+  /// offline, an expired URL, or no answer within [nodeLookupLimit]) the
+  /// API's URL as it is, and the usual recovery takes over if it fails.
+  Future<String?> _servedUrl(VideoSource source) async {
+    final api = ref.read(apiClientProvider);
+    if (_local || !isOnCdn(source.url, nodes: api.nodes)) return source.url;
+    final probe = await api
+        .probeStream(source.url)
+        .timeout(
+          nodeLookupLimit,
+          onTimeout: () => const ProbeFailed('no answer in time'),
+        );
+    return switch (probe) {
+      ProbeServed(:final url) => url,
+      ProbeGone() => null,
+      _ => source.url,
+    };
   }
 
   Future<T> _quietly<T>(Future<T> future, T fallback) async {
@@ -483,7 +529,8 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   void _onError(String error) {
-    _log('engine error: $error');
+    // mpv's errors name the URL, signature included: never log a query.
+    _log('engine error: ${ApiClient.scrubForLog(error)}');
     if (state.phase != PlayerPhase.failed &&
         engine.isDecoderError(error) &&
         _lowerQuality()) {
@@ -499,10 +546,11 @@ class PlayerController extends Notifier<PlayerState> {
     }
   }
 
-  /// The device can't decode this quality (4K on some phones): the next
-  /// one down, at the same place, for the rest of the session. `false` when
-  /// there's none lower; then the usual recovery runs, and fails.
-  bool _lowerQuality() {
+  /// The device can't decode this quality (4K on some phones), or no node
+  /// serves it ([why]): the next one down, at the same place, for the rest
+  /// of the session. `false` when there's none lower; then the usual
+  /// recovery runs, and fails.
+  bool _lowerQuality({QualityDrop why = QualityDrop.decoder}) {
     final current = state.quality;
     if (current == null) return false;
     // Streams are sorted highest first.
@@ -512,10 +560,7 @@ class PlayerController extends Notifier<PlayerState> {
     final lower = sources[i + 1];
     // selectQuality sets the new quality at once; the note needs both.
     final opening = selectQuality(lower);
-    state = state.copyWith(
-      loweredFrom: current,
-      loweredWhy: QualityDrop.decoder,
-    );
+    state = state.copyWith(loweredFrom: current, loweredWhy: why);
     unawaited(opening);
     return true;
   }

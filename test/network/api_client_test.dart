@@ -566,6 +566,21 @@ void main() {
       );
     });
 
+    test('a video on the CDN: its front or a node, nowhere else', () {
+      expect(isOnCdn('https://cdn.shabakaty.com/b/m.mp4?Expires=1'), isTrue);
+      expect(isOnCdn('https://cndw2.shabakaty.com/b/m.mp4'), isTrue);
+      expect(isOnCdn('http://127.0.0.1:8765/clip.mp4'), isFalse);
+      expect(isOnCdn('https://cnth2.shabakaty.com/sub.vtt'), isFalse);
+      expect(
+        isOnCdn(
+          'http://127.0.0.1:8772/a.mp4',
+          nodes: const ['http://127.0.0.1:8772'],
+        ),
+        isTrue,
+        reason: 'a stand-in node, as the download tests use',
+      );
+    });
+
     test('the same path and query on another node', () {
       expect(
         onNode(

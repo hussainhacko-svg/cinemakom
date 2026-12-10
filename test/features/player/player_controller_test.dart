@@ -5,6 +5,7 @@ import 'package:cinemakom/core/network/api_client.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_exception.dart';
 import 'package:cinemakom/core/network/api_providers.dart';
+import 'package:cinemakom/core/network/cdn.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
@@ -80,9 +81,10 @@ Env start(
   FakeEngine? fake,
   MemoryLibraryRepository? library,
   MemoryDownloadStore? downloads,
+  FakeApiClient Function(List<Route> routes) api = F.new,
 }) {
   final engine = fake ?? FakeEngine();
-  final api = F([
+  final client = api([
     ...routes,
     F.path('transcoddedFiles/', streams()),
     F.fixtureAt('translationFiles/', 'subtitles_movie'),
@@ -97,7 +99,7 @@ Env start(
         (ref) =>
             MemoryPreferenceStore({PreferenceKeys.language: 'en', ...prefs}),
       ),
-      apiClientProvider.overrideWithValue(api),
+      apiClientProvider.overrideWithValue(client),
       playerEngineFactoryProvider.overrideWithValue(() => engine),
       libraryRepositoryProvider.overrideWithValue(
         library ?? MemoryLibraryRepository(),
@@ -111,7 +113,7 @@ Env start(
   c.read(preferenceStoreProvider.future);
   async.flushMicrotasks();
   c.listen(playerControllerProvider(request), (_, _) {});
-  final env = Env(async, c, engine, api, request)..flush();
+  final env = Env(async, c, engine, client, request)..flush();
   return env;
 }
 
@@ -502,6 +504,166 @@ void main() {
       env.engine.emitError('decoder: renderer');
       env.flush();
       expect(env.state.phase, PlayerPhase.failed);
+    });
+  });
+
+  group('the node that serves the file (API.md §3, Node failures)', () {
+    String front(String q) =>
+        'https://cdn.shabakaty.com/a-$q.mp4?Expires=4070908800&Signature=S';
+    String node(String q) =>
+        'https://cndw1.shabakaty.com/a-$q.mp4?Expires=4070908800&Signature=S';
+    Route served(String q) => F.path(
+      'probe:${front(q)}',
+      ProbeServed(url: node(q), size: 1, etag: null),
+    );
+    Route gone(String q) => F.path('probe:${front(q)}', const ProbeGone());
+
+    test('a file the front refuses opens on the node that serves it', () {
+      fakeAsync((async) {
+        // The Gallerist's 4K: the front answers 503 or sends it to cndw2,
+        // which answers 503; cndw1 serves it.
+        final env = start(async, routes: [served('1080p')]);
+        final open = env.engine.opened.single;
+        expect(open.source.uri, node('1080p'));
+        expect(open.source.headers, ApiClient.defaultHeaders);
+        expect(env.api.probes.single.$1, front('1080p'));
+        // The quality is still the API's stream: menus and retries match it.
+        expect(env.state.quality!.url, front('1080p'));
+      });
+    });
+
+    test('a quality no node serves drops one step at once', () {
+      fakeAsync((async) {
+        final env = start(async, routes: [gone('1080p'), served('720p')]);
+        expect(env.engine.opened.single.source.uri, node('720p'));
+        expect(env.state.quality!.height, 720);
+        expect(env.state.loweredFrom!.height, 1080);
+        expect(env.state.loweredWhy, QualityDrop.stream);
+        // No retries were spent on a file that isn't there.
+        expect(env.freshRequests, 0);
+        expect(playerLog(), contains(startsWith('no node serves 1080p')));
+      });
+    });
+
+    test('the lowest quality no node serves still gets the usual recovery', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [
+            F.path('transcoddedFiles/', streams(['480p'])),
+            gone('480p'),
+          ],
+        );
+        expect(env.engine.opened.single.source.uri, front('480p'));
+        expect(env.state.phase, PlayerPhase.loading);
+        failOpens(env, PlayerController.recoveryDelays.length);
+        expect(env.state.phase, isNot(PlayerPhase.failed));
+        failOpens(env, 1);
+        expect(env.state.phase, PlayerPhase.failed);
+      });
+    });
+
+    test('offline or expired, the API\'s URL is opened as it is', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [F.path('probe:', const ProbeRefused(403))],
+        );
+        expect(env.engine.opened.single.source.uri, front('1080p'));
+      });
+      fakeAsync((async) {
+        // No probe route: the fake answers as offline.
+        final env = start(async);
+        expect(env.engine.opened.single.source.uri, front('1080p'));
+      });
+    });
+
+    test('a URL off the CDN is opened without looking', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [
+            F.path('transcoddedFiles/', [
+              {
+                'resolution': '1080p',
+                'videoUrl': 'http://127.0.0.1:8765/clip.mp4',
+              },
+            ]),
+          ],
+        );
+        expect(env.api.probes, isEmpty);
+        expect(
+          env.engine.opened.single.source.uri,
+          'http://127.0.0.1:8765/clip.mp4',
+        );
+      });
+    });
+
+    test('a node that doesn\'t answer in time is not waited for', () {
+      fakeAsync((async) {
+        final env = start(async, api: _HeldProbes.new);
+        expect(env.engine.opened, isEmpty);
+        env.flush(PlayerController.nodeLookupLimit);
+        expect(env.engine.opened.single.source.uri, front('1080p'));
+      });
+    });
+
+    test('a retry looks again, with the fresh URL', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [served('1080p')],
+          fake: FakeEngine(errorsStopPlayback: true),
+        );
+        env.engine.emitReady(at: const Duration(minutes: 5));
+        env.flush();
+        failOpens(env, 1);
+        expect(env.freshRequests, 1);
+        expect(env.api.probes, hasLength(2));
+        expect(env.engine.opened.last.source.uri, node('1080p'));
+        expect(env.engine.opened.last.start, const Duration(minutes: 5));
+      });
+    });
+
+    test('an open overtaken while its node is looked for is dropped', () {
+      fakeAsync((async) {
+        final env = start(async, api: _HeldProbes.new);
+        final api = env.api as _HeldProbes;
+        final hd = env.state.sources.firstWhere((s) => s.height == 720);
+        env.controller.selectQuality(hd);
+        env.flush();
+        expect(api.held, hasLength(2));
+        api.held[1].complete(
+          ProbeServed(url: node('720p'), size: 1, etag: null),
+        );
+        env.flush();
+        api.held[0].complete(
+          ProbeServed(url: node('1080p'), size: 1, etag: null),
+        );
+        env.flush();
+        expect(env.engine.opened.single.source.uri, node('720p'));
+      });
+    });
+
+    test('engine errors are logged without the URL\'s query', () {
+      fakeAsync((async) {
+        final env = start(async);
+        env.engine.emitError(
+          'Failed to open https://cdn.shabakaty.com/a.mp4?response-content-'
+          'disposition=attachment%3B&AWSAccessKeyId=K&Expires=1&Signature=S.',
+        );
+        env.flush();
+        final line = playerLog().firstWhere((l) => l.contains('engine error'));
+        expect(
+          line,
+          startsWith(
+            'engine error: Failed to open '
+            'https://cdn.shabakaty.com/a.mp4?…',
+          ),
+        );
+        expect(line, isNot(contains('Signature')));
+        expect(line, isNot(contains('AWSAccessKeyId')));
+      });
     });
   });
 
@@ -1201,4 +1363,19 @@ void main() {
       });
     });
   });
+}
+
+/// A CDN whose node lookups answer only when the test completes them.
+class _HeldProbes extends FakeApiClient {
+  _HeldProbes(super.routes);
+
+  final held = <Completer<StreamProbe>>[];
+
+  @override
+  Future<StreamProbe> probeStream(String url, {String? ifMatch}) {
+    probes.add((url, ifMatch));
+    final probe = Completer<StreamProbe>();
+    held.add(probe);
+    return probe.future;
+  }
 }
