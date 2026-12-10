@@ -1,18 +1,99 @@
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 
 import 'platform_info.dart';
 
 const _channel = MethodChannel('io.github.sharon_xa.cinemakom/platform');
 
-/// The free bytes on the disk holding [path], or `null` where it can't be
-/// read. Android only (the TV's download panel and phone space check); other
-/// platforms answer `null`.
+/// The free bytes on the disk holding [path] (the nearest folder of it that
+/// exists, as a download folder may not be made yet), or `null` where it
+/// can't be read: the space checks before a download, a resume and a
+/// quality switch (docs/DOWNLOADS.md §4 rule 10), the TV's download panel
+/// and the Downloads screen's storage line. Android asks the platform; Linux
+/// and Windows ask the system directly (they had no check at all until
+/// 2026-12-10, docs/DOWNLOADS.md §13.23).
 Future<int?> freeBytes(String path) async {
-  if (!isAndroid) return null;
+  if (isAndroid) {
+    try {
+      return await _channel.invokeMethod<int>('freeBytes', {'path': path});
+    } on Object {
+      return null;
+    }
+  }
   try {
-    return await _channel.invokeMethod<int>('freeBytes', {'path': path});
+    final dir = _existing(path);
+    if (dir == null) return null;
+    if (Platform.isLinux) return _linuxFreeBytes(dir);
+    if (Platform.isWindows) return _windowsFreeBytes(dir);
   } on Object {
-    return null;
+    // Unknown is safe: the checks then let the download go ahead.
+  }
+  return null;
+}
+
+/// [path], or its nearest parent that exists.
+String? _existing(String path) {
+  var dir = Directory(path).absolute;
+  while (!dir.existsSync()) {
+    final parent = dir.parent;
+    if (parent.path == dir.path) return null;
+    dir = parent;
+  }
+  return dir.path;
+}
+
+typedef _StatvfsC = Int32 Function(Pointer<Utf8> path, Pointer<Uint8> buf);
+typedef _Statvfs = int Function(Pointer<Utf8> path, Pointer<Uint8> buf);
+
+/// glibc's `statvfs` on a 64-bit Linux: `f_frsize` at byte 8 and `f_bavail`
+/// (the blocks free to an ordinary user) at byte 32, both 64-bit.
+int? _linuxFreeBytes(String dir) {
+  if (sizeOf<IntPtr>() != 8) return null;
+  final statvfs = DynamicLibrary.process().lookupFunction<_StatvfsC, _Statvfs>(
+    'statvfs',
+  );
+  final cPath = dir.toNativeUtf8();
+  final buf = calloc<Uint8>(256);
+  try {
+    if (statvfs(cPath, buf) != 0) return null;
+    final fields = buf.cast<Uint64>();
+    return fields[1] * fields[4];
+  } finally {
+    calloc
+      ..free(cPath)
+      ..free(buf);
+  }
+}
+
+typedef _FreeSpaceC = Int32 Function(
+  Pointer<Utf16> dir,
+  Pointer<Uint64> available,
+  Pointer<Uint64> total,
+  Pointer<Uint64> totalFree,
+);
+typedef _FreeSpace = int Function(
+  Pointer<Utf16> dir,
+  Pointer<Uint64> available,
+  Pointer<Uint64> total,
+  Pointer<Uint64> totalFree,
+);
+
+/// Windows' `GetDiskFreeSpaceExW`: the bytes free to this user.
+int? _windowsFreeBytes(String dir) {
+  final getFree = DynamicLibrary.open('kernel32.dll')
+      .lookupFunction<_FreeSpaceC, _FreeSpace>('GetDiskFreeSpaceExW');
+  final wPath = dir.toNativeUtf16();
+  final sizes = calloc<Uint64>(3);
+  try {
+    if (getFree(wPath, sizes, sizes + 1, sizes + 2) == 0) return null;
+    return sizes[0];
+  } finally {
+    calloc
+      ..free(wPath)
+      ..free(sizes);
   }
 }
 

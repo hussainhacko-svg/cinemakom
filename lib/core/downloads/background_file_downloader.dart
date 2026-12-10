@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show PluginUtilities;
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -106,6 +107,15 @@ class BackgroundFileDownloader implements Downloader {
     _started = true;
     _partialDir = partialDir;
     _maxRunning = maxRunning;
+    // A saved task carries the URL refresh ([refreshOptions]) as a callback
+    // handle, which the engine turns back into the function through this
+    // process's callback cache. On desktop that cache starts empty (nothing
+    // is kept on disk), so a task the engine continued after the app was
+    // killed, before the app had made a task of its own, found no function
+    // and failed ("type 'Null' is not a subtype of type '(Task) =>
+    // Future<Task?>'", docs/DOWNLOADS.md §13.23). Asking for the handle
+    // puts the hook in the cache first.
+    PluginUtilities.getCallbackHandle(refreshSignedUrl);
     await _storage.loadMirror();
     await _fd.configure(
       globalConfig: [

@@ -114,7 +114,7 @@ DownloadNotices buildDownloadNotices(AppLocalizations l10n) => DownloadNotices(
 );
 
 /// Reads the free bytes where downloads go, or `null` where that can't be
-/// read (only Android can; docs/TV.md §7.4). Tests override it.
+/// read ([freeBytes]; docs/TV.md §7.4). Tests override it.
 final downloadFreeSpaceProvider = Provider<Future<int?> Function()>(
   (ref) => () async {
     final root = await ref.read(downloadRootProvider)();
