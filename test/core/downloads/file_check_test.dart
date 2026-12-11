@@ -262,6 +262,28 @@ void main() {
       expect(seen.last, lessThanOrEqualTo(1));
     });
 
+    test('part MD5s go there, and what it read comes back', () async {
+      final f = write(small);
+      String part(int k) => md5
+          .convert(
+            Uint8List.sublistView(
+              small,
+              k * mib,
+              ((k + 1) * mib).clamp(0, small.length),
+            ),
+          )
+          .toString();
+      final r = await FileCheck.start(
+        f,
+        size: smallLength,
+        etag: '"$smallParts1MiB"',
+        known: KnownParts(mib, smallLength, {0: part(0), 1: part(1)}),
+      ).result;
+      expect(r.outcome, FileCheckOutcome.verified);
+      expect(r.how, 'parts 1 MiB x 4, 2 hashed while downloading');
+      expect(r.read, smallLength - 2 * mib);
+    });
+
     test('a damaged file is damaged there too', () async {
       final f = write(damages['one bit in the last byte']!(small));
       final r = await FileCheck.start(
@@ -320,6 +342,7 @@ void main() {
       );
       expect(r.outcome, FileCheckOutcome.verified);
       expect(r.how, 'parts 1 MiB x 4, 4 hashed while downloading');
+      expect(r.read, 0);
       expect(progress, isEmpty);
     });
 
@@ -328,6 +351,7 @@ void main() {
       final r = await withParts(f, known(small, [0, 2]));
       expect(r.outcome, FileCheckOutcome.verified);
       expect(r.how, 'parts 1 MiB x 4, 2 hashed while downloading');
+      expect(r.read, smallLength - 2 * mib, reason: 'parts 1 and 3');
     });
 
     test('damage in a part read from the file fails it', () async {

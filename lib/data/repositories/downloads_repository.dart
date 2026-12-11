@@ -2516,12 +2516,16 @@ class DownloadsRepository {
     final checked = r.outcome == FileCheckOutcome.verified
         ? DownloadCheck.verified
         : DownloadCheck.unverifiable;
-    final mbps = r.took.inMilliseconds > 0 && size != null
-        ? ' ${(size / 1e3 / r.took.inMilliseconds).toStringAsFixed(0)} MB/s'
+    // Of what was read: with part MD5s made while downloading, often
+    // nothing (patch P)
+    final read = r.read ?? size;
+    final mbps = r.took.inMilliseconds > 0 && read != null && read > 0
+        ? ' ${(read / 1e3 / r.took.inMilliseconds).toStringAsFixed(0)} MB/s'
         : '';
+    final readNote = r.read == null ? '' : ', read ${r.read}';
     _log(
       '$videoId checking -> complete bytes=${size ?? "?"} '
-      '${checked.name} (${r.how}, ${r.took.inMilliseconds} ms$mbps)',
+      '${checked.name} (${r.how}$readNote, ${r.took.inMilliseconds} ms$mbps)',
     );
     final done = d.copyWith(
       status: DownloadStatus.complete,

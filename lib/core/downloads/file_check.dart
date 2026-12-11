@@ -23,7 +23,12 @@ enum FileCheckOutcome {
 }
 
 class FileCheckResult {
-  const FileCheckResult(this.outcome, this.how, {this.took = Duration.zero});
+  const FileCheckResult(
+    this.outcome,
+    this.how, {
+    this.took = Duration.zero,
+    this.read,
+  });
 
   final FileCheckOutcome outcome;
 
@@ -31,6 +36,10 @@ class FileCheckResult {
   /// `parts 32 MiB x 3`, or why nothing could be.
   final String how;
   final Duration took;
+
+  /// The bytes read from the file, when not all of it (part MD5s made while
+  /// downloading, patch P): the log's speed is of what was read.
+  final int? read;
 
   @override
   String toString() => '${outcome.name} ($how, ${took.inMilliseconds} ms)';
@@ -165,8 +174,8 @@ Future<FileCheckResult> checkFileNow(
   void Function(double fraction)? onProgress,
 }) async {
   final watch = Stopwatch()..start();
-  FileCheckResult done(FileCheckOutcome o, String how) =>
-      FileCheckResult(o, how, took: watch.elapsed);
+  FileCheckResult done(FileCheckOutcome o, String how, {int? read}) =>
+      FileCheckResult(o, how, took: watch.elapsed, read: read);
 
   final file = File(path);
   final int length;
@@ -209,7 +218,7 @@ Future<FileCheckResult> checkFileNow(
       plan,
       known?.partSize == plan.partSize ? known!.md5 : const {},
       onProgress,
-      (o, how) => done(o, noted(how)),
+      (o, how, {read}) => done(o, noted(how), read: read),
     );
   }
 
@@ -257,7 +266,7 @@ Future<FileCheckResult> _checkParts(
   _Parts plan,
   Map<int, String> known,
   void Function(double fraction)? onProgress,
-  FileCheckResult Function(FileCheckOutcome, String) done,
+  FileCheckResult Function(FileCheckOutcome, String, {int? read}) done,
 ) async {
   final partSize = plan.partSize;
   final count = length == 0 ? 1 : (length + partSize - 1) ~/ partSize;
@@ -326,6 +335,7 @@ Future<FileCheckResult> _checkParts(
   return done(
     sum == plan.etag ? FileCheckOutcome.verified : FileCheckOutcome.damaged,
     how,
+    read: hashed == 0 ? null : toRead,
   );
 }
 
@@ -360,7 +370,7 @@ class FileCheck {
       if (message is double) {
         onProgress?.call(message);
       } else if (message is List &&
-          message.length == 3 &&
+          message.length == 4 &&
           message[0] is int &&
           !out.isCompleted) {
         port.close();
@@ -369,6 +379,7 @@ class FileCheck {
             FileCheckOutcome.values[message[0] as int],
             message[1] as String,
             took: Duration(microseconds: message[2] as int),
+            read: message[3] as int?,
           ),
         );
       } else if (message == null && !out.isCompleted) {
@@ -433,7 +444,7 @@ Future<void> _run(
     known: parts == null ? null : KnownParts(parts.$1, parts.$2, parts.$3),
     onProgress: port.send,
   );
-  port.send([r.outcome.index, r.how, r.took.inMicroseconds]);
+  port.send([r.outcome.index, r.how, r.took.inMicroseconds, r.read]);
 }
 
 /// Starts a check of a finished download: [FileCheck.start], or a fake.

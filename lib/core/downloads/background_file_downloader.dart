@@ -713,10 +713,18 @@ class BackgroundFileDownloader implements Downloader {
 
   @override
   Future<void> forgetKnownParts(String taskId) async {
+    final file = _knownPartsFile(taskId);
+    if (file == null) return;
     try {
-      await _knownPartsFile(taskId)?.delete();
+      await file.delete();
     } on FileSystemException {
       // Not there.
+    }
+    try {
+      // Its folder, when no other download's parts are in it
+      await file.parent.delete();
+    } on FileSystemException {
+      // Not empty, or gone.
     }
   }
 
