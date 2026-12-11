@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cinemakom/core/downloads/file_check.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -280,6 +281,112 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(answered, isFalse);
       File(f).deleteSync();
+    });
+  });
+
+  // Patch P (docs/DOWNLOADS.md §13.25): the ranges hashed their parts as
+  // they wrote them on Android; the check reads only the others.
+  group('with part MD5s made while downloading', () {
+    String partMd5(Uint8List b, int k) => md5
+        .convert(
+          Uint8List.sublistView(b, k * mib, ((k + 1) * mib).clamp(0, b.length)),
+        )
+        .toString();
+    KnownParts known(Uint8List b, Iterable<int> parts, {int? fileSize}) =>
+        KnownParts(mib, fileSize ?? b.length, {
+          for (final k in parts) k: partMd5(b, k),
+        });
+    Future<FileCheckResult> withParts(
+      String f,
+      KnownParts parts, {
+      String? md5b64,
+      void Function(double)? onProgress,
+    }) => checkFileNow(
+      f,
+      size: smallLength,
+      etag: '"$smallParts1MiB"',
+      md5b64: md5b64,
+      known: parts,
+      onProgress: onProgress,
+    );
+
+    test('every part known: nothing is read', () async {
+      final f = write(small);
+      final progress = <double>[];
+      final r = await withParts(
+        f,
+        known(small, [0, 1, 2, 3]),
+        onProgress: progress.add,
+      );
+      expect(r.outcome, FileCheckOutcome.verified);
+      expect(r.how, 'parts 1 MiB x 4, 4 hashed while downloading');
+      expect(progress, isEmpty);
+    });
+
+    test('the parts not known are read from the file', () async {
+      final f = write(small);
+      final r = await withParts(f, known(small, [0, 2]));
+      expect(r.outcome, FileCheckOutcome.verified);
+      expect(r.how, 'parts 1 MiB x 4, 2 hashed while downloading');
+    });
+
+    test('damage in a part read from the file fails it', () async {
+      final f = write(Uint8List.fromList(small)..[mib + 5] ^= 1);
+      final r = await withParts(f, known(small, [0, 2, 3]));
+      expect(r.outcome, FileCheckOutcome.damaged);
+    });
+
+    test('a known part that is wrong fails it', () async {
+      final f = write(small);
+      final parts = known(small, [0, 1, 2, 3]);
+      parts.md5[1] = '0' * 32;
+      final r = await withParts(f, parts);
+      expect(r.outcome, FileCheckOutcome.damaged);
+    });
+
+    test('with md5chksum too, the multipart ETag is checked', () async {
+      final f = write(small);
+      final r = await withParts(
+        f,
+        known(small, [0, 1, 2, 3]),
+        md5b64: smallMd5b64,
+      );
+      expect(r.outcome, FileCheckOutcome.verified);
+      expect(r.how, startsWith('parts 1 MiB x 4'));
+    });
+
+    test('part MD5s of another size of file are not used', () async {
+      final f = write(small);
+      final r = await withParts(
+        f,
+        known(small, [0, 1, 2, 3], fileSize: smallLength + 1),
+        md5b64: smallMd5b64,
+      );
+      expect(r.outcome, FileCheckOutcome.verified);
+      expect(r.how, 'md5chksum');
+    });
+
+    test('on its own isolate too', () async {
+      final f = write(small);
+      final r = await FileCheck.start(
+        f,
+        size: smallLength,
+        etag: '"$smallParts1MiB"',
+        known: known(small, [1, 3]),
+      ).result;
+      expect(r.outcome, FileCheckOutcome.verified);
+      expect(r.how, 'parts 1 MiB x 4, 2 hashed while downloading');
+    });
+
+    test('the engine\'s file is read as written', () {
+      final parts = KnownParts.parse(
+        '1048576 3158073\n0 ${'a' * 32}\n2 ${'B' * 32}\nbad\n7 xyz\n',
+      )!;
+      expect(parts.partSize, mib);
+      expect(parts.fileSize, smallLength);
+      expect(parts.md5, {0: 'a' * 32, 2: 'b' * 32});
+      expect(KnownParts.parse(''), isNull);
+      expect(KnownParts.parse('nonsense'), isNull);
     });
   });
 }

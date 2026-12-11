@@ -219,7 +219,20 @@ class DownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) {
                     offset = inPlaceTarget.from + startByte,
                     marker = tempFile,
                     markerBase = startByte,
-                    fresh = !isResume
+                    fresh = !isResume,
+                    // Cinemakom (patch P, §13.25): its parts' MD5s as it goes
+                    hasher = if (inPlaceTarget.partSize > 0) PartHasher(
+                        target = inPlaceTarget.file,
+                        partSize = inPlaceTarget.partSize,
+                        fileSize = inPlaceTarget.fileSize,
+                        rangeFrom = inPlaceTarget.from,
+                        rangeTo = inPlaceTarget.to,
+                        partsFile = File(
+                            InPlaceTarget.partsDir(tempFile.parentFile!!, inPlaceTarget.parentTaskId),
+                            tempFilenameFor(task.taskId)
+                        ),
+                        cacheKey = task.taskId
+                    ) else null
                 )
             } else if (tempFile != null) {
                 FileOutputStream(tempFile, isResume)

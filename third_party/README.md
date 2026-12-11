@@ -243,4 +243,13 @@ after its check (H). Everything else is upstream's:
      was copied from the temp folder into `Movies/` (another mount: EXDEV)
      and the join copied three of four again. JVM tests in `android/src/test`
      (`InPlaceOutputStreamTest`, `build.gradle` adds the folder).
+  P. (Android, 2026-12-11, docs/DOWNLOADS.md §13.25) Part MD5s while
+     downloading: `createChunks` reads the multipart ETag's part size
+     (`InPlaceTarget.partSizeOf`) and starts the ranges on part boundaries;
+     `ChunkTaskMetaData` carries `partSize` and `fileSize`; an in-place chunk
+     hashes the parts it holds as it writes them (`PartHasher` in
+     `InPlaceChunk.kt`) into `<temp folder>/md5/<parent>/<chunk>`, and
+     `finishInPlace` merges them into `<temp folder>/md5/<parent>.parts` for
+     the app's check. `tempFilenameFor` is exported. JVM tests in
+     `PartHasherTest`.
   Marked `Cinemakom`.

@@ -128,6 +128,11 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                                     withContext(Dispatchers.IO) {
                                         val dir = File(first.task.filePath(context.appContext)).parentFile
                                         File(dir, name).delete()
+                                        // and the part MD5s of an earlier attempt (patch P)
+                                        for (temp in InPlaceTarget.markerDirs(context.appContext)) {
+                                            InPlaceTarget.partsDir(temp, task.taskId).deleteRecursively()
+                                            InPlaceTarget.partsFile(temp, task.taskId).delete()
+                                        }
                                     }
                                 }
                             }
@@ -623,6 +628,29 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
     }
 
 
+    /**
+     * Cinemakom (patch P, docs/DOWNLOADS.md §13.25): the ranges' part MD5s,
+     * merged into one file for the app's check (`.partial/md5/<task>.parts`),
+     * which then reads only the parts that aren't in it
+     */
+    private fun mergePartDigests(chunksSnapshot: List<Chunk>) {
+        val meta = try {
+            bdJson.decodeFromString<ChunkTaskMetaData>(chunksSnapshot.first().task.metaData)
+        } catch (_: Exception) {
+            return
+        }
+        for (temp in InPlaceTarget.markerDirs(context.appContext)) {
+            val dir = InPlaceTarget.partsDir(temp, task.taskId)
+            if (!dir.exists()) continue
+            val into = InPlaceTarget.partsFile(temp, task.taskId)
+            if (meta.partSize > 0 && PartHasher.merge(dir, meta.partSize, meta.fileSize, into)) {
+                Log.i(TAG, "Task ${task.taskId}: part MD5s in ${into.name}")
+            } else {
+                dir.deleteRecursively()
+            }
+        }
+    }
+
     /** Cinemakom (patch O): the shared file's name of [chunk], or "" */
     private fun inPlaceFileOf(chunk: Chunk): String = try {
         bdJson.decodeFromString<ChunkTaskMetaData>(chunk.task.metaData).inPlaceFile
@@ -670,6 +698,7 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                     Log.i(TAG, "Task ${task.taskId}: in place, renamed to ${outFile.name}")
                 }
                 InPlaceTarget.deleteMarkers(context.appContext, markers)
+                mergePartDigests(chunksSnapshot)
                 TaskStatus.complete
             } catch (e: Exception) {
                 Log.i(TAG, "Error finishing in place: $e")
@@ -683,6 +712,9 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                     // ignore
                 }
                 InPlaceTarget.deleteMarkers(context.appContext, markers)
+                for (temp in InPlaceTarget.markerDirs(context.appContext)) {
+                    InPlaceTarget.partsDir(temp, task.taskId).deleteRecursively()
+                }
                 TaskStatus.failed
             }
         }
@@ -727,6 +759,16 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
             val actualChunks = min(requestedChunks.toLong(), contentLength).toInt()
             val baseSize = contentLength / actualChunks
             val remainder = contentLength % actualChunks
+            // Cinemakom (patch P, §13.25): with a multipart ETag, ranges start
+            // on its parts' boundaries, so each range holds whole parts and
+            // hashes them as it writes them (with fewer parts than ranges,
+            // the parts across a boundary are left to the app's check)
+            val eTag = headers.entries
+                .firstOrNull { it.key?.equals("etag", ignoreCase = true) == true }
+                ?.value?.firstOrNull()
+            val partSize = InPlaceTarget.partSizeOf(eTag, contentLength)
+            val partCount = if (partSize > 0) (contentLength + partSize - 1) / partSize else 0
+            val aligned = partSize > 0 && partCount >= actualChunks
             var offset = 0L
             // Cinemakom (§13.10 patch 3): beside the destination, hidden.
             // Patch J (docs/DOWNLOADS.md §13.16): ending in the video's own
@@ -735,7 +777,10 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
             val ext = task.filename.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
             fun chunkName(i: Int) = ".${task.filename}.$i.chunk$ext"
             return (0 until actualChunks).map { i ->
-                val size = baseSize + if (i < remainder) 1L else 0L
+                val size = if (aligned) {
+                    val parts = partCount / actualChunks + if (i < partCount % actualChunks) 1 else 0
+                    min(parts * partSize, contentLength - offset)
+                } else baseSize + if (i < remainder) 1L else 0L
                 val from = offset
                 val to = offset + size - 1L
                 offset += size
@@ -747,7 +792,9 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                     to = to,
                     // Cinemakom (patch O, §13.24): every range writes into the
                     // first one's file, so finishing is a rename
-                    inPlaceFile = chunkName(0)
+                    inPlaceFile = chunkName(0),
+                    partSize = partSize,
+                    fileSize = contentLength
                 )
             }
         } catch (_: NoSuchElementException) {
@@ -790,7 +837,9 @@ class Chunk private constructor(
         filename: String,
         from: Long,
         to: Long,
-        inPlaceFile: String = ""
+        inPlaceFile: String = "",
+        partSize: Long = 0,
+        fileSize: Long = 0
     ) : this(
         parentTaskId = parentTask.taskId,
         url,
@@ -816,7 +865,7 @@ class Chunk private constructor(
             requiresWiFi = parentTask.requiresWiFi,
             allowPause = parentTask.allowPause,
             priority = parentTask.priority,
-            metaData = bdJson.encodeToString<ChunkTaskMetaData>(ChunkTaskMetaData(parentTask.taskId, from, to, parentTask.metaData, inPlaceFile)),
+            metaData = bdJson.encodeToString<ChunkTaskMetaData>(ChunkTaskMetaData(parentTask.taskId, from, to, parentTask.metaData, inPlaceFile, partSize, fileSize)),
             taskType = "DownloadTask"
         ),
         from,
@@ -835,5 +884,9 @@ data class ChunkTaskMetaData(
     // Cinemakom (patch O, §13.24): the file in the chunk's folder that every
     // range writes into at its own offset; empty for a download made before,
     // whose ranges write files of their own that the join puts together
-    val inPlaceFile: String = ""
+    val inPlaceFile: String = "",
+    // Cinemakom (patch P, §13.25): the ETag's part size (0: not multipart)
+    // and the file's size, for the part MD5s made while downloading
+    val partSize: Long = 0,
+    val fileSize: Long = 0
 )
