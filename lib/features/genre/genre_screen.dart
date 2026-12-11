@@ -39,7 +39,7 @@ class _GenreScreenState extends ConsumerState<GenreScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final arabic = context.isArabicUi;
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     final genre =
         widget.genre ??
         ref

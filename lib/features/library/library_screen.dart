@@ -31,7 +31,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     ref.watch(libraryRefreshProvider);
     return TabPage(
       title: l10n.navLibrary,

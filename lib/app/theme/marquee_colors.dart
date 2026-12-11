@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 /// The Marquee palette (docs/DESIGN.md §1). The app has exactly one theme;
@@ -100,9 +102,17 @@ abstract final class MarqueeSpace {
   /// rows and grids keep the whole width.
   static const double readingWidth = 900;
 
-  /// The widest a title's page gets, centred on a wide window (DESIGN.md
-  /// §8): the large header and its About panel fit it without a gap.
+  /// The widest a page gets, centred on a wide window (DESIGN.md §3): a
+  /// title's large header and its About panel fit it without a gap.
   static const double pageWidth = 1280;
+
+  /// The horizontal padding of a page in a window [width] wide: the
+  /// [gutter], or more on a wide window, so the page is at most [pageWidth]
+  /// in the middle (DESIGN.md §3). The top bar uses it too, so its contents
+  /// line up with the page. Scroll views stay as wide as the window and pad
+  /// their content with it; rows scroll past it to the window's edges.
+  static double pageGutter(double width) =>
+      math.max(gutter(width), (width - pageWidth) / 2);
 
   /// Horizontal screen padding for a given window width.
   static double gutter(double width) => width >= 1200

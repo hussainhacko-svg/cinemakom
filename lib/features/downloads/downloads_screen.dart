@@ -45,10 +45,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     final all = ref.watch(downloadsProvider).value;
     return TabPage(
       title: l10n.navDownloads,
+      // The lists are centred on a wide window; the title lines up.
+      centeredWidth: MarqueeSpace.readingWidth,
       child: switch (all) {
         null => const SizedBox.shrink(),
         [] => _Empty(l10n.downloadsEmpty),
@@ -98,6 +100,7 @@ class _Lists extends ConsumerWidget {
         : null;
     return ReadingWidth(
       gutter: gutter,
+      centered: true,
       builder: (context, insets) => ListView(
         padding: insets.copyWith(bottom: pageEndSpace(context)),
         children: [
@@ -468,7 +471,7 @@ class SavedSeriesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final text = MarqueeText.of(context);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     final all = ref.watch(downloadsProvider).value ?? const <Download>[];
     final episodes =
         all
@@ -490,9 +493,10 @@ class SavedSeriesScreen extends ConsumerWidget {
         bottom: false,
         child: ReadingWidth(
           gutter: gutter,
+          centered: true,
           builder: (context, insets) => CustomScrollView(
             slivers: [
-              SubPageHeader(title: title, gutter: gutter),
+              SubPageHeader(title: title, gutter: insets.start),
               if (episodes.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
@@ -570,11 +574,9 @@ class SavedSeriesScreen extends ConsumerWidget {
                 ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsetsDirectional.fromSTEB(
-                      gutter,
-                      MarqueeSpace.m,
-                      gutter,
-                      pageEndSpace(context),
+                    padding: insets.copyWith(
+                      top: MarqueeSpace.m,
+                      bottom: pageEndSpace(context),
                     ),
                     child: Align(
                       alignment: AlignmentDirectional.centerStart,

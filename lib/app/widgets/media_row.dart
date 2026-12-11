@@ -50,7 +50,8 @@ class MediaRow extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final gutter =
-        this.gutter ?? MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+        this.gutter ??
+        MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     final width = rowPosterWidth(context);
     final height = PosterCard.heightFor(
       width,

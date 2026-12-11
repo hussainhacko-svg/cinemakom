@@ -55,7 +55,7 @@ class TopBarPlan {
 /// measured with the user's text size.
 TopBarPlan topBarPlan(BuildContext context) {
   final width = MediaQuery.sizeOf(context).width;
-  final gutter = MarqueeSpace.gutter(width);
+  final gutter = MarqueeSpace.pageGutter(width);
   final l10n = AppLocalizations.of(context);
   final style = MarqueeText.of(context).navTab;
   final scaler = MediaQuery.textScalerOf(context);
@@ -174,7 +174,7 @@ class TopBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final plan = topBarPlan(context);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     final downloading = ref.watch(downloadingProvider);
     Widget tab(int index, String label) => _BarTab(
       label: label,

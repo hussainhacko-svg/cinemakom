@@ -34,7 +34,7 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final gutter = MarqueeSpace.gutter(width);
+    final gutter = MarqueeSpace.pageGutter(width);
     final withBar = navLayoutOf(context) == NavLayout.floating;
     final groups = ref.watch(videoGroupsProvider);
     final genres = ref.watch(genresProvider).value ?? const <Category>[];

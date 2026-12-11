@@ -2,6 +2,7 @@
 // every title is one size, set by the banner's height, and the eyebrow and
 // meta grow a little with it. Each test runs as Linux and Windows.
 
+import 'package:cinemakom/app/theme/marquee_colors.dart';
 import 'package:cinemakom/features/home/widgets/hero_title.dart';
 import 'package:cinemakom/features/home/widgets/home_hero.dart';
 import 'package:flutter/foundation.dart';
@@ -32,12 +33,13 @@ void main() {
     testWidgets('beside the banner at ${width.round()} wide, every title is '
         'one size, set beside', (tester) async {
       await pumpApp(tester, width: width, height: height, devicePixelRatio: 1);
-      // The hero's content: its width less the two gutters.
+      // The hero's content: its width less the two page gutters.
       final hero = tester.getSize(find.byType(HomeHero)).width;
-      final size = heroTitleSizeFor(hero - 2 * 48);
-      // 57 px at 1280 since the top bar replaced the rail (2026-12-08):
-      // the banner has the rail's 232 dp more.
-      expect(size, width > 2000 ? greaterThan(100) : inInclusiveRange(50, 60));
+      final size = heroTitleSizeFor(hero - 2 * MarqueeSpace.pageGutter(width));
+      // 57 px at 1280 since the top bar replaced the rail (2026-12-08).
+      // Past the 1280 dp page width (2026-12-11) the hero stops growing, so
+      // a 2560 window gets about the same.
+      expect(size, inInclusiveRange(50, 65));
       expect(_titleSizes(tester), {size});
       expect(
         tester

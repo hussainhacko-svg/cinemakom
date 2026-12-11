@@ -44,7 +44,7 @@ class SettingsScreen extends ConsumerWidget {
     final settings = ref.watch(settingsProvider);
     final glass = ref.watch(liquidGlassProvider);
     final notifier = ref.read(settingsProvider.notifier);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
 
     Future<void> pick<T>(
       String title,

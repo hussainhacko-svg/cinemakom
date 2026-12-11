@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -58,13 +56,8 @@ class DetailsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    // The page at most pageWidth wide, in the middle of a wide window: its
-    // gutter grows. The scroll view stays as wide as the window.
-    final window = MediaQuery.sizeOf(context).width;
-    final gutter = math.max(
-      MarqueeSpace.gutter(window),
-      (window - MarqueeSpace.pageWidth) / 2,
-    );
+    // At most pageWidth wide, in the middle of a wide window.
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     final details = ref.watch(detailsProvider(id));
     final record = details.value;
     final item = record?.item ?? args?.item;

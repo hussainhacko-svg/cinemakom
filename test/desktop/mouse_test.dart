@@ -348,7 +348,7 @@ void main() {
 
     for (final arabic in [false, true]) {
       final name = arabic ? 'ar' : 'en';
-      testWidgets('Downloads rows are at most 900 wide, at the start ($name)', (
+      testWidgets('Downloads rows are at most 900 wide, centred ($name)', (
         tester,
       ) async {
         await pumpApp(
@@ -368,13 +368,9 @@ void main() {
         expect(row, findsWidgets);
         final (left, right) = edges(tester, row.first);
         expect(right - left, MarqueeSpace.readingWidth);
-        // The gutter from the window's start edge (the top bar left the
-        // page the whole width).
-        if (arabic) {
-          expect(right, 1920 - 48);
-        } else {
-          expect(left, 48);
-        }
+        // In the middle of the window (DESIGN.md §3, 2026-12-11).
+        expect(left, (1920 - MarqueeSpace.readingWidth) / 2);
+        expect(right, 1920 - left);
       }, variant: _desktop);
     }
 

@@ -815,12 +815,26 @@ void main() {
       );
       await _wait(tester, 4000);
       downloader.send(beastProgress);
+      // Every page at most pageWidth wide, centred, the top bar's contents
+      // on the same column (DESIGN.md §3).
+      await _shot(tester, '90-wide-home$tag', wait: 2000);
       await _push(tester, '/home/title/4328');
       await _shot(tester, '95-wide-details-series$tag', wait: 5000);
       await tester.drag(_pageScroll, const Offset(0, -400));
       await _shot(tester, '96-wide-details-episodes$tag', wait: 2000);
       await _push(tester, '/home/title/191463');
       await _shot(tester, '97-wide-details-movie$tag', wait: 5000);
+      await tester.tap(find.byType(PersonPhoto).first);
+      await _shot(tester, '93-wide-person$tag', wait: 5000);
+      await tester.tap(_tab(language == 'ar' ? 'مكتبتي' : 'Library'));
+      await _shot(tester, '91-wide-library$tag', wait: 2000);
+      await tester.tap(_tab(language == 'ar' ? 'البحث' : 'Search'));
+      await _wait(tester, 500);
+      await tester.enterText(
+        find.byKey(const ValueKey('top-bar-search')),
+        'Friends',
+      );
+      await _shot(tester, '92-wide-search$tag', wait: 5000);
       await tester.tap(_tab(language == 'ar' ? 'التنزيلات' : 'Downloads'));
       await _shot(tester, '98-wide-downloads$tag', wait: 3000);
       await tester.tap(_tab(language == 'ar' ? 'الإعدادات' : 'Settings'));

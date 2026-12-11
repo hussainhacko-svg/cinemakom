@@ -15,7 +15,7 @@ class MediaListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     return Scaffold(
       body: SafeArea(
         bottom: false,
