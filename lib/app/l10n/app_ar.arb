@@ -313,5 +313,11 @@
   "frameRateWheel": "العجلة: {events, plural, =1{حدث واحد} other{{events} حدث}} بمقدار {delta} بكسل، كل {gap} م.ث",
   "downloadContinue": "متابعة",
   "downloadStartOver": "البدء من جديد",
-  "downloadCantContinue": "لا يمكن المتابعة · سيبدأ من جديد"
+  "downloadCantContinue": "لا يمكن المتابعة · سيبدأ من جديد",
+  "posterOpen": "فتح الملصق",
+  "posterSave": "حفظ الملصق",
+  "posterSaved": "حُفظ في {place}",
+  "posterSaveFailed": "تعذّر حفظ الملصق",
+  "posterFileName": "ملصق {title}",
+  "posterImageType": "صور"
 }

@@ -1327,5 +1327,17 @@
   "downloadStartOver": "Start over",
   "@downloadStartOver": {"description": "The button of a stopped download whose saved bytes are lost: it downloads again from the start"},
   "downloadCantContinue": "Can't continue · it starts over",
-  "@downloadCantContinue": {"description": "A stopped download's saved bytes can't be used: Start over downloads it from the start"}
+  "@downloadCantContinue": {"description": "A stopped download's saved bytes can't be used: Start over downloads it from the start"},
+  "posterOpen": "Open the poster",
+  "@posterOpen": {"description": "Title page: what a screen reader says for the poster, which opens it full size"},
+  "posterSave": "Save poster",
+  "@posterSave": {"description": "Poster viewer: saves the poster at its full size (the gallery on a phone, a save dialog on a computer)"},
+  "posterSaved": "Saved to {place}",
+  "@posterSaved": {"description": "Poster viewer: after saving; place is a folder, e.g. Pictures/Cinemakom", "placeholders": {"place": {"type": "String"}}},
+  "posterSaveFailed": "Couldn't save the poster",
+  "@posterSaveFailed": {"description": "Poster viewer: when saving failed"},
+  "posterFileName": "{title} poster",
+  "@posterFileName": {"description": "The suggested file name of a saved poster (without .jpg)", "placeholders": {"title": {"type": "String"}}},
+  "posterImageType": "Images",
+  "@posterImageType": {"description": "Poster viewer (computers): the file type in the save dialog"}
 }

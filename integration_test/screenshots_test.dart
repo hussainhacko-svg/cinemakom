@@ -19,6 +19,7 @@ import 'package:cinemakom/app/widgets/controls.dart';
 import 'package:cinemakom/app/widgets/poster_card.dart';
 import 'package:cinemakom/app/widgets/row_scroller.dart';
 import 'package:cinemakom/app/widgets/pressable.dart';
+import 'package:cinemakom/features/details/widgets/poster_viewer.dart';
 import 'package:cinemakom/features/library/widgets/favorite_button.dart';
 import 'package:cinemakom/features/settings/widgets/settings_group.dart';
 import 'package:cinemakom/features/staff/widgets/person_photo.dart';
@@ -824,6 +825,18 @@ void main() {
       await _shot(tester, '96-wide-details-episodes$tag', wait: 2000);
       await _push(tester, '/home/title/191463');
       await _shot(tester, '97-wide-details-movie$tag', wait: 5000);
+      // The poster full size (DESIGN.md §8 Details), then back.
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Pressable &&
+              w.label == (language == 'ar' ? 'فتح الملصق' : 'Open the poster'),
+        ),
+      );
+      await _shot(tester, '94-wide-poster$tag', wait: 5000);
+      await tester.binding.handlePopRoute();
+      await _wait(tester, 500);
+      expect(find.byType(PosterViewer), findsNothing);
       await tester.tap(find.byType(PersonPhoto).first);
       await _shot(tester, '93-wide-person$tag', wait: 5000);
       await tester.tap(_tab(language == 'ar' ? 'مكتبتي' : 'Library'));

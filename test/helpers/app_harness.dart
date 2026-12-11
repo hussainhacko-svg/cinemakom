@@ -1,3 +1,4 @@
+import 'package:cinemakom/features/details/widgets/poster_viewer.dart';
 import 'package:cinemakom/features/settings/activity_log_flow.dart';
 import 'package:cinemakom/features/settings/report_flow.dart';
 
@@ -30,6 +31,7 @@ import 'fake_log_actions.dart';
 import '../features/player/fake_engine.dart';
 import '../repositories/fake_api_client.dart';
 import 'fake_downloader.dart';
+import 'fake_poster_files.dart';
 import 'fake_file_check.dart';
 import 'fake_no_media_folder.dart';
 
@@ -110,6 +112,7 @@ Future<void> pumpApp(
   MemoryLibraryRepository? library,
   MemoryDownloadStore? downloads,
   FakeDownloader? downloader,
+
   /// Finished-file checks; by default each passes at once.
   FakeFileChecks? fileChecks,
   FakeFullScreen? fullScreen,
@@ -120,6 +123,7 @@ Future<void> pumpApp(
   int? freeSpace,
   FakeLogActions? logActions,
   NoMediaFolder? noMedia,
+  FakePosterFiles? posterFiles,
 }) async {
   // The TV UI draws at 960 × 540 dp, ratio 2 (docs/TV.md §6.1, the TCL).
   if (tv) {
@@ -167,6 +171,7 @@ Future<void> pumpApp(
           (ref) async => (version: '1.0.0 (1)', device: 'Test device'),
         ),
         noMediaFolderProvider.overrideWithValue(noMedia ?? FakeNoMediaFolder()),
+        posterFilesProvider.overrideWithValue(posterFiles ?? FakePosterFiles()),
         downloadRootProvider.overrideWithValue(
           () async => (
             baseDirectory: 'root',

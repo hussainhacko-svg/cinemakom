@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/image_cache.dart';
 import '../theme/marquee_colors.dart';
+import 'bulb_loader.dart';
 
 /// Whether [MediaImage] loads from the network. Widget tests turn it off.
 final networkImagesProvider = Provider<bool>((ref) => true);
@@ -24,12 +25,27 @@ class MediaImage extends ConsumerWidget {
     this.borderRadius = BorderRadius.zero,
     this.fit = BoxFit.cover,
     this.alignment = Alignment.center,
+    this.fullSize = false,
   });
 
   final String? url;
   final BorderRadius borderRadius;
   final BoxFit fit;
   final Alignment alignment;
+
+  /// Decoded at the image's own size, not the size on screen, so it can be
+  /// zoomed (the poster viewer, DESIGN.md §8 Details). While it loads it
+  /// shows a `BulbLoader` instead of the `booth` block. The viewer drops it
+  /// from memory when it closes ([evictFullSize]).
+  final bool fullSize;
+
+  /// Drops [url]'s [fullSize] decode from Flutter's image cache: up to
+  /// 24 MB for a 2000×3000 poster (docs/MEMORY.md).
+  static void evictFullSize(String url) => CachedNetworkImageProvider(
+    url,
+    headers: ApiClient.defaultHeaders,
+    cacheManager: appImageCache,
+  ).evict();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -42,6 +58,19 @@ class MediaImage extends ConsumerWidget {
     );
     if (url == null || !ref.watch(networkImagesProvider)) {
       return SizedBox.expand(child: placeholder);
+    }
+    if (fullSize) {
+      return CachedNetworkImage(
+        imageUrl: url,
+        httpHeaders: ApiClient.defaultHeaders,
+        cacheManager: appImageCache,
+        fit: fit,
+        alignment: alignment,
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
+        placeholder: (_, _) => const Center(child: BulbLoader()),
+        errorWidget: (_, _, _) => placeholder,
+      );
     }
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return LayoutBuilder(

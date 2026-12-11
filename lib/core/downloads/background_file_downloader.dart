@@ -766,6 +766,28 @@ class BackgroundFileDownloader implements Downloader {
       return false;
     }
   }
+
+  @override
+  Future<String?> moveToGallery(
+    String filePath, {
+    required String mimeType,
+  }) async {
+    if (!isAndroid) return null;
+    try {
+      // Android 7–9 needs the storage permission for it; later versions
+      // add it through MediaStore without one.
+      await askForStorage();
+      return await _fd.moveFileToSharedStorage(
+        filePath,
+        SharedStorage.images,
+        directory: 'Cinemakom',
+        mimeType: mimeType,
+      );
+    } on Object catch (e) {
+      logEvent('poster', 'to the gallery failed: ${e.runtimeType}');
+      return null;
+    }
+  }
 }
 
 /// Before each run of a download, asks the API for a fresh URL in the same

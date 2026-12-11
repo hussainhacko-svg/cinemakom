@@ -284,4 +284,9 @@ abstract interface class Downloader {
   /// with" list, or the app the user chose as "Always"). Returns whether an
   /// app was opened.
   Future<bool> openWith(String filePath);
+
+  /// Android: moves the image at [filePath] into the gallery, in
+  /// Pictures/Cinemakom (a title's poster, DESIGN.md §8 Details). Returns
+  /// where it went, or null if it couldn't.
+  Future<String?> moveToGallery(String filePath, {required String mimeType});
 }

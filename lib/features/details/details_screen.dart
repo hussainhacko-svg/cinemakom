@@ -27,6 +27,7 @@ import 'details_providers.dart';
 import 'play_target.dart';
 import 'title_menu.dart';
 import 'widgets/about_panel.dart';
+import 'widgets/poster_viewer.dart';
 import 'widgets/credits_row.dart';
 import 'widgets/episode_list.dart';
 import '../../app/widgets/page_end.dart';
@@ -293,10 +294,7 @@ class _Header extends ConsumerWidget {
           final poster = SizedBox(
             width: posterWidth,
             height: posterWidth * 1.5,
-            child: MediaImage(
-              url: item.hdPosterUrl ?? item.posterUrl,
-              borderRadius: const BorderRadius.all(MarqueeRadius.poster),
-            ),
+            child: _Poster(item: item),
           );
           if (cinema) {
             return Row(
@@ -562,6 +560,56 @@ class _PlayButton extends ConsumerWidget {
       onPressed: () => openPlayer(context, request),
       icon: const Icon(Icons.play_arrow_rounded, size: 20),
       label: Text(label),
+    );
+  }
+}
+
+/// The title's poster. A tap (or Enter) opens it full size, to zoom or save
+/// (`showPosterViewer`); hover draws the poster card's ring.
+class _Poster extends StatelessWidget {
+  const _Poster({required this.item});
+
+  final MediaItem item;
+
+  static const _radius = BorderRadius.all(MarqueeRadius.poster);
+
+  @override
+  Widget build(BuildContext context) {
+    final url = item.hdPosterUrl ?? item.posterUrl;
+    final image = MediaImage(url: url, borderRadius: _radius);
+    if (url == null) return image;
+    // Its own node: merged into the header's, a screen reader would read
+    // the whole header as the poster's button.
+    return Semantics(container: true, child: _button(context, url, image));
+  }
+
+  Widget _button(BuildContext context, String url, Widget image) {
+    return Pressable(
+      onTap: () =>
+          showPosterViewer(context, url: url, title: context.titleOf(item)),
+      label: AppLocalizations.of(context).posterOpen,
+      borderRadius: _radius,
+      builder: (context, s) {
+        final ring = s.focused
+            ? MarqueeColors.bulb
+            : s.pressed
+            ? MarqueeColors.dust
+            : s.hovered
+            ? MarqueeColors.velvetStrong
+            : null;
+        return AnimatedContainer(
+          duration: stateDuration(context),
+          curve: Curves.easeOut,
+          foregroundDecoration: BoxDecoration(
+            borderRadius: _radius,
+            border: Border.all(
+              color: ring ?? MarqueeColors.velvetStrong.withAlpha(0),
+              width: 2,
+            ),
+          ),
+          child: image,
+        );
+      },
     );
   }
 }

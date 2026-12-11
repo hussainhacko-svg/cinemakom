@@ -210,4 +210,16 @@ class FakeDownloader implements Downloader {
     opened.add(filePath);
     return true;
   }
+
+  /// The images [moveToGallery] was given.
+  final gallery = <String>[];
+
+  @override
+  Future<String?> moveToGallery(
+    String filePath, {
+    required String mimeType,
+  }) async {
+    gallery.add(filePath);
+    return '/storage/emulated/0/Pictures/Cinemakom/${p.basename(filePath)}';
+  }
 }
