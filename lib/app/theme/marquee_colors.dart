@@ -100,6 +100,10 @@ abstract final class MarqueeSpace {
   /// rows and grids keep the whole width.
   static const double readingWidth = 900;
 
+  /// The widest a title's page gets, centred on a wide window (DESIGN.md
+  /// §8): the large header and its About panel fit it without a gap.
+  static const double pageWidth = 1280;
+
   /// Horizontal screen padding for a given window width.
   static double gutter(double width) => width >= 1200
       ? 48

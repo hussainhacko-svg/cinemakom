@@ -41,10 +41,15 @@ class EpisodeList extends ConsumerStatefulWidget {
     this.trailing,
     this.seasonAction,
     this.menu,
+    this.centered = false,
   });
 
   final String seriesId;
   final double gutter;
+
+  /// At most `readingWidth` in the middle of a wide window instead of at
+  /// the start (Details, DESIGN.md §8).
+  final bool centered;
 
   /// Plays an episode (opens the player).
   final ValueChanged<Episode> onPlay;
@@ -203,6 +208,7 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
     // At most readingWidth wide on a wide window (docs/DESKTOP.md §5.5).
     return ReadingWidth(
       gutter: gutter,
+      centered: widget.centered,
       builder: (context, insets) => Padding(
         padding: insets.copyWith(top: MarqueeSpace.xxl),
         child: Column(

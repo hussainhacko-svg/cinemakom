@@ -29,7 +29,12 @@ class MediaRow extends StatelessWidget {
     this.error,
     this.onRetry,
     this.onSeeAll,
+    this.gutter,
   });
+
+  /// The row's start and end padding; by default the window's gutter. The
+  /// posters scroll past it to the window's edges.
+  final double? gutter;
 
   final String title;
   final List<MediaItem> items;
@@ -44,7 +49,8 @@ class MediaRow extends StatelessWidget {
     if (items.isEmpty && !loading && error == null) {
       return const SizedBox.shrink();
     }
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter =
+        this.gutter ?? MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
     final width = rowPosterWidth(context);
     final height = PosterCard.heightFor(
       width,

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -37,11 +39,9 @@ const _wideHeader = 900.0;
 
 /// From this content width the header grows a size (a larger poster, title
 /// and synopsis) and an About panel takes the end of the row (DESIGN.md §8).
-/// A 1280 dp window is just past it.
+/// A 1280 dp window is just past it; the page stops growing at
+/// `MarqueeSpace.pageWidth`.
 const _cinemaHeader = 1150.0;
-
-/// From this content width the poster and the About panel grow once more.
-const _cinemaLarge = 1500.0;
 
 /// A title's page, pushed inside the current tab (DESIGN.md §8): poster,
 /// title and metadata, Play and Trailer, synopsis, genres, episodes for a
@@ -58,7 +58,13 @@ class DetailsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    // The page at most pageWidth wide, in the middle of a wide window: its
+    // gutter grows. The scroll view stays as wide as the window.
+    final window = MediaQuery.sizeOf(context).width;
+    final gutter = math.max(
+      MarqueeSpace.gutter(window),
+      (window - MarqueeSpace.pageWidth) / 2,
+    );
     final details = ref.watch(detailsProvider(id));
     final record = details.value;
     final item = record?.item ?? args?.item;
@@ -158,9 +164,10 @@ class DetailsScreen extends ConsumerWidget {
                   EpisodeDownloadButton(series: item, episode: episode),
               seasonAction: (season) =>
                   SeasonDownloadButton(series: item, season: season),
+              centered: true,
             ),
           if (record != null) CreditsRow(details: record, gutter: gutter),
-          _MoreLikeThis(id: id),
+          _MoreLikeThis(id: id, gutter: gutter),
         ],
       ),
     );
@@ -285,10 +292,7 @@ class _Header extends ConsumerWidget {
         builder: (context, box) {
           final wide = box.maxWidth >= _wideHeader;
           final cinema = box.maxWidth >= _cinemaHeader;
-          final large = box.maxWidth >= _cinemaLarge;
-          final posterWidth = large
-              ? 320.0
-              : cinema
+          final posterWidth = cinema
               ? 260.0
               : wide
               ? 220.0
@@ -324,7 +328,7 @@ class _Header extends ConsumerWidget {
                 ),
                 const SizedBox(width: MarqueeSpace.huge),
                 SizedBox(
-                  width: large ? 360 : 320,
+                  width: 320,
                   child: AboutPanel(item: item, details: details),
                 ),
               ],
@@ -508,14 +512,16 @@ class _GenreChips extends ConsumerWidget {
 }
 
 class _MoreLikeThis extends ConsumerWidget {
-  const _MoreLikeThis({required this.id});
+  const _MoreLikeThis({required this.id, required this.gutter});
 
   final String id;
+  final double gutter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recs = ref.watch(recommendationsProvider(id));
     return MediaRow(
+      gutter: gutter,
       title: AppLocalizations.of(context).moreLikeThis,
       items: recs.value ?? const [],
       loading: recs.isLoading,
