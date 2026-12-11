@@ -34,7 +34,9 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
-    final gutter = MarqueeSpace.pageGutter(width);
+    // Home keeps the window's whole width, its hero and rows from the edge
+    // (the owner, 2026-12-11): the one page not in the centred page width.
+    final gutter = MarqueeSpace.gutter(width);
     final withBar = navLayoutOf(context) == NavLayout.floating;
     final groups = ref.watch(videoGroupsProvider);
     final genres = ref.watch(genresProvider).value ?? const <Category>[];

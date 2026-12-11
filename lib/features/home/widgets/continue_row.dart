@@ -21,7 +21,7 @@ class ContinueRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(continueEntriesProvider).value ?? const [];
     if (items.isEmpty) return const SizedBox.shrink();
-    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
     return Padding(
       padding: const EdgeInsetsDirectional.only(top: MarqueeSpace.xxl),
       child: Column(

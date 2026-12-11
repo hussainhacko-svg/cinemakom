@@ -113,7 +113,7 @@ Its users: `PosterCard`, `ContinueCard`, the hero banner, episode rows, credits,
 
 New constants in `MarqueeSpace`: `measure` (~70 characters of `body`) and `readingWidth` (900 dp). *As built (K3):* `measure` is **500 dp**, not 640: at 640 the synopsis ran 90 characters a line (6.7 dp each in English, measured on the 1920 shot). Settings keeps the 640 it already had. The cap is padding inside a full-width scroll view (`ReadingWidth`), not a narrower scroll view, so the wheel scrolls beside the content too (Settings' old `ConstrainedBox` didn't). Details' synopsis is capped at `measure`. The episode list, Settings, Downloads and the Activity log sit in a start-aligned `ConstrainedBox(maxWidth: readingWidth)`. Rows, grids and the hero are untouched (decision 6). DESIGN.md §8 records each screen's cap.
 
-*Changed 2026-12-11 (the owner):* every page, and the top bar's contents, are at most `pageWidth` (1280 dp), centred (`MarqueeSpace.pageGutter`), and the lists you read are centred in it (DESIGN.md §3).
+*Changed 2026-12-11 (the owner):* every page but Home, and the top bar's contents, are at most `pageWidth` (1280 dp), centred (`MarqueeSpace.pageGutter`), and the lists you read are centred in it (DESIGN.md §3).
 
 ### 5.6 The window (K5)
 
