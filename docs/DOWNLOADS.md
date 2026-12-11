@@ -846,3 +846,29 @@ The automatic gate (L-1–L-8) passed on this PC as it was. The by-hand checks o
 - Windows has faults 2 and 3's fixes in code only (`GetDiskFreeSpaceExW`, `GetBestInterface`): W-11 and W-16 check them.
 - The race of fault 4 inside the engine (a range in its retry wait when the parent is paused) is worked around, not fixed: the watch costs up to 90 s each time it happens.
 - The partial folder (`<download folder>/.partial`) is chosen when the app starts: after a change of download folder, new downloads keep their partial files on the old folder's disk until the app is restarted, so finishing then copies the ranges across disks.
+
+### 13.24 Ranges written in place on Android: no copies, no join (patch O) *(2026-12-11, the phone, the owner)*
+
+**What the owner saw** (the OnePlus, Android 15, ColorOS, two 4K films: The Gallerist 14 GB, Oppenheimer 28 GB): each download stood at "14 GB of 14 GB · 12 MB/s" for many minutes after its last byte, the notification said "Download paused", the check took long enough to look stuck, the phone was slow and hot while it lasted, the download stopped whenever the app left the screen and came back when it was opened again, and a Pause was refused at "24 GB of 28 GB".
+
+**Measured again** (Oppenheimer 4K, 29,901,349,360 bytes, started 17:52, the owner on YouTube at 1440p from 18:02):
+- The download itself was fine: 17–18 MB/s in the background, no network block, the skin at 36–42 °C.
+- The last byte arrived at 18:18:50. Then each range's partial file was **copied**, not moved, from `Android/data/<pkg>/files/.partial` into `Movies/Cinemakom/…`: they're different mounts (the first is the f2fs volume, bind-mounted; `Movies` is through FUSE), so `Files.move` fails with EXDEV and the engine falls back to `copyTo`. Then the join appended ranges 2–4 to the first: about **50 GB written after the last byte** for a 28 GB film, at ~21 MB/s. The phone reached 48 °C, the launcher stopped responding (an ANR: Cinemakom at 91% CPU, 68% of it in the kernel), and the bar said 100% with the last speed for the whole time.
+- At 18:31:51, 11 s after the owner left the app, ColorOS's freezer (`OplusHansManager`) froze it and closed its sockets: with no network traffic, a user-initiated job doesn't keep the app running. The engine said `Task was stopped by the system`. The join, a blocking copy, finished anyway and renamed the file, but its result was lost.
+- At 18:34 the app's automatic continue resumed the download. The engine's resume found every range complete, so no range ran to say so, and the parent **waited forever**: "28 GB of 28 GB" with Pause, never Checking, with the whole file in place.
+
+**Fixed (patch O, `third_party/README.md`), Android only:**
+- Every range writes straight into one file beside the destination, at its own offset: the first range's file (`.<file name>.0.chunk<.ext>`), so the app's rules for range files hold as they are. Finishing is a rename in one folder. Writes go out in 1 MiB blocks (the engine hands over 8 KiB; through FUSE each write is a trip to the system; FUSE passthrough is on on the phone).
+- Each range's partial file in the temp folder is now a **marker**: an empty, sparse file whose length is the bytes the range has written (moved every 8 MiB and on every stop). Everything that reads a partial file's length (a resume, `continueKilled`, the app's kept resume data, the Downloads screen's storage line) reads the range's progress, unchanged.
+- A resume that finds every range complete finishes at once (desktop already did). A file already joined or renamed by a run stopped before it could say so counts as finished (`stitchChunks`, Kotlin and Dart). An app killed at that point continues from the whole file (`continueKilled`) instead of starting over.
+- A download made before the update keeps the old way to its end: its ranges have no `inPlaceFile` in their metadata.
+
+**Proven:**
+- `InPlaceOutputStreamTest` (JVM): four ranges taking turns make the file byte for byte, a resume continues from the markers, a marker never says more than was written.
+- On the phone (a release APK, Arthur Christmas 1080p, 2,414,553,511 bytes): one sparse file in `Movies` from the first second, its allocated size the four markers' sum, ~29 MB/s. Pause at 1.07 GB: the markers hold the exact bytes; Resume: the 4 ranges continued from them. Force-stopped at ~1.74 GB and opened again: the 4 WorkManager re-runs skipped, continued from 1.71 GB (the markers trail by up to 8 MiB a range). The last range finished at 19:00:50.236, the file was renamed at 19:00:50.421 (**0.2 s**, was a copy of every range and a join), markers gone; verified (parts 32 MiB × 72, 17.4 s).
+
+**Left** (the same session's findings, next):
+- The check after the last byte still reads the whole file (2 minutes for 15 GB on a cool phone): the freezer can stop it as it stopped the join. Next: hash each range's parts while downloading.
+- The network monitor takes Android's block of the app's network for no network (`activeNetwork` is null then).
+- A finished, verified download checked again at the next start (a late `complete` event); the cleanup removing the subtitles of a download only stopped for a while; a Pause the engine didn't confirm undone by the next reconcile; Checking with no percentage; "Download paused" left in the notification; a 7 s freeze on deleting a 28 GB download.
+
