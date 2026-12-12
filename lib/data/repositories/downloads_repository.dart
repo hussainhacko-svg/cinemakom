@@ -1047,6 +1047,13 @@ class DownloadsRepository {
       }
 
       if (state == DownloaderState.complete) {
+        // Checked already, and its file deleted: only Download again helps.
+        // Before, every return to the app checked the missing file and said
+        // "damaged" again
+        if (row.status == DownloadStatus.failed &&
+            row.problem == DownloadProblem.damaged) {
+          continue;
+        }
         await _complete(row);
         continue;
       }
@@ -2424,6 +2431,9 @@ class DownloadsRepository {
                 _runsAgain(d)) {
               _stallTimers.remove(d.videoId)?.cancel();
               if (d.status != DownloadStatus.running) {
+                // A new run gets its own time to bring bytes: the quiet check
+                // paused one Android had started 3 s before (§13.37)
+                _bytesSeen[d.videoId] = (_currentBytes(d), _elapsed());
                 _log(
                   '${d.videoId} ${d.status.name} -> running '
                   'bytes=${d.downloadedBytes}/${d.totalBytes ?? "?"}',

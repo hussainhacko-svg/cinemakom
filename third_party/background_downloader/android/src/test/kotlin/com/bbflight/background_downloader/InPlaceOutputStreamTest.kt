@@ -44,6 +44,7 @@ class InPlaceOutputStreamTest {
             fresh = fresh,
             blockSize = 64 * 1024,
             markEvery = 256L * 1024,
+            markMillis = 0,
         )
 
     /** Writes [range]'s bytes from [start] to [end] (relative) in uneven pieces */
@@ -90,6 +91,46 @@ class InPlaceOutputStreamTest {
         assert(marker.length() <= out.written)
         out.close()
         assertEquals(300_000L, marker.length())
+    }
+
+    /** Patch AB: a power cut keeps only what was synced */
+    @Test
+    fun theMarkerNeverCountsBytesNotSynced() {
+        val r = ranges(1).first()
+        val marker = File(dir, "marker")
+        var synced = 0L
+        var syncs = 0
+        var out: InPlaceOutputStream? = null
+        out = InPlaceOutputStream(
+            target = target, offset = 0, marker = marker, markerBase = 0, fresh = true,
+            blockSize = 64 * 1024, markEvery = 256L * 1024, markMillis = 0,
+            sync = {
+                // still the old marker while the bytes go to the disk
+                assertEquals(synced, marker.length())
+                synced = out!!.written
+                syncs++
+            },
+        )
+        for (at in 0 until 1_000_000 step 10_000) {
+            feed(out, r, at, at + 10_000)
+            assert(marker.length() <= synced) { "${marker.length()} marked, $synced synced" }
+        }
+        out.flush()
+        out.close()
+        assertEquals(1_000_000L, synced)
+        assertEquals(1_000_000L, marker.length())
+        assertEquals(4, syncs) // 3 on the way, the flush; the close had nothing left
+    }
+
+    @Test
+    fun fastDownloadsSyncAtMostOnceInAWhile() {
+        val r = ranges(1).first()
+        var syncs = 0
+        InPlaceOutputStream(
+            target = target, offset = 0, marker = File(dir, "marker"), markerBase = 0, fresh = true,
+            blockSize = 64 * 1024, markEvery = 256L * 1024, markMillis = 60_000, sync = { syncs++ },
+        ).use { feed(it, r, 0, r.count()) }
+        assertEquals(1, syncs) // at the close
     }
 
     @Test

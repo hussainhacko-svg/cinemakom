@@ -284,7 +284,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AA are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AB are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -658,9 +658,20 @@ Every range then failed with "Unable to resolve host" and waited longer each tim
 **A sleep of 30 minutes found two more.** The ranges use up their tries after 17 minutes, then the engine fails the download and tries it again itself.
 - *Seen:* awake, the film stayed **Paused** until Resume was pressed. The app paused it to continue it, and 54 ms later a last progress event of the stopped ranges came: that looked like a resume from outside the app, so the app dropped its own. The app's own pause now counts like the user's: late events are ignored for 3 s (`_appPausedAt`, `_stopping`).
 - *The same cause, caught in a test:* a download the engine holds between two of its tries (up to 512 s) is `queued`, and the check looked only at `running` ones. It can't be paused there, so it's stopped, its bytes kept, and continued (`KnownTask.waitsToRetry`). One waiting its turn in the queue is left alone.
+- *A run the system starts again on waking* gets its own 20 s before it counts as quiet: the check had paused one 3 s old.
 
 **After a restart the TV cut the network at once** (`mStandbyTimeoutConfig` 0 in `dumpsys power`; 5000 before it, the TV's own choice). Android then stops the download's job itself and keeps it waiting for the network, so no tries are used up: woken after 16 minutes, the film ran again in 3 s, from its bytes. The 30-minute fault can't be brought about on the TV since: its proof is the test that replays the TV's events (`downloads_repository_test.dart`, "a late progress event…").
 
 ### 13.38 The bytes shown were more than the bytes saved (patch AA) *(2026-12-12, the TV)*
 
 Seen in the log of §13.37: the row said 2.47 GB, the ranges held 2.37 GB. The engine's progress for a download in ranges is the plain average of its ranges', and since patch P they follow the file's parts, so they aren't the same size (Resident Evil in 4K: 4, 4, 4 and 2.5 GiB). The short one counted too much until the long ones ended. Each range now counts by its size, on Android and desktop.
+
+### 13.39 A power cut damaged the file (patch AB, Android) *(2026-12-12, the TV)*
+
+Resident Evil in 4K (15.6 GB), the TV switched off at the wall at 60%: it continued by itself with every byte its markers counted, and came out **damaged** in the end. The check caught it, and the file was deleted. The same film without a cut verified.
+
+**Why:** on Android a range writes into the video's one file, and its position is the length of another file, its marker (patch O, §13.24). Nothing said which of the two reaches the disk first, and after a cut the marker was ahead. Seen on a second cut, before the app was opened: the markers counted 904, 664 and 376 MiB where the video held 900, 652 and 365 (its blocks compared with the CDN's up to there). The range went on from the marker, and the bytes between stayed empty for good. An app that's only killed loses nothing: the system still writes both.
+
+**The fix:** the video's bytes are synced to the disk before the marker moves (`InPlaceOutputStream.mark`), each range at most every 3 s and 8 MB, and at every stop and end. A cut then costs the last seconds, downloaded again.
+
+**Desktop** has no markers: each range's own file is its position, appended to. On Linux's file systems a file's length doesn't reach the disk before its bytes; on Windows (NTFS) it can, so a power cut there is still to be tested (W-20).

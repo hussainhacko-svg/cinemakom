@@ -1506,6 +1506,30 @@ void main() {
         expect((await tv.store.get('e1'))!.downloadedBytes, 9000);
       });
 
+      test('one the system had just started again is left running', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        tv.downloader.send(
+          const DownloaderStatus('e1', DownloaderState.queued),
+        );
+        await tv.settle();
+        elapsed = const Duration(minutes: 16);
+        tv.downloader.send(
+          const DownloaderStatus('e1', DownloaderState.running),
+        );
+        await tv.settle();
+        elapsed += const Duration(seconds: 3);
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.paused, isEmpty);
+        expect((await tv.store.get('e1'))!.status, DownloadStatus.running);
+        // Still nothing 20 s on: it's quiet after all
+        elapsed += const Duration(seconds: 20);
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+      });
+
       test('one waiting its turn in the queue is left alone', () async {
         open(quietLimit: const Duration(seconds: 90));
         await startOne();
@@ -3556,6 +3580,13 @@ void main() {
       expect(d.downloadedBytes, 0);
       expect(File(path).existsSync(), isFalse);
       expect(log(), contains('checking -> failed reason=damaged'));
+      // The app opened again: the engine still says complete, but the file is
+      // gone, so nothing is checked (or said) twice
+      final verdicts = e.downloader.verdicts.length;
+      await e.repo.reconcile(force: true);
+      await e.settle();
+      expect(log(), isNot(contains('failed -> checking')));
+      expect(e.downloader.verdicts, hasLength(verdicts));
       // Decision 11: no automatic retry, however long it waits.
       await Future<void>.delayed(const Duration(milliseconds: 200));
       expect(e.downloader.enqueued, hasLength(1));

@@ -341,4 +341,9 @@ after its check (H). Everything else is upstream's:
      `parentTaskProgress`). The library averages them as equals, but since
      patch P they follow the file's parts: 2.47 GB shown for 2.37 GB saved.
      JVM test `ProgressBySizeTest`.
+  AB. (Android, 2026-12-12, docs/DOWNLOADS.md §13.39) A range's marker moves
+     only after the video's bytes are synced to the disk
+     (`InPlaceOutputStream.mark`, at most once in 3 s a range), so a power
+     cut can't leave a marker past bytes that were never saved. JVM tests in
+     `InPlaceOutputStreamTest`.
   Marked `Cinemakom`.

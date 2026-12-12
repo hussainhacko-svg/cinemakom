@@ -35,7 +35,8 @@ import kotlin.math.min
  * that reads a partial file's length (a resume's check, the app killed and
  * started again: `continueKilled`, the app's kept resume data) reads the
  * range's progress, unchanged. The marker trails the bytes written, never
- * leads them.
+ * leads them, also on the disk (patch AB, docs/DOWNLOADS.md §13.39): the
+ * shared file is synced before a marker moves.
  */
 internal class InPlaceTarget(
     val file: File,
@@ -142,8 +143,15 @@ internal class InPlaceTarget(
  *
  * Writes go out in blocks of [blockSize] (the engine hands over 8 KiB at a
  * time; through FUSE each write is a trip to the system), and the marker
- * moves every [markEvery] bytes and when the stream is flushed or closed.
- * A [fresh] run starts the marker at 0, as a fresh partial file is empty.
+ * moves every [markEvery] bytes, at most once in [markMillis], and when the
+ * stream is flushed or closed. A [fresh] run starts the marker at 0, as a
+ * fresh partial file is empty.
+ *
+ * Cinemakom (patch AB, docs/DOWNLOADS.md §13.39): the marker moves only once
+ * the bytes it counts are on the disk ([sync]). The two are different files,
+ * and the marker's length can reach the disk before the video's bytes: after
+ * a power cut the range continued past 4 to 12 MB that were never saved, and
+ * the finished film was damaged (the TV, 2026-12-12).
  */
 internal class InPlaceOutputStream(
     target: File,
@@ -153,6 +161,8 @@ internal class InPlaceOutputStream(
     fresh: Boolean,
     blockSize: Int = 1 shl 20,
     private val markEvery: Long = 8L shl 20,
+    private val markMillis: Long = 3000,
+    private val sync: (FileChannel) -> Unit = { it.force(false) },
     /** Patch P: hashes the range's parts as they're written, or null */
     private val hasher: PartHasher? = null,
 ) : OutputStream() {
@@ -175,6 +185,7 @@ internal class InPlaceOutputStream(
     private val buffer: ByteBuffer = ByteBuffer.allocate(blockSize)
     private var position = offset
     private var markedAt = 0L
+    private var markedTime = System.nanoTime()
     private var closed = false
 
     /** Bytes in the target so far (not those still in the buffer) */
@@ -222,12 +233,17 @@ internal class InPlaceOutputStream(
         } finally {
             buffer.compact()
         }
-        if (written - markedAt >= markEvery) mark()
+        if (written - markedAt >= markEvery &&
+            System.nanoTime() - markedTime >= markMillis * 1_000_000
+        ) mark()
     }
 
     private fun mark() {
+        if (written == markedAt) return // synced and marked already
+        sync(channel)
         markerFile.setLength(markerBase + written)
         markedAt = written
+        markedTime = System.nanoTime()
     }
 
     override fun flush() {
