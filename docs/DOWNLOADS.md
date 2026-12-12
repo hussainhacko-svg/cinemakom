@@ -809,3 +809,9 @@ Windows doesn't delete a file that a player has open. The delete took that for "
 On desktop, starting a task takes its resume data out of the storage. A first start in ranges stores its list of ranges again at once (patch F), but a resume didn't. So an app killed after **any** resume (the user's, or the one that follows an earlier kill) had no list at the next start: the download began again at 0 without a word in the log, and the janitor later removed the ranges it had saved. A resume now stores the list as well. Windows and Linux; Android only reads the list, and one connection needs none (its partial file is enough).
 
 Found by hand (W-12): 285 MB of 710 downloaded twice. The kill test never paused before its kill; `tool/killed_download_test.sh 4 resumed` does, and failed before the fix.
+
+### 13.54 Windows never noticed a lost network *(2026-12-12)*
+
+The desktop network watch (§13.23, fault 3) asked Windows for the best interface to a public address (`GetBestInterface`) and took its failure for "no network". With the cable out it doesn't fail: on the owner's PC the default route stays in the table, on an interface that is down. The row went on saying "28 MB/s" until the 90 s stall guard stepped in, and nothing was waiting for the network to come back.
+
+Now a Windows PC is online while **a default route (IPv4 or IPv6) leads through an interface that is up** (`GetIpForwardTable2`, `GetIfEntry2`). Measured once a second through a real cut: the route stayed all along, the interface was down from the first second to the last. `connectivity_monitor_test` checks both readings against PowerShell's on any Windows machine.
