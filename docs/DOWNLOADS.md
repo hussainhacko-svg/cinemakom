@@ -140,7 +140,7 @@ These are the contract, each with a test (§9). Rules 11–16 are in §13.2.
 | Engine `failed` (final) | any active | `failed` with a reason (§5.5), or "Waiting for connection" when the network went (§13.21) or Cinemana can't be reached on it (§13.47) |
 | Engine `canceled`, within 30 s of the app's own cancel | | ignored |
 | Any other `canceled` (the notification's Cancel), when the engine no longer has the task | any active | removed like an in-app cancel |
-| User deletes | any | row and files removed, the engine's record dropped (§13.23 fault 5) |
+| User deletes | any | row and files removed, the engine's record dropped (§13.23 fault 5); its video open in another program (Windows): nothing changes (§13.52) |
 
 Engine events, user actions, reconcile and cleanup run one at a time (`_serial`).
 
@@ -799,3 +799,7 @@ Found by `kept_resume_store_test` failing once on a busy PC. Tests: `join_busy_t
 ### 13.51 A Windows PC stays awake while a download runs *(2026-12-12, decision 20)*
 
 `DownloadsKeepAwake` (`lib/core/platform/keep_awake.dart`) holds a Windows power request (`PowerRequestSystemRequired`) while a row is `running` or `checking`, and for a minute after, so the gap between two downloads or a short retry doesn't let an idle PC sleep. `powercfg /requests` (as administrator) lists it as "Cinemakom is downloading a video". Not `SetThreadExecutionState`: that is one state a thread, and the player's wakelock clears it. The lid, the Sleep button and a closed app work as always; on battery, Windows itself may end the request some minutes after the screen turns off. Linux is unchanged.
+
+### 13.52 Deleting a video that's open in another program (Windows) *(2026-12-12)*
+
+Windows doesn't delete a file that a player has open. The delete took that for "already gone": the row went and the video stayed on the disk for good, since the cleanup never touches a video no row claims (§5.7). Now the video goes first. If another program still has it open after 2 s, **the download stays as it was** and the app says so ("Not deleted: the video is open in another program…"); `delete`, `deleteTitle` and `deleteEach` say what stayed, and the rest of a season is deleted. Only Windows' sharing and lock errors count as open: any other error removes the row as before, so a download can always be removed.

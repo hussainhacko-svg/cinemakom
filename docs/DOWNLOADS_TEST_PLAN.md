@@ -155,7 +155,7 @@ Never run on Windows yet. New there: the join (the first range renamed over the 
 - [ ] W-11 C-4 the network (Wi-Fi off / cable out). Since 2026-12-10 Windows watches the network through `GetBestInterface` (DOWNLOADS.md §13.23, fault 3), untested on Windows: the row must say "Waiting for connection" a few seconds after the network goes, and continue by itself when it's back. Also the flaky network (off 8 s in every 30 s, for 10 minutes).
 - [ ] W-12 C-6 killed in Task Manager, and a restart of Windows mid-download.
 - [ ] W-13 C-7: **Big**'s check time: ______.
-- [ ] W-14 C-8 delete and cleanup, including a video that's open in another player while it's deleted (Windows refuses: the app must not crash, and the janitor removes it later).
+- [ ] W-14 C-8 delete and cleanup, including a video that's open in another player while it's deleted (Windows refuses: the download must stay in the list with the message "Not deleted: the video is open in another program…", and the delete must work once it's closed, DOWNLOADS.md §13.52; a player that lets Windows delete an open file, as mpv may, just loses it).
 - [ ] W-15 C-9 the files: in Videos (Local AppData for app data), offline play, VLC with subtitles, "File removed".
 - [ ] W-16 C-10 storage full (a small USB stick or VHD as the download folder). Since 2026-12-10 Windows reads free space through `GetDiskFreeSpaceExW` (DOWNLOADS.md §13.23, fault 2), untested on Windows: "Storage full: N more needed", and Downloads shows "… free".
 - [ ] W-17 C-11 the screens in English and Arabic.

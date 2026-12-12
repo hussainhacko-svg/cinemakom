@@ -559,6 +559,32 @@ void main() {
     },
   );
 
+  test('the video open in another program (Windows): a delete leaves the '
+      'download as it was, and works once it is closed', () async {
+    await env.start();
+    await env.repo.download(movie, source: await env.source('240p'));
+    final job = env.downloader.enqueued.single;
+    await env.downloader.finish(job);
+    await env.settle();
+    final video = File(p.join(job.spot.directory, job.spot.fileName));
+    final row = (await env.store.get(movie.id))!;
+    expect(row.status, DownloadStatus.complete);
+
+    final open = video.openSync();
+    expect(await env.repo.delete(movie.id), isFalse);
+    expect((await env.store.get(movie.id))!.status, DownloadStatus.complete);
+    expect(await env.repo.playable(movie.id), isNotNull);
+    for (final s in row.subtitles) {
+      expect(File(p.join(job.spot.directory, s.fileName)).existsSync(), isTrue);
+    }
+    expect(await env.repo.deleteTitle(movie.id), 1);
+
+    open.closeSync();
+    expect(await env.repo.delete(movie.id), isTrue);
+    expect(await env.store.get(movie.id), isNull);
+    expect(Directory(job.spot.directory).existsSync(), isFalse);
+  }, skip: !Platform.isWindows);
+
   test('a missing file is not playable', () async {
     await env.start();
     await env.repo.download(movie, source: await env.source('240p'));
@@ -4157,7 +4183,8 @@ void main() {
     });
 
     // The phone, 2026-12-13: 28 GB deleted, and Downloads still said 19 GB
-    // free. Its row goes before its file, and free space was read between.
+    // free: its row went before its file, and free space was read between.
+    // The video goes before the row now (§13.52), a partial file after it.
     test('the free space is read again once a deleted file is gone', () async {
       final (e, job) = await finished();
       e.checks.release();
@@ -4179,13 +4206,20 @@ void main() {
       expect(container.read(downloadStorageInfoProvider).value?.freeBytes, 19);
       final slow = Completer<void>();
       e.downloader.holdPaths = slow.future;
+      final said = <(bool, bool)>[];
+      final sub = e.repo.watchFilesDeleted().listen((_) async {
+        final there = file.existsSync();
+        said.add((there, await e.store.get(movie.id) != null));
+      });
+      addTearDown(sub.cancel);
       final deleted = e.repo.delete(movie.id);
       await e.settle();
-      expect(await e.store.get(movie.id), isNull);
+      expect(said, isEmpty);
       expect(container.read(downloadStorageInfoProvider).value?.freeBytes, 19);
       slow.complete();
       await deleted;
       await e.settle();
+      expect(said, [(false, false)], reason: 'once, file and row gone');
       expect(container.read(downloadStorageInfoProvider).value?.freeBytes, 47);
     });
 
