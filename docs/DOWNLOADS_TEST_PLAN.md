@@ -6,7 +6,7 @@
 
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
-- **Windows:** everything but W-1.
+- **Windows:** W-4, then everything by hand (W-8 to W-19). W-2 and W-7 once more on patches AH and AI.
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-25, one download over 6 hours (how: under P-25; the owner hasn't said yet when, it needs the phone for a night). With the owner: P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release. Build it from HEAD (patches up to AE), install it through adb (the owner gives the address), and try Clear progress on Details too (TV.md §7.3, not yet seen on the TV).
 
@@ -51,7 +51,7 @@ Some failures can't be made on the live CDN on demand (a file that changes, ever
 
 ### 0.4 Never touch the owner's real downloads
 
-- Linux and Windows tests use isolated app data (`XDG_*` and `TMPDIR` on Linux, as the tests' headers say).
+- Linux tests use isolated app data (`XDG_*` and `TMPDIR`, as the tests' headers say). Windows has no such variables: the tests run on the app's real folders there (docs/DESKTOP.md §8.12), except W-7, whose test moves them itself.
 - **On Android, `flutter drive` and integration tests reinstall the app and wipe its data**, downloads included. Run the automatic tests first, then install the release APK for the by-hand part. Never run them with downloads worth keeping on the device.
 
 ---
@@ -130,16 +130,18 @@ Done 2026-12-10 and 11, except L-13's reboot and the sign-off. It found six faul
 
 ## 3. Windows
 
-Never run on Windows yet. New there: the join (the first range renamed over the destination, which Windows only allows after deleting it) and the `.chunk` files showing in Explorer while they download (cosmetic).
+Started 2026-12-12 (Windows 11 Pro 25H2, cable, branch `windows-downloads-testing`). Two faults found on the way, both fixed: a file another program has open failed the join and lost the whole download (DOWNLOADS.md §13.50), and a delete left an open video on the disk for good (§13.52). New there too: range files hidden in Explorer (§13.49) and the PC kept awake (§13.51).
+
+The ticks of 2026-12-12 below are from the code before those fixes (`cb8e1b1`). The fixes change the join, so W-2 and W-7 run once more on them.
 
 **Automatic** (on the Windows machine; the stand-in and proxy need Python there, or run them on this PC and point the tests at it):
-- [x] W-1 `fvm flutter test` green. *(2026-12-09: all 1584 pass after the Windows fix `d6c78e0`, docs/DESKTOP.md §8.12)*
-- [ ] W-2 `integration_test/downloads_test.dart -d windows`, 4 ranges and 1.
-- [ ] W-3 `integration_test/downloads_recovery_test.dart -d windows`, 4 and 1.
+- [x] W-1 `fvm flutter test` green. *(2026-12-09: all 1584 pass after the Windows fix `d6c78e0`, docs/DESKTOP.md §8.12. 2026-12-12: all 1718 on `cb8e1b1`, all 1735 with the fixes)*
+- [x] W-2 `integration_test/downloads_test.dart -d windows`, 4 ranges and 1. *(2026-12-12: passed in both)*
+- [x] W-3 `integration_test/downloads_recovery_test.dart -d windows`, 4 and 1. *(2026-12-12: passed in both)*
 - [ ] W-4 `integration_test/downloads_ranges_test.dart -d windows` with the stand-in: all three cases.
-- [ ] W-5 `integration_test/downloads_cdn_test.dart -d windows` with the stand-in and proxy.
-- [ ] W-6 `integration_test/downloads_verify_test.dart -d windows` with the stand-in.
-- [ ] W-7 The app killed: `tool/killed_download_test.sh` is a bash script; run it in Git Bash, or its two phases by hand (`--dart-define=KILLED_PHASE=start`, then `continue`, on the same isolated app data).
+- [x] W-5 `integration_test/downloads_cdn_test.dart -d windows` with the stand-in and proxy. *(2026-12-12: all 10 cases, in 4 ranges and on one connection; the 503 file moved from cndw2 to cndw1; the silent connection continued after 63 and 66 s; 41 pauses as the last range ends, none left a whole file Paused)*
+- [x] W-6 `integration_test/downloads_verify_test.dart -d windows` with the stand-in. *(2026-12-12, 4 ranges: all 5 cases; the check reads about 280 MB/s: 3.9 s for 1.08 GB)*
+- [x] W-7 The app killed: `tool/killed_download_test.sh` in Git Bash, 4 ranges and 1. *(2026-12-12, after making it run on Windows: it was Linux only. Killed with 15.5 of 33.6 MB saved in 4 ranges, 15.7 MB asked for after; on one connection 15.3 saved, 18.1 asked for; both verified)*
 
 **By hand, on a release build** (`fvm flutter build windows --release`):
 - [ ] W-8 C-1 start and queue.
