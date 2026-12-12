@@ -6,7 +6,7 @@
 
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
-- **Windows:** W-4, then everything by hand (W-8 to W-19).
+- **Windows:** everything by hand (W-8 to W-19).
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-25, one download over 6 hours (how: under P-25; the owner hasn't said yet when, it needs the phone for a night). With the owner: P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release. Build it from HEAD (patches up to AE), install it through adb (the owner gives the address), and try Clear progress on Details too (TV.md §7.3, not yet seen on the TV).
 
@@ -138,10 +138,10 @@ W-3, W-5 and W-6 ran on the code before those fixes (`cb8e1b1`); W-2 and W-7, wh
 - [x] W-1 `fvm flutter test` green. *(2026-12-09: all 1584 pass after the Windows fix `d6c78e0`, docs/DESKTOP.md §8.12. 2026-12-12: all 1718 on `cb8e1b1`, all 1735 with the fixes)*
 - [x] W-2 `integration_test/downloads_test.dart -d windows`, 4 ranges and 1. *(2026-12-12: passed in both, before and after the fixes)*
 - [x] W-3 `integration_test/downloads_recovery_test.dart -d windows`, 4 and 1. *(2026-12-12: passed in both)*
-- [ ] W-4 `integration_test/downloads_ranges_test.dart -d windows` with the stand-in: all three cases.
+- [x] W-4 `integration_test/downloads_ranges_test.dart -d windows` with the stand-in: all three cases. *(2026-12-12: the 3× rule not met, the line's share that evening; accepted by the owner. Everything else passed, twice)*
   - ❌ 2026-12-12, 21:22 (`cb8e1b1`): the stand-in's two cases pass. Live, Friends S1E1 1080p: 4.1 → 11.9 MB/s (2.9×, under the 3× rule), 5.0 → 17.9 (3.6×), 5.3 → 16.4 (3.1×). Every file verified.
   - ❌ 2026-12-12, 21:39 (with the fixes): the stand-in's two cases pass. Live, no pair counts, one connection ran above the usual rate in all three: 7.5 → 18.7 MB/s, 12.7 → 19.7, 10.4 → 22.8. Plain `curl` in 4 ranges got 25.9 MB/s just before and 24.6 just after. Every file verified.
-  - The line here is 30 MB/s, shared with the house's other machines, and 15 to 29 MB/s is usual (the owner, 2026-12-12): a pair whose one connection gets over 10 MB/s can't reach 3×, and a change in speed alone isn't a fault. Waiting for the owner to accept it, as for the phone (P-4).
+  - The line here is 30 MB/s, shared with the house's other machines, and 15 to 29 MB/s is usual (the owner, 2026-12-12): a pair whose one connection gets over 10 MB/s can't reach 3×, and a change in speed alone isn't a fault.
 - [x] W-5 `integration_test/downloads_cdn_test.dart -d windows` with the stand-in and proxy. *(2026-12-12: all 10 cases, in 4 ranges and on one connection; the 503 file moved from cndw2 to cndw1; the silent connection continued after 63 and 66 s; 41 pauses as the last range ends, none left a whole file Paused)*
 - [x] W-6 `integration_test/downloads_verify_test.dart -d windows` with the stand-in. *(2026-12-12, 4 ranges: all 5 cases; the check reads about 280 MB/s: 3.9 s for 1.08 GB)*
 - [x] W-7 The app killed: `tool/killed_download_test.sh` in Git Bash, 4 ranges and 1. *(2026-12-12, after making it run on Windows: it was Linux only. Killed with 15.5 of 33.6 MB saved in 4 ranges, 15.7 MB asked for after; on one connection 15.3 saved, 18.1 asked for; both verified; the same again with the fixes)*
