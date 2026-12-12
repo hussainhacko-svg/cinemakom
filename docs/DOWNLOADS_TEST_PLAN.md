@@ -6,7 +6,7 @@
 
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
-- **Windows:** everything by hand (W-8 to W-19).
+- **Windows:** by hand: W-9, W-11, W-13, W-16, W-18, the sign-off, and what's noted under W-12, W-14, W-15 and W-17.
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-25, one download over 6 hours (how: under P-25; the owner hasn't said yet when, it needs the phone for a night). With the owner: P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release. Build it from HEAD (patches up to AE), install it through adb (the owner gives the address), and try Clear progress on Details too (TV.md §7.3, not yet seen on the TV).
 
@@ -130,7 +130,7 @@ Done 2026-12-10 and 11, except L-13's reboot and the sign-off. It found six faul
 
 ## 3. Windows
 
-Started 2026-12-12 (Windows 11 Pro 25H2, cable, branch `windows-downloads-testing`). Two faults found on the way, both fixed: a file another program has open failed the join and lost the whole download (DOWNLOADS.md §13.50), and a delete left an open video on the disk for good (§13.52). New there too: range files hidden in Explorer (§13.49) and the PC kept awake (§13.51).
+Started 2026-12-12 (Windows 11 Pro 25H2, cable, branch `windows-downloads-testing`). Three faults found on the way, all fixed: an app killed after any resume started its download over (§13.53, Linux too); a file another program has open failed the join and lost the whole download (DOWNLOADS.md §13.50), and a delete left an open video on the disk for good (§13.52). New there too: range files hidden in Explorer (§13.49) and the PC kept awake (§13.51).
 
 W-3, W-5 and W-6 ran on the code before those fixes (`cb8e1b1`); W-2 and W-7, which the new join could change, ran on both.
 
@@ -147,7 +147,7 @@ W-3, W-5 and W-6 ran on the code before those fixes (`cb8e1b1`); W-2 and W-7, wh
 - [x] W-7 The app killed: `tool/killed_download_test.sh` in Git Bash, 4 ranges and 1. *(2026-12-12, after making it run on Windows: it was Linux only. Killed with 15.5 of 33.6 MB saved in 4 ranges, 15.7 MB asked for after; on one connection 15.3 saved, 18.1 asked for; both verified; the same again with the fixes)*
 
 **By hand, on a release build** (`fvm flutter build windows --release`):
-- [ ] W-8 C-1 start and queue.
+- [x] W-8 C-1 start and queue. *(2026-12-12: one short episode, then five queued: one at a time, each next by itself, all verified)*
 - [ ] W-9 C-2 speed, three pairs:
 
   | Pair | One connection | 4 ranges | × |
@@ -156,14 +156,18 @@ W-3, W-5 and W-6 ran on the code before those fixes (`cb8e1b1`); W-2 and W-7, wh
   | 2 | | | |
   | 3 | | | |
 
-- [ ] W-10 C-3 pause and resume.
+- [x] W-10 C-3 pause and resume. *(2026-12-12: a pause of 67 s, five quick ones, and the app closed while paused: each resume from the same byte the pause logged; the PC was let sleep after a minute paused)*
 - [ ] W-11 C-4 the network (Wi-Fi off / cable out). Since 2026-12-10 Windows watches the network through `GetBestInterface` (DOWNLOADS.md §13.23, fault 3), untested on Windows: the row must say "Waiting for connection" a few seconds after the network goes, and continue by itself when it's back. Also the flaky network (off 8 s in every 30 s, for 10 minutes).
 - [ ] W-12 C-6 killed in Task Manager, and a restart of Windows mid-download.
+  - 2026-12-12, the kill: ❌ first, 285 of 710 MB downloaded again after a pause, a resume and a kill (§13.53). ✅ with patch AJ: killed with 162 MB saved, continued from them, verified, nothing left behind. To do: the restart of Windows.
 - [ ] W-13 C-7: **Big**'s check time: ______.
 - [ ] W-14 C-8 delete and cleanup, including a video that's open in another player while it's deleted (Windows refuses: the download must stay in the list with the message "Not deleted: the video is open in another program…", and the delete must work once it's closed, DOWNLOADS.md §13.52; a player that lets Windows delete an open file, as mpv may, just loses it).
+  - 2026-12-12: ✅ a running, a paused and a finished download, no file left. A video held open by another program stays with the message, alone and in "Delete all" (the others go), and is deleted once it's released. VLC lets Windows delete the file it plays, so there the delete just works. Range files beside the video were hidden from their first moment to their last. To do: a failed download.
 - [ ] W-15 C-9 the files: in Videos (Local AppData for app data), offline play, VLC with subtitles, "File removed".
+  - 2026-12-12: ✅ names and places, VLC with its subtitles, playing and seeking from the disk in the app, "File removed" and Download again; played before the app noticed, a removed file streams instead. To do: with the network off; two downloads of the same name.
 - [ ] W-16 C-10 storage full (a small USB stick or VHD as the download folder). Since 2026-12-10 Windows reads free space through `GetDiskFreeSpaceExW` (DOWNLOADS.md §13.23, fault 2), untested on Windows: "Storage full: N more needed", and Downloads shows "… free".
 - [ ] W-17 C-11 the screens in English and Arabic.
+  - 2026-12-12: ✅ in both languages: Downloading, Paused, Downloaded, File removed, the cancel and delete questions, "Not deleted…"; in English also Waiting and Details. To do: Waiting in Arabic, Waiting for connection, Checking, and the rows that stopped with a reason.
 - [ ] W-18 C-12 the long run (sleep turned off, or what happens when Windows sleeps: it must continue from its bytes after).
 - [ ] W-20 **The power cut** mid-download (not a restart: the plug, or a forced power-off) and on again: the finished file verifies (DOWNLOADS.md §13.39).
 - [ ] W-19 **Sign-off** (the owner).
