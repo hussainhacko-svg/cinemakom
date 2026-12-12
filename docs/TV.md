@@ -262,7 +262,7 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
 
 ### 7.6 Search
 - Zones: the search box (a `TvButton`, R8) · kind chips ⟵⟶ (All · Movies · Series) · results ▦ (or recent searches ↕, then the genre grid ▦, before anything is typed). There is no People row: the API has no people search (DESIGN.md §8).
-- OK on the box opens the system keyboard (§2). Results update as you type (the same 400 ms debounce and search as the phone). Done or Back closes the keyboard; then Down enters the results.
+- OK on the box opens the system keyboard (§2). Results update as you type (the same 400 ms debounce and search as the phone). Done or Back closes the keyboard; then Down enters the results, and OK opens the keyboard again. (The TCL's keyboard takes that Back without telling the app, so the box is still typing: `TvTextEntry` reads Up, Down and OK itself, 2026-12-12.)
 - Recent searches: each row is a row of cells: the search (OK runs it) · ✕. "Clear all" is at the end of the list.
 - Coming back from a result focuses the same result.
 

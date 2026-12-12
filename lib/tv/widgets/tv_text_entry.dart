@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../focus/tv_back.dart';
 import '../focus/tv_focusable.dart';
+import '../focus/tv_scopes.dart';
 import '../../app/theme/marquee_text.dart';
 import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
@@ -38,7 +40,10 @@ class TvTextEntry extends StatefulWidget {
 }
 
 class _TvTextEntryState extends State<TvTextEntry> {
-  final _field = FocusNode(debugLabel: 'TvTextEntry field');
+  late final _field = FocusNode(
+    debugLabel: 'TvTextEntry field',
+    onKeyEvent: _onFieldKey,
+  );
   final _button = GlobalKey();
   bool _editing = false;
 
@@ -65,6 +70,34 @@ class _TvTextEntryState extends State<TvTextEntry> {
     final button = _button.currentContext;
     if (button != null) Focus.of(button).requestFocus();
     return true;
+  }
+
+  /// The remote's keys while typing. An open TV keyboard takes them itself,
+  /// so one that gets here means the keyboard is closed: Back closes it
+  /// without telling the app, which left the box typing, and the arrows and
+  /// OK doing nothing (found on the TCL, 2026-12-12). Up and Down leave the
+  /// box, OK opens the keyboard again.
+  KeyEventResult _onFieldKey(FocusNode node, KeyEvent event) {
+    final direction = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+      _ => null,
+    };
+    if (direction != null) {
+      if (event is KeyDownEvent && _stop()) {
+        TvZoneScope.maybeOf(context)?.move(widget.index, direction);
+      }
+      return KeyEventResult.handled;
+    }
+    // Not Enter: on a real keyboard it's the field's own Done
+    if (event.logicalKey == LogicalKeyboardKey.select ||
+        event.logicalKey == LogicalKeyboardKey.gameButtonA) {
+      if (event is KeyDownEvent) {
+        SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
