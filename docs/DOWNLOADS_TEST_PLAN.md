@@ -8,7 +8,7 @@
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-8, P-15, P-20, P-22, P-23, P-24, P-25, P-28, P-29, **P-30**, and P-16, which restarts the phone (ask the owner first). With the owner: P-7, P-12, P-14, P-21, P-26.
-- **The TV:** T-8 (the wall switch: the fixed app's film must verify), T-16.
+- **The TV:** T-16. One thing found there is open, for any Android device: two copies of a range (DOWNLOADS.md §12).
 
 **How to use it**
 - Tick a box only when what it says **must be seen** was seen, with the date and the numbers.
@@ -240,7 +240,7 @@ Done 2026-12-12, with patches O–Z, which the TV (32-bit) had never run:
 - [x] P-15's part for the TV: the **503 file** shows a size for every quality, moved from cndw2 to cndw1 and verified.
 
 **By hand, on the release APK, with the remote only.** Left:
-- [ ] T-8 C-6 **the TV switched off at the wall** mid-download and on again. *2026-12-12, **Big** at 60%: every range's marker was still there (9,315,003,380 bytes) and it continued by itself 4 s after Downloads opened.* ❌ *The finished file came out **damaged** (the check caught it and deleted it). It had been through the cut and, after it, two sleeps (T-9): the cause is being looked for.*
+- [x] T-8 C-6 **the TV switched off at the wall** mid-download and on again, **Big** (2026-12-12). ❌ *First cut, at 60%: it continued by itself, and the finished file came out **damaged** (the check caught it and deleted it): the markers counted bytes that never reached the disk (DOWNLOADS.md §13.39), seen on a second cut. Fixed (patch AB).* Third cut, at 21%: every marker backed by bytes equal to the CDN's, it continued by itself, verified, and the whole file read back from the disk has the server's checksum.
 - [x] T-9 **The TV's own sleep:** the screen saver and sleep after a while with a download running: it finishes, or continues from its bytes when woken. *2026-12-12, **Bigger**, the TV's own timers (screen saver after 10 min, sleep after 20): the screen saver changes nothing. Asleep it went on for 3 min, then Android TV cut the app's network (Low Power Standby, DOWNLOADS.md §13.37) at 27.56 of 29.9 GB.* ❌ *awake and the app opened, it stood still for 6 min under "19 MB/s · 3 min left", until the engine's next try; then it finished, with the server's checksum (read back from the disk). Fixed: it continues when the app comes to the front. Then, on the fixed app: 5 min asleep (continued before the app was even opened), 16 min (running again 3 s after waking), and 45 s in a 2.4 GB film that verified.* ❌ *30 min asleep left it on "Paused" (§13.37); fixed, but proven only by the test that replays the TV's events: since its restart the TV cuts the network at once, and the fault can't be brought about there any more.*
 - [ ] T-16 **Sign-off** (the owner).
 
