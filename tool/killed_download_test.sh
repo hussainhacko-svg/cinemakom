@@ -6,11 +6,19 @@
 #   tool/cdn_stand_in.py &
 #   tool/killed_download_test.sh [ranges]   # ranges: 4 (default) or 1
 #
-# Linux only. About 64 MB from the stand-in, ~2 minutes.
+# Linux, and Windows in Git Bash (there the test itself moves the app's
+# folders into $d: Windows has no XDG variables). About 64 MB from the
+# stand-in, ~2 minutes.
 set -u
 ranges=${1:-4}
 cd "$(dirname "$0")/.."
+device=linux
 d=$(mktemp -d)
+case $(uname -s) in
+  MINGW* | MSYS*)
+    device=windows
+    d=$(cygpath -m "$d") ;;  # C:/…, the form the app knows
+esac
 mkdir -p "$d/tmp" "$d/config"
 printf 'XDG_VIDEOS_DIR="%s/videos"\nXDG_DOCUMENTS_DIR="%s/documents"\n' "$d" "$d" > "$d/config/user-dirs.dirs"
 export XDG_DATA_HOME=$d/data XDG_CACHE_HOME=$d/cache XDG_STATE_HOME=$d/state \
@@ -18,7 +26,7 @@ export XDG_DATA_HOME=$d/data XDG_CACHE_HOME=$d/cache XDG_STATE_HOME=$d/state \
 curl -s -m 3 http://127.0.0.1:8790/_reset > /dev/null ||
   { echo 'the stand-in is not running (tool/cdn_stand_in.py)'; exit 2; }
 run() {
-  fvm flutter test integration_test/downloads_killed_test.dart -d linux \
+  fvm flutter test integration_test/downloads_killed_test.dart -d "$device" \
     --dart-define=CINEMAKOM_DOWNLOAD_RANGES="$ranges" \
     --dart-define=KILLED_PHASE="$1" 2>&1 | grep -vE 'Gtk|Gdk|dbus'
 }

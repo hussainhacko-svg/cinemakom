@@ -1,12 +1,14 @@
 // The app killed mid-download (docs/DOWNLOADS.md §13.12, F4): the real
 // DownloadsRepository, its drift store and background_downloader with our
-// patches, on Linux, against the local stand-in (tool/cdn_stand_in.py), its
+// patches, on Linux or Windows, against the local stand-in
+// (tool/cdn_stand_in.py), its
 // 32 MiB file throttled to 1 MB/s a connection.
 //
 // Two runs of this file on the same app data (tool/killed_download_test.sh
 // runs both, in ranges or on one connection):
 //  start:    a download starts; once 40% is saved the app kills itself
-//            (SIGKILL: no pause, no resume data, nothing flushed by the app).
+//            (SIGKILL; on Windows TerminateProcess: no pause, no resume
+//            data, nothing flushed by the app).
 //  continue: the app starts again. The download continues by itself, from
 //            the bytes each range (or the one connection) had saved: after
 //            the kill no range is asked for from its start, each part is
@@ -36,10 +38,32 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 const standIn = 'http://127.0.0.1:8790';
 const id = 'standin-killed';
 const phase = String.fromEnvironment('KILLED_PHASE');
+
+/// Every folder the app and the engine use, inside the script's: Windows
+/// takes them from the system, not from variables as XDG does, so without
+/// this the test would run on the real library and the engine's real tasks.
+class _IsolatedFolders extends PathProviderPlatform {
+  _IsolatedFolders(this.base);
+  final String base;
+
+  String _dir(String name) =>
+      (Directory(p.join(base, name))..createSync(recursive: true)).path;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => _dir('support');
+  @override
+  Future<String?> getApplicationCachePath() async => _dir('local');
+  @override
+  Future<String?> getApplicationDocumentsPath() async => _dir('documents');
+  @override
+  Future<String?> getTemporaryPath() async => _dir('tmp');
+}
 
 class _Media extends MediaRepository {
   _Media(super.api);
@@ -81,6 +105,9 @@ void main() {
   Future<(DownloadsRepository, DownloadStore)> open() async {
     // The app's folders (XDG), so the database is in the isolated data
     // folder: without them drift falls back to Documents
+    if (Platform.isWindows) {
+      PathProviderPlatform.instance = _IsolatedFolders(data!);
+    }
     await initAppDirs();
     expect(AppDirs.current!.data, startsWith(data!));
     // The engine's word on what it continued (patch F's log)
