@@ -2,6 +2,7 @@ package com.bbflight.background_downloader
 
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -53,13 +54,16 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
          * chunk too: two copies on one file
          */
         fun ownsChunk(chunkTask: Task): Boolean {
-            val parentId = try {
-                bdJson.decodeFromString<ChunkTaskMetaData>(chunkTask.metaData).parentTaskId
-            } catch (_: Exception) {
-                return false
-            }
+            val parentId = parentIdOf(chunkTask) ?: return false
             val parent = BDPlugin.parallelDownloadTaskWorkers[parentId] ?: return false
             return chunkTask.taskId in parent.chunkTaskIds
+        }
+
+        /** The task id of the download [chunkTask] is a range of, or null */
+        fun parentIdOf(chunkTask: Task): String? = try {
+            bdJson.decodeFromString<ChunkTaskMetaData>(chunkTask.metaData).parentTaskId
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -134,6 +138,7 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                                     chunkTaskIds = it.map { chunk -> chunk.task.taskId }.toSet()
                                 }
                             }
+                            chunksKnown()
                             canPauseFromNotification()
                             // Cinemakom (patch O, §13.24): a start from 0 writes a
                             // new shared file: one left by an earlier attempt (a
@@ -226,6 +231,7 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                                 acc + chunk.toByte - chunk.fromByte + 1
                             }
                         }
+                        chunksKnown()
                         canPauseFromNotification()
                         // Cinemakom (patch W, §13.32): it waited for its turn, and
                         // so did its ranges: they resume now
@@ -328,8 +334,25 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 // 2 s later, ran when the network came back, and the app's
                 // resume ran the same chunks again: two copies on one file
                 parallelTaskStatusUpdateCompleter.complete(TaskStatus.failed)
+                // Cinemakom (patch AD, §13.41): what its ranges say from here
+                // is for no run
+                BDPlugin.earlyChunkUpdates.ended(task.taskId)
                 enqueueJob?.cancelAndJoin()
                 testerJob?.cancelAndJoin()
+            }
+        }
+    }
+
+    /**
+     * Cinemakom (patch AD, docs/DOWNLOADS.md §13.41): [chunks] is set: takes
+     * the updates of ranges that ran before it was. Each on its own, as they
+     * come from the Dart side: a failure waits for its retry in there
+     */
+    private fun chunksKnown() {
+        for ((chunkId, update) in BDPlugin.earlyChunkUpdates.ready(task.taskId, chunkTaskIds)) {
+            Log.i(TAG, "Task ${task.taskId}: chunk $chunkId was ${update.status} before this run knew it")
+            CoroutineScope(Dispatchers.Default).launch {
+                chunkStatusUpdate(chunkId, update.status, update.exception, update.responseBody)
             }
         }
     }

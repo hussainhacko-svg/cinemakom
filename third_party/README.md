@@ -119,6 +119,11 @@ after its check (H). Everything else is upstream's:
      parent's retry: two failures, two retries, two copies of the range. The
      parent also ignores a failure of a chunk that waits to retry already.
      JVM test `ChunkRunsTest`.
+  AD. (Android, 2026-12-13, docs/DOWNLOADS.md §13.41) A range's status that
+     comes before its parent's run knows its ranges is held for it
+     (`EarlyChunkUpdates`, `methodUpdateChunkStatus`). It was dropped, so a
+     range that failed first was never retried. JVM test
+     `EarlyChunkUpdatesTest`.
   Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.
 
 - **No retries for an answer a retry can't change** (2026-12-08,

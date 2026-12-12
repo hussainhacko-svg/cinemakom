@@ -167,7 +167,7 @@ Never run on Windows yet. New there: the join (the first range renamed over the 
 
 ## 4. The Android phone (OnePlus CPH2423, Android 15, ColorOS)
 
-The release on the phone is HEAD of 2026-12-13 (patches up to AC). adb serial `S4Q8IVAULJTKGIDQ`; the release APK is signed with the release key (`android/key.properties`).
+The release on the phone is HEAD of 2026-12-13 (patches up to AD). adb serial `S4Q8IVAULJTKGIDQ`; the release APK is signed with the release key (`android/key.properties`).
 
 **Driving the phone through adb** (learned 2026-12-11 and 12):
 - It sleeps after 15 s by default: `adb shell svc power stayon true` while testing, `false` after, and put back any setting you change (timeout, rotation) to what it was.

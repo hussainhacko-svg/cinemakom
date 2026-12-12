@@ -284,7 +284,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AC are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AD are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -340,6 +340,7 @@ The rule was never to fork it; where the engine itself loses bytes (§5.5 point 
 **Platform limits:**
 - **Android 15 allows `dataSync` foreground services 6 hours a day** when WorkManager runs the download; a UIDT job has no such limit. A stopped run continues from its bytes when the app comes to the front or on a slow retry. Not seen yet (test plan P-25).
 - **ColorOS kills or freezes the app.** Swiped away with battery saver on, it killed the process and its job together: the download waited, its bytes kept, until the app was opened (P-17). It freezes a background app about 20 s after its network goes quiet (§13.24).
+- **ColorOS: the network gone while the app is in the background, the download waits until the app is opened** (2026-12-13, the phone, airplane mode for 2 minutes, twice). It freezes the app 5 s after its network goes. The network back, the jobs are ready but not started for a frozen app; thawed for 3 s after 10 minutes, the ranges failed with "Unable to resolve host" (a background app has no network, and Android refuses the foreground service). No byte is lost, and opened, it continues in under a second (§13.41). Meanwhile its notification stands still on the last speed. With the app in front it continues by itself, 4 s after the network. Whether ColorOS's "Allow background activity" for the app changes this isn't tried: the owner's choice.
 - **An Android TV asleep stops downloads**, at once or within 3 minutes (Low Power Standby, §13.37): they continue when the TV is on and the app open again. A long film needs the TV on; its screen saver doesn't matter.
 - **After the process is gone** (a kill, an update) a download in ranges waits for the app to be opened. A restart of the phone should go the same way; not checked yet (P-16).
 - **`useExternalStorage` can't be switched back** once used. Never toggle it.
@@ -695,3 +696,11 @@ Each copy then queued itself again at its 2-minute limit, so both went on. Which
 **The fix:** a range's work runs only if this process enqueued it, and only once (`ChunkRuns`): a stopped run always says it failed, and the parent retries the range from its bytes, so WorkManager's re-run is always one too many. The parent also ignores a second failure of a range that waits to retry already. A range whose wait is over counts as about to run, so a Pause at that moment waits for it.
 
 **Checked on the phone:** `cmd jobscheduler timeout -n androidx.work.systemjobscheduler io.github.sharon_xa.cinemakom <job>` (the ids: `dumpsys jobscheduler io.github.sharon_xa.cinemakom`) brought the fault about the first time it was tried. With the fix, 19 stops, one range at a time and then several together, gave 19 retries and never a second copy; in one of them WorkManager's re-run came through and was skipped. The film with the doubled range verified, and a full read from the phone's storage gave the server's ETag.
+
+### 13.41 A range that failed before its download ran was never retried (patch AD, Android) *(2026-12-13, the phone)*
+
+A resume enqueues the download and its ranges at once, and the system starts them in any order. Seen after airplane mode in the background: a range ran and failed 0.5 s before the download's own run started, and its failure went to nobody. The download counted that range as about to run from then on: no retry, until the quiet check (§13.37, only with the app in front) restarted everything, after waiting 10 s for the range to stop.
+
+**The fix:** what a range says before its download's run knows its ranges is held, and told to the run when it does (`EarlyChunkUpdates`). Only for ranges enqueued since the download's last run ended: a late failure of an older run, held, would retry a range that runs already, a second copy of it (§13.40).
+
+**Seen on the phone:** after an app update mid-download and after airplane mode, ranges' updates came first, were held and then told, and every range ran once. The failure itself is proven by the JVM test only: the order can't be made on demand.

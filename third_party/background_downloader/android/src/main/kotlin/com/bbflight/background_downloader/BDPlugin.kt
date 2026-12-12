@@ -126,6 +126,8 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
         val waitingRangesTaskIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val parallelDownloadTaskWorkers =
             Collections.synchronizedMap(HashMap<String, ParallelDownloadTaskRunner>())
+        // Cinemakom (patch AD, docs/DOWNLOADS.md §13.41)
+        internal val earlyChunkUpdates = EarlyChunkUpdates<ChunkUpdate>()
         val tasksToReEnqueue =
             Collections.synchronizedSet(mutableSetOf<Task>()) // for when WiFi requirement changes
         val slotReleasedRunIds: MutableSet<String> =
@@ -177,6 +179,12 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
             }
 
             Log.i(TAG, "Enqueuing task with id ${task.taskId}")
+            // Cinemakom (patch AD)
+            if (task.group == TaskRunner.chunkGroup) {
+                ParallelDownloadTaskRunner.parentIdOf(task)?.let {
+                    earlyChunkUpdates.enqueued(it, task.taskId)
+                }
+            }
             QueueService.markTaskActive(task.taskId)
             // store backgroundChannel to be used by this task
             val bgChannel = backgroundChannel(plugin)
@@ -1479,12 +1487,22 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                 bdJson.decodeFromString<TaskException>(exceptionJson)
             } else null
             val responseBody = args[4] as String?
-            parallelDownloadTaskWorkers[taskId]?.chunkStatusUpdate(
-                chunkTaskId,
-                TaskStatus.entries[statusOrdinal],
-                exception,
-                responseBody
-            )
+            val status = TaskStatus.entries[statusOrdinal]
+            // Cinemakom (patch AD): its download's run doesn't know its ranges
+            // yet: it gets this when it does
+            if (earlyChunkUpdates.hold(
+                    taskId, chunkTaskId, ChunkUpdate(status, exception, responseBody)
+                )
+            ) {
+                Log.i(TAG, "Chunk task $chunkTaskId is $status before task $taskId runs: held")
+            } else {
+                parallelDownloadTaskWorkers[taskId]?.chunkStatusUpdate(
+                    chunkTaskId,
+                    status,
+                    exception,
+                    responseBody
+                )
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Exception $e")
             Log.w(TAG, "exceptionJson = $exceptionJson")
