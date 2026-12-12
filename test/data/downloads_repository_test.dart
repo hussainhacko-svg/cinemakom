@@ -7,6 +7,7 @@ import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:cinemakom/core/downloads/file_check.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/cdn.dart';
+import 'package:cinemakom/main.dart';
 import 'package:cinemakom/core/storage/database.dart';
 import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
@@ -16,8 +17,10 @@ import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/downloads_janitor.dart';
 import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/data/repositories/media_repository.dart';
+import 'package:cinemakom/features/downloads/download_flow.dart';
 import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -3707,6 +3710,39 @@ void main() {
         bytes: 10000,
       );
       expect(e.downloader.forgotten.skip(before), [movie.id, movie.id]);
+    });
+
+    // The phone, 2026-12-13: 28 GB deleted, and Downloads still said 19 GB
+    // free. Its row goes before its file, and free space was read between.
+    test('the free space is read again once a deleted file is gone', () async {
+      final (e, job) = await finished();
+      e.checks.release();
+      await e.settle();
+      final file = File(await e.downloader.pathOf(job.spot));
+      expect(file.existsSync(), isTrue);
+      final container = ProviderContainer(
+        retry: noRetry,
+        overrides: [
+          downloadsRepositoryProvider.overrideWithValue(e.repo),
+          downloadFreeSpaceProvider.overrideWithValue(
+            () async => file.existsSync() ? 19 : 47,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(downloadStorageInfoProvider, (_, _) {});
+      await e.settle();
+      expect(container.read(downloadStorageInfoProvider).value?.freeBytes, 19);
+      final slow = Completer<void>();
+      e.downloader.holdPaths = slow.future;
+      final deleted = e.repo.delete(movie.id);
+      await e.settle();
+      expect(await e.store.get(movie.id), isNull);
+      expect(container.read(downloadStorageInfoProvider).value?.freeBytes, 19);
+      slow.complete();
+      await deleted;
+      await e.settle();
+      expect(container.read(downloadStorageInfoProvider).value?.freeBytes, 47);
     });
 
     test('pause and resume do nothing while it checks', () async {

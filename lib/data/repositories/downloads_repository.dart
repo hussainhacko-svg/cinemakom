@@ -287,6 +287,8 @@ class DownloadsRepository {
   final _progressChanges = StreamController<void>.broadcast();
   final _missing = <String>{};
   final _missingChanges = StreamController<void>.broadcast();
+  final _filesDeleted = StreamController<int>.broadcast();
+  var _filesDeletedCount = 0;
   final _lastProgressSavedAt = <String, DateTime>{};
   DownloadNotices? _notices;
 
@@ -422,12 +424,17 @@ class DownloadsRepository {
     _retryTimers.clear();
     _progressChanges.close();
     _missingChanges.close();
+    _filesDeleted.close();
   }
 
   Stream<List<Download>> watchAll() => _store.watchAll();
 
   /// Task IDs tapped in system notifications (opens Downloads tab, §5.9).
   Stream<String> get notificationTaps => _downloader.notificationTaps;
+
+  /// A new number each time a deleted download's files are gone. Its row goes
+  /// first, and free space read then still counts the file.
+  Stream<int> watchFilesDeleted() => _filesDeleted.stream;
 
   /// Video IDs of `complete` rows whose finished file was removed or moved
   /// outside the app (docs/DOWNLOADS.md §5.8).
@@ -2216,6 +2223,7 @@ class DownloadsRepository {
       // Not empty, or gone.
     }
     await _sweep();
+    if (!_disposed) _filesDeleted.add(++_filesDeletedCount);
   }
 
   /// Removes every downloaded episode of [titleId] (or the movie).
@@ -2969,6 +2977,12 @@ final downloadsProvider = StreamProvider<List<Download>>(
 
 final downloadProgressProvider = StreamProvider<Map<String, DownloadProgress>>(
   (ref) => ref.watch(downloadsRepositoryProvider).watchProgress(),
+);
+
+/// Changes when a deleted download's files are gone: what reads free space
+/// watches it beside [downloadsProvider].
+final downloadFilesDeletedProvider = StreamProvider<int>(
+  (ref) => ref.watch(downloadsRepositoryProvider).watchFilesDeleted(),
 );
 
 final downloadMissingProvider = StreamProvider<Set<String>>(

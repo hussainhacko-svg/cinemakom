@@ -122,10 +122,12 @@ final downloadFreeSpaceProvider = Provider<Future<int?> Function()>(
   },
 );
 
-/// Free space and engine temp-file bytes, refreshed whenever downloads change.
+/// Free space and engine temp-file bytes, refreshed whenever downloads change
+/// and when a deleted one's files are gone.
 final downloadStorageInfoProvider =
     FutureProvider.autoDispose<({int? freeBytes, int tempBytes})>((ref) async {
       ref.watch(downloadsProvider);
+      ref.watch(downloadFilesDeletedProvider);
       final free = await ref.read(downloadFreeSpaceProvider)();
       final temp = await ref.read(downloadsRepositoryProvider).tempBytes();
       return (freeBytes: free, tempBytes: temp);

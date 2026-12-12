@@ -22,6 +22,7 @@ import '../../widgets/tv_shelf.dart';
 /// The TV's free space, read again whenever the downloads change.
 final _freeSpaceProvider = FutureProvider.autoDispose<int?>((ref) {
   ref.watch(downloadsProvider);
+  ref.watch(downloadFilesDeletedProvider);
   return ref.read(downloadFreeSpaceProvider)();
 });
 

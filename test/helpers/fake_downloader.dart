@@ -207,10 +207,17 @@ class FakeDownloader implements Downloader {
   @override
   int get tempFilesPerDownload => filesPerDownload;
 
+  /// While set, [pathOf] waits for it: a delete has removed its row by then
+  /// and not its file, as with a file of many GB.
+  Future<void>? holdPaths;
+
   @override
-  Future<String> pathOf(FileSpot spot) async => spot.baseDirectory == 'root'
-      ? p.join(spot.directory, spot.fileName)
-      : p.join(root, spot.baseDirectory, spot.directory, spot.fileName);
+  Future<String> pathOf(FileSpot spot) async {
+    await holdPaths;
+    return spot.baseDirectory == 'root'
+        ? p.join(spot.directory, spot.fileName)
+        : p.join(root, spot.baseDirectory, spot.directory, spot.fileName);
+  }
 
   /// The paths [openWith] was asked to open.
   final opened = <String>[];

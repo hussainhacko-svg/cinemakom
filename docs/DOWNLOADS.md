@@ -704,3 +704,7 @@ A resume enqueues the download and its ranges at once, and the system starts the
 **The fix:** what a range says before its download's run knows its ranges is held, and told to the run when it does (`EarlyChunkUpdates`). Only for ranges enqueued since the download's last run ended: a late failure of an older run, held, would retry a range that runs already, a second copy of it (§13.40).
 
 **Seen on the phone:** after an app update mid-download and after airplane mode, ranges' updates came first, were held and then told, and every range ran once. The failure itself is proven by the JVM test only: the order can't be made on demand.
+
+### 13.42 "19 GB free" after 28 GB was deleted *(2026-12-13, the phone)*
+
+A delete removes the row first and the file after it. Free space was read when the row went, so it still counted the file, and nothing read it again: the line stayed wrong until the downloads changed. The TV's line had the same fault. Now `watchFilesDeleted` says when a deleted download's files are gone, and both lines read the space again.
