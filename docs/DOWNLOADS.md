@@ -340,7 +340,7 @@ The rule was never to fork it; where the engine itself loses bytes (§5.5 point 
 **Platform limits:**
 - **Android 15 allows `dataSync` foreground services 6 hours a day** when WorkManager runs the download; a UIDT job has no such limit. A stopped run continues from its bytes when the app comes to the front or on a slow retry. Not seen yet (test plan P-25).
 - **ColorOS kills or freezes the app.** Swiped away with battery saver on, it killed the process and its job together: the download waited, its bytes kept, until the app was opened (P-17). It freezes a background app about 20 s after its network goes quiet (§13.24).
-- **An Android TV asleep stops downloads after about 3 minutes** (Low Power Standby, §13.37): they continue when the app is opened again. A long film needs the TV on; its screen saver doesn't matter.
+- **An Android TV asleep stops downloads**, at once or within 3 minutes (Low Power Standby, §13.37): they continue when the TV is on and the app open again. A long film needs the TV on; its screen saver doesn't matter.
 - **After the process is gone** (a kill, an update) a download in ranges waits for the app to be opened. A restart of the phone should go the same way; not checked yet (P-16).
 - **`useExternalStorage` can't be switched back** once used. Never toggle it.
 - **A deleted big film's space comes back minutes later** when the system's media indexing has the file open (the owner: left as it is).
@@ -658,6 +658,8 @@ Every range then failed with "Unable to resolve host" and waited longer each tim
 **A sleep of 30 minutes found two more.** The ranges use up their tries after 17 minutes, then the engine fails the download and tries it again itself.
 - *Seen:* awake, the film stayed **Paused** until Resume was pressed. The app paused it to continue it, and 54 ms later a last progress event of the stopped ranges came: that looked like a resume from outside the app, so the app dropped its own. The app's own pause now counts like the user's: late events are ignored for 3 s (`_appPausedAt`, `_stopping`).
 - *The same cause, caught in a test:* a download the engine holds between two of its tries (up to 512 s) is `queued`, and the check looked only at `running` ones. It can't be paused there, so it's stopped, its bytes kept, and continued (`KnownTask.waitsToRetry`). One waiting its turn in the queue is left alone.
+
+**After a restart the TV cut the network at once** (`mStandbyTimeoutConfig` 0 in `dumpsys power`; 5000 before it, the TV's own choice). Android then stops the download's job itself and keeps it waiting for the network, so no tries are used up: woken after 16 minutes, the film ran again in 3 s, from its bytes. The 30-minute fault can't be brought about on the TV since: its proof is the test that replays the TV's events (`downloads_repository_test.dart`, "a late progress event…").
 
 ### 13.38 The bytes shown were more than the bytes saved (patch AA) *(2026-12-12, the TV)*
 
