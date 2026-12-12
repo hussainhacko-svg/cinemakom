@@ -71,6 +71,8 @@ class Env {
     Duration Function()? elapsed,
     Duration userPauseGrace = const Duration(seconds: 3),
     Duration? quietLimit,
+    Duration? quietOnReturn,
+    bool Function()? inFront,
     List<Duration>? slowRetryDelays,
     bool hideFromGallery = false,
     int? Function()? ranges,
@@ -94,6 +96,8 @@ class Env {
       elapsed: elapsed,
       userPauseGrace: userPauseGrace,
       quietLimit: quietLimit,
+      quietOnReturn: quietOnReturn,
+      inFront: inFront,
       slowRetryDelays: slowRetryDelays ?? const [Duration(minutes: 2)],
       reconnectRetryBaseDelay: const Duration(milliseconds: 10),
       rescheduleGrace: rescheduleGrace,
@@ -1379,6 +1383,85 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 400));
         expect(quiet.downloader.resumed, isEmpty);
         expect((await quiet.store.get('e1'))!.isWaitingForConnection, isTrue);
+      });
+    });
+
+    // docs/DOWNLOADS.md §13.37: an Android TV asleep blocks the app's
+    // network with the Wi-Fi up; awake, the ranges still waited for minutes.
+    group('a download gone quiet in the background', () {
+      late Env tv;
+      var elapsed = Duration.zero;
+      var front = true;
+      void open({required Duration quietLimit}) {
+        elapsed = Duration.zero;
+        front = true;
+        tv = Env(
+          quietLimit: quietLimit,
+          quietOnReturn: const Duration(seconds: 20),
+          inFront: () => front,
+          elapsed: () => elapsed,
+          reconcileCooldown: Duration.zero,
+        );
+        addTearDown(() {
+          tv.repo.dispose();
+          tv.connectivity.close();
+        });
+      }
+
+      Future<void> startOne() async {
+        await tv.start();
+        await tv.repo.download(
+          series,
+          episode: ep('e1', 1, 1),
+          source: const VideoSource(url: 'https://x/1', resolution: '720p'),
+          bytes: 10000,
+        );
+        tv.downloader.send(
+          const DownloaderProgress('e1', fraction: 0.9, expectedBytes: 10000),
+        );
+        await tv.settle();
+      }
+
+      test('is left alone there, and continues from its bytes as soon as the '
+          'app is in front', () async {
+        // Its watch looks every 10 ms
+        open(quietLimit: const Duration(milliseconds: 60));
+        await startOne();
+        front = false;
+        elapsed = const Duration(minutes: 11);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(
+          tv.downloader.resumed,
+          isEmpty,
+          reason: 'the network is blocked',
+        );
+        expect((await tv.store.get('e1'))!.status, DownloadStatus.running);
+
+        front = true;
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+        expect(
+          EventLog.instance.recent.map((e) => e.message),
+          contains(contains('no bytes for 660 s) bytes=9000/10000')),
+        );
+        expect((await tv.store.get('e1'))!.startedOver, isFalse);
+      });
+
+      test('but not one that got bytes just before', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        front = false;
+        elapsed = const Duration(minutes: 11);
+        tv.downloader.send(
+          const DownloaderProgress('e1', fraction: 0.95, expectedBytes: 10000),
+        );
+        await tv.settle();
+        elapsed += const Duration(seconds: 5);
+        front = true;
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect((await tv.store.get('e1'))!.status, DownloadStatus.running);
       });
     });
 

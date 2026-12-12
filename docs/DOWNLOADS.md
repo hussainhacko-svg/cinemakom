@@ -284,7 +284,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–Z are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AA are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -340,6 +340,7 @@ The rule was never to fork it; where the engine itself loses bytes (§5.5 point 
 **Platform limits:**
 - **Android 15 allows `dataSync` foreground services 6 hours a day** when WorkManager runs the download; a UIDT job has no such limit. A stopped run continues from its bytes when the app comes to the front or on a slow retry. Not seen yet (test plan P-25).
 - **ColorOS kills or freezes the app.** Swiped away with battery saver on, it killed the process and its job together: the download waited, its bytes kept, until the app was opened (P-17). It freezes a background app about 20 s after its network goes quiet (§13.24).
+- **An Android TV asleep stops downloads after about 3 minutes** (Low Power Standby, §13.37): they continue when the app is opened again. A long film needs the TV on; its screen saver doesn't matter.
 - **After the process is gone** (a kill, an update) a download in ranges waits for the app to be opened. A restart of the phone should go the same way; not checked yet (P-16).
 - **`useExternalStorage` can't be switched back** once used. Never toggle it.
 - **A deleted big film's space comes back minutes later** when the system's media indexing has the file open (the owner: left as it is).
@@ -530,7 +531,7 @@ Also found there (T-11): a title's folder stayed behind when a download in range
 1. **A killed download failed once before it continued.** A saved task carries the URL refresh as a callback handle, and on desktop the process's callback cache starts empty. `BackgroundFileDownloader.start` asks for the handle before the engine starts. (The kill test can't see this: the stand-in's URLs aren't signed.)
 2. **No free-space check on Linux and Windows:** the engine's is Android only. `freeBytes` now uses `statvfs` and `GetDiskFreeSpaceExW` through `dart:ffi`. Windows is untested (W-16).
 3. **Nothing on desktop watched the network:** after 20 minutes offline the row still showed a speed, and the engine's long retry waits delayed the return by 5½ minutes. The monitor asks the system every 2 s for a way out (a default route in `/proc/net/route` and `/proc/net/ipv6_route`; Windows: `GetBestInterface`; nothing is sent). Windows is untested (W-11).
-4. **A resume right after the network came back could leave a range never running again** (once in 20 cuts): an engine race between the pause and the range's retry wait, worked around. On desktop a running download with **no bytes for 90 s** and the network up is paused and resumed with a fresh URL (`quietLimit`; past the engine's 60 s read timeout, and not during the join). If the CDN can't be reached the row says "Waiting for connection" and tries again every 2 minutes.
+4. **A resume right after the network came back could leave a range never running again** (once in 20 cuts): an engine race between the pause and the range's retry wait, worked around. A running download with **no bytes for 90 s** and the network up is paused and resumed with a fresh URL (`quietLimit`, on desktop; on Android too since §13.37; past the engine's 60 s read timeout, and not during the join). If the CDN can't be reached the row says "Waiting for connection" and tries again every 2 minutes.
 5. **A deleted download's engine record was taken for the next one of the same video:** a "not available" row became "damaged" after a restart. A delete drops the engine's record whatever the state (`Downloader.forgetRecord`), and a new download drops any left for its video. Every platform; the TV is checked (2026-12-12), the phone still to check (P-20).
 6. **The quality picker showed no size when the file's node answers `503`.** `DownloadsRepository.sizeOf` asks the probe when the front gives none. The TV is checked (2026-12-12); the phone is with P-15.
 
@@ -645,3 +646,15 @@ That night the CDN gave a connection up to 14 MB/s, and something shared stopped
 **The long runs:** Resident Evil 4K (15.56 GB): 17 min 31 s on the laptop (the last ~2 minutes the join), 18 min on the phone with the screen off, 15 min 24 s on the TV (2026-12-12), with no pause, stop or failure.
 
 **The phone under load** (2026-12-12, Oppenheimer 4K, 28 GB, YouTube at 1440p in front): 11.6 MB/s; Cinemakom's CPU a median 35% and at most 81% of one core; skin 37.9 °C median, 44.2 °C at most; no ANR, no skipped frames in Cinemakom or the launcher.
+
+### 13.37 A TV asleep cuts the network, and the download slept on after it woke *(2026-12-12, the TV)*
+
+With Oppenheimer in 4K (29.9 GB) downloading, the TV's screen saver started after 10 minutes and changed nothing. The TV slept after 20, and the download went on for 3 minutes more, at full speed. Then Android TV's **Low Power Standby** blocked the network of almost every app (`dumpsys jobscheduler`: `blocked=REASON_LOW_POWER_STANDBY`), with the Wi-Fi still connected and the app, its job and its wake lock alive. An app can't opt out.
+
+Every range then failed with "Unable to resolve host" and waited longer each time, up to 512 s. The network had never gone for Android, so nothing told the app when it came back: 12 minutes later, the TV awake and the app open, the film stood still for 6 minutes under the last speed, "19 MB/s · 3 min left", until the engine's next try. No byte was lost: it finished with the server's checksum.
+
+**The fix:** when the app comes to the front (or Downloads opens), a running download that got no bytes for 20 s is paused and resumed from its bytes with a fresh URL (`quietOnReturn`, Android). The 90 s watch of §13.23 fault 4 (`quietLimit`) runs on Android too now, only while the app is in front: in the background the network may be blocked, and a resume would fail again.
+
+### 13.38 The bytes shown were more than the bytes saved (patch AA) *(2026-12-12, the TV)*
+
+Seen in the log of §13.37: the row said 2.47 GB, the ranges held 2.37 GB. The engine's progress for a download in ranges is the plain average of its ranges', and since patch P they follow the file's parts, so they aren't the same size (Resident Evil in 4K: 4, 4, 4 and 2.5 GiB). The short one counted too much until the long ones ended. Each range now counts by its size, on Android and desktop.

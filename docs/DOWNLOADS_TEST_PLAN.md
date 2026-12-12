@@ -8,7 +8,7 @@
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-8, P-15, P-20, P-22, P-23, P-24, P-25, P-28, P-29, and P-16, which restarts the phone (ask the owner first). With the owner: P-7, P-12, P-14, P-21, P-26.
-- **The TV:** T-8 (the wall switch), T-9, T-12, T-16.
+- **The TV:** T-8 (the wall switch), T-9, T-16.
 
 **How to use it**
 - Tick a box only when what it says **must be seen** was seen, with the date and the numbers.
@@ -231,6 +231,7 @@ Done 2026-12-09 and 10 (what it found: DOWNLOADS.md §13.15–§13.22):
 Done 2026-12-12, with patches O–Z, which the TV (32-bit) had never run:
 - [x] T-1 and T-2 again, and `downloads_cdn_test` (no record of it there before): `downloads_test` (11.7 MB/s on average), all 10 CDN cases, all 5 verify cases. ❌ first in `downloads_verify_test`: it looked for Checking every 100 ms, and the check takes a few ms since patch P. The test reads the log now, and checks each file again by a full read from the disk.
 - [x] T-10 **Big**'s check time: 3 ms, nothing read (15 of 15 parts hashed while downloading). Reading it all back from the TV's storage took 171 s and gave the server's checksum.
+- [x] T-12 **Big** played offline in 4K, the Wi-Fi off: it opened in about 2 s, Arabic and English subtitles, seeks to 11:03, 33:45 and 1:23:04 continued in 0.5–1.9 s; seen by the owner.
 - [x] T-15 **Big**, unattended: 15 min 24 s (16.8 MB/s), no failure, nothing started over.
 - [x] T-8's force-stop again, at 1.55 of 2.41 GB (**Film**): every range continued from its bytes, the finished file has the server's checksum, nothing left behind.
 - [x] T-8's fault 5: movie 843 downloaded at 480p, deleted, asked for at 240p (**Gone**): "Not available for download right now" at once, and the same after a force-stop.
@@ -238,8 +239,7 @@ Done 2026-12-12, with patches O–Z, which the TV (32-bit) had never run:
 
 **By hand, on the release APK, with the remote only.** Left:
 - [ ] T-8 C-6 **the TV switched off at the wall** mid-download and on again.
-- [ ] T-9 **The TV's own sleep:** the screen saver and sleep after a while with a download running: it finishes, or continues from its bytes when woken.
-- [ ] T-12 C-9 offline play of a downloaded 4K film with subtitles (the network off), seeks.
+- [ ] T-9 **The TV's own sleep:** the screen saver and sleep after a while with a download running: it finishes, or continues from its bytes when woken. *2026-12-12, **Bigger**, the TV's own timers (screen saver after 10 min, sleep after 20): the screen saver changes nothing. Asleep it went on for 3 min, then Android TV cut the app's network (Low Power Standby, DOWNLOADS.md §13.37) at 27.56 of 29.9 GB.* ❌ *awake and the app opened, it stood still for 6 min under "19 MB/s · 3 min left", until the engine's next try; then it finished, with the server's checksum (read back from the disk). Fixed: it continues when the app comes to the front. To see on the TV: a short sleep, and one of 20 min or more (the engine's retries run out).*
 - [ ] T-16 **Sign-off** (the owner).
 
 ---

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -129,6 +130,8 @@ class DownloadsRepository {
     this.systemStopRetryDelay = const Duration(seconds: 5),
     this.userPauseGrace = const Duration(seconds: 3),
     this.quietLimit,
+    this.quietOnReturn,
+    bool Function()? inFront,
     this.internalCancelWindow = const Duration(seconds: 30),
     this.reconnectRetryBaseDelay = const Duration(seconds: 5),
     this.slowRetryDelays = const [
@@ -142,7 +145,10 @@ class DownloadsRepository {
        _elapsed = elapsed ?? _stopwatch(),
        _connectivity = connectivity ?? const AlwaysOnlineConnectivity(),
        _janitor = janitor ?? DownloadsJanitor(clock: clock),
+       _inFront = inFront ?? _always,
        _startCheck = fileCheck ?? FileCheck.start;
+
+  static bool _always() => true;
 
   /// Checks a finished file (§13.2 rule 12); one at most per download.
   final StartFileCheck _startCheck;
@@ -183,6 +189,19 @@ class DownloadsRepository {
   /// range never running again: the download waited, "running", for good
   /// (docs/DOWNLOADS.md §13.23, fault 4).
   final Duration? quietLimit;
+
+  /// The same for the moment the app comes back to the front (or Downloads
+  /// opens): shorter, since the user is looking. An Android TV asleep cuts
+  /// the app's network a few minutes in (Low Power Standby), while Android
+  /// still calls it connected: the ranges' retries had grown to 512 s, so
+  /// the row said "19 MB/s" over a download that stood still for minutes
+  /// after the TV woke (docs/DOWNLOADS.md §13.37). `null`: no such check.
+  final Duration? quietOnReturn;
+
+  /// Whether the app is in front. [quietLimit]'s watch runs only then: in
+  /// the background Android may be blocking its network, and a resume would
+  /// only fail again.
+  final bool Function() _inFront;
 
   /// The bytes each running download had when they last grew, and when.
   final _bytesSeen = <String, (int, Duration)>{};
@@ -668,10 +687,9 @@ class DownloadsRepository {
         (online) => unawaited(_serial(() => _onConnectivity(online))),
       );
       if (quietLimit case final limit?) {
-        _quietTimer = Timer.periodic(
-          limit ~/ 6,
-          (_) => unawaited(_serial(_checkQuiet)),
-        );
+        _quietTimer = Timer.periodic(limit ~/ 6, (_) {
+          if (_inFront()) unawaited(_serial(() => _checkQuiet(limit)));
+        });
       }
     }
   }
@@ -751,12 +769,12 @@ class DownloadsRepository {
     }
   }
 
-  /// [quietLimit]'s watch: a running download whose bytes haven't grown for
-  /// that long, with the network up, is paused and resumed from its bytes,
-  /// which runs every range again. Not in its last percent (the join).
-  Future<void> _checkQuiet() async {
-    final limit = quietLimit;
-    if (_disposed || limit == null || !_online) return;
+  /// [quietLimit]'s and [quietOnReturn]'s check: a running download whose
+  /// bytes haven't grown for [limit], with the network up, is paused and
+  /// resumed from its bytes, which runs every range again. Not in its last
+  /// percent (the join).
+  Future<void> _checkQuiet(Duration limit) async {
+    if (_disposed || !_online) return;
     final now = _elapsed();
     final running = {
       for (final d in await _store.all())
@@ -786,7 +804,7 @@ class DownloadsRepository {
       if (now - seen.$2 < limit) continue;
       if ((_progress[d.videoId]?.fraction ?? 0) >= _endFraction) continue;
       _bytesSeen.remove(d.videoId);
-      final why = 'no bytes for ${limit.inSeconds} s';
+      final why = 'no bytes for ${(now - seen.$2).inSeconds} s';
       if (await _pauseToWait(d, why)) {
         _log('${d.videoId} $why -> resuming');
         _resumeLater(d.videoId, when: (d) => d.isWaitingForConnection);
@@ -946,6 +964,9 @@ class DownloadsRepository {
     try {
       await _downloader.sync();
       await _serial(_reconcile);
+      if (quietOnReturn case final limit?) {
+        await _serial(() => _checkQuiet(limit));
+      }
     } on Object catch (e) {
       _log('reconcile error: $e');
     }
@@ -2880,6 +2901,12 @@ final downloaderProvider = Provider<Downloader>(
 /// Overridden in widget tests, whose fake clock never lets an isolate answer.
 final fileCheckProvider = Provider<StartFileCheck>((ref) => FileCheck.start);
 
+/// Whether the app is the one on screen (unknown counts as yes).
+bool _appInFront() {
+  final state = SchedulerBinding.instance.lifecycleState;
+  return state == null || state == AppLifecycleState.resumed;
+}
+
 final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
   final repo = DownloadsRepository(
     store: ref.watch(downloadStoreProvider),
@@ -2888,8 +2915,10 @@ final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
     api: ref.watch(apiClientProvider),
     root: ref.watch(downloadRootProvider),
     connectivity: ref.watch(connectivityMonitorProvider),
-    // docs/DOWNLOADS.md §13.23, fault 4: desktop's ranges retry unseen.
-    quietLimit: isAndroid ? null : const Duration(seconds: 90),
+    // docs/DOWNLOADS.md §13.23, fault 4 and §13.37: the ranges retry unseen.
+    quietLimit: const Duration(seconds: 90),
+    quietOnReturn: isAndroid ? const Duration(seconds: 20) : null,
+    inFront: isAndroid ? _appInFront : null,
     styledSubtitles: !isAndroid,
     hideFromGallery:
         ref.read(settingsProvider).downloadsInGallery ==
