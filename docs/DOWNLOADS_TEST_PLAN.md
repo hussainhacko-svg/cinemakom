@@ -6,7 +6,7 @@
 
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
-- **Windows:** by hand: W-9 (for the owner to accept), W-11, W-16, the sign-off, a sleep mid-download (W-18), and what's noted under W-12, W-14, W-15 and W-17.
+- **Windows:** by hand: W-11, W-16, the sign-off, a sleep mid-download (W-18), and what's noted under W-12, W-14, W-15 and W-17.
 - **Linux:** `tool/killed_download_test.sh 4 resumed` once (patch AJ, DOWNLOADS.md §13.53: the fault was there too).
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-25, one download over 6 hours (how: under P-25; the owner hasn't said yet when, it needs the phone for a night). With the owner: P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release. Build it from HEAD (patches up to AE), install it through adb (the owner gives the address), and try Clear progress on Details too (TV.md §7.3, not yet seen on the TV).
@@ -149,7 +149,7 @@ W-3, W-5 and W-6 ran on the code before those fixes (`cb8e1b1`); W-2 and W-7, wh
 
 **By hand, on a release build** (`fvm flutter build windows --release`):
 - [x] W-8 C-1 start and queue. *(2026-12-12: one short episode, then five queued: one at a time, each next by itself, all verified)*
-- [ ] W-9 C-2 speed, three pairs:
+- [x] W-9 C-2 speed, three pairs: *(2026-12-12, accepted by the owner)*
 
   | Pair | One connection | 4 ranges | × |
   |---|---|---|---|
