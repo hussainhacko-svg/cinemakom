@@ -172,6 +172,11 @@ Future<void> doParallelDownloadTask(
         chunk.status = TaskStatus.enqueued;
       }
     }
+    // Cinemakom (patch AJ, docs/DOWNLOADS.md §13.53): starting this run took
+    // the list from the storage, so it's stored again, as a first start does
+    // (patch F). Before, an app killed after any resume found no list at the
+    // next start, and the download started over
+    sendPort.send(('resumeData', jsonEncode(chunks), -1, null));
     parallelDownloadContentLength = chunks.fold(
       0,
       (previousValue, chunk) =>

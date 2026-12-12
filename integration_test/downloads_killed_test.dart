@@ -8,7 +8,8 @@
 // runs both, in ranges or on one connection):
 //  start:    a download starts; once 40% is saved the app kills itself
 //            (SIGKILL; on Windows TerminateProcess: no pause, no resume
-//            data, nothing flushed by the app).
+//            data, nothing flushed by the app). With KILLED_AFTER_RESUME it
+//            was paused and resumed at 15% (docs/DOWNLOADS.md §13.53).
 //  continue: the app starts again. The download continues by itself, from
 //            the bytes each range (or the one connection) had saved: after
 //            the kill no range is asked for from its start, each part is
@@ -44,6 +45,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 const standIn = 'http://127.0.0.1:8790';
 const id = 'standin-killed';
 const phase = String.fromEnvironment('KILLED_PHASE');
+const afterResume = bool.fromEnvironment('KILLED_AFTER_RESUME');
 
 /// Every folder the app and the engine use, inside the script's: Windows
 /// takes them from the system, not from variables as XDG does, so without
@@ -152,9 +154,18 @@ void main() {
       source: (await _Media(ApiClient()).streams(id)).single,
     );
     final watch = Stopwatch()..start();
+    var resumed = !afterResume;
     while (true) {
       final d = await store.get(id);
       final total = d?.totalBytes;
+      if (!resumed && total != null && d!.downloadedBytes >= total * 0.15) {
+        await repo.pause(id);
+        await Future<void>.delayed(const Duration(seconds: 2));
+        expect((await store.get(id))!.status, DownloadStatus.paused);
+        await repo.resume(id);
+        resumed = true;
+        debugPrint('[killed] start: paused and resumed');
+      }
       if (d != null && total != null && d.downloadedBytes >= total * 0.4) {
         final log = await _nodeLog();
         marker.writeAsStringSync(
@@ -207,7 +218,9 @@ void main() {
     );
     bool isFile(Map<String, Object?> e) =>
         e['method'] == 'GET' && e['range'] != 'bytes=0-0';
-    final parts = before.where(isFile).toList();
+    // Each part's last request: after a pause, the resumed one
+    final parts = {for (final e in before.where(isFile)) e['end']: e}.values
+        .toList();
     final again = after.where((e) => isFile(e) && e['answer'] == 206).toList();
     expect(parts, hasLength(downloadRanges > 1 ? downloadRanges : 1));
     expect(again, isNotEmpty);

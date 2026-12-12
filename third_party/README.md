@@ -383,4 +383,8 @@ after its check (H). Everything else is upstream's:
      before, a refused rename or delete failed the join, which deletes every
      range. A range that stays open is removed later, and a joined file that
      stays open is copied into place. Tests in `join_busy_test`.
+  AJ. (desktop, 2026-12-12, docs/DOWNLOADS.md §13.53) A resumed download in
+     ranges stores its chunk list again (`doParallelDownloadTask`, the resume
+     branch), as a first start does (patch F), so an app killed after a
+     resume continues from its bytes.
   Marked `Cinemakom`.

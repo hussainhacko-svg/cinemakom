@@ -290,7 +290,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AI are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AJ are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -321,7 +321,7 @@ The URL refresh runs in the engine's isolate (desktop) or a background isolate (
 | `downloads_cdn_test` | 1–2 live (a node's `503`, a cut through `tool/cut_proxy.py`); 3–10 on `tool/cdn_stand_in.py`: a cut, a changed file, a node down, every node down, the front down, a silent connection, a Pause before the first answer, a Pause as the last range ends |
 | `downloads_verify_test` | One file of each ETag kind verifies; a damaged copy shows "Damaged" and Download again fetches it whole |
 | `downloads_ranges_test` | One connection against 4 ranges, three pairs; ranges start together with `If-Match`; the second download waits |
-| `tool/killed_download_test.sh [4\|1]` | `SIGKILL` at 40%, then continued from each range's bytes |
+| `tool/killed_download_test.sh [4\|1] [resumed]` | `SIGKILL` at 40% (`resumed`: after a pause and a resume, §13.53), then continued from each range's bytes |
 | `tool/api_contract_check.dart` | The CDN's download contract still holds (§13.13) |
 
 The speed test asks for 3× only in pairs whose one connection ran at the usual rate (7 MB/s or less), and 0.8× otherwise: the CDN sometimes gives one connection a burst of 8–13 MB/s.
@@ -803,3 +803,9 @@ Found by `kept_resume_store_test` failing once on a busy PC. Tests: `join_busy_t
 ### 13.52 Deleting a video that's open in another program (Windows) *(2026-12-12)*
 
 Windows doesn't delete a file that a player has open. The delete took that for "already gone": the row went and the video stayed on the disk for good, since the cleanup never touches a video no row claims (§5.7). Now the video goes first. If another program still has it open after 2 s, **the download stays as it was** and the app says so ("Not deleted: the video is open in another program…"); `delete`, `deleteTitle` and `deleteEach` say what stayed, and the rest of a season is deleted. Only Windows' sharing and lock errors count as open: any other error removes the row as before, so a download can always be removed.
+
+### 13.53 Killed after a resume, a download started over (patch AJ) *(2026-12-12)*
+
+On desktop, starting a task takes its resume data out of the storage. A first start in ranges stores its list of ranges again at once (patch F), but a resume didn't. So an app killed after **any** resume (the user's, or the one that follows an earlier kill) had no list at the next start: the download began again at 0 without a word in the log, and the janitor later removed the ranges it had saved. A resume now stores the list as well. Windows and Linux; Android only reads the list, and one connection needs none (its partial file is enough).
+
+Found by hand (W-12): 285 MB of 710 downloaded twice. The kill test never paused before its kill; `tool/killed_download_test.sh 4 resumed` does, and failed before the fix.
