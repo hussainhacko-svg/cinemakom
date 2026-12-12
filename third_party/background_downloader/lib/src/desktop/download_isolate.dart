@@ -109,9 +109,15 @@ Future<void> doDownloadTask(
       case final String post:
         request.body = post;
     }
-    final response = await client.send(request).timeout(requestTimeout);
-    answered = true;
-    if (!isCanceled) {
+    // Cinemakom (patch AK): a pause or a cancel doesn't wait for the answer
+    final response = await answerOrStop(
+      () => client.send(request).timeout(requestTimeout),
+    );
+    answered = response != null;
+    if (response == null && !isCanceled) {
+      resultStatus = TaskStatus.paused;
+    }
+    if (response != null && !isCanceled) {
       eTagHeader = response.headers['etag'] ?? response.headers['ETag'];
       final acceptRangesHeader = response.headers['accept-ranges'];
       final serverAcceptsRanges =
@@ -182,7 +188,8 @@ Future<void> doDownloadTask(
   }
   if (resumedFrom != null &&
       !answered &&
-      resultStatus == TaskStatus.failed) {
+      (resultStatus == TaskStatus.failed ||
+          resultStatus == TaskStatus.paused)) {
     sendPort.send((
       'resumeData',
       resumedFrom.data,
@@ -271,7 +278,7 @@ Future<TaskStatus> processOkDownloadResponse(
       }
     }
     final transferBytesResult = await transferBytes(
-      response.stream,
+      untilStopped(response.stream),
       outStream,
       contentLength,
       downloadTask,

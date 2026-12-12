@@ -387,4 +387,10 @@ after its check (H). Everything else is upstream's:
      ranges stores its chunk list again (`doParallelDownloadTask`, the resume
      branch), as a first start does (patch F), so an app killed after a
      resume continues from its bytes.
+  AK. (desktop, 2026-12-12, docs/DOWNLOADS.md §13.55) A download ends as soon
+     as it's told to pause or cancel (`untilStopped`, `answerOrStop` in
+     `desktop/isolate.dart`), not at its next bytes: on a dead connection none
+     came, and it lived on for 60 s beside the resumed one. A range never runs
+     twice at once (`_runs`, `_untilEnded`), and a pause that reaches a range
+     still starting is kept (`_pauseOnStart`). `downloads_cdn_test` 11 and 12.
   Marked `Cinemakom`.

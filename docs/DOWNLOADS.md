@@ -290,7 +290,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AJ are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AK are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -318,7 +318,7 @@ The URL refresh runs in the engine's isolate (desktop) or a background isolate (
 |---|---|
 | `downloads_test` | Live: pause, resume, offline play, a dead connection, two downloads with one name, delete, the bar at 100% before the join, no made-up speeds |
 | `downloads_recovery_test` | Live: a final failure, then Retry from its bytes; an expiring URL replaced |
-| `downloads_cdn_test` | 1–2 live (a node's `503`, a cut through `tool/cut_proxy.py`); 3–10 on `tool/cdn_stand_in.py`: a cut, a changed file, a node down, every node down, the front down, a silent connection, a Pause before the first answer, a Pause as the last range ends |
+| `downloads_cdn_test` | 1–2 live (a node's `503`, a cut through `tool/cut_proxy.py`); 3–12 on `tool/cdn_stand_in.py`: a cut, a changed file, a node down, every node down, the front down, a silent connection, a Pause before the first answer, a Pause as the last range ends, a Pause and Resume on dead connections and on ones that never answer |
 | `downloads_verify_test` | One file of each ETag kind verifies; a damaged copy shows "Damaged" and Download again fetches it whole |
 | `downloads_ranges_test` | One connection against 4 ranges, three pairs; ranges start together with `If-Match`; the second download waits |
 | `tool/killed_download_test.sh [4\|1] [resumed]` | `SIGKILL` at 40% (`resumed`: after a pause and a resume, §13.53), then continued from each range's bytes |
@@ -815,3 +815,16 @@ Found by hand (W-12): 285 MB of 710 downloaded twice. The kill test never paused
 The desktop network watch (§13.23, fault 3) asked Windows for the best interface to a public address (`GetBestInterface`) and took its failure for "no network". With the cable out it doesn't fail: on the owner's PC the default route stays in the table, on an interface that is down. The row went on saying "28 MB/s" until the 90 s stall guard stepped in, and nothing was waiting for the network to come back.
 
 Now a Windows PC is online while **a default route (IPv4 or IPv6) leads through an interface that is up** (`GetIpForwardTable2`, `GetIfEntry2`). Measured once a second through a real cut: the route stayed all along, the interface was down from the first second to the last. `connectivity_monitor_test` checks both readings against PowerShell's on any Windows machine.
+
+### 13.55 A resume soon after a cut stood still (patch AK) *(2026-12-12)*
+
+Found with the real cable (W-11): out for 40 s, back in, and the row said it was downloading while no byte came for 105 s, until the 90 s stall guard (§13.23) ran it again. With the cable out for 2 or 24 minutes it continued within 4 s.
+
+On desktop a range looked at "pause" only when its next bytes arrived. On a dead connection none do, so after the pause it lived on until its 60 s read timeout, its bytes not yet given as resume data. A resume within that minute started the same range a second time beside it. This is very likely §13.23's fault 4 too, the race seen once in 20 cuts on Linux.
+
+Now (desktop only):
+1. **A download ends the moment it's told to pause or cancel**, also while it waits for bytes or for an answer, and gives its bytes back (`untilStopped`, `answerOrStop`).
+2. **A range never runs twice at once:** a resume waits for its last run to end, and a retry is dropped if the range runs again already.
+3. **A pause that reaches a range still starting is kept**; before, it was lost, and the range ran on without its parent.
+
+`downloads_cdn_test` 11 (every connection silent, then Pause and Resume) took 59 s before and under 1 s now; 12 does it with answers that never come (the stand-in's `/_mute`). The stall guard stays.
