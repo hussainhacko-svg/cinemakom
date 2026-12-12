@@ -8,7 +8,7 @@
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-8, P-15, P-20, P-22, P-23, P-24, P-25, P-28, P-29, **P-30**, and P-16, which restarts the phone (ask the owner first). With the owner: P-7, P-12, P-14, P-21, P-26.
-- **The TV:** T-8 (the wall switch), T-9, T-16.
+- **The TV:** T-9 (the long sleep), T-16.
 
 **How to use it**
 - Tick a box only when what it says **must be seen** was seen, with the date and the numbers.
@@ -239,7 +239,7 @@ Done 2026-12-12, with patches O–Z, which the TV (32-bit) had never run:
 - [x] P-15's part for the TV: the **503 file** shows a size for every quality, moved from cndw2 to cndw1 and verified.
 
 **By hand, on the release APK, with the remote only.** Left:
-- [ ] T-8 C-6 **the TV switched off at the wall** mid-download and on again.
+- [x] T-8 C-6 **the TV switched off at the wall** mid-download and on again (2026-12-12, **Big** at 60%): every byte on the disk stayed (9,315,003,380, written until the last minute), and it continued by itself 4 s after Downloads opened, at 19 MB/s; seen by the owner.
 - [ ] T-9 **The TV's own sleep:** the screen saver and sleep after a while with a download running: it finishes, or continues from its bytes when woken. *2026-12-12, **Bigger**, the TV's own timers (screen saver after 10 min, sleep after 20): the screen saver changes nothing. Asleep it went on for 3 min, then Android TV cut the app's network (Low Power Standby, DOWNLOADS.md §13.37) at 27.56 of 29.9 GB.* ❌ *awake and the app opened, it stood still for 6 min under "19 MB/s · 3 min left", until the engine's next try; then it finished, with the server's checksum (read back from the disk). Fixed: it continues when the app comes to the front. To see on the TV: a short sleep, and one of 20 min or more (the engine's retries run out).*
 - [ ] T-16 **Sign-off** (the owner).
 

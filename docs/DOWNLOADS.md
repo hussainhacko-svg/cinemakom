@@ -655,6 +655,10 @@ Every range then failed with "Unable to resolve host" and waited longer each tim
 
 **The fix:** when the app comes to the front (or Downloads opens), a running download that got no bytes for 20 s is paused and resumed from its bytes with a fresh URL (`quietOnReturn`, Android). The 90 s watch of §13.23 fault 4 (`quietLimit`) runs on Android too now, only while the app is in front: in the background the network may be blocked, and a resume would fail again.
 
+**A sleep of 30 minutes found two more.** The ranges use up their tries after 17 minutes, then the engine fails the download and tries it again itself.
+- *Seen:* awake, the film stayed **Paused** until Resume was pressed. The app paused it to continue it, and 54 ms later a last progress event of the stopped ranges came: that looked like a resume from outside the app, so the app dropped its own. The app's own pause now counts like the user's: late events are ignored for 3 s (`_appPausedAt`, `_stopping`).
+- *The same cause, caught in a test:* a download the engine holds between two of its tries (up to 512 s) is `queued`, and the check looked only at `running` ones. It can't be paused there, so it's stopped, its bytes kept, and continued (`KnownTask.waitsToRetry`). One waiting its turn in the queue is left alone.
+
 ### 13.38 The bytes shown were more than the bytes saved (patch AA) *(2026-12-12, the TV)*
 
 Seen in the log of §13.37: the row said 2.47 GB, the ranges held 2.37 GB. The engine's progress for a download in ranges is the plain average of its ranges', and since patch P they follow the file's parts, so they aren't the same size (Resident Evil in 4K: 4, 4, 4 and 2.5 GiB). The short one counted too much until the long ones ended. Each range now counts by its size, on Android and desktop.
