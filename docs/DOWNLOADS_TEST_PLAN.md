@@ -6,10 +6,15 @@
 
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
-- **Windows:** by hand: W-11, W-16, the sign-off, a sleep mid-download (W-18), and what's noted under W-12, W-14, W-15 and W-17.
-- **Linux:** `tool/killed_download_test.sh 4 resumed` once (patch AJ, DOWNLOADS.md §13.53: the fault was there too).
+- **Windows:** by hand: W-11, W-16, W-20 (a power cut), the sign-off, a sleep mid-download (W-18), and what's noted under W-12, W-14, W-15 and W-17.
+- **Linux:** `tool/killed_download_test.sh 4 resumed` (patch AJ, DOWNLOADS.md §13.53) and `downloads_cdn_test` with both range settings (patch AK, §13.55) once: the faults were there too.
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-25, one download over 6 hours (how: under P-25; the owner hasn't said yet when, it needs the phone for a night). With the owner: P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release. Build it from HEAD (patches up to AE), install it through adb (the owner gives the address), and try Clear progress on Details too (TV.md §7.3, not yet seen on the TV).
+
+**Windows, where it stopped** *(2026-12-13; branch `windows-downloads-testing`, the owner had to leave the PC)*
+1. Downloads, by hand, on a release build of this branch: the flaky network (`tool/flaky_network.ps1`, as administrator, while **a 2 GB film** downloads; not run yet), a sleep and a restart of Windows mid-download, a full disk (the USB stick there had no readable partition: look before formatting, and ask), and the to-dos under W-14, W-15 and W-17. After patch AK, W-2, W-5, W-6, W-7 and the unit tests passed again; W-3 and W-4 weren't rerun.
+2. What changed since Windows was last checked (2026-12-10): the poster viewer and its Save, the new Details, Library and Downloads pages, the dialogs, the continue card's menu, the updated packages; and the player's integration tests.
+3. The release: an update from the public v2.0.0 (library schema 4 to 6), the installer, uninstaller and portable zip in Windows Sandbox (the owner turns it on), a truly empty first start, one CI run, the sign-off. The owner's decision (2026-12-12): **released unsigned**, with a short text in English and Arabic on the download page about the SmartScreen warning (still to be written).
 
 **How to use it**
 - Tick a box only when what it says **must be seen** was seen, with the date and the numbers.
