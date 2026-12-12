@@ -13,8 +13,10 @@ import '../exceptions.dart';
 import '../models.dart';
 import '../task.dart';
 import '../utils.dart';
+import 'busy_file.dart';
 import 'desktop_downloader.dart';
 import 'download_isolate.dart';
+import 'hidden_file.dart';
 import 'isolate.dart';
 
 /// A [ParallelDownloadTask] pings the server to get the content-length of the
@@ -492,6 +494,10 @@ void pauseAllChunkTasks(SendPort sendPort) {
 /// destination, so the first is the file: the others are appended to it,
 /// each deleted once appended, and it's renamed into place. Finishing needs
 /// the file's size plus one chunk, never twice the file.
+///
+/// Cinemakom (patch AI, docs/DOWNLOADS.md §13.50): a file another program
+/// has open for a moment (Windows) is waited for. Before, it failed the join,
+/// which deletes every range: the whole download was lost at its last step.
 Future<TaskStatus> stitchChunks() async {
   IOSink? outStream;
   var completed = false;
@@ -522,23 +528,54 @@ Future<TaskStatus> stitchChunks() async {
     if (!await first.exists()) {
       throw const FileSystemException('Missing chunk file');
     }
+    // Writable now: the stream below can't be opened again once it failed
+    await whileBusy(
+      () async => (await first.open(mode: FileMode.append)).close(),
+    );
     outStream = first.openWrite(mode: FileMode.append);
+    final held = <File>[];
     for (final chunk in sorted.skip(1)) {
       final inFile = File(await chunk.task.filePath());
       if (!await inFile.exists()) {
         throw const FileSystemException('Missing chunk file');
       }
+      await whileBusy(() async => (await inFile.open()).close());
       await outStream.addStream(inFile.openRead());
       await outStream.flush();
-      await inFile.delete();
+      try {
+        await whileBusy(inFile.delete, limit: const Duration(seconds: 2));
+      } on FileSystemException {
+        held.add(inFile); // its bytes are in: never a reason to fail
+      }
     }
     await outStream.close();
     outStream = null;
     final outFile = File(destPath);
     if (await outFile.exists()) {
-      await outFile.delete();
+      await whileBusy(outFile.delete);
     }
-    await first.rename(destPath);
+    // Cinemakom (patch AH, docs/DOWNLOADS.md §13.49): shown before it has
+    // its name, so an app killed here can't leave the user's video hidden.
+    // The rename keeps the attribute, so if it couldn't be shown, again
+    if (!setHiddenOnWindows(first.path, false)) {
+      log.warning('Could not show ${first.path}');
+    }
+    try {
+      await whileBusy(() => first.rename(destPath));
+    } on FileSystemException catch (e) {
+      // Open for longer than that, but still readable: a copy finishes
+      log.warning('Could not rename ${first.path} ($e): copying it');
+      await first.copy(destPath);
+      held.add(first);
+    }
+    setHiddenOnWindows(destPath, false);
+    for (final file in held) {
+      try {
+        await whileBusy(file.delete, limit: const Duration(seconds: 2));
+      } on FileSystemException {
+        // The app's cleanup removes a range file no download owns
+      }
+    }
     completed = true;
   } catch (e) {
     logError(parentTask, e.toString());

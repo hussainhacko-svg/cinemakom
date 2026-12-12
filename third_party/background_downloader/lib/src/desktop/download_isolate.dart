@@ -7,11 +7,14 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../base_downloader.dart';
 import '../exceptions.dart';
 import '../models.dart';
 import '../task.dart';
 import '../utils.dart';
+import 'busy_file.dart';
 import 'desktop_downloader.dart';
+import 'hidden_file.dart';
 import 'isolate.dart';
 
 var taskRangeStartByte = 0; // Start of the Task's download range
@@ -245,6 +248,11 @@ Future<TaskStatus> processOkDownloadResponse(
       Directory(p.dirname(actualTempFilePath)).createSync(recursive: true);
       // Cinemakom (patch F): a run that isn't a resume starts its file over
       // (the name is the task's, so a file from an earlier run may be there)
+      // Cinemakom (patch AH): Windows refuses to start a hidden file over,
+      // and a run killed as its range moved into place leaves it hidden
+      if (!isResume && File(actualTempFilePath).existsSync()) {
+        setHiddenOnWindows(actualTempFilePath, false);
+      }
       outStream = File(actualTempFilePath)
           .openWrite(mode: isResume ? FileMode.append : FileMode.write);
     } catch (e) {
@@ -278,6 +286,18 @@ Future<TaskStatus> processOkDownloadResponse(
         await outStream.flush();
         final dirPath = p.dirname(filePath);
         Directory(dirPath).createSync(recursive: true);
+        // Cinemakom (patch AH, docs/DOWNLOADS.md §13.49): a range's file is
+        // hidden on Windows. A copy takes the attribute with it, so the
+        // file is never seen; one already there would refuse the copy.
+        // Never a whole download's file: only ranges are joined, which
+        // shows the file again
+        if (Platform.isWindows &&
+            downloadTask.group == BaseDownloader.chunkGroup) {
+          if (File(filePath).existsSync()) {
+            await whileBusy(File(filePath).delete);
+          }
+          setHiddenOnWindows(actualTempFilePath, true);
+        }
         File(actualTempFilePath).copySync(filePath);
         resultStatus = TaskStatus.complete;
 

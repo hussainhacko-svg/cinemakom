@@ -46,6 +46,8 @@ The goal: **a download the user starts always finishes**, whether the app is ope
 | 17 | **"Downloaded" is said only for a verified file** *(2026-12-09)*: on Android the engine's own "complete" notification is held back, and the app posts "Downloaded" or "Damaged" after its check (§13.14). | The engine said "Downloaded" before the check, and kept saying it when the file then failed. |
 | 18 | **A damaged row's button shows a download arrow** *(2026-12-09)*, not Retry's ↻ (the TV shows the words). | Download again fetches the file from 0. |
 | 19 | **The user can pick the download speed** *(2026-12-12)*: Settings → Downloads → Download speed: Light (2), Standard (4, the default), Fast (6), on phones, tablets and desktop. | Internet plans differ a lot. Why never 1 and never over 6: §13.31. |
+| 20 | **A Windows PC stays awake while a download runs** *(2026-12-12)*: it doesn't sleep by itself, the screen may still turn off (§13.51). Not while downloads are paused, waiting or finished. | Left alone, the PC slept after its idle time and the download stopped until someone woke it. |
+| 21 | **Range files are hidden in Explorer on Windows** *(2026-12-12)*, as `.partial` is (§13.49). | A dot hides them on Linux only; beside the finished videos they looked like broken ones. |
 
 ## 3. What was wrong at the start (root causes)
 
@@ -288,7 +290,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AG are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AI are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -360,7 +362,6 @@ The rule was never to fork it; where the engine itself loses bytes (§5.5 point 
 **For the owner's review:**
 - A season's waiting rows show in a jumbled order (newest added first, within milliseconds), while the queue runs them in order.
 - A download that finishes with no Flutter side running is checked at the next start, so until then its notification just goes away.
-- On Windows a `.chunk` file shows in Explorer while it downloads.
 - The slowest range sets the time: splitting what's left of it when another finishes would close that gap. Not planned.
 
 **Not measured or seen on a device:** a weaker phone than the OnePlus (the per-block MD5 and the check); a finish whose network goes quiet just before it; a multipart file with a part the ranges couldn't hash; whether the ~4 MB/s cap per connection depends on the hour (API.md §3).
@@ -779,3 +780,22 @@ The TV moved to the phone's hotspot (mobile data: online, Cinemana silent) in th
 **Checked on the TV** (a profile build), 1080p films: the app left and the hotspot joined with 492 MB saved: "Waiting for connection" for 2½ minutes, home again, and it continued by itself within 1 s, the markers only growing. The app killed and opened on the hotspot: 10 s without a URL, no kill, 3.2 GB kept. That film (3.6 GB) verified at the end. Wi-Fi off for a minute: 147 MB kept, continued 1.4 s after it was back.
 
 **Open:** while such a download waits, the row shows the bytes from when the app was left (37 MB, with 492 MB saved). It's only the number: the resume starts from every byte, and the row is right once it runs.
+
+### 13.49 Range files hidden on Windows (patch AH) *(2026-12-12, decision 21)*
+
+On desktop a range downloads in `.partial` and is copied beside the destination when it finishes, so `.<name>.<n>.chunk.mp4` showed in Explorer until the join. Windows copies a file's attributes with it, so the partial file is hidden just before the copy and the range's file is never seen.
+- **The joined file is shown before its rename**, never after: an app killed between the two can't leave the user's video hidden.
+- Windows refuses to start a hidden file over (`CREATE_ALWAYS`), so one left by a killed run is shown first.
+- Paths over 260 characters go through the `\\?\` form: Dart's file calls cope with them, so the attribute calls must too.
+
+### 13.50 A busy file on Windows lost the whole download (patch AI) *(2026-12-12)*
+
+Windows refuses to rename or delete a file another program has open, and virus scanners, the search indexer and Explorer's thumbnails open each new video for a moment. Two places took that for a final failure:
+- **The join** (`stitchChunks`): its failure path deletes every range, so a fully downloaded file was lost at its last step. It now waits up to 30 s (`whileBusy`). A range that stays open is left for the cleanup; a joined file that stays open is copied into place.
+- **The kept resume data** (`KeptResumeStore`): the write was dropped silently, and the Retry it was for started over. Its rename is tried again for about 5 s.
+
+Found by `kept_resume_store_test` failing once on a busy PC. Tests: `join_busy_test` holds a range open during the join (three of its cases failed before the fix).
+
+### 13.51 A Windows PC stays awake while a download runs *(2026-12-12, decision 20)*
+
+`DownloadsKeepAwake` (`lib/core/platform/keep_awake.dart`) holds a Windows power request (`PowerRequestSystemRequired`) while a row is `running` or `checking`, and for a minute after, so the gap between two downloads or a short retry doesn't let an idle PC sleep. `powercfg /requests` (as administrator) lists it as "Cinemakom is downloading a video". Not `SetThreadExecutionState`: that is one state a thread, and the player's wakelock clears it. The lid, the Sleep button and a closed app work as always; on battery, Windows itself may end the request some minutes after the screen turns off. Linux is unchanged.

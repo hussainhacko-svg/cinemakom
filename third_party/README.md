@@ -373,4 +373,14 @@ after its check (H). Everything else is upstream's:
      (`InPlaceOutputStream.mark`, at most once in 3 s a range), so a power
      cut can't leave a marker past bytes that were never saved. JVM tests in
      `InPlaceOutputStreamTest`.
+  AH. (Windows, 2026-12-12, docs/DOWNLOADS.md §13.49) A finished range's file
+     is hidden in Explorer: `setHiddenOnWindows` (`desktop/hidden_file.dart`,
+     `package:ffi`) hides the partial file just before it is copied beside
+     the destination (the copy keeps the attribute), and `stitchChunks` shows
+     the joined file before it gets its name. Tests in `hidden_file_test`.
+  AI. (Windows, 2026-12-12, docs/DOWNLOADS.md §13.50) The join waits for a
+     file another program has open (`whileBusy`, `desktop/busy_file.dart`):
+     before, a refused rename or delete failed the join, which deletes every
+     range. A range that stays open is removed later, and a joined file that
+     stays open is copied into place. Tests in `join_busy_test`.
   Marked `Cinemakom`.
