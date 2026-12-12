@@ -8,7 +8,7 @@
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-8, P-15, P-20, P-22, P-23, P-24, P-25, P-28, P-29, and P-16, which restarts the phone (ask the owner first). With the owner: P-7, P-12, P-14, P-21, P-26.
-- **The TV:** T-8 (the wall switch), T-9, T-10, T-12, T-15, T-16.
+- **The TV:** T-8 (the wall switch), T-9, T-12, T-16.
 
 **How to use it**
 - Tick a box only when what it says **must be seen** was seen, with the date and the numbers.
@@ -224,16 +224,22 @@ Left:
 The same Android engine as the phone; the TV adds the remote, its own Downloads screen, its storage and its sleep. Keep it awake for long runs: `tool/tv_keep_awake.sh on <tv-ip:port>` (and `off` after). Integration tests there need `flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=…` (`flutter test` hangs).
 
 Done 2026-12-09 and 10 (what it found: DOWNLOADS.md §13.15–§13.22):
-- [x] T-1–T-3, automatic: `downloads_test`, `downloads_verify_test`, the TV screenshots. *(T-3 found a fault that isn't about downloads: Settings → Help → Activity log → Open it on your phone trips the focus watchdog, on the Enter that opens the QR panel and after Escape. To fix.)*
+- [x] T-1–T-3, automatic: `downloads_test`, `downloads_verify_test`, the TV screenshots. *(T-3's other fault, the focus watchdog on Settings → Help → Activity log → Open it on your phone, is only in the Linux test window: on the TV, 2026-12-12, the panel opened with OK and Enter and closed with Back, OK and Escape, and the focus always came back.)*
 - [x] T-4–T-7 start and queue, speed, pause and resume from the TV's screen, the Wi-Fi off and on.
 - [x] T-11, T-13, T-14 delete and cleanup, storage full (what doesn't fit isn't offered), the screens in both languages, Back always leaves.
 
+Done 2026-12-12, with patches O–Z, which the TV (32-bit) had never run:
+- [x] T-1 and T-2 again, and `downloads_cdn_test` (no record of it there before): `downloads_test` (11.7 MB/s on average), all 10 CDN cases, all 5 verify cases. ❌ first in `downloads_verify_test`: it looked for Checking every 100 ms, and the check takes a few ms since patch P. The test reads the log now, and checks each file again by a full read from the disk.
+- [x] T-10 **Big**'s check time: 3 ms, nothing read (15 of 15 parts hashed while downloading). Reading it all back from the TV's storage took 171 s and gave the server's checksum.
+- [x] T-15 **Big**, unattended: 15 min 24 s (16.8 MB/s), no failure, nothing started over.
+- [x] T-8's force-stop again, at 1.55 of 2.41 GB (**Film**): every range continued from its bytes, the finished file has the server's checksum, nothing left behind.
+- [x] T-8's fault 5: movie 843 downloaded at 480p, deleted, asked for at 240p (**Gone**): "Not available for download right now" at once, and the same after a force-stop.
+- [x] P-15's part for the TV: the **503 file** shows a size for every quality, moved from cndw2 to cndw1 and verified.
+
 **By hand, on the release APK, with the remote only.** Left:
-- [ ] T-8 C-6 **the TV switched off at the wall** mid-download and on again (skipped for now by the owner). Also (DOWNLOADS.md §13.23, fault 5): delete a finished download, download the same video again (another quality, or **Gone**), force-stop and open: the row keeps its own state, never "damaged". *(2026-12-10: a force-stop continues from its bytes, after patch N.)*
+- [ ] T-8 C-6 **the TV switched off at the wall** mid-download and on again.
 - [ ] T-9 **The TV's own sleep:** the screen saver and sleep after a while with a download running: it finishes, or continues from its bytes when woken.
-- [ ] T-10 C-7: **Big**'s check time on the TV: ______.
 - [ ] T-12 C-9 offline play of a downloaded 4K film with subtitles (the network off), seeks.
-- [ ] T-15 C-12 the long run: **Big**, unattended.
 - [ ] T-16 **Sign-off** (the owner).
 
 ---

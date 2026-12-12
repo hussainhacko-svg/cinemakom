@@ -26,6 +26,7 @@ import 'dart:io';
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/downloads/background_file_downloader.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
+import 'package:cinemakom/core/downloads/file_check.dart';
 import 'package:cinemakom/core/network/api_client.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/cdn.dart';
@@ -119,21 +120,18 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  /// Waits until [videoId] is complete or failed, saying when it started
-  /// checking.
-  Future<(Download, Duration, Duration?)> settled(
+  /// Waits until [videoId] is complete or failed.
+  Future<(Download, Duration)> settled(
     String videoId, {
     Duration limit = const Duration(minutes: 20),
   }) async {
     final watch = Stopwatch()..start();
-    Duration? checkingAt;
     while (true) {
       final d = await store.get(videoId);
-      if (d?.status == DownloadStatus.checking) checkingAt ??= watch.elapsed;
       if (d != null &&
           (d.status == DownloadStatus.complete ||
               d.status == DownloadStatus.failed)) {
-        return (d, watch.elapsed, checkingAt);
+        return (d, watch.elapsed);
       }
       if (watch.elapsed > limit) fail('$videoId still ${d?.status} at $limit');
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -142,6 +140,14 @@ void main() {
 
   Future<File> fileOf(Download d) async => File(
     await engine.pathOf(FileSpot(d.baseDirectory, d.directory, d.fileName)),
+  );
+
+  /// Whether [videoId] was ever checked. From the log, not the row: with the
+  /// parts hashed while downloading (Android, docs/DOWNLOADS.md §13.25) the
+  /// check takes a few ms, too short to see in a row asked for now and then.
+  bool wasChecked(String videoId) => EventLog.instance.recent.any(
+    (e) =>
+        e.message.startsWith('$videoId ') && e.message.contains('-> checking'),
   );
 
   String lastLog(String videoId) => EventLog.instance.recent
@@ -165,14 +171,34 @@ void main() {
         ApiClient(),
       ).streams(id, fresh: true)).firstWhere((s) => s.label == quality);
       await repo.download(item(id), source: source);
-      final (d, took, checkingAt) = await settled(id);
+      final (d, took) = await settled(id);
       expect(d.status, DownloadStatus.complete, reason: '${d.problemDetail}');
       expect(d.checked, DownloadCheck.verified);
-      expect(checkingAt, isNotNull, reason: 'it showed Checking');
+      expect(wasChecked(id), isTrue, reason: 'it went through Checking');
       final line = lastLog(id);
-      expect(line, contains('verified ($how'));
+      // With parts hashed while downloading, the multipart ETag is checked
+      // rather than md5chksum (both hold)
+      expect(
+        line,
+        how == 'md5chksum'
+            ? anyOf(
+                contains('verified (md5chksum'),
+                contains('verified (parts 32 MiB x'),
+              )
+            : contains('verified ($how'),
+      );
       final file = await fileOf(d);
       expect(file.lengthSync(), d.totalBytes);
+      // The whole file read back from the disk, with none of the MD5s made
+      // while downloading: what was written is what was hashed
+      final onDisk = await checkFileNow(
+        file.path,
+        size: d.totalBytes,
+        etag: d.etag,
+        md5b64: d.md5Checksum,
+      );
+      expect(onDisk.outcome, FileCheckOutcome.verified, reason: onDisk.how);
+      expect(onDisk.how, contains(how));
       // Our own read, for the kinds a whole-file MD5 settles.
       if (how == 'md5' || how == 'md5chksum') {
         final sum = (await md5.bind(file.openRead()).first).toString();
@@ -205,8 +231,8 @@ void main() {
         resolution: '240p',
       ),
     );
-    final (bad, _, checkingAt) = await settled(standInId);
-    expect(checkingAt, isNotNull);
+    final (bad, _) = await settled(standInId);
+    expect(wasChecked(standInId), isTrue);
     expect(bad.status, DownloadStatus.failed);
     expect(bad.problem, DownloadProblem.damaged);
     expect((await fileOf(bad)).existsSync(), isFalse, reason: 'deleted');
@@ -219,7 +245,7 @@ void main() {
     expect((await store.get(standInId))!.problem, DownloadProblem.damaged);
 
     expect(await repo.resume(standInId), isA<ResumeStarted>());
-    final (good, _, _) = await settled(standInId);
+    final (good, _) = await settled(standInId);
     expect(good.status, DownloadStatus.complete, reason: good.problemDetail);
     expect(good.checked, DownloadCheck.verified);
     final file = await fileOf(good);

@@ -431,7 +431,7 @@ Run on Linux, the phone and the TV against a stand-in server; the spike's code i
    - finished ranges were copied into a temporary folder (RAM on Linux, internal storage on Android), then copied again: twice the file's size;
    - killed, it started over; a range's final failure cancelled the others with no resume data;
    - on Android every message about a range goes through the app's Dart side and back, so with the app dead nothing moves;
-   - the ranges run as ordinary WorkManager jobs; only the parent has a notification and a foreground service. At 9 minutes the engine pauses a range and resumes it from its bytes, which works.
+   - the ranges run as ordinary WorkManager jobs; only the parent has a notification and a foreground service. The engine pauses a range at its time limit and resumes it from its bytes about 1 s later, which works: 9 minutes here, 2 in the app, whose ranges take the download's priority 0 (seen on the TV, 2026-12-12).
 
 ### 13.7 F1: the probe, the node and the ETag *(2026-12-08)*
 
@@ -531,8 +531,8 @@ Also found there (T-11): a title's folder stayed behind when a download in range
 2. **No free-space check on Linux and Windows:** the engine's is Android only. `freeBytes` now uses `statvfs` and `GetDiskFreeSpaceExW` through `dart:ffi`. Windows is untested (W-16).
 3. **Nothing on desktop watched the network:** after 20 minutes offline the row still showed a speed, and the engine's long retry waits delayed the return by 5½ minutes. The monitor asks the system every 2 s for a way out (a default route in `/proc/net/route` and `/proc/net/ipv6_route`; Windows: `GetBestInterface`; nothing is sent). Windows is untested (W-11).
 4. **A resume right after the network came back could leave a range never running again** (once in 20 cuts): an engine race between the pause and the range's retry wait, worked around. On desktop a running download with **no bytes for 90 s** and the network up is paused and resumed with a fresh URL (`quietLimit`; past the engine's 60 s read timeout, and not during the join). If the CDN can't be reached the row says "Waiting for connection" and tries again every 2 minutes.
-5. **A deleted download's engine record was taken for the next one of the same video:** a "not available" row became "damaged" after a restart. A delete drops the engine's record whatever the state (`Downloader.forgetRecord`), and a new download drops any left for its video. Every platform; the phone and TV still to check (P-20, T-8).
-6. **The quality picker showed no size when the file's node answers `503`.** `DownloadsRepository.sizeOf` asks the probe when the front gives none. The phone and TV are checked with P-15.
+5. **A deleted download's engine record was taken for the next one of the same video:** a "not available" row became "damaged" after a restart. A delete drops the engine's record whatever the state (`Downloader.forgetRecord`), and a new download drops any left for its video. Every platform; the TV is checked (2026-12-12), the phone still to check (P-20).
+6. **The quality picker showed no size when the file's node answers `503`.** `DownloadsRepository.sizeOf` asks the probe when the front gives none. The TV is checked (2026-12-12); the phone is with P-15.
 
 Also: in Arabic, Details shows a path left to right.
 
@@ -591,7 +591,7 @@ The notification had no Pause (the parent never said it can resume), and its Res
 Light 2, Standard 4, Fast 6 ranges.
 - **Not 1:** another path in the engine (two downloads at a time, not written in place, nothing hashed while downloading).
 - **Not over 6:** each range is an Android job, and Android runs 8 regular jobs an app (`pkg_concurrency_limit_regular=8`).
-- **Not on the TV:** it tops out at 11–12 MB/s with 4.
+- **Not on the TV:** it topped out at 11–12 MB/s with 4 when this was decided (16.8 since, §13.36).
 
 **The number belongs to the download** (`DownloadJob.ranges`), read from the setting as it starts; the engine's own state never changes. A download already there goes on with the ranges it was made with; only one that starts over gets the new number. `CINEMAKOM_DOWNLOAD_RANGES` wins over the setting. The cleanup allows for 6 a download, whatever the setting says.
 
@@ -628,7 +628,7 @@ The finished episodes of one series are one Android group (`Downloader.showVerdi
 | The phone, 5 GHz | 6.1–6.2 (a burst: 10.8) | 11.0–14.0 | 1.8–2.2× (1.3×) |
 | The TV, 5 GHz | 3.6 (a burst: 11.3) | 10.1–12.4 | 3.0–3.5× (0.9×) |
 
-- The TV's ceiling is 11–12 MB/s: its network handling, not its storage (177 MB/s). The phone's seemed to be about 14 that day; later runs (below) reached 28–30 in 4 ranges.
+- The TV's ceiling was 11–12 MB/s that day; with the ranges written in place (§13.24) it got 16.8 MB/s over 15.56 GB (2026-12-12; how much of that is patch O and how much the CDN that day, not measured). The phone's seemed to be about 14 that day; later runs (below) reached 28–30 in 4 ranges.
 - The phone on 2.4 GHz gets 10–19 MB/s: check the band before judging a speed.
 
 **The speed setting** on the phone (2026-12-12, about 04:30, 5 GHz), MB/s:
@@ -640,8 +640,8 @@ The finished episodes of one series are one Android group (`Downloader.showVerdi
 
 That night the CDN gave a connection up to 14 MB/s, and something shared stopped at about 29.
 
-**The check:** about 220 MB/s on this PC, 382 MB/s on the laptop (15.6 GB in 40.7 s), 127–162 MB/s on the phone and 45 MB/s on the TV when it has to read. On Android since patches P and Q it reads nothing: milliseconds for a 28 GB film, 2.9 s natively for a 649 MB single-part file.
+**The check:** about 220 MB/s on this PC, 382 MB/s on the laptop (15.6 GB in 40.7 s), 127–162 MB/s on the phone and 45 MB/s on the TV when it has to read in Dart. On Android since patches P and Q it reads nothing: milliseconds for a 28 GB film, 2.9 s natively for a 649 MB single-part file. On the TV: 3 ms for 15.56 GB, and 10.9 s natively for a 1 GiB part that several ranges shared.
 
-**The long runs:** Resident Evil 4K (15.56 GB): 17 min 31 s on the laptop (the last ~2 minutes the join), 18 min on the phone with the screen off, with no pause, stop or failure.
+**The long runs:** Resident Evil 4K (15.56 GB): 17 min 31 s on the laptop (the last ~2 minutes the join), 18 min on the phone with the screen off, 15 min 24 s on the TV (2026-12-12), with no pause, stop or failure.
 
 **The phone under load** (2026-12-12, Oppenheimer 4K, 28 GB, YouTube at 1440p in front): 11.6 MB/s; Cinemakom's CPU a median 35% and at most 81% of one core; skin 37.9 °C median, 44.2 °C at most; no ANR, no skipped frames in Cinemakom or the launcher.
