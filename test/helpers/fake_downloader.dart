@@ -25,6 +25,9 @@ class FakeDownloader implements Downloader {
   final canceled = <String>[];
   final knownStates = <String, DownloaderState>{};
   final knownFailures = <String, DownloaderStatus>{};
+
+  /// Queued tasks the engine holds between two tries.
+  final waitingToRetry = <String>{};
   final knownProgress = <String, (double, int?)>{};
   final tempDirectories = <String>[];
 
@@ -183,6 +186,7 @@ class FakeDownloader implements Downloader {
         fraction: knownProgress[e.key]?.$1,
         expectedBytes: knownProgress[e.key]?.$2,
         failure: knownFailures[e.key],
+        waitsToRetry: waitingToRetry.contains(e.key),
       ),
   };
 

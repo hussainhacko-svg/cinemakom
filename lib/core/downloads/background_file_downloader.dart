@@ -787,6 +787,7 @@ class BackgroundFileDownloader implements Downloader {
         failure: state == DownloaderState.failed
             ? statusFrom(r.taskId, r.status, r.exception)
             : null,
+        waitsToRetry: r.status == TaskStatus.waitingToRetry,
       );
     }
     // `allTasks` lists paused tasks too, so a paused (or finished) record

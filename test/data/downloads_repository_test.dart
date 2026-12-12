@@ -1392,10 +1392,22 @@ void main() {
       late Env tv;
       var elapsed = Duration.zero;
       var front = true;
+      Completer<void>? held;
       void open({required Duration quietLimit}) {
         elapsed = Duration.zero;
         front = true;
+        held = null;
         tv = Env(
+          routes: [
+            (
+              (r) => held != null && r.path.startsWith('transcoddedFiles'),
+              (r) async {
+                await held!.future;
+                held = null;
+                return fixtureApi().fetch(r);
+              },
+            ),
+          ],
           quietLimit: quietLimit,
           quietOnReturn: const Duration(seconds: 20),
           inFront: () => front,
@@ -1446,6 +1458,66 @@ void main() {
           contains(contains('no bytes for 660 s) bytes=9000/10000')),
         );
         expect((await tv.store.get('e1'))!.startedOver, isFalse);
+      });
+
+      test('a late progress event after the app paused it is no resume from '
+          'outside: it still continues by itself', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        elapsed = const Duration(minutes: 27);
+        // As on the TV: the ranges' last bytes, then their `paused`, both
+        // before the fresh link is in
+        final link = held = Completer<void>();
+        await tv.repo.reconcile();
+        await tv.settle();
+        tv.downloader
+          ..send(
+            const DownloaderProgress(
+              'e1',
+              fraction: 0.92,
+              expectedBytes: 10000,
+            ),
+          )
+          ..send(const DownloaderStatus('e1', DownloaderState.paused));
+        await tv.settle();
+        expect((await tv.store.get('e1'))!.isWaitingForConnection, isTrue);
+        link.complete();
+        await tv.settle();
+        expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+        expect((await tv.store.get('e1'))!.pausedByUser, isFalse);
+      });
+
+      test('one the engine holds between retries is stopped, its bytes kept, '
+          'and continues', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        tv.downloader
+          ..waitingToRetry.add('e1')
+          ..knownStates['e1'] = DownloaderState.queued
+          ..pauseable['e1'] = false
+          ..send(const DownloaderStatus('e1', DownloaderState.queued));
+        await tv.settle();
+        expect((await tv.store.get('e1'))!.status, DownloadStatus.queued);
+        elapsed = const Duration(minutes: 27);
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.stopped, ['e1']);
+        expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+        expect((await tv.store.get('e1'))!.downloadedBytes, 9000);
+      });
+
+      test('one waiting its turn in the queue is left alone', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        tv.downloader
+          ..knownStates['e1'] = DownloaderState.queued
+          ..send(const DownloaderStatus('e1', DownloaderState.queued));
+        await tv.settle();
+        elapsed = const Duration(minutes: 27);
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.stopped, isEmpty);
+        expect(tv.downloader.resumed, isEmpty);
       });
 
       test('but not one that got bytes just before', () async {

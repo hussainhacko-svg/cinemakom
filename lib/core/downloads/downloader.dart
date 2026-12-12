@@ -148,12 +148,17 @@ class KnownTask {
     this.fraction,
     this.expectedBytes,
     this.failure,
+    this.waitsToRetry = false,
   });
 
   final DownloaderState state;
   final double? fraction;
   final int? expectedBytes;
   final DownloaderStatus? failure;
+
+  /// [DownloaderState.queued] because its last run failed and the engine
+  /// waits before the next (2 s to 512 s), not because it waits its turn.
+  final bool waitsToRetry;
 }
 
 class DownloaderProgress extends DownloaderEvent {

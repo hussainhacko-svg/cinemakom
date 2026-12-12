@@ -297,7 +297,7 @@ class DownloadsRepository {
 
   /// When the app last paused each task ([userPauseGrace]) and cancelled it
   /// ([internalCancelWindow]), on [_elapsed].
-  final _userPausedAt = <String, Duration>{};
+  final _appPausedAt = <String, Duration>{};
   final _internalCancelAt = <String, Duration>{};
 
   /// Fresh-URL attempts after the network came back, by task.
@@ -529,7 +529,7 @@ class DownloadsRepository {
     _clearTimers(id);
     _clearRetryCounters(id);
     _lastProgressSavedAt.remove(id);
-    _userPausedAt.remove(id);
+    _appPausedAt.remove(id);
   }
 
   bool _within(Map<String, Duration> at, String id, Duration window) {
@@ -543,7 +543,7 @@ class DownloadsRepository {
   }
 
   /// The app paused [id] moments ago: the engine may still be stopping.
-  bool _stopping(String id) => _within(_userPausedAt, id, userPauseGrace);
+  bool _stopping(String id) => _within(_appPausedAt, id, userPauseGrace);
 
   /// [d] was paused by the user and the engine hasn't said it took the pause.
   bool _pauseNotTaken(Download d) =>
@@ -736,22 +736,29 @@ class DownloadsRepository {
   }
 
   /// Pauses running [d] as "Waiting for connection", keeping its bytes;
-  /// false when the engine had nothing running to pause.
-  Future<bool> _pauseToWait(Download d, String why) async {
+  /// false when the engine had nothing running to pause. [stop]: the engine
+  /// holds it between two tries, where it can't be paused, only stopped.
+  Future<bool> _pauseToWait(Download d, String why, {bool stop = false}) async {
     final done = _currentBytes(d);
     _pendingNetworkPause.add(d.videoId);
     try {
-      if (!await _downloader.pause(d.videoId)) {
+      if (stop) {
+        await _stopTask(d.videoId);
+      } else if (!await _downloader.pause(d.videoId)) {
         // Not running in the engine any more (finishing, failing or
         // between retries): its own events say what happened.
         _log('${d.videoId} $why: engine could not pause, left as is');
         return false;
       }
+      // Its ranges' last progress can still arrive: no resume from outside
+      // the app (§13.37: it dropped the app's own resume, and the download
+      // stayed Paused)
+      _appPausedAt[d.videoId] = _elapsed();
       _clearTimers(d.videoId);
       _setProgress(d.videoId, null);
       _bytesSeen.remove(d.videoId);
       _log(
-        '${d.videoId} running -> paused (waiting for connection'
+        '${d.videoId} ${d.status.name} -> paused (waiting for connection'
         '${why == 'offline' ? '' : ', $why'}) '
         'bytes=$done/${d.totalBytes ?? "?"}',
       );
@@ -772,13 +779,23 @@ class DownloadsRepository {
   /// [quietLimit]'s and [quietOnReturn]'s check: a running download whose
   /// bytes haven't grown for [limit], with the network up, is paused and
   /// resumed from its bytes, which runs every range again. Not in its last
-  /// percent (the join).
+  /// percent (the join). One the engine holds between two tries (up to
+  /// 512 s) counts too, one waiting its turn doesn't.
   Future<void> _checkQuiet(Duration limit) async {
     if (_disposed || !_online) return;
     final now = _elapsed();
+    final rows = await _store.all();
+    final waits = {
+      if (rows.any((d) => d.status == DownloadStatus.queued))
+        for (final MapEntry(:key, :value)
+            in (await _downloader.known()).entries)
+          if (value.waitsToRetry) key,
+    };
     final running = {
-      for (final d in await _store.all())
-        if (d.status == DownloadStatus.running) d.videoId: d,
+      for (final d in rows)
+        if (d.status == DownloadStatus.running ||
+            (d.status == DownloadStatus.queued && waits.contains(d.videoId)))
+          d.videoId: d,
     };
     _bytesSeen.removeWhere((id, _) => !running.containsKey(id));
     // Waiting with the network up: the CDN or the API didn't answer its
@@ -803,9 +820,12 @@ class DownloadsRepository {
       }
       if (now - seen.$2 < limit) continue;
       if ((_progress[d.videoId]?.fraction ?? 0) >= _endFraction) continue;
+      final stop = d.status == DownloadStatus.queued;
+      // Nothing to continue from: the engine's own try stands
+      if (stop && !await _downloader.canResume(d.videoId)) continue;
       _bytesSeen.remove(d.videoId);
       final why = 'no bytes for ${(now - seen.$2).inSeconds} s';
-      if (await _pauseToWait(d, why)) {
+      if (await _pauseToWait(d, why, stop: stop)) {
         _log('${d.videoId} $why -> resuming');
         _resumeLater(d.videoId, when: (d) => d.isWaitingForConnection);
       }
@@ -1601,7 +1621,7 @@ class DownloadsRepository {
         // decision 15).
         await _stopTask(videoId);
       }
-      _userPausedAt[videoId] = _elapsed();
+      _appPausedAt[videoId] = _elapsed();
       _lastProgressSavedAt.remove(videoId);
       _log(
         '$videoId ${d.status.name} -> paused (user${paused ? '' : ', engine stop'}) '
@@ -1798,7 +1818,7 @@ class DownloadsRepository {
     }
     _reconnectAttempts.remove(d.videoId);
     await _store.put(queued);
-    _userPausedAt.remove(d.videoId);
+    _appPausedAt.remove(d.videoId);
     _log(
       '${d.videoId} ${d.status.name} -> queued (resume, no link from here: '
       'the engine refreshes it) '
@@ -1894,7 +1914,7 @@ class DownloadsRepository {
       updatedAt: _clock(),
     );
     await _store.put(queued);
-    _userPausedAt.remove(videoId);
+    _appPausedAt.remove(videoId);
 
     if (!forceRestart &&
         await _downloader.resume(
@@ -2015,7 +2035,7 @@ class DownloadsRepository {
       clearChecked: true,
     );
     await _store.put(next);
-    _userPausedAt.remove(videoId);
+    _appPausedAt.remove(videoId);
     await _sweep(exclude: {videoId});
     _log(
       '$videoId quality ${d.quality} -> ${source.label} (restart) '
