@@ -336,4 +336,9 @@ after its check (H). Everything else is upstream's:
      (`verdictNotification`'s `group`, `VerdictGroup`): the group's summary
      is posted with its first episode and removed with its last. JVM test
      `VerdictGroupTest`.
+  AA. (2026-12-12, docs/DOWNLOADS.md §13.38) A download in ranges counts each
+     range by its size in its progress (`progressBySize`; desktop:
+     `parentTaskProgress`). The library averages them as equals, but since
+     patch P they follow the file's parts: 2.47 GB shown for 2.37 GB saved.
+     JVM test `ProgressBySizeTest`.
   Marked `Cinemakom`.

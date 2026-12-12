@@ -402,16 +402,18 @@ double? updateChunkProgress(TaskProgressUpdate update) {
 ///
 /// The updates are received from the [DeskTopDownloader], which intercepts
 /// progress updates for the [chunkGroup].
-/// Only true progress updates (in range 0-1) are passed on to this method,
-/// so we just calculate the average progress
+/// Only true progress updates (in range 0-1) are passed on to this method.
+/// Cinemakom (patch AA, docs/DOWNLOADS.md §13.38): each chunk counts by its
+/// size, not all the same
 double parentTaskProgress() {
-  final avgProgress =
-      chunks.fold(
-        0.0,
-        (previousValue, chunk) => previousValue + chunk.progress,
-      ) /
-      chunks.length;
-  return avgProgress;
+  var total = 0;
+  var done = 0.0;
+  for (final chunk in chunks) {
+    final size = chunk.toByte - chunk.fromByte + 1;
+    total += size;
+    done += size * chunk.progress;
+  }
+  return total <= 0 ? 0 : done / total;
 }
 
 void _completeParallelTask(TaskStatusUpdate update) {

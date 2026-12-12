@@ -509,18 +509,12 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
 
 
     /**
-     * Updates the chunk's progress and returns the average progress
-     *
-     * Returns the [progress] for the parent of this chunk, as derived from
-     * its children by averaging
+     * Updates the chunk's progress and returns the parent's: the part of
+     * the whole file its chunks hold ([progressBySize])
      */
     private fun updateChunkProgress(chunk: Chunk, progress: Double): Double {
         chunk.progress = progress
-        return chunks.fold(
-            0.0
-        ) { previousValue, c ->
-            previousValue + c.progress
-        } / chunks.size
+        return progressBySize(chunks.map { Pair(it.toByte - it.fromByte + 1, it.progress) })
     }
 
     /**
@@ -1071,6 +1065,18 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
             throw IllegalStateException("Server does not provide content length - cannot chunk download. If you know the length, set Range or Known-Content-Length header")
         }
     }
+}
+
+/**
+ * Cinemakom (patch AA, docs/DOWNLOADS.md §13.38): the progress of a file whose
+ * chunks have these sizes and progress. The plain average counted a short
+ * chunk as much as a long one, and chunks follow the file's parts (patch P):
+ * 2.47 GB were shown for 2.37 GB saved.
+ */
+internal fun progressBySize(chunks: List<Pair<Long, Double>>): Double {
+    val total = chunks.sumOf { it.first }
+    if (total <= 0) return 0.0
+    return chunks.sumOf { it.first * it.second } / total
 }
 
 @Suppress("unused")
