@@ -13,9 +13,10 @@ import 'tv_image.dart';
 // (touching a row's edge, 2 px out from a pill), as on the system sheet.
 
 /// A title's row: a `booth` card (radius 12, padding 8) with a 56 × 84
-/// poster, then [title] (18, 600) and [lines] under it; [bar] adds a 300 dp
-/// progress bar, [trailing] sits at its end (a chevron). Item [index] of
-/// its zone; the Library's and Downloads' rows put their buttons beside it.
+/// poster, then [title] (18, 600) and [lines] under it; [bar] adds a
+/// progress bar as wide as the text's column, [trailing] sits at its end (a
+/// chevron). Item [index] of its zone; the Library's and Downloads' rows put
+/// their buttons beside it.
 class TvShelfRow extends StatelessWidget {
   const TvShelfRow({
     super.key,
@@ -98,16 +99,13 @@ class TvShelfRow extends StatelessWidget {
                         ),
                         if (i == 0 && bar != null) ...[
                           const SizedBox(height: 7),
-                          SizedBox(
-                            width: 300,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(2),
-                              child: LinearProgressIndicator(
-                                value: bar,
-                                minHeight: 4,
-                                color: barColor,
-                                backgroundColor: MarqueeColors.velvet,
-                              ),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: LinearProgressIndicator(
+                              value: bar,
+                              minHeight: 4,
+                              color: barColor,
+                              backgroundColor: MarqueeColors.velvet,
                             ),
                           ),
                         ],
@@ -115,11 +113,9 @@ class TvShelfRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (trailing != null) ...[
-                const SizedBox(width: 12),
-                trailing!,
-                const SizedBox(width: 10),
-              ],
+              if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+              // With the card's padding, the same 18 as beside the poster.
+              const SizedBox(width: 10),
             ],
           ),
         ),

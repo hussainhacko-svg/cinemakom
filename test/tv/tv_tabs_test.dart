@@ -19,6 +19,7 @@ import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/tv/focus/tv_nav.dart' show tvFocusIsLost;
 import 'package:cinemakom/tv/screens/details/tv_details_screen.dart';
 import 'package:cinemakom/tv/tv_app.dart';
+import 'package:cinemakom/tv/widgets/tv_shelf.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/fake_downloader.dart';
@@ -321,6 +322,17 @@ void main() {
       );
       expect(find.textContaining('1.0 GB of 4.0 GB'), findsNothing);
       expect(find.text('Start over'), findsOneWidget);
+      // The bar reaches the card's end, 18 from it, as far as the text starts
+      // from the poster (the owner, 2026-12-12: it stopped at 60%)
+      final card = find.ancestor(
+        of: find.textContaining('3.6 GB of 27 GB'),
+        matching: find.byType(TvShelfRow),
+      );
+      final bar = find.descendant(
+        of: card,
+        matching: find.byType(LinearProgressIndicator),
+      );
+      expect(tester.getRect(card).right - tester.getRect(bar).right, 18);
     });
 
     testWidgets('a failed row that can continue: Continue, with its saved '
