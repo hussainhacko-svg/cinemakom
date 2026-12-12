@@ -315,6 +315,11 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                 }.build()
                 val requestBuilder: OneTimeWorkRequest.Builder =
                     createRequestBuilder(task, data, constraints) ?: return false
+                // Cinemakom (patch AC, docs/DOWNLOADS.md §13.40): a range's work
+                // runs only if it's known here before WorkManager can start it
+                fun buildRequest(builder: OneTimeWorkRequest.Builder) = builder.build().also {
+                    if (task.group == TaskRunner.chunkGroup) ChunkRuns.enqueued(it.id.toString())
+                }
                 if (actualDelayMillis != 0L) {
                     requestBuilder.setInitialDelay(actualDelayMillis, TimeUnit.MILLISECONDS)
                 }
@@ -325,7 +330,7 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                 val workManager = WorkManager.getInstance(context)
                 success = try {
                     val operation = try {
-                        workManager.enqueue(requestBuilder.build())
+                        workManager.enqueue(buildRequest(requestBuilder))
                     } catch (e: Exception) {
                          if (expedited) {
                              Log.i(TAG, "Could not enqueue expedited task, falling back to non-expedited")
@@ -337,7 +342,7 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                                      TimeUnit.MILLISECONDS
                                  )
                              }
-                             workManager.enqueue(nonExpeditedRequestBuilder.build())
+                             workManager.enqueue(buildRequest(nonExpeditedRequestBuilder))
                          } else {
                              throw e
                          }

@@ -284,7 +284,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AB are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AC are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -341,7 +341,6 @@ The rule was never to fork it; where the engine itself loses bytes (§5.5 point 
 - **Android 15 allows `dataSync` foreground services 6 hours a day** when WorkManager runs the download; a UIDT job has no such limit. A stopped run continues from its bytes when the app comes to the front or on a slow retry. Not seen yet (test plan P-25).
 - **ColorOS kills or freezes the app.** Swiped away with battery saver on, it killed the process and its job together: the download waited, its bytes kept, until the app was opened (P-17). It freezes a background app about 20 s after its network goes quiet (§13.24).
 - **An Android TV asleep stops downloads**, at once or within 3 minutes (Low Power Standby, §13.37): they continue when the TV is on and the app open again. A long film needs the TV on; its screen saver doesn't matter.
-- **Open: a range can run twice at once on Android** (2026-12-13, the TV). Twice, 13 to 20 minutes after a power cut, one range had two copies running: the same bytes in the same place, so the file is right (it verified), but part of it is downloaded again and the bytes shown stand still until the quiet check (§13.37) restarts it. Not seen after three kills, nor after a restart of the TV in a 2.4 GB film and in the 15.6 GB one (14 min, every range once, through its time limits). How to look for it: every `Resuming task` in logcat without an end of the run before.
 - **After the process is gone** (a kill, an update) a download in ranges waits for the app to be opened. A restart of the phone should go the same way; not checked yet (P-16).
 - **`useExternalStorage` can't be switched back** once used. Never toggle it.
 - **A deleted big film's space comes back minutes later** when the system's media indexing has the file open (the owner: left as it is).
@@ -676,3 +675,23 @@ Resident Evil in 4K (15.6 GB), the TV switched off at the wall at 60%: it contin
 **The fix:** the video's bytes are synced to the disk before the marker moves (`InPlaceOutputStream.mark`), each range at most every 3 s and 8 MB, and at every stop and end. A cut then costs the last seconds, downloaded again.
 
 **Desktop** has no markers: each range's own file is its position, appended to. On Linux's file systems a file's length doesn't reach the disk before its bytes; on Windows (NTFS) it can, so a power cut there is still to be tested (W-20).
+
+### 13.40 A range ran twice at once on Android (patch AC) *(2026-12-13, the phone)*
+
+Seen twice on the TV on 2026-12-12, 13 to 20 minutes after a power cut: one range had two copies running, the same bytes into the same place. The file was right, but part of it was downloaded again, at about half the speed, and the bytes shown stood still until the quiet check (§13.37) restarted it.
+
+**Why:** Android stops *one range's* job (its time or quota ran out), not the download's. WorkManager then starts that work again at once, with its first start byte:
+
+| 2026-12-13, the phone | |
+|---|---|
+| 01:33:33.865 | JobScheduler stops the range's job |
+| .901 | WorkManager runs it again; patch N's check lets it through (the parent is running, and the range has no other work) |
+| .917, .922 | the stopped run says it failed, which cancels every work of the range: the re-run says it failed too |
+| 34.031, .032 | the parent counts two failures: "waiting 2 seconds", "waiting 4 seconds" |
+| 36.340, 38.325 | the range starts twice |
+
+Each copy then queued itself again at its 2-minute limit, so both went on. Which limit stopped the job on the TV isn't known: its log began after it.
+
+**The fix:** a range's work runs only if this process enqueued it, and only once (`ChunkRuns`): a stopped run always says it failed, and the parent retries the range from its bytes, so WorkManager's re-run is always one too many. The parent also ignores a second failure of a range that waits to retry already. A range whose wait is over counts as about to run, so a Pause at that moment waits for it.
+
+**Checked on the phone:** `cmd jobscheduler timeout -n androidx.work.systemjobscheduler io.github.sharon_xa.cinemakom <job>` (the ids: `dumpsys jobscheduler io.github.sharon_xa.cinemakom`) brought the fault about the first time it was tried. With the fix, 19 stops, one range at a time and then several together, gave 19 retries and never a second copy; in one of them WorkManager's re-run came through and was skipped. The film with the doubled range verified, and a full read from the phone's storage gave the server's ETag.

@@ -585,6 +585,13 @@ open class TaskRunner(
                 }
             }
 
+            // Cinemakom (patch AC, docs/DOWNLOADS.md §13.40): a range's work runs once
+            if (task.group == chunkGroup && context.runId?.let { ChunkRuns.start(it) } == false) {
+                Log.i(TAG, "Task ${task.taskId}: run ${context.runId} started before, not run again")
+                timeoutJob.cancel()
+                return@withContext
+            }
+
             var status = TaskStatus.failed
             try {
                 // from here a cancel leaves this run its slot, released in the finally block

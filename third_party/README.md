@@ -113,6 +113,12 @@ after its check (H). Everything else is upstream's:
   `requiredStartByte`, `eTag`) when the file still has exactly those bytes,
   except after a 416. The next resume still checks the 206, the
   Content-Range and the ETag, and drops the file if they don't match.
+  AC. (Android, 2026-12-13, docs/DOWNLOADS.md §13.40) A range's WorkManager
+     work runs once, and only in the process that enqueued it (`ChunkRuns`).
+     When the system stopped one, WorkManager ran it again beside the
+     parent's retry: two failures, two retries, two copies of the range. The
+     parent also ignores a failure of a chunk that waits to retry already.
+     JVM test `ChunkRunsTest`.
   Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.
 
 - **No retries for an answer a retry can't change** (2026-12-08,

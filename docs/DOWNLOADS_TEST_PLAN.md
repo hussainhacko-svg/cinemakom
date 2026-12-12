@@ -8,7 +8,7 @@
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-8, P-15, P-20, P-22, P-23, P-24, P-25, P-28, P-29, **P-30**, and P-16, which restarts the phone (ask the owner first). With the owner: P-7, P-12, P-14, P-21, P-26.
-- **The TV:** T-16. One thing found there is open, for any Android device: two copies of a range (DOWNLOADS.md §12).
+- **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release.
 
 **How to use it**
 - Tick a box only when what it says **must be seen** was seen, with the date and the numbers.
@@ -167,7 +167,7 @@ Never run on Windows yet. New there: the join (the first range renamed over the 
 
 ## 4. The Android phone (OnePlus CPH2423, Android 15, ColorOS)
 
-The release on the phone is `2f0a9fb` (2026-12-12; patches up to Z and the season page). adb serial `S4Q8IVAULJTKGIDQ`; the release APK is signed with the release key (`android/key.properties`).
+The release on the phone is HEAD of 2026-12-13 (patches up to AC). adb serial `S4Q8IVAULJTKGIDQ`; the release APK is signed with the release key (`android/key.properties`).
 
 **Driving the phone through adb** (learned 2026-12-11 and 12):
 - It sleeps after 15 s by default: `adb shell svc power stayon true` while testing, `false` after, and put back any setting you change (timeout, rotation) to what it was.

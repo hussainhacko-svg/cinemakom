@@ -151,7 +151,10 @@ open class TaskWorker(
             
             runInForeground = false 
 
-            if (runAttemptCount > 0 && skipReRun()) {
+            // Cinemakom (patch AC): a range's work left by another process too,
+            // whatever its attempt
+            val staleChunk = task.group == TaskRunner.chunkGroup && !ChunkRuns.mayRun(runId)
+            if ((runAttemptCount > 0 || staleChunk) && skipReRun()) {
                 return Result.success()
             }
             val runner = createRunner()
@@ -185,6 +188,9 @@ open class TaskWorker(
         // a chunk's runs only for the parent run that knows it, a parent's never
         // (in a process with no app its chunks can't be enqueued anyway)
         val ranges = when {
+            // Cinemakom (patch AC, docs/DOWNLOADS.md §13.40)
+            task.group == TaskRunner.chunkGroup && !ChunkRuns.mayRun(runId) ->
+                "it started before, or in another process"
             task.group == TaskRunner.chunkGroup && !ParallelDownloadTaskRunner.ownsChunk(task) ->
                 "its parent isn't running it"
             task.taskType == "ParallelDownloadTask" -> "the app continues it from its chunks"

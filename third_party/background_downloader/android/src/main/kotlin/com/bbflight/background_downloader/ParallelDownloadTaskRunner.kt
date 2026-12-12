@@ -362,7 +362,18 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
         if (status == TaskStatus.failed && chunkTask.retriesRemaining > 0) {
             // Cinemakom (patch L, §13.19): no runner while it waits, so
             // nothing answers a pause: not running, or a pause waits for it
-            stateMutex.withLock { chunk.status = TaskStatus.waitingToRetry }
+            // Cinemakom (patch AC, §13.40): one retry at a time: a second
+            // failure while it waits (another run of the chunk) started a
+            // second copy of it
+            val waitsAlready = stateMutex.withLock {
+                val waits = chunk.status == TaskStatus.waitingToRetry
+                chunk.status = TaskStatus.waitingToRetry
+                waits
+            }
+            if (waitsAlready) {
+                Log.i(TAG, "Chunk task ${chunkTask.taskId} failed again while waiting to retry: ignored")
+                return
+            }
             chunkTask.retriesRemaining--
             val waitTimeSeconds = 2 shl (min(chunkTask.retries - chunkTask.retriesRemaining - 1, 8))
             Log.i(
@@ -379,6 +390,9 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
                 Log.i(TAG, "Chunk task ${chunkTask.taskId}: no retry, task ${task.taskId} has stopped")
                 return
             }
+            // Cinemakom (patch AC): its wait is over, and it's about to run: a
+            // pause waits for it, and its next failure counts
+            stateMutex.withLock { chunk.status = TaskStatus.enqueued }
             // Cinemakom (§13.12): from its bytes, as a single download's retry
             // does (before, the chunk was enqueued again and started over)
             postOnBackgroundChannel(
