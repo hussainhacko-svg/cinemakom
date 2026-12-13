@@ -1,6 +1,6 @@
 # Windows: the flaky network of docs/DOWNLOADS_TEST_PLAN.md W-11: the cable's adapter off for 8 s in every 30 s, for 10 minutes.
 # Needs administrator rights, only for Disable-NetAdapter and Enable-NetAdapter.
-# Not run yet (2026-12-13). -Name is the adapter that's up (Get-NetAdapter).
+# First run 2026-12-13: 20 cuts. -Name is the adapter that's up (Get-NetAdapter).
 # It changes nothing else, and always turns the adapter back on at the end.
 param([string]$Name = 'Ethernet 2', [int]$Minutes = 10)
 $log = Join-Path $env:TEMP 'cinemakom-flaky.log'
