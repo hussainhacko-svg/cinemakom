@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cinemakom/core/diagnostics/event_log.dart';
@@ -9,6 +10,8 @@ import 'package:cinemakom/core/network/api_exception.dart';
 import 'package:cinemakom/core/network/cdn.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/fake_reachability.dart';
 
 /// Answers every request with [respond] and remembers what was sent.
 class _FakeAdapter implements HttpClientAdapter {
@@ -566,6 +569,21 @@ void main() {
       );
     });
 
+    test('a video on the CDN: its front or a node, nowhere else', () {
+      expect(isOnCdn('https://cdn.shabakaty.com/b/m.mp4?Expires=1'), isTrue);
+      expect(isOnCdn('https://cndw2.shabakaty.com/b/m.mp4'), isTrue);
+      expect(isOnCdn('http://127.0.0.1:8765/clip.mp4'), isFalse);
+      expect(isOnCdn('https://cnth2.shabakaty.com/sub.vtt'), isFalse);
+      expect(
+        isOnCdn(
+          'http://127.0.0.1:8772/a.mp4',
+          nodes: const ['http://127.0.0.1:8772'],
+        ),
+        isTrue,
+        reason: 'a stand-in node, as the download tests use',
+      );
+    });
+
     test('the same path and query on another node', () {
       expect(
         onNode(
@@ -591,6 +609,145 @@ void main() {
       );
     });
   });
+
+  group('while Cinemana cannot be reached (docs/OFFLINE.md §4.2)', () {
+    /// A client whose requests hang until cancelled, as on mobile data.
+    (ApiClient, _SilentAdapter, FakeReachability) silent({
+      bool answers = true,
+    }) {
+      final adapter = _SilentAdapter();
+      final reach = FakeReachability(answers: answers)..start();
+      addTearDown(reach.dispose);
+      return (
+        ApiClient(
+          dio: ApiClient.createDio()..httpClientAdapter = adapter,
+          retryDelay: Duration.zero,
+          reach: reach,
+        ),
+        adapter,
+        reach,
+      );
+    }
+
+    Matcher fails(ApiErrorKind kind) =>
+        throwsA(isA<ApiException>().having((e) => e.kind, 'kind', kind));
+
+    test('a request waiting for an answer is cut, not timed out', () async {
+      final (client, adapter, reach) = silent();
+      final request = expectLater(
+        client.fetch(ApiEndpoints.banners()),
+        fails(ApiErrorKind.offline),
+      );
+      await pumpEventQueue();
+      expect(adapter.sent, 1);
+      reach.lose(network: false);
+      await request;
+      expect(adapter.sent, 1, reason: 'not retried');
+    });
+
+    test('the next ones are not even sent, and not logged', () async {
+      final (client, adapter, reach) = silent();
+      await pumpEventQueue();
+      reach.lose(network: false);
+      await pumpEventQueue();
+      await expectLater(
+        client.fetch(ApiEndpoints.banners()),
+        fails(ApiErrorKind.offline),
+      );
+      expect(adapter.sent, 0);
+      expect(
+        EventLog.instance.recent.where((e) => e.message.contains('banner')),
+        isEmpty,
+      );
+    });
+
+    test("the downloads' client goes on as before", () async {
+      final (client, adapter, reach) = silent();
+      await pumpEventQueue();
+      reach.lose(network: false);
+      await pumpEventQueue();
+      unawaited(
+        client.ungated
+            .fetch(ApiEndpoints.banners())
+            .then((_) {}, onError: (_) {}),
+      );
+      await pumpEventQueue();
+      expect(adapter.sent, 1);
+    });
+
+    test('an answer, even an error, says it can be reached', () async {
+      final reach = _Told();
+      addTearDown(reach.dispose);
+      final client = ApiClient(
+        dio: ApiClient.createDio()
+          ..httpClientAdapter = _FakeAdapter(
+            (_, _) => _json('{}', status: 404),
+          ),
+        retryDelay: Duration.zero,
+        reach: reach,
+      );
+      await expectLater(
+        client.fetch(ApiEndpoints.banners()),
+        fails(ApiErrorKind.http),
+      );
+      expect((reach.heard, reach.suspected), (1, 0));
+    });
+
+    test('another host answering says nothing about Cinemana', () async {
+      final reach = _Told();
+      addTearDown(reach.dispose);
+      final client = ApiClient(
+        dio: ApiClient.createDio()
+          ..httpClientAdapter = _FakeAdapter((_, _) => _json('[]')),
+        reach: reach,
+      );
+      await client.fetch(ApiEndpoints.recommendations('1'));
+      expect((reach.heard, reach.suspected), (0, 0));
+    });
+
+    test('a server never connected to is asked once', () async {
+      final (client, adapter) = _client(
+        (o, _) => throw DioException.connectionTimeout(
+          timeout: ApiClient.connectTimeout,
+          requestOptions: o,
+        ),
+      );
+      await expectLater(
+        client.fetch(ApiEndpoints.banners()),
+        fails(ApiErrorKind.timeout),
+      );
+      expect(adapter.requests, hasLength(1));
+    });
+
+    test('a real server that takes the connection and says nothing', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final sockets = <Socket>[];
+      server.listen(sockets.add);
+      addTearDown(() async {
+        for (final s in sockets) {
+          s.destroy();
+        }
+        await server.close();
+      });
+      final reach = FakeReachability()..start();
+      addTearDown(reach.dispose);
+      final client = ApiClient(
+        dio: ApiClient.createDio()
+          ..options.baseUrl = 'http://127.0.0.1:${server.port}/',
+        reach: reach,
+      );
+      final watch = Stopwatch()..start();
+      final request = expectLater(
+        client.fetch(ApiEndpoints.banners()),
+        fails(ApiErrorKind.offline),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(sockets, hasLength(1));
+      reach.lose(network: false);
+      await request;
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+  });
 }
 
 /// Holds each request for a moment so overlapping requests can be counted.
@@ -611,6 +768,35 @@ class _DelayedAdapter implements HttpClientAdapter {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     onEnd();
     return inner.fetch(options, requestStream, cancelFuture);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _Told extends FakeReachability {
+  var heard = 0;
+  var suspected = 0;
+
+  @override
+  void answered() => heard++;
+
+  @override
+  void suspect() => suspected++;
+}
+
+/// Never answers.
+class _SilentAdapter implements HttpClientAdapter {
+  var sent = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) {
+    sent++;
+    return Completer<ResponseBody>().future;
   }
 
   @override

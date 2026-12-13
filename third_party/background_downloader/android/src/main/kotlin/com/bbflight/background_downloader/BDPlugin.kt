@@ -121,8 +121,13 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
             Collections.synchronizedSet(mutableSetOf<String>()) // <taskId>, acts as flag
         val canceledTaskIds =
             Collections.synchronizedSet(mutableSetOf<String>()) // <taskId>, acts as flag
+        // Cinemakom (patch W, docs/DOWNLOADS.md §13.32): <taskId> of downloads in
+        // ranges resumed while another runs: their ranges resume when they start
+        val waitingRangesTaskIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val parallelDownloadTaskWorkers =
             Collections.synchronizedMap(HashMap<String, ParallelDownloadTaskRunner>())
+        // Cinemakom (patch AD, docs/DOWNLOADS.md §13.41)
+        internal val earlyChunkUpdates = EarlyChunkUpdates<ChunkUpdate>()
         val tasksToReEnqueue =
             Collections.synchronizedSet(mutableSetOf<Task>()) // for when WiFi requirement changes
         val slotReleasedRunIds: MutableSet<String> =
@@ -131,6 +136,9 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
             ConcurrentHashMap.newKeySet() // <runId> of runs that release their own slot when they end
         val activeUidtJobTaskIds: MutableSet<String> =
             ConcurrentHashMap.newKeySet() // <taskId> of currently running UIDT jobs
+        // Cinemakom (patch Q): <taskId> whose verdict the app has posted, for a
+        // finished run that waits for it (ParallelDownloadTaskRunner.afterComplete)
+        val verdictTaskIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val notificationConfigJsonStrings =
             Collections.synchronizedMap(mutableMapOf<String, String>()) // by taskId
         var forceFailPostOnBackgroundChannel = false
@@ -171,6 +179,12 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
             }
 
             Log.i(TAG, "Enqueuing task with id ${task.taskId}")
+            // Cinemakom (patch AD)
+            if (task.group == TaskRunner.chunkGroup) {
+                ParallelDownloadTaskRunner.parentIdOf(task)?.let {
+                    earlyChunkUpdates.enqueued(it, task.taskId)
+                }
+            }
             QueueService.markTaskActive(task.taskId)
             // store backgroundChannel to be used by this task
             val bgChannel = backgroundChannel(plugin)
@@ -232,6 +246,8 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                     val componentName = ComponentName(context, UIDTJobService::class.java)
                     val extras = PersistableBundle().apply {
                         putString(TaskWorker.keyTask, taskToJsonString(task))
+                        // Cinemakom (patch T): tells this job's own re-runs from a new one
+                        putString(UidtReRuns.keyRunToken, java.util.UUID.randomUUID().toString())
                         if (notificationConfigJsonString != null) {
                             putString(TaskWorker.keyNotificationConfig, notificationConfigJsonString)
                         }
@@ -307,6 +323,11 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                 }.build()
                 val requestBuilder: OneTimeWorkRequest.Builder =
                     createRequestBuilder(task, data, constraints) ?: return false
+                // Cinemakom (patch AC, docs/DOWNLOADS.md §13.40): a range's work
+                // runs only if it's known here before WorkManager can start it
+                fun buildRequest(builder: OneTimeWorkRequest.Builder) = builder.build().also {
+                    if (task.group == TaskRunner.chunkGroup) ChunkRuns.enqueued(it.id.toString())
+                }
                 if (actualDelayMillis != 0L) {
                     requestBuilder.setInitialDelay(actualDelayMillis, TimeUnit.MILLISECONDS)
                 }
@@ -317,7 +338,7 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                 val workManager = WorkManager.getInstance(context)
                 success = try {
                     val operation = try {
-                        workManager.enqueue(requestBuilder.build())
+                        workManager.enqueue(buildRequest(requestBuilder))
                     } catch (e: Exception) {
                          if (expedited) {
                              Log.i(TAG, "Could not enqueue expedited task, falling back to non-expedited")
@@ -329,7 +350,7 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                                      TimeUnit.MILLISECONDS
                                  )
                              }
-                             workManager.enqueue(nonExpeditedRequestBuilder.build())
+                             workManager.enqueue(buildRequest(nonExpeditedRequestBuilder))
                          } else {
                              throw e
                          }
@@ -728,6 +749,7 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                     "taskForId" -> methodTaskForId(call)
                     "pause" -> methodPause(call)
                     "pauseAll" -> methodPauseAll(call)
+                    "rangesWait" -> methodRangesWait(call) // Cinemakom
                     "updateNotification" -> methodUpdateNotification(call)
                     "verdictNotification" -> methodVerdictNotification(call) // Cinemakom
                     "moveToSharedStorage" -> methodMoveToSharedStorage(call)
@@ -1156,11 +1178,38 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
      * Marks the taskId for pausing
      *
      * The pause action is taken in the [TaskWorker]
+     *
+     * Cinemakom (patch W, docs/DOWNLOADS.md §13.32): false for a task still in
+     * the holding queue, as on desktop: nothing runs that could pause it, and
+     * the app waited 15 s for a `paused` that never came. Not for a chunk: it's
+     * only passing through the queue
      */
-    private fun methodPause(call: MethodCall): Boolean {
-        val taskId = call.arguments as String
-        return pauseTaskWithId(taskId)
-    }
+    private suspend fun methodPause(call: MethodCall): Boolean =
+        withContext(defaultScope.coroutineContext) {
+            val taskId = call.arguments as String
+            val held = withHoldingQueueLock { hq ->
+                hq?.taskForId(taskId)?.let { it.group != TaskRunner.chunkGroup } ?: false
+            }
+            if (held) {
+                Log.i(TAG, "Task $taskId is waiting in the HoldingQueue: not paused")
+                false
+            } else {
+                pauseTaskWithId(taskId)
+            }
+        }
+
+    /**
+     * Cinemakom (patch W): asked before a download in ranges is resumed:
+     * whether it will wait for its turn. If so its ranges wait with it: the
+     * parent's run asks for them (`resumeChunks`) when it starts
+     */
+    private suspend fun methodRangesWait(call: MethodCall): Boolean =
+        withContext(defaultScope.coroutineContext) {
+            val taskId = call.arguments as String
+            val waits = withHoldingQueueLock { hq -> hq?.mustWait(taskId) ?: false }
+            if (waits) waitingRangesTaskIds.add(taskId) else waitingRangesTaskIds.remove(taskId)
+            waits
+        }
 
     /**
      * Marks all taskIds for pausing
@@ -1213,12 +1262,22 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
     private suspend fun methodVerdictNotification(call: MethodCall): Any? =
         withContext(defaultScope.coroutineContext) {
             val args = call.arguments as List<*>
+            // patch Q: a finished run waiting for the app's check ends now
+            if (args[2] != null) {
+                try {
+                    verdictTaskIds.add(bdJson.decodeFromString<Task>(args[0] as String).taskId)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not read the verdict's task: $e")
+                }
+            }
             NotificationService.createUpdateNotificationWorker(
                 applicationContext,
                 args[0] as String,
-                args[1] as String,
+                args[1] as String?,
                 args[2] as Int?,
-                verdict = true
+                verdict = true,
+                verdictGroupId = args.getOrNull(3) as String?, // patch Z
+                verdictGroupTitle = args.getOrNull(4) as String?
             )
             null
         }
@@ -1428,12 +1487,22 @@ class BDPlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
                 bdJson.decodeFromString<TaskException>(exceptionJson)
             } else null
             val responseBody = args[4] as String?
-            parallelDownloadTaskWorkers[taskId]?.chunkStatusUpdate(
-                chunkTaskId,
-                TaskStatus.entries[statusOrdinal],
-                exception,
-                responseBody
-            )
+            val status = TaskStatus.entries[statusOrdinal]
+            // Cinemakom (patch AD): its download's run doesn't know its ranges
+            // yet: it gets this when it does
+            if (earlyChunkUpdates.hold(
+                    taskId, chunkTaskId, ChunkUpdate(status, exception, responseBody)
+                )
+            ) {
+                Log.i(TAG, "Chunk task $chunkTaskId is $status before task $taskId runs: held")
+            } else {
+                parallelDownloadTaskWorkers[taskId]?.chunkStatusUpdate(
+                    chunkTaskId,
+                    status,
+                    exception,
+                    responseBody
+                )
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Exception $e")
             Log.w(TAG, "exceptionJson = $exceptionJson")

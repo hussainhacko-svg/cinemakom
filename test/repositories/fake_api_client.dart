@@ -21,6 +21,9 @@ class FakeApiClient implements ApiClient {
 
   @override
   List<String> get nodes => cdnNodes;
+
+  @override
+  FakeApiClient get ungated => this;
   final requests = <ApiRequest>[];
 
   /// A route matching requests whose path starts with [prefix].

@@ -7,6 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_endpoints.dart' show VideoKind;
 import '../../core/network/api_providers.dart';
+import '../../core/network/api_exception.dart';
+import '../../core/network/cdn.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/player/av_player_engine.dart';
 import '../../core/player/exo_player_engine.dart';
@@ -132,13 +135,17 @@ class PlayerController extends Notifier<PlayerState> {
   /// Playing a downloaded file: no stream URLs to refresh (Phase 6).
   bool _local = false;
 
-  /// How long a downloaded file waits for details, previews and episodes
-  /// (it plays without them when offline).
-  static const offlineWait = Duration(seconds: 3);
-
   /// Between a load starting and the new file being opened, the old file
   /// may still play: its positions must not become the new start point.
   bool _switching = false;
+
+  /// Bumped by every open: an open that a newer one overtook while its node
+  /// was being looked for is dropped.
+  int _opens = 0;
+
+  /// How long an open waits for the node that serves the file before it
+  /// opens the API's URL as it is ([_servedUrl]).
+  static const nodeLookupLimit = Duration(seconds: 5);
 
   /// The last position known to play, for reopening after a failure.
   Duration _resumeAt = Duration.zero;
@@ -228,13 +235,25 @@ class PlayerController extends Notifier<PlayerState> {
       final change = describePlayerChange(before, after);
       if (change != null) _log(change);
     });
-    Future.microtask(
-      () => _load(
-        request.videoId,
-        episode: request.episode,
-        start: request.start,
-      ),
-    );
+    ref
+      ..listen(reachProvider.select((r) => r.returns), (_, _) {
+        if (state.phase != PlayerPhase.failed || !_lostConnection) {
+          if (_local || state.episodesSavedOnly) unawaited(_fillIn(_session));
+          return;
+        }
+        _log('Cinemana is back, going on');
+        unawaited(retry());
+      })
+      ..listen(
+        reachProvider.select((r) => r.isAway),
+        (_, _) => unawaited(_findSaved()),
+      );
+    Future.microtask(() {
+      unawaited(_findSaved());
+      unawaited(
+        _load(request.videoId, episode: request.episode, start: request.start),
+      );
+    });
     return PlayerState.initial(request).copyWith(volume: volume);
   }
 
@@ -315,10 +334,13 @@ class PlayerController extends Notifier<PlayerState> {
         : await _quietly(downloads.playable(videoId), null);
     if (!_isCurrent(session)) return;
     _local = local != null;
-    Future<T> online<T>(Future<T> future, T fallback) => _quietly(
-      local == null ? future : future.timeout(offlineWait),
-      fallback,
-    );
+    final seriesId = request.item.seriesId;
+    final needsEpisodes =
+        request.isSeries && (state.episodes.isEmpty || state.episodesSavedOnly);
+    // A downloaded file never waits for the network (docs/OFFLINE.md O4): it
+    // opens with what's on the device, and the rest joins it ([_fillIn]).
+    Future<T> online<T>(Future<T> Function() load, T fallback) =>
+        local == null ? _quietly(load(), fallback) : Future<T>.value(fallback);
     final streams = local == null
         ? repo.streams(videoId)
         : Future.value([
@@ -328,23 +350,16 @@ class PlayerController extends Notifier<PlayerState> {
               resolution: local.quality,
             ),
           ]);
-    final details = online(repo.details(videoId), null);
+    final details = online(() => repo.details(videoId), null);
     final tracks = local == null
         ? _quietly(repo.subtitles(videoId), const <SubtitleTrack>[])
         : Future.value(local.subtitles);
-    final preview = online(repo.seekPreview(videoId), null);
-    final seriesId = request.item.seriesId;
-    final episodes = request.isSeries && state.episodes.isEmpty
-        ? online(repo.episodes(seriesId), const <Episode>[]).then(
-            // Offline: the downloaded episodes, so Next still works.
-            (list) async => list.isEmpty && local != null && downloads != null
-                ? await _quietly(
-                    downloads.downloadedEpisodes(seriesId),
-                    const <Episode>[],
-                  )
-                : list,
-          )
-        : Future.value(state.episodes);
+    final preview = online(() => repo.seekPreview(videoId), null);
+    final episodes = !needsEpisodes
+        ? Future.value(state.episodes)
+        : local == null
+        ? _quietly(repo.episodes(seriesId), state.episodes)
+        : _quietly(downloads!.downloadedEpisodes(seriesId), state.episodes);
 
     final List<VideoSource> sources;
     try {
@@ -402,6 +417,10 @@ class PlayerController extends Notifier<PlayerState> {
       episode:
           episode ?? loadedEpisodes.where((e) => e.id == videoId).firstOrNull,
       episodes: loadedEpisodes,
+      // A stream whose list failed keeps the downloaded ones it had.
+      episodesSavedOnly:
+          needsEpisodes &&
+          (local != null || identical(loadedEpisodes, state.episodes)),
       details: loadedDetails,
       sources: sources,
       quality: quality,
@@ -410,7 +429,60 @@ class PlayerController extends Notifier<PlayerState> {
       seekPreview: loadedPreview,
       resumedFrom: resumeAt,
     );
+    if (local != null) unawaited(_fillIn(session));
     await _openCurrent(session, start: _resumeAt);
+  }
+
+  /// What a downloaded file opened without: its details (Skip intro), its
+  /// previews and the series' episodes, each as it comes. Asked again when
+  /// Cinemana is back.
+  Future<void> _fillIn(int session) async {
+    final repo = _repo;
+    final videoId = state.videoId;
+    await Future.wait([
+      if (_local && state.details == null)
+        _quietly(repo.details(videoId), null).then((details) {
+          if (details == null || !_isCurrent(session)) return;
+          state = state.copyWith(details: details);
+        }),
+      if (_local && state.seekPreview == null)
+        _quietly(repo.seekPreview(videoId), null).then((preview) {
+          if (preview == null || !_isCurrent(session)) return;
+          state = state.copyWith(seekPreview: preview);
+        }),
+      if (request.isSeries && state.episodesSavedOnly)
+        _quietly(repo.episodes(request.item.seriesId), const <Episode>[]).then((
+          list,
+        ) {
+          if (list.isEmpty || !_isCurrent(session)) return;
+          state = state.copyWith(
+            episode:
+                state.episode ?? list.where((e) => e.id == videoId).firstOrNull,
+            episodes: list,
+            episodesSavedOnly: false,
+          );
+          _updateUpNext();
+        }),
+    ]);
+  }
+
+  /// The episodes that can play while Cinemana can't be reached
+  /// ([PlayerState.savedIds]), and none of that once it can.
+  Future<void> _findSaved() async {
+    if (!request.isSeries) return;
+    if (ref.read(reachProvider).isAway) {
+      final saved = await _quietly(
+        ref
+            .read(downloadsRepositoryProvider)
+            .downloadedEpisodes(request.item.seriesId),
+        const <Episode>[],
+      );
+      if (!ref.mounted || !ref.read(reachProvider).isAway) return;
+      state = state.copyWith(savedIds: {for (final e in saved) e.id});
+    } else {
+      state = state.copyWith(clearSavedIds: true);
+    }
+    _updateUpNext();
   }
 
   /// Opens [PlayerState.quality] at [start] and sets the subtitle again
@@ -418,16 +490,53 @@ class PlayerController extends Notifier<PlayerState> {
   Future<void> _openCurrent(int session, {required Duration start}) async {
     final source = state.quality;
     if (source == null) return;
+    final open = ++_opens;
     _stallTicks = 0;
     _landing = start >= const Duration(seconds: 10);
+    final served = await _servedUrl(source);
+    if (!_isCurrent(session) || open != _opens) return;
+    if (served == null) {
+      // Retrying can't bring back a file no node has: the next quality
+      // down at once, with its own retries. The lowest is opened anyway,
+      // and the usual recovery ends in the error view.
+      _log('no node serves ${source.label}');
+      if (_lowerQuality(why: QualityDrop.stream)) {
+        _attempt = 0;
+        return;
+      }
+    }
     await engine.open(
-      EngineSource(source.url, headers: ApiClient.defaultHeaders),
+      EngineSource(served ?? source.url, headers: ApiClient.defaultHeaders),
       start: start,
       play: !_userPaused,
     );
     if (!_isCurrent(session)) return;
     _switching = false;
     await _applySubtitle();
+  }
+
+  /// The URL to open [source] at (docs/API.md §3, *Node failures*). The
+  /// API's URL goes through the CDN's front, which can answer `503` or send
+  /// the file to a node that does (cndw2, for The Gallerist's 4K and other
+  /// new files, 2026-12-10), so the node that serves it is found first, as
+  /// for downloads, and opened directly. `null` when every node answered
+  /// `503`: the file is gone. Otherwise (a downloaded file, not the CDN,
+  /// offline, an expired URL, or no answer within [nodeLookupLimit]) the
+  /// API's URL as it is, and the usual recovery takes over if it fails.
+  Future<String?> _servedUrl(VideoSource source) async {
+    final api = ref.read(apiClientProvider);
+    if (_local || !isOnCdn(source.url, nodes: api.nodes)) return source.url;
+    final probe = await api
+        .probeStream(source.url)
+        .timeout(
+          nodeLookupLimit,
+          onTimeout: () => const ProbeFailed('no answer in time'),
+        );
+    return switch (probe) {
+      ProbeServed(:final url) => url,
+      ProbeGone() => null,
+      _ => source.url,
+    };
   }
 
   Future<T> _quietly<T>(Future<T> future, T fallback) async {
@@ -438,8 +547,17 @@ class PlayerController extends Notifier<PlayerState> {
     }
   }
 
+  /// Failed because Cinemana couldn't be reached: it goes on from the same
+  /// second when it can (docs/OFFLINE.md §4.7).
+  bool _lostConnection = false;
+
   void _fail(Object error) {
     _recovering = false;
+    _lostConnection =
+        (error is ApiException && error.isConnection) ||
+        (error == PlayerFailure.playback &&
+            !_local &&
+            ref.read(reachProvider).isAway);
     _switching = false;
     _landing = false;
     state = state.copyWith(phase: PlayerPhase.failed, error: error);
@@ -509,7 +627,8 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   void _onError(String error) {
-    _log('engine error: $error');
+    // mpv's errors name the URL, signature included: never log a query.
+    _log('engine error: ${ApiClient.scrubForLog(error)}');
     if (state.phase != PlayerPhase.failed &&
         engine.isDecoderError(error) &&
         _lowerQuality()) {
@@ -525,10 +644,11 @@ class PlayerController extends Notifier<PlayerState> {
     }
   }
 
-  /// The device can't decode this quality (4K on some phones): the next
-  /// one down, at the same place, for the rest of the session. `false` when
-  /// there's none lower; then the usual recovery runs, and fails.
-  bool _lowerQuality() {
+  /// The device can't decode this quality (4K on some phones), or no node
+  /// serves it ([why]): the next one down, at the same place, for the rest
+  /// of the session. `false` when there's none lower; then the usual
+  /// recovery runs, and fails.
+  bool _lowerQuality({QualityDrop why = QualityDrop.decoder}) {
     final current = state.quality;
     if (current == null) return false;
     // Streams are sorted highest first.
@@ -538,10 +658,7 @@ class PlayerController extends Notifier<PlayerState> {
     final lower = sources[i + 1];
     // selectQuality sets the new quality at once; the note needs both.
     final opening = selectQuality(lower);
-    state = state.copyWith(
-      loweredFrom: current,
-      loweredWhy: QualityDrop.decoder,
-    );
+    state = state.copyWith(loweredFrom: current, loweredWhy: why);
     unawaited(opening);
     return true;
   }
@@ -633,7 +750,8 @@ class PlayerController extends Notifier<PlayerState> {
 
   /// Shows the card from the "finished" point, runs the countdown in the
   /// last seconds while playing (or once the file ended), and hides both
-  /// after a seek back.
+  /// after a seek back. Without Cinemana, an episode that isn't the next one
+  /// is only offered (docs/OFFLINE.md §4.7).
   void _updateUpNext() {
     if (state.upNext == UpNext.stillWatching) return;
     final phase = state.phase;
@@ -646,7 +764,13 @@ class PlayerController extends Notifier<PlayerState> {
         (ended || (phase == PlayerPhase.ready && upNextDue(at, duration)));
     if (!due) return _setUpNext(UpNext.none);
     final counting = ended || (state.playing && countdownDue(at, duration));
-    _setUpNext(counting ? UpNext.countdown : UpNext.card);
+    _setUpNext(
+      !counting
+          ? UpNext.card
+          : state.skipsToNext
+          ? UpNext.offer
+          : UpNext.countdown,
+    );
   }
 
   void _setUpNext(UpNext upNext) {

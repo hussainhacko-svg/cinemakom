@@ -13,10 +13,13 @@ import '../../core/network/api_endpoints.dart';
 import '../../data/models/catalog_models.dart';
 import '../../data/paging/media_sources.dart';
 import '../../data/paging/paged_media.dart';
+import '../downloads/download_flow.dart';
 import 'home_providers.dart';
 import 'widgets/home_hero.dart';
 import 'widgets/new_episodes_row.dart';
 import 'widgets/continue_row.dart';
+import 'widgets/offline_notice.dart';
+import 'widgets/saved_row.dart';
 import '../../app/widgets/page_end.dart';
 
 /// How many genres get a row of their own at the end of Home.
@@ -28,13 +31,41 @@ const _genreRows = 12;
 ///
 /// On phones it opens with the logo lockup (DESIGN.md §8); with a rail, the
 /// rail already carries the brand.
-class HomeScreen extends ConsumerWidget {
+///
+/// With nothing loaded while Cinemana can't be reached it's the Offline Home
+/// (docs/OFFLINE.md §4.5): why, then what still plays.
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  /// Cinemana came back while this was the Offline Home: its downloads stay,
+  /// in the same order, until Home is left, so they don't go from under a
+  /// finger.
+  bool _wasOffline = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Another tab, or a page over this one.
+    if (!TickerMode.valuesOf(context).enabled) _wasOffline = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offline = ref.watch(offlineHomeProvider);
+    if (offline) _wasOffline = true;
+    // Read only for the Offline Home: its rows aren't Home's.
+    final saved = _wasOffline
+        ? ref.watch(savedTitlesProvider) ?? const <SavedTitle>[]
+        : const <SavedTitle>[];
     final l10n = AppLocalizations.of(context);
     final width = MediaQuery.sizeOf(context).width;
+    // Home keeps the window's whole width, its hero and rows from the edge
+    // (the owner, 2026-12-11): the one page not in the centred page width.
     final gutter = MarqueeSpace.gutter(width);
     final withBar = navLayoutOf(context) == NavLayout.floating;
     final groups = ref.watch(videoGroupsProvider);
@@ -84,14 +115,10 @@ class HomeScreen extends ConsumerWidget {
         child: RefreshIndicator(
           color: context.palette.bulb,
           backgroundColor: context.palette.booth,
-          onRefresh: () async {
-            refreshHome(ref);
-            // Keep the spinner until the hero is back (or has failed).
-            try {
-              await ref.read(bannersProvider.future);
-            } catch (_) {}
-          },
+          onRefresh: () => refreshHome(ref),
           child: CustomScrollView(
+            // Also when the Offline Home is shorter than the screen.
+            physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               // The phone shows the logo over the page; the top bar has it,
               // and the hero starts 24 dp under the bar.
@@ -111,13 +138,27 @@ class HomeScreen extends ConsumerWidget {
                       )
                     : const SizedBox(height: MarqueeSpace.xxl),
               ),
-              SliverToBoxAdapter(child: HomeHero(gutter: gutter)),
-              const SliverToBoxAdapter(child: ContinueRow()),
-              const SliverToBoxAdapter(child: NewEpisodesRow()),
-              SliverList.builder(
-                itemCount: rows.length,
-                itemBuilder: (_, i) => rows[i],
+              SliverToBoxAdapter(
+                child: offline
+                    ? OfflineNotice(hasDownloads: saved.isNotEmpty)
+                    : HomeHero(gutter: gutter),
               ),
+              if (saved.isNotEmpty)
+                SliverToBoxAdapter(
+                  key: const ValueKey('saved'),
+                  child: SavedRow(titles: saved),
+                ),
+              SliverToBoxAdapter(
+                key: const ValueKey('continue'),
+                child: ContinueRow(downloadedFirst: _wasOffline),
+              ),
+              if (!offline)
+                const SliverToBoxAdapter(child: NewEpisodesRow()),
+              if (!offline)
+                SliverList.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) => rows[i],
+                ),
               const SliverPageEnd(),
             ],
           ),

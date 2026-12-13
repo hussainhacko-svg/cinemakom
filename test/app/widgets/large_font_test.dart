@@ -6,6 +6,7 @@
 
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +38,30 @@ void main() {
       }
       await _push(tester, '/home/genre/1');
       await _push(tester, '/home/title/3119279');
+      // The cast row is under the fold: built only once it's scrolled to.
+      final role = find.text('Director');
+      await tester.scrollUntilVisible(
+        role,
+        200,
+        scrollable: find
+            .ancestor(
+              of: find.text('Trailer'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      // On one line: a role broken in two overflowed the row at 2×.
+      expect(
+        tester.renderObject<RenderParagraph>(
+          find.descendant(of: role, matching: find.byType(RichText)),
+        ),
+        isA<RenderParagraph>().having(
+          (p) => p.size.height,
+          'height',
+          lessThan(11 * scale * 1.35 * 1.5),
+        ),
+      );
       await _push(tester, '/home/title/4328');
     });
   }

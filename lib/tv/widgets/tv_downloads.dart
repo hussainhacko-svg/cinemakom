@@ -268,12 +268,7 @@ Future<void> tvDownloadMenu(
         TvChoice(_Action.delete, l10n.downloadDelete),
       ],
       DownloadStatus.failed => [
-        TvChoice(
-          _Action.retry,
-          d.problem == DownloadProblem.damaged
-              ? l10n.downloadAgain
-              : l10n.retry,
-        ),
+        TvChoice(_Action.retry, retryLabel(l10n, readRetryKind(ref, d))),
         TvChoice(_Action.cancel, l10n.downloadCancel),
         TvChoice(_Action.details, l10n.downloadDetails),
         TvChoice(_Action.open, l10n.tvGoToDownloads),
@@ -325,8 +320,8 @@ Future<void> tvDownloadMenu(
       if (await tvConfirm(
         context,
         l10n.downloadCancel,
-        l10n.downloadCancelTitle,
-        l10n.tvKeepDownloading,
+        '${l10n.downloadCancelQuestion} ${l10n.downloadCancelLost}',
+        l10n.keepDownloading,
       )) {
         await repo.cancel(d.videoId);
       }
@@ -337,7 +332,7 @@ Future<void> tvDownloadMenu(
         context,
         l10n.downloadDelete,
         l10n.tvDeleteQuestion,
-        l10n.tvKeepIt,
+        l10n.keepIt,
       )) {
         await repo.delete(d.videoId);
       }
@@ -426,7 +421,7 @@ Future<bool> _tvConfirmSwitch(
     context,
     l10n.downloadSwitchQuality(qualityChipLabel(fallback)),
     l10n.downloadQualityGoneTitle(previousQuality),
-    l10n.tvKeepIt,
+    l10n.keepIt,
   );
   if (!sure || !context.mounted) return false;
   final bytes = await ref.read(downloadsRepositoryProvider).sizeOf(fallback);
@@ -471,14 +466,19 @@ Future<void> tvDownloadDetails(
     context,
     title: l10n.downloadDetails,
     subtitle: [
-      '${l10n.downloadDetailReason}: ${problemText(l10n, d.problem)}',
+      '${l10n.downloadDetailReason}: ${downloadProblemText(l10n, d)}',
       if (detail.isNotEmpty)
         '${l10n.downloadDetailEngine}: ${context.isolate(detail)}',
       if (sizes != null)
         '${l10n.downloadDetailProgress}: ${context.isolate(sizes)}',
     ].join('\n'),
-    selected: true,
-    choices: [TvChoice(true, l10n.retry), TvChoice(false, l10n.tvOk)],
+    selected: d.status == DownloadStatus.failed,
+    choices: [
+      // Being checked: nothing to try again (its Details are just facts)
+      if (d.status == DownloadStatus.failed)
+        TvChoice(true, retryLabel(l10n, readRetryKind(ref, d))),
+      TvChoice(false, l10n.tvOk),
+    ],
   );
   if (retry == true && context.mounted) await tvResumeDownload(context, ref, d);
 }
@@ -500,7 +500,7 @@ String tvDownloadStatus(
     d.isWaitingForConnection
         ? l10n.downloadWaitingConnection
         : l10n.downloadPaused,
-  DownloadStatus.failed => problemText(l10n, d.problem),
+  DownloadStatus.failed => downloadProblemText(l10n, d),
   DownloadStatus.checking => l10n.downloadChecking,
   DownloadStatus.complete => l10n.downloaded,
 };

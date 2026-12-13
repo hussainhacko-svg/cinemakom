@@ -3,6 +3,8 @@
 /// that imports background_downloader.
 library;
 
+import 'file_check.dart';
+
 /// Where a file goes: a base directory as background_downloader names it
 /// (`root` for an absolute [directory]), a folder in it, and a file name.
 class FileSpot {
@@ -42,6 +44,9 @@ class DownloadTaskNotice {
 
 /// A file to fetch in the background.
 class DownloadJob {
+  /// The most [ranges] a download may have (docs/DOWNLOADS.md §13.31).
+  static const maxRanges = 6;
+
   const DownloadJob({
     required this.taskId,
     required this.url,
@@ -50,6 +55,7 @@ class DownloadJob {
     required this.displayName,
     this.quality,
     this.notice,
+    this.ranges,
   });
 
   /// The movie's or episode's ID.
@@ -67,6 +73,10 @@ class DownloadJob {
 
   /// Per-task notification configuration (Android/iOS, §5.9).
   final DownloadTaskNotice? notice;
+
+  /// The ranges this download is split into, kept for its whole life; null
+  /// is the engine's own number. An engine on one connection ignores it.
+  final int? ranges;
 }
 
 enum DownloaderState {
@@ -138,12 +148,17 @@ class KnownTask {
     this.fraction,
     this.expectedBytes,
     this.failure,
+    this.waitsToRetry = false,
   });
 
   final DownloaderState state;
   final double? fraction;
   final int? expectedBytes;
   final DownloaderStatus? failure;
+
+  /// [DownloaderState.queued] because its last run failed and the engine
+  /// waits before the next (2 s to 512 s), not because it waits its turn.
+  final bool waitsToRetry;
 }
 
 class DownloaderProgress extends DownloaderEvent {
@@ -190,6 +205,9 @@ class DownloadNotices {
 /// below it, and the TV's download panel offers only qualities that leave it.
 const downloadSpaceReserveMb = 500;
 
+/// A subtitle file beside a finished video, and what players call it.
+typedef SubtitleFile = ({String path, String name});
+
 abstract interface class Downloader {
   /// Status and progress of every task, also those started before a
   /// restart (after [start]).
@@ -217,24 +235,42 @@ abstract interface class Downloader {
 
   Future<bool> pause(String taskId);
 
+  /// Whether [taskId]'s last [pause] is still waiting for the engine to say
+  /// paused (docs/DOWNLOADS.md §13.26): a download in ranges whose run the
+  /// system had stopped pauses only when its run starts again. Until then
+  /// the engine running it isn't a resume.
+  bool pauseUnconfirmed(String taskId);
+
   /// Continues [taskId] from its partial file with [url] (a fresh signed
   /// URL), showing [notice] in its notification (the per-task texts are
   /// lost when the app restarts). `false` when there's nothing to continue
-  /// from.
-  Future<bool> resume(String taskId, String url, {DownloadTaskNotice? notice});
+  /// from. A `null` [url] keeps the link the task has: the engine's run
+  /// refreshes it before it starts (`refreshSignedUrl`), so the app needs
+  /// no network of its own (docs/DOWNLOADS.md §13.28).
+  Future<bool> resume(String taskId, String? url, {DownloadTaskNotice? notice});
 
   Future<void> cancel(String taskId);
+
+  /// Drops the engine's record of [taskId], finished or failed, and nothing
+  /// else (no event). A record left after its download was deleted was
+  /// taken, at the next start, for a new download of the same video
+  /// (docs/DOWNLOADS.md §13.23, fault 5).
+  Future<void> forgetRecord(String taskId);
 
   /// Tells the user what the check of [taskId]'s finished file found
   /// ([ok]: "Downloaded"; not: damaged), as the system notification on
   /// Android (docs/DOWNLOADS.md §2, decision 17). The engine's own
   /// "complete" notification is held back, so this is the only one. Nothing
   /// elsewhere. Never throws.
+  ///
+  /// Those with the same [group] (a series' episodes) show as one
+  /// notification under its title, which opens to them.
   Future<void> showVerdict(
     String taskId, {
     required String title,
     required String body,
     required bool ok,
+    ({String id, String title})? group,
   });
 
   /// Takes [showVerdict]'s notification away (the download is deleted).
@@ -267,15 +303,34 @@ abstract interface class Downloader {
   /// forgotten.
   Future<Map<String, List<String>>> protectedTempFiles(Set<String> taskIds);
 
-  /// How many partial files one unfinished download may own: 1, or its
-  /// ranges (docs/DOWNLOADS.md §13.12).
+  /// How many partial files one unfinished download may own: 1, or the most
+  /// ranges it can have (docs/DOWNLOADS.md §13.12, §13.31).
   int get tempFilesPerDownload;
 
   /// The absolute path of [spot].
   Future<String> pathOf(FileSpot spot);
 
   /// Hands the finished video at [filePath] to another app (Android's "Open
-  /// with" list, or the app the user chose as "Always"). Returns whether an
-  /// app was opened.
-  Future<bool> openWith(String filePath);
+  /// with" list, or the app the user chose as "Always"), with its
+  /// [subtitles], the one to show first (docs/DOWNLOADS.md §13.45). Returns
+  /// whether an app was opened.
+  Future<bool> openWith(
+    String filePath, {
+    String? title,
+    List<SubtitleFile> subtitles = const [],
+    bool showSubtitles = true,
+  });
+
+  /// The part MD5s the engine made while downloading [taskId] in ranges
+  /// (Android, patch P, docs/DOWNLOADS.md §13.25), or null: the check reads
+  /// only the parts that aren't in them.
+  Future<KnownParts?> knownParts(String taskId);
+
+  /// Drops [taskId]'s part MD5s, once its check has used them.
+  Future<void> forgetKnownParts(String taskId);
+
+  /// Android: moves the image at [filePath] into the gallery, in
+  /// Pictures/Cinemakom (a title's poster, DESIGN.md §8 Details). Returns
+  /// where it went, or null if it couldn't.
+  Future<String?> moveToGallery(String filePath, {required String mimeType});
 }

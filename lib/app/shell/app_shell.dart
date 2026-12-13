@@ -17,19 +17,27 @@ import 'top_bar.dart';
 export 'nav_layout.dart';
 
 class _Destination {
-  const _Destination(this.icon, this.label);
+  const _Destination(this.icon, this.selectedIcon, this.label);
 
   final IconData icon;
+
+  /// The filled glyph for the current tab on the floating bar. Search and
+  /// Downloads have none in Material's icons, so they keep their own.
+  final IconData selectedIcon;
   final String Function(AppLocalizations) label;
 }
 
 /// Same order as the router's branches.
 final _destinations = [
-  _Destination(Icons.home_outlined, (l) => l.navHome),
-  _Destination(Icons.search, (l) => l.navSearch),
-  _Destination(Icons.video_library_outlined, (l) => l.navLibrary),
-  _Destination(Icons.download_outlined, (l) => l.navDownloads),
-  _Destination(Icons.settings_outlined, (l) => l.navSettings),
+  _Destination(Icons.home_outlined, Icons.home, (l) => l.navHome),
+  _Destination(Icons.search, Icons.search, (l) => l.navSearch),
+  _Destination(
+    Icons.video_library_outlined,
+    Icons.video_library,
+    (l) => l.navLibrary,
+  ),
+  _Destination(Icons.download_outlined, Icons.download, (l) => l.navDownloads),
+  _Destination(Icons.settings_outlined, Icons.settings, (l) => l.navSettings),
 ];
 
 /// The five-tab frame around every main screen. Each tab keeps its own back
@@ -134,7 +142,12 @@ class _AppShellState extends ConsumerState<AppShell> {
           busyIndex: downloading ? TopBarTabs.downloads : null,
           busyLabel: l10n.navDownloading,
           destinations: [
-            for (final d in _destinations) (icon: d.icon, label: d.label(l10n)),
+            for (final d in _destinations)
+              (
+                icon: d.icon,
+                selectedIcon: d.selectedIcon,
+                label: d.label(l10n),
+              ),
           ],
         ),
       );

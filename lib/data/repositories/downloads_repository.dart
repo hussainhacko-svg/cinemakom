@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -118,6 +119,7 @@ class DownloadsRepository {
     this.styledSubtitles = true,
     this._hideFromGallery = false,
     this._noMedia = const NoMediaFolder(),
+    this._ranges,
     DateTime Function()? clock,
     Duration Function()? elapsed,
     this.progressSaveInterval = const Duration(seconds: 2),
@@ -125,7 +127,11 @@ class DownloadsRepository {
     this.rescheduleGrace = const Duration(seconds: 6),
     this.reconcileCooldown = const Duration(seconds: 5),
     this.serverRetryBaseDelay = const Duration(seconds: 2),
+    this.systemStopRetryDelay = const Duration(seconds: 5),
     this.userPauseGrace = const Duration(seconds: 3),
+    this.quietLimit,
+    this.quietOnReturn,
+    bool Function()? inFront,
     this.internalCancelWindow = const Duration(seconds: 30),
     this.reconnectRetryBaseDelay = const Duration(seconds: 5),
     this.slowRetryDelays = const [
@@ -139,7 +145,10 @@ class DownloadsRepository {
        _elapsed = elapsed ?? _stopwatch(),
        _connectivity = connectivity ?? const AlwaysOnlineConnectivity(),
        _janitor = janitor ?? DownloadsJanitor(clock: clock),
+       _inFront = inFront ?? _always,
        _startCheck = fileCheck ?? FileCheck.start;
+
+  static bool _always() => true;
 
   /// Checks a finished file (§13.2 rule 12); one at most per download.
   final StartFileCheck _startCheck;
@@ -157,6 +166,10 @@ class DownloadsRepository {
   bool _hideFromGallery;
   final NoMediaFolder _noMedia;
 
+  /// Settings → Downloads → Download speed: the ranges of a download that
+  /// starts now ([DownloadJob.ranges]); null leaves it to the engine.
+  final int? Function()? _ranges;
+
   /// One `.nomedia` change at a time, in the order they were asked for.
   Future<GalleryChange> _galleryChain = Future.value(GalleryChange.done);
 
@@ -168,6 +181,34 @@ class DownloadsRepository {
 
   /// Minimum interval between persisting running progress to the database.
   final Duration progressSaveInterval;
+
+  /// A running download that gets no bytes for this long while the network
+  /// is up is paused (its bytes kept) and resumed with a fresh URL; `null`
+  /// leaves it to the engine. On desktop the ranges retry inside the engine,
+  /// unseen, and a resume right after the network came back could leave a
+  /// range never running again: the download waited, "running", for good
+  /// (docs/DOWNLOADS.md §13.23, fault 4).
+  final Duration? quietLimit;
+
+  /// The same for the moment the app comes back to the front (or Downloads
+  /// opens): shorter, since the user is looking. An Android TV asleep cuts
+  /// the app's network a few minutes in (Low Power Standby), while Android
+  /// still calls it connected: the ranges' retries had grown to 512 s, so
+  /// the row said "19 MB/s" over a download that stood still for minutes
+  /// after the TV woke (docs/DOWNLOADS.md §13.37). `null`: no such check.
+  final Duration? quietOnReturn;
+
+  /// Whether the app is in front. [quietLimit]'s watch runs only then: in
+  /// the background Android may be blocking its network, and a resume would
+  /// only fail again.
+  final bool Function() _inFront;
+
+  /// The bytes each running download had when they last grew, and when.
+  final _bytesSeen = <String, (int, Duration)>{};
+
+  /// When [_retryReconnect]'s tries ran out, per download.
+  final _gaveUpAt = <String, Duration>{};
+  Timer? _quietTimer;
 
   /// How long an engine `paused` the app didn't ask for waits for the next
   /// run before the engine is asked again (rule 4). Foreground mode leaves
@@ -185,6 +226,10 @@ class DownloadsRepository {
 
   /// Initial backoff for automatic HTTP 5xx retries (2 s, 4 s, 8 s).
   final Duration serverRetryBaseDelay;
+
+  /// How long after Android stopped a download's job, the network still up,
+  /// it continues ([_scheduleSystemStopRetry]).
+  final Duration systemStopRetryDelay;
 
   /// After the app pauses a task, how long the engine's last progress and
   /// `running` events (sent while it stops) are ignored. Later ones mean
@@ -242,6 +287,20 @@ class DownloadsRepository {
   final _progressChanges = StreamController<void>.broadcast();
   final _missing = <String>{};
   final _missingChanges = StreamController<void>.broadcast();
+  final _filesDeleted = StreamController<int>.broadcast();
+  var _filesDeletedCount = 0;
+  final _waitedBehind = StreamController<void>.broadcast();
+
+  /// The network went while the app was behind, with a download unfinished,
+  /// and nothing has said since that it went on by itself.
+  var _cutBehind = false;
+
+  /// When the app last came to the front ([cameToFront]).
+  Duration? _frontAt;
+
+  /// The network heard back this soon after the app came to the front was
+  /// back before: the system had frozen the app, and the downloads with it.
+  static const _heardOnReturn = Duration(seconds: 10);
   final _lastProgressSavedAt = <String, DateTime>{};
   DownloadNotices? _notices;
 
@@ -252,7 +311,7 @@ class DownloadsRepository {
 
   /// When the app last paused each task ([userPauseGrace]) and cancelled it
   /// ([internalCancelWindow]), on [_elapsed].
-  final _userPausedAt = <String, Duration>{};
+  final _appPausedAt = <String, Duration>{};
   final _internalCancelAt = <String, Duration>{};
 
   /// Fresh-URL attempts after the network came back, by task.
@@ -359,11 +418,12 @@ class DownloadsRepository {
   void dispose() {
     _disposed = true;
     for (final c in _checks.values) {
-      c.cancel();
+      unawaited(c.cancel());
     }
     _checks.clear();
     _eventsSub?.cancel();
     _connectivitySub?.cancel();
+    _quietTimer?.cancel();
     _rescheduleTimer?.cancel();
     _rescheduleTimer = null;
     for (final t in _stallTimers.values) {
@@ -376,12 +436,32 @@ class DownloadsRepository {
     _retryTimers.clear();
     _progressChanges.close();
     _missingChanges.close();
+    _filesDeleted.close();
+    _waitedBehind.close();
   }
 
   Stream<List<Download>> watchAll() => _store.watchAll();
 
   /// Task IDs tapped in system notifications (opens Downloads tab, §5.9).
   Stream<String> get notificationTaps => _downloader.notificationTaps;
+
+  /// A new number each time a deleted download's files are gone. Its row goes
+  /// first, and free space read then still counts the file.
+  Stream<int> watchFilesDeleted() => _filesDeleted.stream;
+
+  /// An event each time a download cut off while the app was behind had to
+  /// wait for the app to be opened (docs/DOWNLOADS.md §13.44).
+  Stream<void> get waitedBehind => _waitedBehind.stream;
+
+  /// The app is on screen again after being behind. Called before
+  /// [reconcile].
+  void cameToFront() => _frontAt = _elapsed();
+
+  void _sayWaitedBehind() {
+    _cutBehind = false;
+    _log('a download cut off behind waited for the app to be opened');
+    _waitedBehind.add(null);
+  }
 
   /// Video IDs of `complete` rows whose finished file was removed or moved
   /// outside the app (docs/DOWNLOADS.md §5.8).
@@ -424,9 +504,37 @@ class DownloadsRepository {
   /// The absolute path where [d]'s video file lives (or will live).
   Future<String> filePath(Download d) => _downloader.pathOf(_spot(d));
 
-  /// Hands [d]'s finished file to another app (Android's "Open with").
-  Future<bool> openWith(Download d) async =>
-      _downloader.openWith(await filePath(d));
+  /// Hands [d]'s finished file to another app (Android's "Open with"), with
+  /// the subtitles still beside it, [preferred]'s language first; null shows
+  /// none. [nameOf] is what a player calls a language.
+  Future<bool> openWith(
+    Download d, {
+    String? title,
+    String? preferred,
+    String Function(String language)? nameOf,
+  }) async {
+    final path = await filePath(d);
+    final folder = p.dirname(path);
+    final there = [
+      for (final s in d.subtitles)
+        if (File(p.join(folder, s.fileName)).existsSync()) s,
+    ];
+    return _downloader.openWith(
+      path,
+      title: title,
+      // As in our player: a missing language means none, never another
+      showSubtitles: there.any((s) => s.language == preferred),
+      subtitles: [
+        for (final first in [true, false])
+          for (final s in there)
+            if ((s.language == preferred) == first)
+              (
+                path: p.join(folder, s.fileName),
+                name: nameOf?.call(s.language) ?? s.language,
+              ),
+      ],
+    );
+  }
 
   /// The running downloads' progress, by video ID.
   Stream<Map<String, DownloadProgress>> watchProgress() {
@@ -483,7 +591,7 @@ class DownloadsRepository {
     _clearTimers(id);
     _clearRetryCounters(id);
     _lastProgressSavedAt.remove(id);
-    _userPausedAt.remove(id);
+    _appPausedAt.remove(id);
   }
 
   bool _within(Map<String, Duration> at, String id, Duration window) {
@@ -497,20 +605,26 @@ class DownloadsRepository {
   }
 
   /// The app paused [id] moments ago: the engine may still be stopping.
-  bool _stopping(String id) => _within(_userPausedAt, id, userPauseGrace);
+  bool _stopping(String id) => _within(_appPausedAt, id, userPauseGrace);
+
+  /// [d] was paused by the user and the engine hasn't said it took the pause.
+  bool _pauseNotTaken(Download d) =>
+      d.status == DownloadStatus.paused &&
+      d.pausedByUser &&
+      _downloader.pauseUnconfirmed(d.videoId);
 
   /// Cancels [id] in the engine, remembering it was the app's own cancel so
   /// its `canceled` event doesn't delete the row (rule 1 still removes the
   /// engine's task, resume data and record).
   Future<void> _cancelTask(String id) async {
-    _stopCheck(id);
+    await _stopCheck(id);
     _internalCancelAt[id] = _elapsed();
     await _downloader.cancel(id);
   }
 
   /// [_cancelTask], keeping the task's resume data ([Downloader.stop]).
   Future<void> _stopTask(String id) async {
-    _stopCheck(id);
+    await _stopCheck(id);
     _internalCancelAt[id] = _elapsed();
     await _downloader.stop(id);
   }
@@ -634,6 +748,11 @@ class DownloadsRepository {
       _connectivitySub = _connectivity.onChanged.listen(
         (online) => unawaited(_serial(() => _onConnectivity(online))),
       );
+      if (quietLimit case final limit?) {
+        _quietTimer = Timer.periodic(limit ~/ 6, (_) {
+          if (_inFront()) unawaited(_serial(() => _checkQuiet(limit)));
+        });
+      }
     }
   }
 
@@ -650,35 +769,40 @@ class DownloadsRepository {
     if (online != _online) _log('network ${online ? 'back' : 'gone'}');
     _online = online;
     final rows = await _store.all();
+    final unfinished = rows.any(
+      (d) =>
+          d.status == DownloadStatus.running ||
+          d.status == DownloadStatus.queued ||
+          d.isWaitingForConnection ||
+          (d.status == DownloadStatus.failed &&
+              d.problem == DownloadProblem.network),
+    );
+    if (!online && !_inFront()) _cutBehind = _cutBehind || unfinished;
+    if (online && _cutBehind && _inFront()) {
+      final frontAt = _frontAt;
+      if (unfinished &&
+          frontAt != null &&
+          _elapsed() - frontAt < _heardOnReturn) {
+        _sayWaitedBehind();
+      }
+      _cutBehind = false;
+    }
     if (!online) {
       for (final d in rows) {
         if (d.status != DownloadStatus.running) continue;
-        final done = _currentBytes(d);
-        _pendingNetworkPause.add(d.videoId);
-        try {
-          if (!await _downloader.pause(d.videoId)) {
-            // Not running in the engine any more (finishing, failing or
-            // between retries): its own events say what happened.
-            _log('${d.videoId} offline: engine could not pause, left as is');
-            continue;
-          }
-          _clearTimers(d.videoId);
-          _setProgress(d.videoId, null);
-          _log(
-            '${d.videoId} running -> paused (waiting for connection) '
-            'bytes=$done/${d.totalBytes ?? "?"}',
-          );
-          await _store.put(
-            d.copyWith(
-              status: DownloadStatus.paused,
-              pausedByUser: false,
-              downloadedBytes: done,
-              updatedAt: _clock(),
-            ),
-          );
-        } finally {
-          _pendingNetworkPause.remove(d.videoId);
+        await _pauseToWait(d, 'offline');
+      }
+      // Android stops a download's job when the network goes (its
+      // constraint), often before the app hears the network is gone: that
+      // arrived as a network failure. It waits for the connection too
+      // (docs/DOWNLOADS.md §13.21).
+      for (final d in rows) {
+        if (d.status != DownloadStatus.failed ||
+            d.problem != DownloadProblem.network ||
+            _clock().difference(d.updatedAt ?? DateTime(0)) > _justFailed) {
+          continue;
         }
+        await _waitForConnection(d, 'failed (network) just before');
       }
     } else {
       for (final d in rows) {
@@ -688,6 +812,104 @@ class DownloadsRepository {
         _resumeLater(d.videoId, when: (d) => d.isWaitingForConnection);
       }
       await _continueFailed('network back');
+    }
+  }
+
+  /// Pauses running [d] as "Waiting for connection", keeping its bytes;
+  /// false when the engine had nothing running to pause. [stop]: the engine
+  /// holds it between two tries, where it can't be paused, only stopped.
+  Future<bool> _pauseToWait(Download d, String why, {bool stop = false}) async {
+    final done = _currentBytes(d);
+    _pendingNetworkPause.add(d.videoId);
+    try {
+      if (stop) {
+        await _stopTask(d.videoId);
+      } else if (!await _downloader.pause(d.videoId)) {
+        // Not running in the engine any more (finishing, failing or
+        // between retries): its own events say what happened.
+        _log('${d.videoId} $why: engine could not pause, left as is');
+        return false;
+      }
+      // Its ranges' last progress can still arrive: no resume from outside
+      // the app (§13.37: it dropped the app's own resume, and the download
+      // stayed Paused)
+      _appPausedAt[d.videoId] = _elapsed();
+      _clearTimers(d.videoId);
+      _setProgress(d.videoId, null);
+      _bytesSeen.remove(d.videoId);
+      _log(
+        '${d.videoId} ${d.status.name} -> paused (waiting for connection'
+        '${why == 'offline' ? '' : ', $why'}) '
+        'bytes=$done/${d.totalBytes ?? "?"}',
+      );
+      await _store.put(
+        d.copyWith(
+          status: DownloadStatus.paused,
+          pausedByUser: false,
+          downloadedBytes: done,
+          updatedAt: _clock(),
+        ),
+      );
+      return true;
+    } finally {
+      _pendingNetworkPause.remove(d.videoId);
+    }
+  }
+
+  /// [quietLimit]'s and [quietOnReturn]'s check: a running download whose
+  /// bytes haven't grown for [limit], with the network up, is paused and
+  /// resumed from its bytes, which runs every range again. Not in its last
+  /// percent (the join). One the engine holds between two tries (up to
+  /// 512 s) counts too, one waiting its turn doesn't.
+  Future<void> _checkQuiet(Duration limit) async {
+    if (_disposed || !_online) return;
+    final now = _elapsed();
+    final rows = await _store.all();
+    final waits = {
+      if (rows.any((d) => d.status == DownloadStatus.queued))
+        for (final MapEntry(:key, :value)
+            in (await _downloader.known()).entries)
+          if (value.waitsToRetry) key,
+    };
+    final running = {
+      for (final d in rows)
+        if (d.status == DownloadStatus.running ||
+            (d.status == DownloadStatus.queued && waits.contains(d.videoId)))
+          d.videoId: d,
+    };
+    _bytesSeen.removeWhere((id, _) => !running.containsKey(id));
+    // Waiting with the network up: the CDN or the API didn't answer its
+    // resume and the tries ran out (the CDN down, not the network). Before
+    // the watch, the engine failed it after ~25 min and the slow retries
+    // went on; now it tries again every [slowRetryDelays]' first wait, so it
+    // still continues by itself when they're back.
+    for (final MapEntry(key: id, value: at) in [..._gaveUpAt.entries]) {
+      if (now - at < slowRetryDelays.first) continue;
+      _gaveUpAt.remove(id);
+      final d = await _store.get(id);
+      if (d == null || !d.isWaitingForConnection) continue;
+      _reconnectAttempts.remove(id);
+      _log('$id waiting with the network up -> resuming');
+      _resumeLater(id, when: (d) => d.isWaitingForConnection);
+    }
+    for (final d in running.values) {
+      final seen = _bytesSeen[d.videoId];
+      if (seen == null) {
+        _bytesSeen[d.videoId] = (_currentBytes(d), now);
+        continue;
+      }
+      if (now - seen.$2 < limit) continue;
+      if ((_progress[d.videoId]?.fraction ?? 0) >= _endFraction) continue;
+      final stop = d.status == DownloadStatus.queued;
+      // Nothing to continue from: the engine's own try stands
+      if (stop && !await _downloader.canResume(d.videoId)) continue;
+      _bytesSeen.remove(d.videoId);
+      final why = 'no bytes for ${(now - seen.$2).inSeconds} s';
+      if (await _pauseToWait(d, why, stop: stop)) {
+        _log('${d.videoId} $why -> resuming');
+        if (_cutBehind) _sayWaitedBehind();
+        _resumeLater(d.videoId, when: (d) => d.isWaitingForConnection);
+      }
     }
   }
 
@@ -757,6 +979,7 @@ class DownloadsRepository {
     final attempt = (_reconnectAttempts[id] ?? 0) + 1;
     if (attempt > reconnectRetries) {
       _log('$id still no fresh URL after $reconnectRetries tries: waiting');
+      _gaveUpAt[id] = _elapsed();
       return;
     }
     _reconnectAttempts[id] = attempt;
@@ -841,6 +1064,12 @@ class DownloadsRepository {
     try {
       await _downloader.sync();
       await _serial(_reconcile);
+      if (quietOnReturn case final limit?) {
+        await _serial(() => _checkQuiet(limit));
+      }
+      // In front with the network up and nothing found standing still: what
+      // was cut off behind went on by itself
+      if (_online && _inFront()) _cutBehind = false;
     } on Object catch (e) {
       _log('reconcile error: $e');
     }
@@ -901,6 +1130,13 @@ class DownloadsRepository {
       }
 
       if (state == DownloaderState.complete) {
+        // Checked already, and its file deleted: only Download again helps.
+        // Before, every return to the app checked the missing file and said
+        // "damaged" again
+        if (row.status == DownloadStatus.failed &&
+            row.problem == DownloadProblem.damaged) {
+          continue;
+        }
         await _complete(row);
         continue;
       }
@@ -927,6 +1163,15 @@ class DownloadsRepository {
       // a reconcile marked it interrupted, is downloading again.
       final engineActive =
           state == DownloaderState.running || state == DownloaderState.queued;
+      if (engineActive && _pauseNotTaken(row)) {
+        // Paused by the user, but the engine hasn't taken it (§13.26: a
+        // download in ranges whose run the system had stopped pauses only
+        // when it runs again). Before, this turned the row back to queued:
+        // Pause was refused. Ask again; the row stays paused.
+        _log('${row.videoId} reconcile: the pause not taken yet, asking again');
+        unawaited(_downloader.pause(row.videoId));
+        continue;
+      }
       if (engineActive &&
           (row.status == DownloadStatus.failed ||
               row.status == DownloadStatus.paused) &&
@@ -1077,9 +1322,7 @@ class DownloadsRepository {
   Future<List<DownloadChoice>> choices(String videoId) async {
     final sources = [...await _media.streams(videoId, fresh: true)]
       ..sort((a, b) => (b.height ?? 0).compareTo(a.height ?? 0));
-    final sizes = await Future.wait(
-      sources.map((s) => _api.contentLength(s.url)),
-    );
+    final sizes = await Future.wait(sources.map(sizeOf));
     return [
       for (var i = 0; i < sources.length; i++)
         DownloadChoice(sources[i], sizes[i]),
@@ -1167,6 +1410,9 @@ class DownloadsRepository {
     if (existing != null) {
       await _cancelTask(videoId);
       await _sweep(exclude: {videoId});
+    } else {
+      // A record a delete left (before §13.23, fault 5) isn't this one's.
+      await _downloader.forgetRecord(videoId);
     }
 
     final root = await _root();
@@ -1272,9 +1518,15 @@ class DownloadsRepository {
   }
 
   /// [source]'s file size from the CDN, or `null` when it doesn't say.
+  /// When the file's node answers `503` there's no size from the front, so
+  /// it's asked of the other nodes, as a download would be (§13.2 rule 14;
+  /// §13.23, the picker showed no size for such a quality).
   Future<int?> sizeOf(VideoSource source) async {
     try {
-      return await _api.contentLength(source.url);
+      final size = await _api.contentLength(source.url);
+      if (size != null) return size;
+      final probe = await _api.probeStream(source.url);
+      return probe is ProbeServed ? probe.size : null;
     } on Object {
       return null;
     }
@@ -1339,6 +1591,7 @@ class DownloadsRepository {
       displayName: name,
       quality: d.quality,
       notice: _taskNotice(d, name),
+      ranges: _ranges?.call(),
     );
   }
 
@@ -1377,8 +1630,10 @@ class DownloadsRepository {
     );
   }
 
+  static String _titleName(Download d) => d.title.en ?? d.title.ar ?? '';
+
   static String _displayName(Download d) {
-    final title = d.title.en ?? d.title.ar ?? '';
+    final title = _titleName(d);
     return d.isEpisode
         ? '$title · S${_two(d.season!)}E${_two(d.episode!)}'
         : title;
@@ -1456,7 +1711,7 @@ class DownloadsRepository {
         // decision 15).
         await _stopTask(videoId);
       }
-      _userPausedAt[videoId] = _elapsed();
+      _appPausedAt[videoId] = _elapsed();
       _lastProgressSavedAt.remove(videoId);
       _log(
         '$videoId ${d.status.name} -> paused (user${paused ? '' : ', engine stop'}) '
@@ -1628,6 +1883,40 @@ class DownloadsRepository {
     });
   }
 
+  /// An automatic continue of [d] whose fresh link couldn't be had though
+  /// the device is online: in the background with no download running,
+  /// Android gives the app no network (`Failed host lookup`), while a run
+  /// of the engine's has it (docs/DOWNLOADS.md §13.28). So the engine
+  /// continues with the link it has: its run refreshes it first
+  /// (`refreshSignedUrl`, on the same node) and asks for the same file
+  /// (`If-Match`). `false` when there's nothing to continue from: the row
+  /// fails as before.
+  Future<bool> _resumeInEngine(Download d) async {
+    if (d.downloadedBytes <= 0) return false;
+    final queued = d.copyWith(
+      status: DownloadStatus.queued,
+      pausedByUser: false,
+      clearProblem: true,
+      updatedAt: _clock(),
+    );
+    if (!await _downloader.resume(
+      d.videoId,
+      null,
+      notice: _taskNotice(queued, _displayName(queued)),
+    )) {
+      return false;
+    }
+    _reconnectAttempts.remove(d.videoId);
+    await _store.put(queued);
+    _appPausedAt.remove(d.videoId);
+    _log(
+      '${d.videoId} ${d.status.name} -> queued (resume, no link from here: '
+      'the engine refreshes it) '
+      'bytes=${queued.downloadedBytes}/${queued.totalBytes ?? "?"}',
+    );
+    return true;
+  }
+
   /// A resume that found nothing to do: started already, or stopped again.
   static ResumeOutcome _alreadyGoing(Download d) =>
       d.status == DownloadStatus.queued ||
@@ -1664,6 +1953,9 @@ class DownloadsRepository {
         // The network is back but the API isn't reachable yet.
         _retryReconnect(videoId);
         return const ResumeFailed(DownloadProblem.network);
+      }
+      if (automatic && _online && await _resumeInEngine(d)) {
+        return const ResumeStarted(startedOver: false);
       }
       await _fail(d, DownloadProblem.network);
       return const ResumeFailed(DownloadProblem.network);
@@ -1712,7 +2004,7 @@ class DownloadsRepository {
       updatedAt: _clock(),
     );
     await _store.put(queued);
-    _userPausedAt.remove(videoId);
+    _appPausedAt.remove(videoId);
 
     if (!forceRestart &&
         await _downloader.resume(
@@ -1833,7 +2125,7 @@ class DownloadsRepository {
       clearChecked: true,
     );
     await _store.put(next);
-    _userPausedAt.remove(videoId);
+    _appPausedAt.remove(videoId);
     await _sweep(exclude: {videoId});
     _log(
       '$videoId quality ${d.quality} -> ${source.label} (restart) '
@@ -1968,7 +2260,10 @@ class DownloadsRepository {
       await _cancelTask(videoId);
     } else {
       // Its "Downloaded" or "Damaged" goes with it (decision 17)
-      unawaited(_downloader.clearVerdict(videoId));
+      await _downloader.clearVerdict(videoId);
+      // and the engine's record of it: left, the next start took it for a
+      // new download of this video (§13.23, fault 5)
+      await _downloader.forgetRecord(videoId);
     }
     _setProgress(videoId, null);
     await _store.remove(videoId);
@@ -1987,11 +2282,24 @@ class DownloadsRepository {
     }
     try {
       final folder = Directory(dir);
+      // Its range files too: canceled in ranges, the engine removes them
+      // after this, and the folder they left would stay (T-11, §13.22)
+      final name = p.basename(video);
+      await for (final e in folder.list(followLinks: false)) {
+        if (e is File && isChunkFileOf(p.basename(e.path), name)) {
+          try {
+            await e.delete();
+          } on FileSystemException {
+            // Gone already.
+          }
+        }
+      }
       if (await folder.list().isEmpty) await folder.delete();
     } on FileSystemException {
       // Not empty, or gone.
     }
     await _sweep();
+    if (!_disposed) _filesDeleted.add(++_filesDeletedCount);
   }
 
   /// Removes every downloaded episode of [titleId] (or the movie).
@@ -2000,6 +2308,16 @@ class DownloadsRepository {
       if (d.titleId == titleId) await _delete(d.videoId);
     }
   });
+
+  /// Removes these downloads and their files (a season's episodes).
+  Future<void> deleteEach(Iterable<String> videoIds) {
+    final ids = videoIds.toList();
+    return _serial(() async {
+      for (final id in ids) {
+        await _delete(id);
+      }
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // Playing
@@ -2033,18 +2351,16 @@ class DownloadsRepository {
     );
   }
 
-  /// The downloaded episodes of [titleId], in order, for playing offline.
+  /// The downloaded episodes of [titleId] whose files are there, in order,
+  /// for playing offline.
   Future<List<Episode>> downloadedEpisodes(String titleId) async {
-    final episodes =
-        [
-          for (final d in await _store.all())
-            if (d.titleId == titleId && d.status == DownloadStatus.complete)
-              ?d.asEpisode,
-        ]..sort(
-          (a, b) => a.season != b.season
-              ? a.season.compareTo(b.season)
-              : a.episode.compareTo(b.episode),
-        );
+    final episodes = [
+      for (final d in await _store.all())
+        if (d.titleId == titleId &&
+            d.status == DownloadStatus.complete &&
+            !_missing.contains(d.videoId))
+          ?d.asEpisode,
+    ]..sort(byEpisode);
     return episodes;
   }
 
@@ -2076,6 +2392,9 @@ class DownloadsRepository {
       return false;
     }
     if (_stopping(d.videoId)) return false;
+    // The user's pause hasn't reached the engine yet (§13.26): what it runs
+    // now is the run the pause is waiting for, not a resume
+    if (_pauseNotTaken(d)) return false;
     // Waiting for connection: any sign of life counts.
     if (d.isWaitingForConnection) return true;
     return done == null || done > d.downloadedBytes;
@@ -2084,10 +2403,15 @@ class DownloadsRepository {
   Future<void> _onEvent(DownloaderEvent event) async {
     final d = await _store.get(event.taskId);
     if (d == null) return;
-    // The engine is done with a file being checked: a late event (a second
-    // `complete`, progress, the `canceled` of a task the app cleared) has
-    // nothing to change. The check's own answer decides ([_afterCheck]).
-    if (d.status == DownloadStatus.checking) return;
+    // The engine is done with a file being checked or finished: a late event
+    // (a second `complete`, progress, the `canceled` of a task the app
+    // cleared) has nothing to change. The check's own answer decides
+    // ([_afterCheck]); a finished file stays finished (§13.26: a late
+    // `complete` at a start checked a verified 15 GB film again).
+    if (d.status == DownloadStatus.checking ||
+        d.status == DownloadStatus.complete) {
+      return;
+    }
     switch (event) {
       case DownloaderProgress():
         // Each run that isn't a resume (the engine's own retries) reports
@@ -2106,17 +2430,25 @@ class DownloadsRepository {
             d.status == DownloadStatus.paused;
         if (stopped && !_runsAgain(d, done: done)) return;
         _stallTimers.remove(d.videoId)?.cancel();
+        final seen = _bytesSeen[d.videoId];
+        if (seen == null || done > seen.$1) {
+          _bytesSeen[d.videoId] = (done, _elapsed());
+        }
         // The last percent: if the engine goes quiet now, its `complete` may
         // be stuck on the native side (seen on the TCL: 99% until the
         // Downloads tab's reconcile fetched it). The guard asks for it.
         if (event.fraction >= _endFraction) _armStallGuard(d.videoId);
+        // Every byte is in: what's left is the engine's finish (a rename,
+        // or the join of an older download) and then the check. The last
+        // speed and time left would stand on the row until `checking`.
+        final allIn = event.fraction >= 1;
         _setProgress(
           d.videoId,
           DownloadProgress(
             fraction: event.fraction,
             expectedBytes: total,
-            bytesPerSecond: event.bytesPerSecond,
-            timeLeft: event.timeLeft,
+            bytesPerSecond: allIn ? null : event.bytesPerSecond,
+            timeLeft: allIn ? null : event.timeLeft,
           ),
         );
         final now = _clock();
@@ -2181,6 +2513,9 @@ class DownloadsRepository {
                 _runsAgain(d)) {
               _stallTimers.remove(d.videoId)?.cancel();
               if (d.status != DownloadStatus.running) {
+                // A new run gets its own time to bring bytes: the quiet check
+                // paused one Android had started 3 s before (§13.37)
+                _bytesSeen[d.videoId] = (_currentBytes(d), _elapsed());
                 _log(
                   '${d.videoId} ${d.status.name} -> running '
                   'bytes=${d.downloadedBytes}/${d.totalBytes ?? "?"}',
@@ -2298,11 +2633,21 @@ class DownloadsRepository {
       updatedAt: _clock(),
     );
     await _store.put(checking);
+    // The part MD5s made while it downloaded (Android in ranges, patch P,
+    // §13.25): only the parts not in them are read
+    final known = await _downloader.knownParts(d.videoId);
     final check = _startCheck(
       videoPath,
       size: d.totalBytes,
       etag: d.etag,
       md5b64: d.md5Checksum,
+      known: known,
+      // "Checking · 45%" (§13.26): a long read never looks stuck
+      onProgress: (f) {
+        if (!_disposed && _checks[d.videoId] != null) {
+          _setProgress(d.videoId, DownloadProgress(fraction: f));
+        }
+      },
     );
     _checks[d.videoId] = check;
     unawaited(
@@ -2324,6 +2669,8 @@ class DownloadsRepository {
   ) async {
     if (!identical(_checks[videoId], check)) return;
     _checks.remove(videoId);
+    _setProgress(videoId, null);
+    await _downloader.forgetKnownParts(videoId);
     final d = await _store.get(videoId);
     if (d == null || d.status != DownloadStatus.checking) return;
     final now = _clock();
@@ -2361,12 +2708,16 @@ class DownloadsRepository {
     final checked = r.outcome == FileCheckOutcome.verified
         ? DownloadCheck.verified
         : DownloadCheck.unverifiable;
-    final mbps = r.took.inMilliseconds > 0 && size != null
-        ? ' ${(size / 1e3 / r.took.inMilliseconds).toStringAsFixed(0)} MB/s'
+    // Of what was read: with part MD5s made while downloading, often
+    // nothing (patch P)
+    final read = r.read ?? size;
+    final mbps = r.took.inMilliseconds > 0 && read != null && read > 0
+        ? ' ${(read / 1e3 / r.took.inMilliseconds).toStringAsFixed(0)} MB/s'
         : '';
+    final readNote = r.read == null ? '' : ', read ${r.read}';
     _log(
       '$videoId checking -> complete bytes=${size ?? "?"} '
-      '${checked.name} (${r.how}, ${r.took.inMilliseconds} ms$mbps)',
+      '${checked.name} (${r.how}$readNote, ${r.took.inMilliseconds} ms$mbps)',
     );
     final done = d.copyWith(
       status: DownloadStatus.complete,
@@ -2395,13 +2746,23 @@ class DownloadsRepository {
         ? _taskNotice(d, name)!.completeBody
         : n.damaged ?? n.failed;
     unawaited(
-      _downloader.showVerdict(d.videoId, title: name, body: body, ok: ok),
+      _downloader.showVerdict(
+        d.videoId,
+        title: name,
+        body: body,
+        ok: ok,
+        // A series' finished episodes are one notification; a damaged one
+        // stays apart, as it needs the user
+        group: ok && d.isEpisode ? (id: d.titleId, title: _titleName(d)) : null,
+      ),
     );
   }
 
   /// Stops checking [videoId]'s file, if it is (the row is going away or
-  /// starting over).
-  void _stopCheck(String videoId) => _checks.remove(videoId)?.cancel();
+  /// starting over). Completes once the check has closed the file: Windows
+  /// can't delete a file that is still open.
+  Future<void> _stopCheck(String videoId) async =>
+      _checks.remove(videoId)?.cancel();
 
   static String _etagKind(String? etag) {
     if (etag == null) return 'none';
@@ -2496,11 +2857,44 @@ class DownloadsRepository {
     return _fail(d, problem, detail: e.detail);
   }
 
+  /// How recent a network failure counts as the network going (see
+  /// [_onConnectivity]).
+  static const _justFailed = Duration(seconds: 30);
+
+  /// Makes [d] wait for the connection ("Waiting for connection", resumed
+  /// when the network is back) if it can continue from its bytes. False when
+  /// it can't: it stays as it is.
+  Future<bool> _waitForConnection(Download d, String why) async {
+    if (d.downloadedBytes > 0 && !await _downloader.canResume(d.videoId)) {
+      return false;
+    }
+    _clearTimers(d.videoId);
+    _setProgress(d.videoId, null);
+    _log(
+      '${d.videoId} ${d.status.name} -> paused (waiting for connection; '
+      '$why) bytes=${d.downloadedBytes}/${d.totalBytes ?? "?"}',
+    );
+    await _store.put(
+      d.copyWith(
+        status: DownloadStatus.paused,
+        pausedByUser: false,
+        updatedAt: _clock(),
+      ),
+    );
+    return true;
+  }
+
   Future<void> _fail(
     Download d,
     DownloadProblem problem, {
     String? detail,
   }) async {
+    // The network is gone: not a failure, a wait (docs/DOWNLOADS.md §13.21)
+    if (problem == DownloadProblem.network &&
+        !_online &&
+        await _waitForConnection(d, 'offline')) {
+      return;
+    }
     _clearTimers(d.videoId);
     _lastProgressSavedAt.remove(d.videoId);
     _log(
@@ -2518,7 +2912,45 @@ class DownloadsRepository {
       ),
     );
     await _sweep();
-    if (passingProblems.contains(problem)) _scheduleSlowRetry(d.videoId);
+    if (problem == DownloadProblem.network &&
+        _online &&
+        (detail?.contains('stopped by the system') ?? false)) {
+      _scheduleSystemStopRetry(d.videoId);
+    } else if (passingProblems.contains(problem)) {
+      _scheduleSlowRetry(d.videoId);
+    }
+  }
+
+  /// Android stopped the download's job ("Task was stopped by the system"),
+  /// but the network is up: nothing to wait for, so it continues from its
+  /// bytes in [systemStopRetryDelay], not a slow retry's 2 min. If the stop
+  /// was the network going, the app hears it within that time and the
+  /// download waits for the connection instead (docs/DOWNLOADS.md §13.21).
+  void _scheduleSystemStopRetry(String id) {
+    if (_disposed) return;
+    _log(
+      '$id stopped by the system -> continuing in '
+      '${systemStopRetryDelay.inSeconds} s',
+    );
+    _retryTimers.remove(id)?.cancel();
+    _retryTimers[id] = Timer(systemStopRetryDelay, () {
+      _retryTimers.remove(id);
+      if (_disposed || !_online) return;
+      unawaited(
+        _serial(() async {
+          final d = await _store.get(id);
+          if (d == null || !_failedPassing(d)) return;
+          if (d.downloadedBytes > 0 && !await _downloader.canResume(id)) {
+            // It would start over: left to the user's Retry, as a slow
+            // retry does
+            _scheduleSlowRetry(id);
+            return;
+          }
+          _autoContinuedAt[id] = _elapsed();
+          _resumeLater(id, when: _failedPassing);
+        }),
+      );
+    });
   }
 
   /// The files every other row holds or will hold: a download's file only
@@ -2558,15 +2990,21 @@ final noMediaFolderProvider = Provider<NoMediaFolder>(
 
 /// Ranges per download (docs/DOWNLOADS.md §13.10, §13.12): 4 on every
 /// patched platform (Android, desktop), one download at a time (the owner,
-/// 2026-12-09, §2 decision 16); 1 on iOS until `third_party/background_downloader/ios`
-/// has the holding-queue and parallel-download patches (otherwise `HoldingQueue`
+/// 2026-12-09, §2 decision 16), unless the user picked another number (§13.31,
+/// decision 19); 1 on iOS until `third_party/background_downloader/ios` has
+/// the holding-queue and parallel-download patches (otherwise `HoldingQueue`
 /// with `maxConcurrent = 1` deadlocks on chunk tasks).
-/// `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=N` overrides it.
+/// `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=N` sets it for a test, over the
+/// setting (1: one connection, two downloads at a time).
 int get downloadRanges =>
-    switch (const int.fromEnvironment('CINEMAKOM_DOWNLOAD_RANGES')) {
-      > 0 && final n => n,
-      _ => isIos ? 1 : 4,
-    };
+    _testRanges ?? (isIos ? 1 : DownloadConnections.standard.count);
+
+final int? _testRanges = switch (const int.fromEnvironment(
+  'CINEMAKOM_DOWNLOAD_RANGES',
+)) {
+  > 0 && final n => n,
+  _ => null,
+};
 
 final downloaderProvider = Provider<Downloader>(
   (ref) => BackgroundFileDownloader(chunks: downloadRanges),
@@ -2579,19 +3017,34 @@ final downloaderProvider = Provider<Downloader>(
 /// Overridden in widget tests, whose fake clock never lets an isolate answer.
 final fileCheckProvider = Provider<StartFileCheck>((ref) => FileCheck.start);
 
+/// Whether the app is the one on screen (unknown counts as yes).
+bool _appInFront() {
+  final state = SchedulerBinding.instance.lifecycleState;
+  return state == null || state == AppLifecycleState.resumed;
+}
+
 final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
   final repo = DownloadsRepository(
     store: ref.watch(downloadStoreProvider),
     downloader: ref.watch(downloaderProvider),
-    media: ref.watch(mediaRepositoryProvider),
-    api: ref.watch(apiClientProvider),
+    // Not gated by `Reachability` (docs/OFFLINE.md O7)
+    media: MediaRepository(ref.watch(apiClientProvider).ungated),
+    api: ref.watch(apiClientProvider).ungated,
     root: ref.watch(downloadRootProvider),
     connectivity: ref.watch(connectivityMonitorProvider),
+    // docs/DOWNLOADS.md §13.23, fault 4 and §13.37: the ranges retry unseen.
+    quietLimit: const Duration(seconds: 90),
+    quietOnReturn: isAndroid ? const Duration(seconds: 20) : null,
+    inFront: isAndroid ? _appInFront : null,
     styledSubtitles: !isAndroid,
     hideFromGallery:
         ref.read(settingsProvider).downloadsInGallery ==
         DownloadsInGallery.hide,
     noMedia: ref.watch(noMediaFolderProvider),
+    // Read for each download as it starts.
+    ranges: () =>
+        _testRanges ??
+        (isIos ? 1 : ref.read(settingsProvider).downloadConnections.count),
     fileCheck: ref.watch(fileCheckProvider),
   );
   ref.onDispose(repo.dispose);
@@ -2604,6 +3057,12 @@ final downloadsProvider = StreamProvider<List<Download>>(
 
 final downloadProgressProvider = StreamProvider<Map<String, DownloadProgress>>(
   (ref) => ref.watch(downloadsRepositoryProvider).watchProgress(),
+);
+
+/// Changes when a deleted download's files are gone: what reads free space
+/// watches it beside [downloadsProvider].
+final downloadFilesDeletedProvider = StreamProvider<int>(
+  (ref) => ref.watch(downloadsRepositoryProvider).watchFilesDeleted(),
 );
 
 final downloadMissingProvider = StreamProvider<Set<String>>(

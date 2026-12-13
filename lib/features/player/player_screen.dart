@@ -734,6 +734,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           state: state,
                           controller: controller,
                           busy: busy || failed,
+                          hidden: !_visible || _locked,
                           onBack: _back,
                           onSubtitles: _subtitleMenu,
                           onQuality: (anchor) => _qualityMenu(l10n, anchor),
@@ -795,6 +796,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     UpNextCard(
                       next: next,
                       upNext: state.upNext,
+                      skips: state.skipsToNext,
                       onPlayNow: controller.playNext,
                       onHide: controller.hideUpNext,
                     )

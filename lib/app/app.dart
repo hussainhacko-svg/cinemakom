@@ -7,9 +7,12 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/network/reachability_providers.dart';
 import '../core/platform/orientation.dart';
 import '../core/storage/preferences.dart';
+import '../data/models/download.dart';
 import '../data/repositories/downloads_repository.dart';
+import '../features/downloads/background_hint.dart';
 import '../features/downloads/download_flow.dart' show buildDownloadNotices;
 import 'l10n/app_localizations.dart';
 import 'router.dart';
@@ -35,6 +38,7 @@ class CinemakomApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(connectionWatchProvider);
     final startup = ref.watch(appStartupProvider);
     if (!startup.hasValue) {
       // Before the settings load, the language is unknown: follow the device.
@@ -107,29 +111,56 @@ class _DownloadsState extends ConsumerState<_Downloads>
     with WidgetsBindingObserver {
   Locale? _locale;
   StreamSubscription<String>? _tapsSub;
+  StreamSubscription<void>? _waitedSub;
+  var _behind = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _tapsSub = ref.read(downloadsRepositoryProvider).notificationTaps.listen((
-      _,
-    ) {
-      if (mounted) ref.read(routerProvider).go(AppRoutes.downloads);
+    _tapsSub = ref
+        .read(downloadsRepositoryProvider)
+        .notificationTaps
+        .listen((videoId) => unawaited(_openTapped(videoId)));
+    _waitedSub = ref.read(downloadsRepositoryProvider).waitedBehind.listen((_) {
+      if (mounted) unawaited(ref.read(backgroundHintProvider.notifier).due());
     });
+  }
+
+  /// A finished episode (its own notification or its series' card, which
+  /// carries an episode's) opens the series' downloads, over Downloads; the
+  /// rest open Downloads, where their row is.
+  Future<void> _openTapped(String videoId) async {
+    final d = await ref.read(downloadsRepositoryProvider).get(videoId);
+    if (!mounted) return;
+    ref
+        .read(routerProvider)
+        .go(
+          d != null && d.isEpisode && d.status == DownloadStatus.complete
+              ? AppRoutes.savedSeries(d.titleId)
+              : AppRoutes.downloads,
+        );
   }
 
   @override
   void dispose() {
     _tapsSub?.cancel();
+    _waitedSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Not the notification shade over the app, which is only `inactive`
+    if (state == AppLifecycleState.paused) _behind = true;
     if (state == AppLifecycleState.resumed) {
-      unawaited(ref.read(downloadsRepositoryProvider).reconcile());
+      final downloads = ref.read(downloadsRepositoryProvider);
+      if (_behind) downloads.cameToFront();
+      _behind = false;
+      unawaited(downloads.reconcile());
+      // Maybe back from App info
+      unawaited(ref.read(backgroundHintProvider.notifier).check());
     }
   }
 

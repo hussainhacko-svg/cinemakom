@@ -585,6 +585,13 @@ open class TaskRunner(
                 }
             }
 
+            // Cinemakom (patch AC, docs/DOWNLOADS.md §13.40): a range's work runs once
+            if (task.group == chunkGroup && context.runId?.let { ChunkRuns.start(it) } == false) {
+                Log.i(TAG, "Task ${task.taskId}: run ${context.runId} started before, not run again")
+                timeoutJob.cancel()
+                return@withContext
+            }
+
             var status = TaskStatus.failed
             try {
                 // from here a cancel leaves this run its slot, released in the finally block
@@ -609,6 +616,9 @@ open class TaskRunner(
                 }
                 context.updateNotification(task, TaskStatus.running)
                 status = doTask()
+                // Cinemakom (patch Q, docs/DOWNLOADS.md §13.27): the app's
+                // check of the file follows; this run may stay open for it
+                if (status == TaskStatus.complete) afterComplete()
             } catch (e: Exception) {
                 Log.w(TAG, "TaskRunner.run execution failed for taskId ${task.taskId}: $e")
                 if (isTaskCanceled() ||
@@ -642,18 +652,21 @@ open class TaskRunner(
                     ) {
                         task.retriesRemaining = 0
                     }
-                    processStatusUpdate(
-                        task,
-                        finalStatus,
-                        prefs,
-                        taskException,
-                        responseBody,
-                        responseHeaders,
-                        responseStatusCode,
-                        mimeType,
-                        charSet,
-                        context.appContext
-                    )
+                    // Cinemakom (patch Q): sent already by [afterComplete]
+                    if (!(completeSent && finalStatus == TaskStatus.complete)) {
+                        processStatusUpdate(
+                            task,
+                            finalStatus,
+                            prefs,
+                            taskException,
+                            responseBody,
+                            responseHeaders,
+                            responseStatusCode,
+                            mimeType,
+                            charSet,
+                            context.appContext
+                        )
+                    }
                     if (finalStatus != TaskStatus.failed || task.retriesRemaining == 0) {
                         // update only if not failed, or no retries remaining
                         context.updateNotification(task, finalStatus)
@@ -690,7 +703,37 @@ open class TaskRunner(
         hasDeliveredResult = true
     }
 
-    private fun isTaskCanceled(): Boolean =
+    /** Cinemakom (patch Q): the `complete` update went out before the run ended */
+    private var completeSent = false
+
+    /**
+     * Cinemakom (patch Q, docs/DOWNLOADS.md §13.27): after a run that ends
+     * `complete`, before the run itself ends. Nothing by default.
+     */
+    protected open suspend fun afterComplete() {}
+
+    /**
+     * Cinemakom (patch Q): sends this run's `complete` update now, while the
+     * run goes on (the end of the run then sends none)
+     */
+    protected suspend fun sendCompleteNow() {
+        processStatusUpdate(
+            task,
+            TaskStatus.complete,
+            prefs,
+            null,
+            responseBody,
+            responseHeaders,
+            responseStatusCode,
+            mimeType,
+            charSet,
+            context.appContext
+        )
+        completeSent = true
+    }
+
+    // Cinemakom (patch M): protected, for ParallelDownloadTaskRunner
+    protected fun isTaskCanceled(): Boolean =
         BDPlugin.canceledTaskIds.contains(task.taskId) ||
             BDPlugin.cancelUpdateSentForTaskId.containsKey(task.taskId)
 

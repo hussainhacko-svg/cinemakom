@@ -252,6 +252,54 @@
   "@errorNetwork": {
     "description": "Network error"
   },
+  "errorOffline": "You're offline.",
+  "@errorOffline": {
+    "description": "The device has no network"
+  },
+  "errorWrongNetwork": "Cinemana can't be reached from this network. It only works on Earthlink. If you use a VPN, turn it off.",
+  "@errorWrongNetwork": {
+    "description": "The internet works but Cinemana doesn't answer: mobile data, or an internet provider other than Earthlink"
+  },
+  "errorNoInternet": "No internet. You're connected, but nothing is getting through.",
+  "@errorNoInternet": {
+    "description": "The network is up (Wi-Fi) but there's no internet behind it"
+  },
+  "offlineTitle": "You're offline",
+  "@offlineTitle": {
+    "description": "Offline Home's headline, short: the device has no network (errorOffline)"
+  },
+  "unreachableTitle": "Can't reach Cinemana",
+  "@unreachableTitle": {
+    "description": "Offline Home's headline, short, over unreachableText (errorWrongNetwork in two parts)"
+  },
+  "unreachableText": "It only works on Earthlink. If you use a VPN, turn it off.",
+  "@unreachableText": {
+    "description": "Under unreachableTitle"
+  },
+  "noInternetTitle": "No internet",
+  "@noInternetTitle": {
+    "description": "Offline Home's headline, short, over noInternetText (errorNoInternet in two parts)"
+  },
+  "noInternetText": "You're connected, but nothing is getting through.",
+  "@noInternetText": {
+    "description": "Under noInternetTitle"
+  },
+  "downTitle": "Cinemana is down",
+  "@downTitle": {
+    "description": "Offline Home's headline, short, over downText (errorCinemanaDown in two parts)"
+  },
+  "downText": "Try again later.",
+  "@downText": {
+    "description": "Under downTitle"
+  },
+  "offlineDownloadsPlay": "Your downloads still play.",
+  "@offlineDownloadsPlay": {
+    "description": "Under errorOffline, errorWrongNetwork or errorNoInternet, when something is downloaded"
+  },
+  "needsConnection": "Needs a connection",
+  "@needsConnection": {
+    "description": "On a Continue watching card that isn't downloaded, in place of the time left, while Cinemana can't be reached"
+  },
   "errorTimeout": "Cinemana is taking too long to answer.",
   "@errorTimeout": {
     "description": "Request timed out"
@@ -323,6 +371,42 @@
   "@castAndCrew": {
     "description": "Section heading on details"
   },
+  "aboutTitle": "About",
+  "@aboutTitle": {
+    "description": "Heading of the facts panel beside a wide details header"
+  },
+  "factDirectedBy": "Directed by",
+  "@factDirectedBy": {
+    "description": "A fact in the About panel: the directors"
+  },
+  "factWrittenBy": "Written by",
+  "@factWrittenBy": {
+    "description": "A fact in the About panel: the writers"
+  },
+  "factStarring": "Starring",
+  "@factStarring": {
+    "description": "A fact in the About panel: the first actors"
+  },
+  "factAudio": "Audio",
+  "@factAudio": {
+    "description": "A fact in the About panel: the audio languages"
+  },
+  "factSubtitles": "Subtitles",
+  "@factSubtitles": {
+    "description": "A fact in the About panel: the subtitle languages"
+  },
+  "factLength": "Length",
+  "@factLength": {
+    "description": "A fact in the About panel: a movie's running time, or a series' seasons"
+  },
+  "factOriginalTitle": "Original title",
+  "@factOriginalTitle": {
+    "description": "A fact in the About panel: the title in its own language"
+  },
+  "factListSeparator": ", ",
+  "@factListSeparator": {
+    "description": "Between names in an About panel fact (\"Michael Caine, Glenda Jackson\")"
+  },
   "moreLikeThis": "More like this",
   "@moreLikeThis": {
     "description": "Section heading on details"
@@ -392,6 +476,34 @@
   "removeFromContinue": "Remove from Continue watching",
   "@removeFromContinue": {
     "description": "Continue card menu: hides the title until it is watched again"
+  },
+  "markWatched": "Mark as watched",
+  "@markWatched": {
+    "description": "Continue card menu: counts the movie or episode as watched to the end"
+  },
+  "markedWatched": "Marked as watched",
+  "@markedWatched": {
+    "description": "Message after Mark as watched, beside Undo"
+  },
+  "clearProgress": "Clear progress",
+  "@clearProgress": {
+    "description": "Menu of a partly or fully watched movie or episode: forgets how far it was watched"
+  },
+  "tvClearProgressQuestion": "Forget how far this was watched?",
+  "@tvClearProgressQuestion": {
+    "description": "TV: asked before Clear progress, which has no Undo there"
+  },
+  "progressCleared": "Progress cleared",
+  "@progressCleared": {
+    "description": "Message after Clear progress, beside Undo"
+  },
+  "removedFromContinue": "Removed from Continue watching",
+  "@removedFromContinue": {
+    "description": "Message after Remove from Continue watching, beside Undo"
+  },
+  "undo": "Undo",
+  "@undo": {
+    "description": "Button in a message: takes back what was just done"
   },
   "continueEmpty": "Movies and episodes you start watching show up here.",
   "@continueEmpty": {
@@ -524,6 +636,10 @@
   "@downloadProblemNetwork": {
     "description": "A download failed for the network"
   },
+  "downloadProblemSystemStop": "Stopped by Android",
+  "@downloadProblemSystemStop": {
+    "description": "Android stopped the download's background job (a time limit or the battery saver); it continues by itself"
+  },
   "downloadProblemLinkExpired": "Stopped: link expired",
   "@downloadProblemLinkExpired": {
     "description": "A download failed because the signed link expired"
@@ -594,11 +710,11 @@
   },
   "downloadGoToMovie": "Go to movie",
   "@downloadGoToMovie": {
-    "description": "Download menu action: opens the downloaded movie's page"
+    "description": "Menu action on a download or a Continue card: opens the movie's page"
   },
   "downloadGoToSeries": "Go to series",
   "@downloadGoToSeries": {
-    "description": "Download menu action: opens the page of the series a downloaded episode belongs to"
+    "description": "Menu action on a download or a Continue card: opens the page of the series the episode belongs to"
   },
   "downloadOpenWith": "Open with…",
   "@downloadOpenWith": {
@@ -654,9 +770,17 @@
   "@downloadRemove": {
     "description": "Removes a download entry whose file was removed outside the app"
   },
-  "downloadDeleteConfirm": "Delete the file from your device too?",
+  "downloadDeleteConfirm": "Delete this download?",
   "@downloadDeleteConfirm": {
-    "description": "Confirmation when deleting a finished download from public storage"
+    "description": "Asks before deleting a finished download; its name and downloadDeleteFile are under it"
+  },
+  "downloadDeleteFile": "Its file will be deleted too.",
+  "@downloadDeleteFile": {
+    "description": "Under downloadDeleteConfirm: the user's file goes too, not only the entry in the app"
+  },
+  "deleteAction": "Delete",
+  "@deleteAction": {
+    "description": "The button that deletes, under a question that says what"
   },
   "downloadShowInFolder": "Show in folder",
   "@downloadShowInFolder": {
@@ -701,13 +825,38 @@
   "@downloadCancel": {
     "description": "Stops and removes an unfinished download"
   },
-  "downloadCancelTitle": "Cancel this download? What's downloaded so far is lost.",
-  "@downloadCancelTitle": {
+  "downloadCancelQuestion": "Cancel this download?",
+  "@downloadCancelQuestion": {
     "description": "Asks before cancelling an unfinished download"
+  },
+  "downloadCancelLost": "What's downloaded so far is lost.",
+  "@downloadCancelLost": {
+    "description": "Follows downloadCancelQuestion: what cancelling does"
   },
   "downloadDelete": "Delete download",
   "@downloadDelete": {
     "description": "Removes a finished download from the device"
+  },
+  "downloadDeleteAllQuestion": "Delete all downloaded episodes?",
+  "@downloadDeleteAllQuestion": {
+    "description": "Asks before deleting every downloaded episode of a series; the series' name is under it"
+  },
+  "downloadDeleteSeason": "Delete season",
+  "@downloadDeleteSeason": {
+    "description": "Removes the downloaded episodes of one season"
+  },
+  "downloadDeleteSeasonQuestion": "Delete season {number}?",
+  "@downloadDeleteSeasonQuestion": {
+    "description": "Asks before deleting one season's downloaded episodes; the series' name, their number and size are under it",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadDeleteAllShort": "Delete all",
+  "@downloadDeleteAllShort": {
+    "description": "downloadDeleteAll on a button under the episodes themselves, beside downloadGoToSeries: keep it short"
   },
   "downloadDeleteAll": "Delete all episodes",
   "@downloadDeleteAll": {
@@ -753,6 +902,26 @@
   "settingsDownloadFolderNote": "New downloads go here. Finished ones stay where they are.",
   "@settingsDownloadFolderNote": {
     "description": "Under the download folder row"
+  },
+  "settingsDownloadSpeed": "Download speed",
+  "@settingsDownloadSpeed": {
+    "description": "Settings row: how many connections a download uses"
+  },
+  "downloadSpeedLightName": "Light",
+  "@downloadSpeedLightName": {"description": "The Download speed row's value, short: the choices say how many connections"},
+  "downloadSpeedStandardName": "Standard",
+  "@downloadSpeedStandardName": {"description": "The Download speed row's value, short"},
+  "downloadSpeedFastName": "Fast",
+  "@downloadSpeedFastName": {"description": "The Download speed row's value, short"},
+  "downloadSpeedLight": "Light ({count} connections)",
+  "@downloadSpeedLight": {"description": "Download speed choice, the fewest connections", "placeholders": {"count": {"type": "int"}}},
+  "downloadSpeedStandard": "Standard ({count} connections)",
+  "@downloadSpeedStandard": {"description": "Download speed choice, the default", "placeholders": {"count": {"type": "int"}}},
+  "downloadSpeedFast": "Fast ({count} connections)",
+  "@downloadSpeedFast": {"description": "Download speed choice, the most connections", "placeholders": {"count": {"type": "int"}}},
+  "settingsDownloadSpeedNote": "More connections are faster on fast internet, but leave less for everyone else using it. Applies to new downloads.",
+  "@settingsDownloadSpeedNote": {
+    "description": "Under the Download speed row"
   },
   "settingsDownloadsInGallery": "Gallery and video apps",
   "@settingsDownloadsInGallery": {
@@ -1069,6 +1238,10 @@
   "@playerUpNext": {
     "description": "Player: the card near the end of an episode that offers the next one"
   },
+  "playerNextDownloaded": "Next downloaded",
+  "@playerNextDownloaded": {
+    "description": "Player, without a connection: the next episode on this device when others before it aren't. Over its number on the card in place of 'Up next', and on the button in place of 'Next episode'"
+  },
   "playerPlayNow": "Play now",
   "@playerPlayNow": {
     "description": "Up next card: start the next episode at once"
@@ -1176,16 +1349,16 @@
   "@tvAboutEach": {"description": "TV season download panel: the size of one episode", "placeholders": {"size": {"type": "String"}}},
   "tvGoToDownloads": "Go to Downloads",
   "@tvGoToDownloads": {"description": "TV download panel: opens the Downloads tab"},
-  "tvKeepDownloading": "Keep downloading",
-  "@tvKeepDownloading": {"description": "TV: the safe answer when asked to cancel a download"},
-  "tvKeepIt": "Keep it",
-  "@tvKeepIt": {"description": "TV: the safe answer when asked to delete a download"},
+  "keepDownloading": "Keep downloading",
+  "@keepDownloading": {"description": "The safe answer when asked to cancel a download"},
+  "keepIt": "Keep it",
+  "@keepIt": {"description": "The safe answer when asked to delete a download, or to start it over in another quality"},
   "tvDeleteQuestion": "Delete this download from the TV?",
   "@tvDeleteQuestion": {"description": "TV: asked before deleting a finished download"},
   "tvDownloadingPercent": "Downloading · {percent}%",
   "@tvDownloadingPercent": {"description": "TV: a running download", "placeholders": {"percent": {"type": "int"}}},
-  "tvWatched": "watched",
-  "@tvWatched": {"description": "TV episode row: an episode watched to the end"},
+  "episodeWatched": "watched",
+  "@episodeWatched": {"description": "An episode watched to the end: the TV's episode row, and after its size in Downloads"},
   "tvDownloadSeasonNumber": "Download season {number}",
   "@tvDownloadSeasonNumber": {"description": "TV episodes pane: downloads every episode of that season", "placeholders": {"number": {"type": "int"}}},
   "tvPlayerVideo": "Video",
@@ -1272,8 +1445,6 @@
   "@watched": {"description": "Details: the Watched button once a movie is watched"},
   "watchedMenu": "Watched…",
   "@watchedMenu": {"description": "Details: the button beside Download season that marks episodes as watched"},
-  "markWatched": "Mark as watched",
-  "@markWatched": {"description": "Marks a movie or an episode as watched"},
   "markUnwatched": "Mark as unwatched",
   "@markUnwatched": {"description": "Forgets that a movie or an episode was watched"},
   "markSeasonWatched": "Mark season as watched",
@@ -1292,14 +1463,20 @@
   "@episodesMarkedWatched": {"description": "Snackbar after marking episodes", "placeholders": {"count": {"type": "int"}}},
   "episodesMarkedUnwatched": "{count, plural, =0{Already unwatched} =1{Episode marked as unwatched} other{{count} episodes marked as unwatched}}",
   "@episodesMarkedUnwatched": {"description": "Snackbar after unmarking episodes", "placeholders": {"count": {"type": "int"}}},
-  "undo": "Undo",
-  "@undo": {"description": "Snackbar button: takes back the last change"},
   "rowNewEpisodes": "New episodes",
   "@rowNewEpisodes": {"description": "Home row: favorite series that got new episodes"},
   "newEpisodeCount": "{count, plural, =1{1 new episode} other{{count} new episodes}}",
   "@newEpisodeCount": {"description": "Caption and badge label of a series with new episodes", "placeholders": {"count": {"type": "int"}}},
   "markOneEpisode": "One episode…",
   "@markOneEpisode": {"description": "TV Watched menu: opens a list of episodes to mark or unmark one"},
+  "settingsLiquidGlass": "Liquid glass",
+  "@settingsLiquidGlass": {"description": "Settings → General (phones): whether the floating tab bar at the bottom is see-through glass that bends the page behind it, or solid"},
+  "settingsLiquidGlassOn": "On",
+  "@settingsLiquidGlassOn": {"description": "Settings → General → Liquid glass: the tab bar is glass"},
+  "settingsLiquidGlassOff": "Off",
+  "@settingsLiquidGlassOff": {"description": "Settings → General → Liquid glass: the tab bar is solid"},
+  "settingsLiquidGlassSlow": "Off, too slow here",
+  "@settingsLiquidGlassSlow": {"description": "Settings → General → Liquid glass: the app turned the glass off by itself because it made scrolling late on this phone; tapping turns it on again"},
   "settingsFrameRate": "Frame rate on screen",
   "@settingsFrameRate": {"description": "Settings → Help: shows the app's frame rate and frame times over every page, to check how smooth it is"},
   "settingsFrameRateOn": "Shown",
@@ -1317,5 +1494,29 @@
   "frameRateNoWheel": "Wheel: nothing",
   "@frameRateNoWheel": {"description": "Frame-rate panel: the mouse wheel sent nothing during the last scroll"},
   "frameRateWheel": "Wheel: {events, plural, =1{1 event} other{{events} events}} of {delta} px, {gap} ms apart",
-  "@frameRateWheel": {"description": "Frame-rate panel: what the mouse wheel sent during the last scroll: how many events, how far each, how often", "placeholders": {"events": {"type": "int"}, "delta": {"type": "String"}, "gap": {"type": "String"}}}
+  "@frameRateWheel": {"description": "Frame-rate panel: what the mouse wheel sent during the last scroll: how many events, how far each, how often", "placeholders": {"events": {"type": "int"}, "delta": {"type": "String"}, "gap": {"type": "String"}}},
+  "downloadContinue": "Continue",
+  "@downloadContinue": {"description": "The button of a stopped download that continues from the bytes it saved"},
+  "downloadStartOver": "Start over",
+  "@downloadStartOver": {"description": "The button of a stopped download whose saved bytes are lost: it downloads again from the start"},
+  "downloadCantContinue": "Can't continue · it starts over",
+  "@downloadCantContinue": {"description": "A stopped download's saved bytes can't be used: Start over downloads it from the start"},
+  "posterOpen": "Open the poster",
+  "@posterOpen": {"description": "Title page: what a screen reader says for the poster, which opens it full size"},
+  "posterSave": "Save poster",
+  "@posterSave": {"description": "Poster viewer: saves the poster at its full size (the gallery on a phone, a save dialog on a computer)"},
+  "backgroundHintText": "Your phone stopped a download while Cinemakom was in the background, and it waited until you opened the app. To let downloads continue by themselves, open App info, then Battery usage, and allow background activity.",
+  "@backgroundHintText": {"description": "Downloads tab, Android phones: shown after a download had to wait for the app to be opened. 'App info', 'Battery usage' and 'Allow background activity' are Android's own names"},
+  "backgroundHintOpen": "Open App info",
+  "@backgroundHintOpen": {"description": "Button of backgroundHintText: opens the app's page in Android's settings"},
+  "backgroundHintDismiss": "No thanks",
+  "@backgroundHintDismiss": {"description": "Button of backgroundHintText: hides it for good"},
+  "posterSaved": "Saved to {place}",
+  "@posterSaved": {"description": "Poster viewer: after saving; place is a folder, e.g. Pictures/Cinemakom", "placeholders": {"place": {"type": "String"}}},
+  "posterSaveFailed": "Couldn't save the poster",
+  "@posterSaveFailed": {"description": "Poster viewer: when saving failed"},
+  "posterFileName": "{title} poster",
+  "@posterFileName": {"description": "The suggested file name of a saved poster (without .jpg)", "placeholders": {"title": {"type": "String"}}},
+  "posterImageType": "Images",
+  "@posterImageType": {"description": "Poster viewer (computers): the file type in the save dialog"}
 }

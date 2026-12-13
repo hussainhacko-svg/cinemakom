@@ -103,6 +103,21 @@ void _contract(String name, LibraryRepository Function() make) {
       expect((await repo.watchProgress('m').first)!.videoId, 'm');
     });
 
+    test('clearProgress forgets one video only, and saving it again undoes '
+        'it', () async {
+      await repo.save(_episode('e1', 's1', season: 1, episode: 1, minute: 1));
+      await repo.save(_episode('e2', 's1', season: 1, episode: 2, minute: 2));
+      final old = (await repo.progress('e2'))!;
+      await repo.clearProgress('e2');
+      expect(await repo.progress('e2'), isNull);
+      expect((await repo.watchSeries('s1').first).keys, ['e1']);
+      // Continue watching goes back to the episode watched before it.
+      expect((await repo.watchContinue().first).single.videoId, 'e1');
+      await repo.save(old);
+      expect((await repo.watchContinue().first).single.videoId, 'e2');
+      await repo.clearProgress('never watched');
+    });
+
     test('watchSeries has that series\' episodes only', () async {
       await repo.save(_episode('e1', 's1', season: 1, episode: 1));
       await repo.save(_episode('e2', 's1', season: 1, episode: 2));
@@ -155,6 +170,14 @@ void _contract(String name, LibraryRepository Function() make) {
         // History stays.
         expect(await repo.progress('e1'), isNotNull);
         expect((await repo.watchSeries('s1').first).length, 1);
+
+        // Undo brings it back as it was; hiding it again works.
+        await repo.showInContinue('s1');
+        expect((await repo.watchContinue().first).map((r) => r.videoId), [
+          'm',
+          'e1',
+        ]);
+        await repo.hideFromContinue('s1');
 
         // Watching another episode later brings the series back.
         final later = DateTime.now().toUtc().add(const Duration(hours: 1));

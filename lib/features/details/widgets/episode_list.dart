@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,10 +43,21 @@ class EpisodeList extends ConsumerStatefulWidget {
     this.trailing,
     this.seasonAction,
     this.menu,
+    this.onMenu,
+    this.centered = false,
+    this.pageSays = false,
   });
+
+  /// The page already says why nothing loads: without any episode to show,
+  /// this leaves itself out (docs/OFFLINE.md O3).
+  final bool pageSays;
 
   final String seriesId;
   final double gutter;
+
+  /// At most `readingWidth` in the middle of a wide window instead of at
+  /// the start (Details, DESIGN.md §8).
+  final bool centered;
 
   /// Plays an episode (opens the player).
   final ValueChanged<Episode> onPlay;
@@ -62,6 +74,9 @@ class EpisodeList extends ConsumerStatefulWidget {
   /// A row's right-click menu on desktop (Details: Play and Download,
   /// docs/DESKTOP.md §5.7).
   final List<ContextMenuItem> Function(Episode episode)? menu;
+
+  /// A row's long press (Details: the same choices in a picker).
+  final void Function(Episode episode)? onMenu;
 
   /// Shown above the rows, for the season on screen and the block of it
   /// that is listed (Details: Download season and Watched…).
@@ -80,6 +95,17 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
 
   EpisodeView? _view;
 
+  /// The season shown while only the downloaded episodes were listed: it
+  /// stays when the rest comes.
+  int? _savedSeason;
+
+  /// Keeps the season and block on screen once an episode's menu is open:
+  /// they follow the episode watched last, and Clear progress may be on it.
+  void _stay(EpisodeView view) => setState(() {
+    _season = view.season;
+    _block = view.block;
+  });
+
   @override
   Widget build(BuildContext context) {
     // A mark doesn't move the list to another season or block.
@@ -89,20 +115,26 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
     });
     final l10n = AppLocalizations.of(context);
     final gutter = widget.gutter;
-    final episodes = ref.watch(episodesProvider(widget.seriesId));
-    final all = episodes.value ?? const <Episode>[];
+    final episodes = ref.watch(seriesEpisodesProvider(widget.seriesId));
+    final all = episodes.list;
     final watched =
         ref.watch(seriesProgressProvider(widget.seriesId)).value ?? const {};
 
+    final problem = widget.pageSays ? null : episodes.error;
+    if (all.isEmpty && !episodes.loading && problem == null) {
+      return const SizedBox.shrink();
+    }
+    Widget why(Object error) => ErrorView(
+      error: error,
+      onRetry: () => ref.invalidate(episodesProvider(widget.seriesId)),
+      compact: true,
+    );
+
     final Widget body;
     if (all.isEmpty) {
-      body = episodes.hasError && !episodes.isLoading
-          ? ErrorView(
-              error: episodes.error!,
-              onRetry: () => ref.invalidate(episodesProvider(widget.seriesId)),
-              compact: true,
-            )
-          : episodes.isLoading
+      body = problem != null && !episodes.loading
+          ? why(problem)
+          : episodes.loading
           ? Padding(
               padding: const EdgeInsets.all(MarqueeSpace.xxl),
               child: Center(child: BulbLoader(semanticLabel: l10n.loading)),
@@ -114,71 +146,41 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
         watched,
         currentId: widget.currentId,
         initialSeason: widget.initialSeason,
-        season: _season,
+        season: _season ?? (episodes.savedOnly ? null : _savedSeason),
         block: _block,
       );
       _view = view;
+      if (episodes.savedOnly) _savedSeason = view.season;
       final seasons = view.seasons;
       final season = view.season;
       final blocks = view.blocks;
       final block = view.block;
       final shown = view.shown;
-      // The number column fits the widest number in the block, so 3- and
-      // 4-digit numbers (One Piece) stay on one line and rows line up.
-      // Merged like the row's Text merges it, or the measure comes up short.
-      final numeralStyle = DefaultTextStyle.of(context).style
-          .merge(MarqueeText.of(context).numeral);
-      final scaler = MediaQuery.textScalerOf(context);
-      final direction = Directionality.of(context);
-      final numeralWidth = shown.fold<double>(52, (widest, e) {
-        final painter = TextPainter(
-          text: TextSpan(text: _numeralText(e), style: numeralStyle),
-          maxLines: 1,
-          textDirection: direction,
-          textScaler: scaler,
-        )..layout();
-        final width = painter.width.ceilToDouble();
-        painter.dispose();
-        return math.max(widest, width);
-      });
+      final numeralWidth = episodeNumeralWidth(context, shown);
       String range(int b) {
         final (first, last) = view.range(b);
         return first == last ? '$first' : l10n.episodeRange(first, last);
       }
 
-      Widget chips(int count, Widget Function(int i) chip) => SizedBox(
-        height: 36,
-        child: DesktopRowScroller(
-          arrowInset: 0,
-          backdrop: context.palette.night,
-          builder: (context, controller) => ListView.separated(
-            controller: controller,
-            scrollDirection: Axis.horizontal,
-            itemCount: count,
-            separatorBuilder: (_, _) => const SizedBox(width: MarqueeSpace.s),
-            itemBuilder: (_, i) => chip(i),
-          ),
-        ),
-      );
-
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (problem != null) ...[
+            why(problem),
+            const SizedBox(height: MarqueeSpace.m),
+          ],
           if (seasons.length > 1)
-            chips(
-              seasons.length,
-              (i) => FilterPill(
-                label: l10n.seasonNumber(seasons[i]),
-                selected: seasons[i] == season,
-                onTap: () => setState(() {
-                  _season = seasons[i];
-                  _block = null;
-                }),
-              ),
+            SeasonChips(
+              seasons: seasons,
+              selected: season,
+              onSelect: (s) => setState(() {
+                _season = s;
+                _block = null;
+              }),
             ),
           if (blocks > 1) ...[
             if (seasons.length > 1) const SizedBox(height: MarqueeSpace.s),
-            _BlockChips(
+            BlockChips(
               key: ValueKey(season),
               count: blocks,
               selected: block,
@@ -186,7 +188,9 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
               onSelect: (b) => setState(() => _block = b),
             ),
           ],
-          if (widget.seasonAction case final action?) ...[
+          // Not over the downloaded ones alone: the season has others.
+          if (widget.seasonAction case final action?
+              when !episodes.savedOnly) ...[
             const SizedBox(height: MarqueeSpace.m),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -195,14 +199,24 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
           ],
           const SizedBox(height: MarqueeSpace.m),
           for (final e in shown)
-            _EpisodeRow(
+            EpisodeRow(
               episode: e,
               progress: watched[e.id],
               current: e.id == widget.currentId,
               numeralWidth: numeralWidth,
               onTap: () => widget.onPlay(e),
               menu: switch (widget.menu) {
-                final menu? => () => menu(e),
+                final menu? => () {
+                  _stay(view);
+                  return menu(e);
+                },
+                null => null,
+              },
+              onMenu: switch (widget.onMenu) {
+                final onMenu? => () {
+                  _stay(view);
+                  onMenu(e);
+                },
                 null => null,
               },
               trailing: widget.trailing?.call(e),
@@ -213,6 +227,7 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
     // At most readingWidth wide on a wide window (docs/DESKTOP.md §5.5).
     return ReadingWidth(
       gutter: gutter,
+      centered: widget.centered,
       builder: (context, insets) => Padding(
         padding: insets.copyWith(top: MarqueeSpace.xxl),
         child: Column(
@@ -228,11 +243,48 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
   }
 }
 
+/// A series' seasons to pick from, here and on its downloads' page.
+class SeasonChips extends StatelessWidget {
+  const SeasonChips({
+    super.key,
+    required this.seasons,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<int> seasons;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return SizedBox(
+      height: 36,
+      child: DesktopRowScroller(
+        arrowInset: 0,
+        backdrop: context.palette.night,
+        builder: (context, controller) => ListView.separated(
+          controller: controller,
+          scrollDirection: Axis.horizontal,
+          itemCount: seasons.length,
+          separatorBuilder: (_, _) => const SizedBox(width: MarqueeSpace.s),
+          itemBuilder: (_, i) => FilterPill(
+            label: l10n.seasonNumber(seasons[i]),
+            selected: seasons[i] == selected,
+            onTap: () => onSelect(seasons[i]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The range chips of a long season, built at once (a few dozen at most) so
 /// the picked one can be scrolled into view: it can be far along (episode
 /// 1,100 of One Piece).
-class _BlockChips extends StatefulWidget {
-  const _BlockChips({
+class BlockChips extends StatefulWidget {
+  const BlockChips({
     super.key,
     required this.count,
     required this.selected,
@@ -246,10 +298,10 @@ class _BlockChips extends StatefulWidget {
   final ValueChanged<int> onSelect;
 
   @override
-  State<_BlockChips> createState() => _BlockChipsState();
+  State<BlockChips> createState() => _BlockChipsState();
 }
 
-class _BlockChipsState extends State<_BlockChips> {
+class _BlockChipsState extends State<BlockChips> {
   final _selected = GlobalKey();
 
   @override
@@ -259,7 +311,7 @@ class _BlockChipsState extends State<_BlockChips> {
   }
 
   @override
-  void didUpdateWidget(_BlockChips old) {
+  void didUpdateWidget(BlockChips old) {
     super.didUpdateWidget(old);
     // The anchor can arrive after the first frame (watch progress loads).
     if (old.selected != widget.selected) _reveal(animate: true);
@@ -306,8 +358,31 @@ class _BlockChipsState extends State<_BlockChips> {
 /// An episode row's big number: "07", "112", "1179".
 String _numeralText(Episode e) => '${e.numbering.first}'.padLeft(2, '0');
 
-class _EpisodeRow extends StatelessWidget {
-  const _EpisodeRow({
+/// How wide the number column is: it fits the widest number in [shown], so
+/// 3- and 4-digit numbers (One Piece) stay on one line and rows line up.
+double episodeNumeralWidth(BuildContext context, List<Episode> shown) {
+  // Merged like the row's Text merges it, or the measure comes up short.
+  final style = DefaultTextStyle.of(context).style
+      .merge(MarqueeText.of(context).numeral);
+  final scaler = MediaQuery.textScalerOf(context);
+  final direction = Directionality.of(context);
+  return shown.fold<double>(52, (widest, e) {
+    final painter = TextPainter(
+      text: TextSpan(text: _numeralText(e), style: style),
+      maxLines: 1,
+      textDirection: direction,
+      textScaler: scaler,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return math.max(widest, width);
+  });
+}
+
+/// One episode: its big number, its label and how far it was watched.
+class EpisodeRow extends StatelessWidget {
+  const EpisodeRow({
+    super.key,
     required this.episode,
     required this.numeralWidth,
     required this.onTap,
@@ -315,9 +390,22 @@ class _EpisodeRow extends StatelessWidget {
     this.progress,
     this.current = false,
     this.trailing,
+    this.onMenu,
+    this.file,
+    this.problem,
   });
 
-  final List<ContextMenuItem> Function()? menu;
+  final FutureOr<List<ContextMenuItem>> Function()? menu;
+
+  /// A long press (Details and Downloads: the picker).
+  final VoidCallback? onMenu;
+
+  /// Downloads: the file ("1080p", "184 MB") in place of the length, with
+  /// whether it was watched. In parts: joined twice, they swap in Arabic.
+  final List<String>? file;
+
+  /// Downloads: what's wrong with the file, in `ember`, instead.
+  final String? problem;
   final Episode episode;
   final Widget? trailing;
   final WatchProgress? progress;
@@ -338,6 +426,8 @@ class _EpisodeRow extends StatelessWidget {
       padding: const EdgeInsetsDirectional.symmetric(vertical: 2),
       child: Pressable(
         onTap: onTap,
+        onLongPress: onMenu,
+        onSecondaryTap: onMenu,
         menu: menu,
         borderRadius: const BorderRadius.all(MarqueeRadius.card),
         builder: (context, s) => StateLayer(
@@ -388,7 +478,23 @@ class _EpisodeRow extends StatelessWidget {
                           ],
                         ],
                       ),
-                      if (started)
+                      if (problem case final problem?)
+                        Text(
+                          problem,
+                          style: text.caption.copyWith(
+                            color: context.palette.ember,
+                          ),
+                        )
+                      else if (file case final file?)
+                        Text(
+                          context.joinMeta([
+                            ...file,
+                            if (started) minutesLeft(l10n, progress.remaining),
+                            if (finished) l10n.episodeWatched,
+                          ]),
+                          style: text.caption,
+                        )
+                      else if (started)
                         Text(
                           minutesLeft(l10n, progress.remaining),
                           style: text.caption,

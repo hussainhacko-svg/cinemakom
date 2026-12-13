@@ -262,6 +262,24 @@ class NotificationReceiver : BroadcastReceiver() {
             }
 
             actionResume -> {
+                // Cinemakom (patch U, docs/DOWNLOADS.md §13.30): a download in
+                // ranges resumes through the Dart side, which resumes its
+                // ranges (`resumeChunkTasks`) and keeps its resume data (the
+                // ranges' list): the native side has neither, so the button
+                // did nothing
+                val parallel = try {
+                    bundle.getString(keyTask)?.let { bdJson.decodeFromString<Task>(it) }
+                        ?.takeIf { it.taskType == "ParallelDownloadTask" }
+                } catch (_: Exception) {
+                    null
+                }
+                if (parallel != null) {
+                    TaskRunner.postOnBackgroundChannel(
+                        "resumeFromNotification", parallel, "",
+                        onFail = { Log.i(TAG, "Could not resume taskId $taskId from its notification: no app to resume it") }
+                    )
+                    return
+                }
                 val resumeData = BDPlugin.localResumeData[taskId]
                 if (resumeData != null) {
                     val notificationConfigJsonString = bundle.getString(
@@ -495,7 +513,9 @@ object NotificationService {
         taskJson: String,
         notificationConfigJson: String?,
         taskStatusOrdinal: Int?,
-        verdict: Boolean = false // Cinemakom (patch H)
+        verdict: Boolean = false, // Cinemakom (patch H)
+        verdictGroupId: String? = null, // Cinemakom (patch Z)
+        verdictGroupTitle: String? = null
     ) {
         // create dummy TaskWorker
         val requestBuilder = OneTimeWorkRequestBuilder<UpdateNotificationWorker>()
@@ -506,6 +526,8 @@ object NotificationService {
             dataBuilder.putInt(UpdateNotificationWorker.keyTaskStatusOrdinal, taskStatusOrdinal)
         }
         dataBuilder.putBoolean(UpdateNotificationWorker.keyVerdict, verdict)
+            .putString(UpdateNotificationWorker.keyVerdictGroupId, verdictGroupId)
+            .putString(UpdateNotificationWorker.keyVerdictGroupTitle, verdictGroupTitle)
         requestBuilder.setInputData(dataBuilder.build())
         val workManager = WorkManager.getInstance(context)
         workManager.enqueue(requestBuilder.build())
@@ -589,6 +611,10 @@ object NotificationService {
             builder.setWhen(taskWorker.task.creationTime)
                 .setSortKey(taskWorker.task.taskId)
                 .setOnlyAlertOnce(true)
+        }
+        // Cinemakom (patch Z): a series' finished episodes are one group
+        (taskWorker as? UpdateNotificationWorker)?.verdictGroup?.let { (key, _) ->
+            builder.setGroup(key)
         }
         // use stored progress if notificationType is .paused
         taskWorker.notificationProgress =
@@ -1020,7 +1046,13 @@ object NotificationService {
                     notify(taskWorker.notificationId, androidNotification)
                 }
             } else {
+                VerdictGroup.willShow(taskWorker.notificationId) // Cinemakom (patch Z)
                 notify(taskWorker.notificationId, androidNotification)
+                (taskWorker as? UpdateNotificationWorker)?.verdictGroup?.let { (key, title) ->
+                    VerdictGroup.showSummary(
+                        taskWorker.appContext, key, title, androidNotification
+                    )
+                }
             }
         }
     }

@@ -3,7 +3,9 @@ import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
+import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/features/details/details_screen.dart';
+import 'package:cinemakom/features/details/widgets/about_panel.dart';
 import 'package:cinemakom/features/genre/genre_screen.dart';
 import 'package:cinemakom/features/home/home_providers.dart';
 import 'package:cinemakom/features/home/widgets/home_hero.dart';
@@ -210,6 +212,53 @@ void main() {
       expect(find.text('EVE OF DESTRUCTION'), findsOneWidget);
       expect(find.byType(Wrap), findsWidgets);
     });
+
+    // DESIGN.md §8: a wide window's header grows and gets an About panel.
+    testWidgets('a wide window shows the About panel; a phone doesn\'t', (
+      tester,
+    ) async {
+      await pumpApp(tester, width: 1920, height: 1080, devicePixelRatio: 1);
+      await push(tester, '/home/title/3119279');
+      expect(find.byType(AboutPanel), findsOneWidget);
+      expect(find.text('ABOUT'), findsOneWidget);
+      expect(find.text('STARRING'), findsOneWidget);
+      expect(find.text('LENGTH'), findsOneWidget);
+      // Audio is in the panel, not under the title.
+      expect(find.text('AUDIO'), findsOneWidget);
+      expect(find.textContaining('Audio:'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(tester);
+      await push(tester, '/home/title/3119279');
+      expect(find.byType(AboutPanel), findsNothing);
+      expect(find.textContaining('Audio:'), findsOneWidget);
+    });
+
+    testWidgets(
+      'the About panel in Arabic: labels as written, names isolated',
+      (tester) async {
+        await pumpApp(
+          tester,
+          store: MemoryPreferenceStore({PreferenceKeys.language: 'ar'}),
+          width: 1920,
+          height: 1080,
+          devicePixelRatio: 1,
+        );
+        await push(tester, '/home/title/3119279');
+        expect(find.text('عن العمل'), findsOneWidget);
+        expect(find.text('بطولة'), findsOneWidget);
+        final starring = tester
+            .widgetList<Text>(
+              find.descendant(
+                of: find.byType(AboutPanel),
+                matching: find.byType(Text),
+              ),
+            )
+            .map((t) => t.data ?? '')
+            .firstWhere((s) => s.contains('، '));
+        expect(starring, startsWith('\u2068'), reason: 'each name an isolate');
+      },
+    );
   });
 
   group('person', () {

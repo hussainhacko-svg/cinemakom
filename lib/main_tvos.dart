@@ -13,6 +13,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:path_provider_tvos/path_provider_tvos.dart';
 
 import 'core/downloads/downloader.dart';
+import 'core/downloads/file_check.dart';
 import 'core/network/api_providers.dart';
 import 'core/platform/platform_info.dart';
 import 'core/player/av_player_engine.dart';
@@ -154,9 +155,12 @@ class TvosNoopDownloader implements Downloader {
   Future<bool> pause(String taskId) async => false;
 
   @override
+  bool pauseUnconfirmed(String taskId) => false;
+
+  @override
   Future<bool> resume(
     String taskId,
-    String url, {
+    String? url, {
     DownloadTaskNotice? notice,
   }) async => false;
 
@@ -164,11 +168,15 @@ class TvosNoopDownloader implements Downloader {
   Future<void> cancel(String taskId) async {}
 
   @override
+  Future<void> forgetRecord(String taskId) async {}
+
+  @override
   Future<void> showVerdict(
     String taskId, {
     required String title,
     required String body,
     required bool ok,
+    ({String id, String title})? group,
   }) async {}
 
   @override
@@ -202,7 +210,24 @@ class TvosNoopDownloader implements Downloader {
       p.join(spot.directory, spot.fileName);
 
   @override
-  Future<bool> openWith(String filePath) async => false;
+  Future<bool> openWith(
+    String filePath, {
+    String? title,
+    List<SubtitleFile> subtitles = const [],
+    bool showSubtitles = true,
+  }) async => false;
+
+  @override
+  Future<KnownParts?> knownParts(String taskId) async => null;
+
+  @override
+  Future<void> forgetKnownParts(String taskId) async {}
+
+  @override
+  Future<String?> moveToGallery(
+    String filePath, {
+    required String mimeType,
+  }) async => null;
 }
 
 QueryExecutor _openTvosDatabase() => LazyDatabase(() async {

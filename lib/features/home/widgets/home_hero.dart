@@ -16,6 +16,7 @@ import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
 import '../../../data/repositories/library_repository.dart';
 import '../../details/title_menu.dart';
+import '../../downloads/play_or_say.dart';
 import '../../library/widgets/favorite_button.dart';
 import '../home_providers.dart';
 import 'hero_title.dart';
@@ -620,19 +621,19 @@ PlaybackRequest heroPlayRequest(MediaItem item) =>
     PlaybackRequest(item: item, episodeId: item.linkedEpisodeId);
 
 /// The hero's Play and Favorite for the current banner.
-class _HeroActions extends StatelessWidget {
+class _HeroActions extends ConsumerWidget {
   const _HeroActions({required this.item});
 
   final MediaItem item;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         FilledButton.icon(
-          onPressed: () => openPlayer(context, heroPlayRequest(item)),
+          onPressed: () => playOrSay(context, ref, heroPlayRequest(item)),
           icon: const Icon(Icons.play_arrow_rounded, size: 20),
           label: Text(l10n.play),
           style: FilledButton.styleFrom(minimumSize: const Size(160, 48)),

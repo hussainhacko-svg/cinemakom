@@ -1,7 +1,9 @@
 package io.github.sharon_xa.cinemakom
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.UiModeManager
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -11,16 +13,20 @@ import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Debug
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.StatFs
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.view.Display
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterShellArgs
@@ -64,6 +70,12 @@ open class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "isTv" -> result.success(isTv)
+                // An Android Go class device (about 2 GB or less): the tab
+                // bar stays solid there, no liquid glass (DESIGN.md §5).
+                "isLowRamDevice" -> result.success(
+                    (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                        .isLowRamDevice,
+                )
                 // Free bytes where downloads go (docs/TV.md §7.4). The folder
                 // may not exist yet (Movies/Cinemakom before the first
                 // download): ask its nearest existing parent, same volume.
@@ -75,6 +87,42 @@ open class MainActivity : FlutterActivity() {
                     } catch (e: Exception) {
                         null
                     },
+                )
+                // Whether the system lets the app work behind (ColorOS's "Allow
+                // background activity" puts it on this list), and the page
+                // where the user allows it (docs/DOWNLOADS.md §13.44).
+                "backgroundAllowed" -> result.success(
+                    (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                        .isIgnoringBatteryOptimizations(packageName),
+                )
+                "openAppInfo" -> result.success(
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null),
+                                // Its own task: on top of ours, opening the
+                                // app again would show the settings page.
+                                // Cleared, or Android brings back a page left
+                                // open there, with old values.
+                            ).addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_CLEAR_TASK,
+                            ),
+                        )
+                        true
+                    } catch (e: Exception) {
+                        false
+                    },
+                )
+                "openVideo" -> result.success(
+                    openVideo(
+                        call.argument<String>("path")!!,
+                        call.argument<String>("title"),
+                        call.argument<List<String>>("subtitles").orEmpty(),
+                        call.argument<List<String>>("names").orEmpty(),
+                        call.argument<Boolean>("showSubtitles") ?: true,
+                    ),
                 )
                 "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                 // The app's memory as `dumpsys meminfo` sums it (Java heap,
@@ -149,6 +197,52 @@ open class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             CONNECTIVITY_CHANNEL,
         ).setStreamHandler(ConnectivityStreamHandler(applicationContext))
+    }
+
+    /**
+     * Opens a finished download in another app, with its subtitles
+     * (docs/DOWNLOADS.md §13.45). Android has no standard for subtitles, only
+     * the extras players read: `subs`, as a list (Next Player reads no array),
+     * with each file twice, as our provider's link (Next Player can't open the
+     * file) and as the file (MX Player skips the link), and VLC's
+     * `subtitles_location`, a path.
+     */
+    private fun openVideo(
+        path: String,
+        title: String?,
+        subtitles: List<String>,
+        names: List<String>,
+        showSubtitles: Boolean,
+    ): Boolean = try {
+        // The engine's provider: it covers the public Movies folder
+        val authority = "$packageName.com.bbflight.background_downloader.fileprovider"
+        fun uriOf(file: String) = FileProvider.getUriForFile(this, authority, File(file))
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uriOf(path), "video/mp4")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (title != null) intent.putExtra("title", title)
+        val subs = subtitles.map { uriOf(it) }
+        if (subs.isNotEmpty()) {
+            val files = subtitles.map { Uri.fromFile(File(it)) }
+            intent.putParcelableArrayListExtra("subs", ArrayList(subs + files))
+            intent.putExtra("subs.name", (names + names).toTypedArray())
+            if (showSubtitles) {
+                // Next Player reads the first only
+                intent.putParcelableArrayListExtra(
+                    "subs.enable",
+                    arrayListOf(subs.first(), files.first()),
+                )
+                intent.putExtra("subtitles_location", subtitles.first())
+            }
+            // The read grant covers the data and the clip, never the extras
+            intent.clipData = ClipData.newRawUri(null, subs.first()).apply {
+                subs.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
+        }
+        startActivity(intent)
+        true
+    } catch (e: Exception) {
+        false
     }
 
     private val noMedia by lazy { NoMedia(applicationContext) }
@@ -277,9 +371,10 @@ open class MainActivity : FlutterActivity() {
 }
 
 /**
- * Emits `true` when the default network offers internet, `false` when there
- * is none (docs/DOWNLOADS.md §5.5: pause downloads while offline so their
- * resume data is kept, and resume when the network returns).
+ * Emits `online`: whether the default network offers internet (docs/DOWNLOADS.md
+ * §5.5: pause downloads while offline so their resume data is kept, and resume
+ * when the network returns), and `network`: its handle, so going from Wi-Fi to
+ * mobile data shows though both are online (docs/OFFLINE.md §4.3).
  *
  * Internet, not *validated* internet: validation is Google's connectivity
  * probe, which fails on networks that reach the Cinemana CDN fine (local ISP
@@ -297,21 +392,41 @@ private class ConnectivityStreamHandler(
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var sink: EventChannel.EventSink? = null
     private var lastOnline: Boolean? = null
+    private var lastNetwork: Long? = null
     private val check = Runnable { checkNow() }
+
+    /**
+     * The default network as its callbacks last gave it (docs/DOWNLOADS.md
+     * §13.26). `activeNetwork` is null while the system blocks this app's
+     * network (Android's background restrictions, ColorOS's freezer closing
+     * its sockets), so it read as "no network" and paused every download
+     * whenever the app left the screen. The callbacks still give the network
+     * then (`onBlockedStatusChanged`): the device is online.
+     */
+    @Volatile private var defaultNetwork: Network? = null
+    @Volatile private var defaultCaps: NetworkCapabilities? = null
+    @Volatile private var heard = false
 
     private fun checkNow() {
         val events = sink ?: return
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return
+        val current = try {
+            if (heard) defaultNetwork else cm.activeNetwork
+        } catch (_: Exception) {
+            null
+        }
         val online = try {
-            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            val caps = if (heard) defaultCaps else cm.getNetworkCapabilities(current)
             caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         } catch (_: Exception) {
             true
         }
-        if (online == lastOnline) return
+        val handle = if (online) current?.networkHandle else null
+        if (online == lastOnline && handle == lastNetwork) return
         lastOnline = online
-        events.success(online)
+        lastNetwork = handle
+        events.success(mapOf("online" to online, "network" to handle))
     }
 
     /** Checks again once things settle (main thread, debounced). */
@@ -326,12 +441,31 @@ private class ConnectivityStreamHandler(
         sink = events
         checkNow()
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = schedule()
-            override fun onLost(network: Network) = schedule()
+            override fun onAvailable(network: Network) {
+                if (defaultNetwork != network) defaultCaps = cm.getNetworkCapabilities(network)
+                defaultNetwork = network
+                heard = true
+                schedule()
+            }
+            override fun onLost(network: Network) {
+                if (defaultNetwork == null || defaultNetwork == network) {
+                    defaultNetwork = null
+                    defaultCaps = null
+                }
+                heard = true
+                schedule()
+            }
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities,
-            ) = schedule()
+            ) {
+                defaultNetwork = network
+                defaultCaps = networkCapabilities
+                heard = true
+                schedule()
+            }
+            // Blocked or not, the network is there: nothing changes
+            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) = schedule()
             override fun onUnavailable() = schedule()
         }
         callback = cb
@@ -346,6 +480,10 @@ private class ConnectivityStreamHandler(
         mainHandler.removeCallbacks(check)
         sink = null
         lastOnline = null
+        lastNetwork = null
+        heard = false
+        defaultNetwork = null
+        defaultCaps = null
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val cb = callback
         callback = null

@@ -301,6 +301,9 @@ ThemeData buildMarqueeTheme({
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: palette.booth,
+      // Material's default is the section header's style, whose tracking a
+      // title would inherit.
+      titleTextStyle: text.title,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: panelShape,

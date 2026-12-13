@@ -1,13 +1,19 @@
 # Downloads: the test plan
 
-*(2026-12-09. A working file: delete it when every box is ticked. What it found goes into `docs/DOWNLOADS.md` first, §13.)*
+*(2026-12-09, condensed 2026-12-12. A working file: delete it when every box is ticked. What it finds goes into `docs/DOWNLOADS.md` first; the numbers so far are in its §13.36. The full record of the boxes already ticked: `git show ed42bfa:docs/DOWNLOADS_TEST_PLAN.md`.)*
 
-**Goal:** prove that downloads are **reliable** (a download that's started always finishes, never loses its bytes, and is never called finished unless it's right) and **faster** (one video at a time in 4 ranges, decision 16) on every platform: Linux, Windows, the Android phone and the Android TV. The owner gives access to one platform at a time; each platform's part stands on its own.
+**Goal:** prove on Linux, Windows, the Android phone and the Android TV that a started download always finishes, never loses its bytes, is never called finished unless it's right, and is faster than one connection. Each platform's part stands on its own.
+
+**What's left:**
+- **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
+- **Windows:** everything but W-1.
+- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25, one download over 6 hours (how: under P-25; the owner hasn't said yet when, it needs the phone for a night). With the owner: P-26.
+- **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release. Build it from HEAD (patches up to AE), install it through adb (the owner gives the address), and try Clear progress on Details too (TV.md §7.3, not yet seen on the TV).
 
 **How to use it**
-- Tick a box only when what it says **must be seen** was seen. Next to it, write the date and the numbers (`— 2026-12-10: 41 s, 17 MB/s`).
-- A failure: write what happened under the box, `❌` and a short line. Fix it, rerun the box, and rerun the boxes the fix could change. Never tick around a failure.
-- **Automatic** boxes are test runs (commands given). **By hand** boxes are done on a release build, the way a user would, with the activity log open afterwards (Settings → Help → Activity log). That log shows every state change (`queued -> running`, `running -> checking`, `checking -> complete … verified`), with times.
+- Tick a box only when what it says **must be seen** was seen, with the date and the numbers.
+- A failure: write it under the box with `❌`, fix it, rerun the box and the boxes the fix could change. Never tick around a failure.
+- **Automatic** boxes are test runs. **By hand** boxes are done on a release build, the way a user would, with the activity log open afterwards (Settings → Help → Activity log): it shows every state change (`queued -> running`, `checking -> complete … verified`) with times.
 - Each platform ends with **Sign-off** (the owner).
 
 ---
@@ -21,9 +27,11 @@ Keep to these so results compare across platforms and runs:
 | Name here | Title | Quality, size | Why |
 |---|---|---|---|
 | **Short** | Friends S01E01 (4328) | 240p, 49 MB | fast checks: pause, cut, delete |
-| **Medium** | Friends S01E01 (4328) | 1080p, 710 MB | speed (the F3 measurement used it: 3.4–4.1 MB/s on one connection, 13–17 MB/s in 4 ranges) |
-| **Big** | a 4K film (pick one, write it here: ________) | 4K, 10–20 GB | long runs, screen off, the check's time |
-| **503 file** | movie 3161351 | 240p, 156 MB | its own node (cndw2) answers `503`: the download must move to another node |
+| **Medium** | Friends S01E01 (4328) | 1080p, 710 MB | speed |
+| **Big** | Resident Evil (3154586), cndw5, 15 parts of 1 GiB | 4K, 15.56 GB | long runs, screen off, the check's time |
+| **Bigger** | Oppenheimer (1065008), 28 parts of 1 GiB | 4K, 29.9 GB | the phone under load |
+| **Film** | Arthur Christmas (11812), 72 parts of 32 MiB | 1080p, 2.4 GB | a quick film |
+| **503 file** | Last Call for Istanbul (3161351) | 240p, 156 MB | its own node (cndw2) answers `503`: the download must move to another node |
 | **Gone** | movie 843 at 240p (or 782) | — | every node answers `503`: "Not available for download right now" at once, never retried |
 | **Season** | a series season, 5+ episodes | 240p or 480p | the queue: one at a time, the rest waiting |
 
@@ -109,51 +117,26 @@ Each platform section points back to these by number (`C-3` …) and adds what's
 
 ---
 
-## 2. Linux (this PC; the laptop is optional)
+## 2. Linux (this PC; the laptop)
 
-Most of this already passed in development (docs/DOWNLOADS.md §13.12, §13.14). Here it's run once more as a gate, then by hand on the **AppImage**, which is what users get.
+Done 2026-12-10 and 11, except L-13's reboot and the sign-off. It found six faults, all fixed (DOWNLOADS.md §13.23).
 
-**Automatic** (both ways: the default 4 ranges, then `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=1`; isolated `XDG_*`, `TMPDIR`):
-- [ ] L-1 `fvm flutter analyze` clean, `fvm flutter test` green.
-- [ ] L-2 `integration_test/downloads_test.dart` (C-3, C-4, C-9), 4 ranges and 1.
-- [ ] L-3 `integration_test/downloads_recovery_test.dart` (C-5 URL expiry, C-6 Retry), 4 and 1.
-- [ ] L-4 `integration_test/downloads_cdn_test.dart` with the stand-in and the cut proxy (C-5), 4 and 1.
-- [ ] L-5 `integration_test/downloads_verify_test.dart` with the stand-in (C-7; ~2.4 GB, ~10 min).
-- [ ] L-6 `integration_test/downloads_ranges_test.dart` with the stand-in (C-2's automatic speed pairs, the join, one at a time; ~4.3 GB, ~11 min).
-- [ ] L-7 `tool/killed_download_test.sh 4` and `tool/killed_download_test.sh 1` (C-6).
-- [ ] L-8 `fvm dart run tool/api_contract_check.dart`: the CDN's download contract still holds.
-
-**By hand, on the AppImage** (`tool/build_appimage.sh --install`):
-- [ ] L-9 C-1 start and queue.
-- [ ] L-10 C-2 speed, three pairs (the one-connection AppImage needs the define in `tool/build_appimage.sh`'s build):
-
-  | Pair | One connection | 4 ranges | × |
-  |---|---|---|---|
-  | 1 | | | |
-  | 2 | | | |
-  | 3 | | | |
-
-- [ ] L-11 C-3 pause and resume (with the app closed and opened in between).
-- [ ] L-12 C-4 the network: cable or Wi-Fi off, 2 and 20 minutes, Pause while it waits.
-- [ ] L-13 C-6 the app killed (`kill -9`) and a reboot mid-download.
-- [ ] L-14 C-8 delete and cleanup: nothing left in `~/.local/share/…/.partial` or beside the videos.
-- [ ] L-15 C-9 the files: in the videos folder (XDG), offline play, mpv plays them with subtitles, "File removed".
-- [ ] L-16 C-10 storage full (a small disk image or a nearly full partition as the download folder).
-- [ ] L-17 C-11 the screens in English and Arabic, and Settings → Downloads → the folder change.
-- [ ] L-18 C-12 the long run: **Big**, the machine left alone (the screen may lock). Check time: ______.
+- [x] L-1–L-8, automatic: analyze and the unit tests, `downloads_test`, `downloads_recovery_test`, `downloads_cdn_test`, `downloads_verify_test`, `downloads_ranges_test`, `tool/killed_download_test.sh` (4 ranges and one connection), the API contract check.
+- [x] L-9–L-12, L-14–L-18, by hand on the AppImage (the laptop): start and queue, speed, pause and resume, the network (2 and 20 minutes off, a flaky 10 minutes, the CDN unreachable), delete and cleanup, the files, storage full, the screens in both languages, the long run. Not done: C-9's two downloads with one name (no live pair found; `uniqueFileStem` has unit tests).
+- [ ] L-13 C-6 the app killed (✅ `kill -9` at 42%, continued from 299 MB) and **a reboot mid-download** (left for the owner: the laptop asks for its disk password at boot).
 - [ ] L-19 **Sign-off** (the owner).
 
 ---
 
 ## 3. Windows
 
-Never run on Windows yet: the join (the first range renamed over the destination, which Windows only allows after deleting it) and the `.chunk` files showing in Explorer while they download (cosmetic, for the owner's review).
+Never run on Windows yet. New there: the join (the first range renamed over the destination, which Windows only allows after deleting it) and the `.chunk` files showing in Explorer while they download (cosmetic).
 
 **Automatic** (on the Windows machine; the stand-in and proxy need Python there, or run them on this PC and point the tests at it):
-- [ ] W-1 `fvm flutter test` green.
+- [x] W-1 `fvm flutter test` green. *(2026-12-09: all 1584 pass after the Windows fix `d6c78e0`, docs/DESKTOP.md §8.12)*
 - [ ] W-2 `integration_test/downloads_test.dart -d windows`, 4 ranges and 1.
 - [ ] W-3 `integration_test/downloads_recovery_test.dart -d windows`, 4 and 1.
-- [ ] W-4 `integration_test/downloads_ranges_test.dart -d windows` with the stand-in: all three cases (DOWNLOADS.md §13.8 item 11).
+- [ ] W-4 `integration_test/downloads_ranges_test.dart -d windows` with the stand-in: all three cases.
 - [ ] W-5 `integration_test/downloads_cdn_test.dart -d windows` with the stand-in and proxy.
 - [ ] W-6 `integration_test/downloads_verify_test.dart -d windows` with the stand-in.
 - [ ] W-7 The app killed: `tool/killed_download_test.sh` is a bash script; run it in Git Bash, or its two phases by hand (`--dart-define=KILLED_PHASE=start`, then `continue`, on the same isolated app data).
@@ -169,99 +152,122 @@ Never run on Windows yet: the join (the first range renamed over the destination
   | 3 | | | |
 
 - [ ] W-10 C-3 pause and resume.
-- [ ] W-11 C-4 the network (Wi-Fi off / cable out).
+- [ ] W-11 C-4 the network (Wi-Fi off / cable out). Since 2026-12-10 Windows watches the network through `GetBestInterface` (DOWNLOADS.md §13.23, fault 3), untested on Windows: the row must say "Waiting for connection" a few seconds after the network goes, and continue by itself when it's back. Also the flaky network (off 8 s in every 30 s, for 10 minutes).
 - [ ] W-12 C-6 killed in Task Manager, and a restart of Windows mid-download.
 - [ ] W-13 C-7: **Big**'s check time: ______.
 - [ ] W-14 C-8 delete and cleanup, including a video that's open in another player while it's deleted (Windows refuses: the app must not crash, and the janitor removes it later).
 - [ ] W-15 C-9 the files: in Videos (Local AppData for app data), offline play, VLC with subtitles, "File removed".
-- [ ] W-16 C-10 storage full (a small USB stick or VHD as the download folder).
+- [ ] W-16 C-10 storage full (a small USB stick or VHD as the download folder). Since 2026-12-10 Windows reads free space through `GetDiskFreeSpaceExW` (DOWNLOADS.md §13.23, fault 2), untested on Windows: "Storage full: N more needed", and Downloads shows "… free".
 - [ ] W-17 C-11 the screens in English and Arabic.
 - [ ] W-18 C-12 the long run (sleep turned off, or what happens when Windows sleeps: it must continue from its bytes after).
+- [ ] W-20 **The power cut** mid-download (not a restart: the plug, or a forced power-off) and on again: the finished file verifies (DOWNLOADS.md §13.39).
 - [ ] W-19 **Sign-off** (the owner).
 
 ---
 
-## 4. The Android phone (OnePlus, Android 15)
+## 4. The Android phone (OnePlus CPH2423, Android 15, ColorOS)
 
-The range code on Android (our Kotlin patches) has **never run**, nor the "Downloaded" after the check (patch H). This is the platform with the most unknowns.
+The release on the phone is `c839d58` of 2026-12-13 (patches up to AE). The test downloads are deleted; its settings are as the owner had them, "Allow background activity" on. adb serial `S4Q8IVAULJTKGIDQ`; the release APK is signed with the release key (`android/key.properties`).
 
-**Known gap:** an app killed mid-download probably **starts over** on Android (the desktop fix, patch F, has no Android version; F0 saw it start over). P-9 finds out; if so, it's fixed before sign-off.
+**Driving the phone through adb** (learned 2026-12-11 and 12):
+- It sleeps after 15 s by default: `adb shell svc power stayon true` while testing, `false` after, and put back any setting you change (timeout, rotation) to what it was.
+- `adb exec-out uiautomator dump /dev/tty` gives each element's text and place. Tap by text, and only after checking that the app is in front: a tap at a remembered place has hit a system dialog, the tab bar and an episode's row (which plays it, and changes the owner's Continue watching).
+- **Never tap in the notification shade, or within 450 px of the top**: on 2026-12-13 a message arrived, the card moved, and the tap opened the owner's private chat. Read our own notifications with `dumpsys notification --noredact`, filtered to our package. A banner can also land in a screenshot: `settings put global heads_up_notifications_enabled 0` while taking them, then back to 1. Check that the app has the focus in the same command as the tap.
+- While a download's progress moves, a dump takes 5–10 s: at 30 MB/s an episode is done by then. For anything shorter than a few seconds run a loop on the phone (`adb push` a script with `input tap`), or use a test with the stand-in.
+- The engine's lines are in logcat (`TaskRunner`, `BackgroundDownloader`); the app's own are in `Android/data/io.github.sharon_xa.cinemakom/files/logs/current.log`, written a moment late.
+- `pm grant` is refused (ColorOS), so a freshly installed app can't be given its notification permission from here: the app asks and the owner taps Allow.
+- To check something native without touching the owner's downloads: a throwaway `lib/zz_*_main.dart` that calls the engine, `fvm flutter build apk --debug --target-platform android-arm64 -t` that file, installed as Cinemakom Dev beside the release app. Delete the file and uninstall the app after. (`DOWNLOADS.md` §13.35 was found and checked this way.)
+- Useful: `cmd jobscheduler timeout io.github.sharon_xa.cinemakom` (the system stops the download), `am force-stop` (a kill), `cmd battery unplug` (and `reset`), `dumpsys notification --noredact`, `dumpsys thermalservice`, `top -b -d 5`. adb over Wi-Fi drops with the Wi-Fi: keep a log on the device with `logcat -f /data/local/tmp/…`. On the laptop: `nmcli radio wifi off`, or a route for 46.151.64.0/24 to a gateway that isn't there, for "the CDN unreachable, the network up".
+- A slow or weak network: `settings put global ingress_rate_limit_bytes_per_second 1500000` (all apps; put it back to `-1`), and cuts with `cmd connectivity airplane-mode enable` / `disable`. Don't turn the Wi-Fi off for a cut: mobile data takes over. Run both from a script on the phone that ends by putting them back.
+- The helpers used on 2026-12-13 (tap by text only with our app in front, read our notifications, a full-read ETag) are in `build/phone/` on this PC, not in git: `flutter clean` deletes them.
+- On 2.4 GHz Wi-Fi the phone gets 10–19 MB/s, on 5 GHz up to 30: check the band before judging a speed.
 
-**Automatic** (debug builds; they wipe the app's data, §0.4; stand-in through `adb reverse`):
-- [ ] P-1 `integration_test/downloads_test.dart -d <phone>` (4 ranges; then `CINEMAKOM_DOWNLOAD_RANGES=1`).
-- [ ] P-2 `integration_test/downloads_recovery_test.dart -d <phone>`, 4 and 1.
-- [ ] P-3 `integration_test/downloads_cdn_test.dart -d <phone>`, 4 and 1 (`Config.proxy` isn't read on Android: the live cut needs Wi-Fi off for a moment, or is skipped). In the changed-file case the stand-in's log shows one `412`, never three (§13.8 item 1).
-- [ ] P-4 `integration_test/downloads_ranges_test.dart -d <phone>`: the 4 ranges start together with `If-Match`, the `.chunk` files sit beside the video in `Movies/Cinemakom`, the join leaves only the file, and the second download waits (§13.8 item 8; cases 2–3 may need the test's temp folder changed for Android).
-- [ ] P-5 `integration_test/downloads_verify_test.dart -d <phone>`: all five cases (§13.8 item 5).
-- [ ] P-6 `tool/android_smoke.py` on the release APK: no crash, no Flutter error, no R8 symptom.
+**Automatic** (debug builds; they wipe the app's data, §0.4; the stand-in through `adb reverse`; `flutter drive` prints "All tests passed" even when a test failed, so read the `+N -M` line):
+- [x] P-1–P-6 *(2026-12-09 to 12)*: `downloads_test`, `downloads_recovery_test`, `downloads_cdn_test` (4 ranges and one connection), `downloads_ranges_test` (the 3× rule not met, the phone's ceiling that day; accepted by the owner), `downloads_verify_test`, `tool/android_smoke.py`. `downloads_cdn_test` can run one case: `fvm flutter test … --name '(9|10)\. '` or `'stand-in [3-8]\. '`.
 
-**By hand, on the release APK** (`fvm flutter build apk --release --split-per-abi`, the arm64 one). Logcat during all of it: `adb logcat | grep -E '\[downloads\]|BackgroundDownloader|TaskRunner'`.
-- [ ] P-7 C-1 start and queue; **Season** finishes with the app in the background.
-- [ ] P-8 C-2 speed over Wi-Fi, three pairs (a one-connection APK built with the define):
+**By hand, on the release APK** (`fvm flutter build apk --release --split-per-abi`, the arm64 one). Logcat during all of it: `adb logcat | grep -E 'BackgroundDownloader|TaskRunner'`.
+
+Done 2026-12-12:
+- [x] P-9 Force-stopped at 30%: continued from its bytes in every range, and the next in the queue started by itself.
+- [x] P-10 **Big** with the screen off: 18 min, no pause or failure.
+- [x] P-11 One notification, with Pause and Resume (❌ first: patch U, DOWNLOADS.md §13.30).
+- [x] P-13 Pause and resume, from the app and the notification, also five times quickly and with the app closed.
+- [x] P-17 Battery saver on and the app swiped away: ColorOS kills the process and its job; opened again, it continues from its bytes. Continuing on its own isn't possible there.
+- [x] P-18 An app update mid-download continues from its bytes (❌ first: patch T, §13.29); finished downloads still play.
+- [x] P-19 The check's time: nothing left to read (§13.25, §13.27).
+- [x] P-27 The speed setting (§13.31, §13.36): recovery holds at 2 and 6; Fast wasn't faster; the owner keeps it.
+
+Left:
+- [x] P-7 C-1 start and queue; **Season** finishes with the app in the background.
+  - *(2026-12-13)* **Friends** season 1 (24 episodes), then **Film** behind it: one at a time, each started by itself, the app in the background from the 12th episode on. All 25 verified, no pause or failure.
+- [x] P-8 C-2 speed over Wi-Fi, three pairs *(2026-12-13; **Film**, 1080p, 2.4 GB, instead of **Medium**; 5 GHz)*. One connection ran far over the CDN's usual 7 MB/s, so a pair only has to be faster (§0.2): it was, in all three. All verified.
 
   | Pair | One connection | 4 ranges | × |
   |---|---|---|---|
-  | 1 | | | |
-  | 2 | | | |
-  | 3 | | | |
+  | 1 | 106.9 s, 22.6 MB/s | 92.1 s, 26.2 MB/s | 1.16 |
+  | 2 | 106.7 s, 22.6 MB/s | 94.6 s, 25.5 MB/s | 1.13 |
+  | 3 | 106.6 s, 22.7 MB/s | 91.8 s, 26.3 MB/s | 1.16 |
 
-- [ ] P-9 C-6 force-stop at about 30% of **Medium**, open again: what it does (continues from its bytes in every range, or starts over → fix). The next download in the queue must not wait forever (§13.8 items 10, 13).
-- [ ] P-10 **The screen off:** **Big**, the screen locked for its whole download (§13.8 item 9). It finishes and verifies; the log shows no `paused` or `failed`.
-- [ ] P-11 **The notification while downloading:** **one** notification for the download, not five (the ranges are tasks too); Pause and Resume from the notification continue from the bytes (C-3).
-- [ ] P-12 **"Downloaded" only after the check** (decision 17, §13.8 item 14): the download notification goes when the bytes are in, and "Downloaded · size · Movies/Cinemakom" comes only after the log's `checking -> complete`; a tap opens Downloads; deleting the download takes it away. A damaged file (stand-in): "The file came out damaged · Download it again in Downloads"; Download again takes it away. In Arabic too.
-- [ ] P-13 C-3 pause and resume, from the app and from the notification.
-- [ ] P-14 C-4 airplane mode for 2 and 20 minutes; Pause while it waits, then Resume continues (decision 15, §13.8 item 15); a weak signal or throttled network for 30 minutes.
-- [ ] P-15 C-5 **503 file** on the release APK: it finishes, and the log shows the node change (§13.8 item 2). After a final failure the notification says "Stopped", never stays on "Downloading" (§13.8 item 3).
-- [ ] P-16 A reboot mid-download: after opening the app, it continues from its bytes.
-- [ ] P-17 **Battery saver on**, and the app swiped away from recents mid-download: it continues (foreground job) or continues from its bytes when opened.
-- [ ] P-18 **An app update mid-download** (install the next APK over it while it downloads): the download continues from its bytes after the update, and finished downloads still play.
-- [ ] P-19 C-7: **Big**'s check time (§13.8 item 4): ______ (expected 3.5–6 min for 16 GB); "Checking" on the row, no Pause, scrolling stays smooth while it checks.
-- [ ] P-20 C-8 delete and cleanup: Settings → Apps → Cinemakom → Storage drops; no `.chunk` left in `Movies/Cinemakom`.
-- [ ] P-21 C-9 the files: in `Movies/Cinemakom`, **Open with…** another player with subtitles, offline play in the app, "File removed" after deleting it in the file manager.
-- [ ] P-22 Settings → Downloads → Gallery and video apps: hidden, a new download finishes hidden; shown again, it's back (§5.6a). Also, with the downloads **shown**: while a download runs, its range files (`.<name>.<n>.chunk.mp4`, patch J) must not appear in the gallery or the system video picker.
-- [ ] P-23 C-10 storage full.
-- [ ] P-24 C-11 the screens in English and Arabic, portrait and landscape, and at 2× text size.
+- [x] P-12 **The notification of a damaged file** (decision 17; the stand-in, a debug build): "The file came out damaged · Download it again in Downloads", and Download again takes it away. In Arabic too, with the "Downloaded" one. *(2026-12-12, seen on 6 downloads: "Downloaded · size · Movies/Cinemakom" comes only after `checking -> complete`; a tap opens Downloads and clears it; deleting the download takes it away.)*
+  - *(2026-12-13, a profile build with the stand-in's videos)* A copy with one bit changed: file deleted, the notification says so in both languages, Download again took it away at once and ended with "Downloaded".
+- [x] P-14 C-4 airplane mode for 2 and 20 minutes; Pause while it waits, then Resume continues from its bytes (decision 15); a weak signal or throttled network for 30 minutes.
+  - *(2026-12-13)* ✅ **Resident Evil** 4K (15.6 GB). Airplane mode for 20 min: it went on by itself from 1,343,011,488 bytes, the same byte (2 min: P-30). Pause while it waited stayed paused when the network came back; Resume continued from its bytes. 30 min at 1.5 MB/s (`ingress_rate_limit_bytes_per_second`) with six cuts of 8 s: from 2.82 to 5.63 GB, never back, never from 0. At full speed again it finished, verified, and a full read gives the server's ETag.
+  - Found there: each cut doubled the wait before the next try (16, 32, 64 s), though the download had moved on between them (DOWNLOADS.md §13.46, fixed). Again with the fix, 12 cuts: 11 to 15 s after each.
+- [x] P-15 C-5 **503 file** on the release APK: it finishes, and the log shows the node change; its quality picker shows a size for every quality (DOWNLOADS.md §13.23, fault 6; the TV too). After a final failure the notification says "Stopped", never stays on "Downloading".
+  - *(2026-12-13)* ✅ 240p and 1080p moved to cndw1 (`503 at cndw2`) and verified; all five qualities show a size; **Gone** is refused at once, with no notification. "Download stopped" ("توقف التنزيل") 2 s after the last node went (the stand-in), the row with its 6 MB and **Continue**.
+- [x] P-16 A reboot mid-download: after opening the app, it continues from its bytes.
+  - *(2026-12-13)* **Resident Evil** 4K (15.6 GB) restarted at 3.67 GB (`adb reboot`). Unlocked, it waited for the app; opened, it continued from those bytes 5 s later, never from 0. Android stopped its jobs once, 70 s on (the network constraint, as the phone settled after the boot): it went on 5 s later from the same byte. Verified, and a full read of the file gives the server's ETag.
+- [x] P-20 C-8 delete and cleanup: Settings → Apps → Cinemakom → Storage drops; no `.chunk` left in `Movies/Cinemakom`. Also (DOWNLOADS.md §13.23, fault 5): delete a finished download, download the same video again (another quality, or **Gone**), restart the app: the row keeps its own state, never "damaged".
+  - *(2026-12-13)* 28 and 14 GB given back, no `.chunk` and no folder left; **503 file** deleted at 240p, downloaded again at 1080p, the app killed at 579 MB and again after the end: its own state each time, verified. ❌ first: "19 GB free" stayed after the delete (DOWNLOADS.md §13.42, fixed). The app's own size in Settings doesn't count the videos: look at the free space.
+- [x] P-21 C-9 the files: in `Movies/Cinemakom`, **Open with…** another player with subtitles, offline play in the app, "File removed" after deleting it in the file manager.
+  - *(2026-12-13)* ✅ **Friends** S01E01 offline in the app, with subtitles and seeks; "File removed" after S01E02's file was deleted outside the app (through adb), and Download again brought it back. ❌ first: **Open with…** gave no player any subtitles (DOWNLOADS.md §13.45, fixed): with S01E01, subtitles show in VLC, MX Player and Next Player. Next Player showed Arabic, the Settings language, on S01E02, but English on S01E01, which had been opened in it before.
+- [x] P-22 Settings → Downloads → Gallery and video apps: hidden, a new download finishes hidden; shown again, it's back (§5.6a). Also, with the downloads **shown**: while a download runs, its range files (`.<name>.<n>.chunk.mp4`, patch J) must not appear in the gallery or the system video picker.
+  - *(2026-12-13)* seen in the media library the gallery reads (`content query`), not in the gallery app: hidden, none listed; shown, listed at once; **Film** downloading, its range file never listed, the finished film at once; hidden again.
+- [x] P-23 C-10 storage full.
+  - *(2026-12-13)* 2.4 GB free for **Film**'s 2.2 GB: "Storage full: 503 MB more needed", and nothing left behind. Not tried: the storage filling up while a download runs.
+- [x] P-24 C-11 the screens in English and Arabic, portrait and landscape, and at 2× text size.
+  - *(2026-12-13)* Upright and sideways, 1× and 2×, both languages: Downloading, Waiting, Paused, Waiting for connection, Not available, File removed, finished, Details. ❌ first: upright, a failed row's reason was cut ("Not available for downlo…"), and at 2× the sizes too: the state lines of an unfinished row wrap now. Damaged seen later, in both languages (P-12). Not seen on the phone: Checking (too short) and Started over.
 - [ ] P-25 C-12 the long run: **Big** with the app in the background (and one download over 6 hours, or on a throttled network: Android 15's limit, DOWNLOADS.md §12).
+  - *(2026-12-13)* ✅ **Bigger** then **Big**, queued, the app in the background for all 27 min: 27.1 and 27.3 MB/s, no pause or failure, the second started by itself 0.4 s after the first, both verified. Left: one over 6 hours.
+  - To run it: a 15.6 GB film (**Resident Evil**, 4K) at 600,000 bytes/s takes about 7 hours. Plugged in, the app in the background. The whole phone is slow meanwhile. Must be seen: past 6 hours it's still running, or stopped and continued from its bytes; then verified. Afterwards put the limit back to `-1` and delete the film.
+- [x] P-28 **A real title with no Arabic or English subtitles** (DOWNLOADS.md §13.34), in a folder that isn't there yet, on the release APK: it downloads, verifies and plays. (2026-12-12: proven only with the stand-in's videos, which have none.)
+  - *(2026-12-13)* **503 file** has none: downloaded at 240p, verified, played.
+- [x] P-29 **A series' notifications and its season page** (DOWNLOADS.md §13.35, DESIGN.md §8), on the release APK with real downloads: two or more episodes of one series finish as one card with a count, which opens to them; the download still running keeps its own notification with its buttons; a tap on the card opens the series' downloads (the owner, 2026-12-13; Downloads before). Then, on episodes downloaded for the test: **Delete season** asks, deletes that season only and takes its notifications away. (2026-12-12: the card, its count and its removal seen with made-up notifications; the season page seen with two seasons, nothing deleted.)
+  - *(2026-12-13)* ✅ **Friends**, 7 real episodes: one card with the right count (5, then 6); S01E06 running kept its own notification with Pause and Cancel; **Delete season** asked, deleted season 1's six episodes and their notifications, and left season 2's. The owner tapped the card (24 episodes): it opened Downloads, and should open **Friends** there: changed; tapped again, it opened **Friends**, and Back went to Downloads.
+- [x] P-30 **The TV's fixes of 2026-12-12 haven't run on the phone** (DOWNLOADS.md §13.37, §13.38; what was ticked above ran before them). On the new release APK: (a) a download with the screen off for 10 min and with the app in the background for 10 min: opening the app doesn't interrupt it (no `no bytes for` in the log while bytes came in); (b) airplane mode for 2 min, the app in front and behind: it continues by itself; (c) Pause and Resume in the app and from the notification, and Pause stays paused after leaving and opening the app; (d) the bytes shown match the files; (e) it verifies; (f) the speed is what it was before the ranges synced to the disk (§13.39). `downloads_cdn_test` too, with 4 ranges and 1.
+  - *(2026-12-13)* `downloads_cdn_test` ✅ 10 of 10 with 4 ranges, and with 1.
+  - *(2026-12-13)* (a) ✅ screen off 10 min, **Bigger**, 15 MB/s, no pause; opened, not interrupted. In the background 8.5 min, the same; later 27 min without a pause (P-25). (c) ✅. (d) ✅ 12.82 GiB in the markers, "13 GB" shown. (e) ✅ **Big** and **Bigger**: a full read of each file gives the server's ETag. (f) ✅ **Film**: 26.2, 25.5, 26.3 MB/s, and without the sync 27.1, 24.3, 24.6.
+  - (b) In front ✅, by itself 4 s after the network. ❌ **Behind: not until the app is opened** (twice): ColorOS freezes the app (DOWNLOADS.md §12). Opened, it continues from its bytes. ✅ With "Allow background activity" on for the app (left on, the owner's choice): by itself 6 s after the network, twice. Off, Downloads now suggests it (DOWNLOADS.md §13.44): seen twice, gone once allowed. Ticked with that limit: without the setting, ColorOS holds the download until the app is opened.
 - [ ] P-26 **Sign-off** (the owner).
 
 ---
 
-## 5. The Android TV (TCL)
+## 5. The Android TV (TCL, Android 14, 32-bit)
 
-The same Android engine as the phone, so most of the phone's results carry over; the TV adds the remote, its own Downloads screen, its storage, and its sleep. Keep it awake for long runs: `tool/tv_keep_awake.sh on <tv-ip:port>` (and `off` after).
+The same Android engine as the phone; the TV adds the remote, its own Downloads screen, its storage and its sleep. Keep it awake for long runs: `tool/tv_keep_awake.sh on <tv-ip:port>` (and `off` after). Integration tests there need `flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=…` (`flutter test` hangs).
 
-**Automatic** (debug builds, they wipe the app's data):
-- [x] T-1 `integration_test/downloads_test.dart -d <tv-ip:port>` — 2026-12-09: ❌ first run in ranges (paused at the end, 5 min 46 s: stale range retries ran twice, DOWNLOADS.md §13.15); fixed by patch I, then passes: 4 ranges 49 s and 50 s, one connection 58 s, no range restarted. Run as `flutter drive --profile --no-dds --driver=test_driver/perf_driver.dart --target=…` (`flutter test` hangs on the TV).
-- [x] T-2 `integration_test/downloads_verify_test.dart -d <tv-ip:port>` with the stand-in (`adb reverse`) — 2026-12-09: ❌ case 5 first (the stand-in damaged nothing: its `/_corrupt` went to the first range, which didn't hold the damaged byte; a test-tool bug, fixed in `tool/cdn_stand_in.py`), then all 5 pass in 3 min 46 s. Checks: 14.6 MB 0.27 s, 210 MB 3.8 s (md5chksum), 1,078 MB 23.7 s (parts 32 MiB × 33, 45 MB/s), 1,074 MB 23.8 s (1 GiB × 2); the damaged copy `failed reason=damaged` in 0.6 s, deleted, whole again on Download again. The 1 GB files downloaded in about 67 s each in 4 ranges (~16 MB/s).
-- [x] T-3 `fvm flutter test integration_test/tv_screenshots_test.dart -d linux`: the TV Downloads screen in every state, both languages (look at `tv-*-20…22`) — 2026-12-09: *TV downloads, every state* passes in English and Arabic; the PNGs read right (speed and sizes in order in RTL, Checking with Details and Cancel, the ring on Download again). **Found, not downloads:** *TV screens (en/ar)* fail on Settings → Help → Activity log → Open it on your phone: the focus watchdog trips on the Enter that opens the QR panel and again after Escape closes it (focus lost; since `62f6000`). To fix after the TV's download checks. Also a test-only line: the tour starts the real engine twice in one process (`Stream has already been listened to`).
+Done 2026-12-09 and 10 (what it found: DOWNLOADS.md §13.15–§13.22):
+- [x] T-1–T-3, automatic: `downloads_test`, `downloads_verify_test`, the TV screenshots. *(T-3's other fault, the focus watchdog on Settings → Help → Activity log → Open it on your phone, is only in the Linux test window: on the TV, 2026-12-12, the panel opened with OK and Enter and closed with Back, OK and Escape, and the focus always came back.)*
+- [x] T-4–T-7 start and queue, speed, pause and resume from the TV's screen, the Wi-Fi off and on.
+- [x] T-11, T-13, T-14 delete and cleanup, storage full (what doesn't fit isn't offered), the screens in both languages, Back always leaves.
 
-**By hand, on the release APK, with the remote only:**
-- [x] T-4 C-1: the download panel offers only the qualities that fit the TV's free space (500 MB reserve); start **Short**, then **Season**: one at a time — 2026-12-09, release APK: ❌ first every download failed (`416` after `EPERM` on the range files in `Movies/`, DOWNLOADS.md §13.16); fixed by patch J, then Friends S01E01–E06 at 720p (1.63 GB) one at a time, each verified (md5chksum, 5.6–10.6 s), all in 1 min 43 s (**~15.8 MB/s**), no range file left. (The panel showed every quality: 46 GB free.) Seen by the owner: the bar stood short of 100% at the end and reached it only with Checking (the join's time); patch K (§13.17), to be seen again on the TV. Then speeds up to 800 MB/s (patch K's update off the 500 ms beat), the speed over ≥400 ms (§13.18), to be seen again too.
-- [x] T-5 C-2 speed, three pairs (Wi-Fi or cable, write which) — 2026-12-09, measured by `integration_test/downloads_ranges_test.dart` on the TV (the real repository and engine, a profile build; **Medium**, 5 GHz Wi-Fi at 780 Mbps, RSSI −44). Every file verified (md5chksum, 15 s, 46 MB/s):
+Done 2026-12-12, with patches O–Z, which the TV (32-bit) had never run:
+- [x] T-1 and T-2 again, and `downloads_cdn_test` (no record of it there before): `downloads_test` (11.7 MB/s on average), all 10 CDN cases, all 5 verify cases. ❌ first in `downloads_verify_test`: it looked for Checking every 100 ms, and the check takes a few ms since patch P. The test reads the log now, and checks each file again by a full read from the disk.
+- [x] T-10 **Big**'s check time: 3 ms, nothing read (15 of 15 parts hashed while downloading). Reading it all back from the TV's storage took 171 s and gave the server's checksum.
+- [x] T-12 **Big** played offline in 4K, the Wi-Fi off: it opened in about 2 s, Arabic and English subtitles, seeks to 11:03, 33:45 and 1:23:04 continued in 0.5–1.9 s; seen by the owner.
+- [x] T-15 **Big**, unattended: 15 min 24 s (16.8 MB/s), no failure, nothing started over.
+- [x] T-8's force-stop again, at 1.55 of 2.41 GB (**Film**): every range continued from its bytes, the finished file has the server's checksum, nothing left behind.
+- [x] T-8's fault 5: movie 843 downloaded at 480p, deleted, asked for at 240p (**Gone**): "Not available for download right now" at once, and the same after a force-stop.
+- [x] P-15's part for the TV: the **503 file** shows a size for every quality, moved from cndw2 to cndw1 and verified.
 
-  | Pair | One connection | 4 ranges | × |
-  |---|---|---|---|
-  | 1 | 196 s (3.6 MB/s) | 65 s (10.9 MB/s) | **3.0×** |
-  | 2 | 199 s (3.6 MB/s) | 57 s (12.4 MB/s) | **3.5×** |
-  | 3 | 63 s (11.3 MB/s, a burst) | 70 s (10.1 MB/s) | 0.9× |
-
-  **The TV's own ceiling is about 11–12 MB/s:** this PC got 22 MB/s in 4 ranges on the same file at the same time (curl), and the TV's storage writes 177 MB/s (`dd`), so the limit is the TV's network handling (most likely its 32-bit CPU on 4 HTTPS streams). When one connection bursts to that ceiling (pair 3), no split can help, and the ranges pay for the join (~10%). The test failed on pair 3 (it wanted every pair faster); it now asks at least 0.8× of a burst pair, and still 3× of every pair at the usual rate. The stand-in cases passed: 4 ranges at once beside the video, and the second download waiting for the first (it began 4.8 s after the first's last range).
-
-- [ ] T-6 C-3 pause and resume from the TV's Downloads screen; Details and Cancel reachable while Checking (no Pause), the ring never cut.
-- [ ] T-7 C-4 the network off and on (unplug the router's internet, or the TV's Wi-Fi).
-- [ ] T-8 C-6 force-stop from the TV's settings (or `adb shell am force-stop`) mid-download, and the TV switched off at the wall and on again.
-- [ ] T-9 **The TV's own sleep:** the screen saver and sleep after a while with a download running: it finishes, or continues from its bytes when woken.
-- [ ] T-10 C-7: **Big**'s check time on the TV: ______ (§13.8 item 4).
-- [ ] T-11 C-8 delete and cleanup; the TV's free space comes back.
-- [ ] T-12 C-9 offline play of a downloaded 4K film with subtitles (the network off), seeks.
-- [ ] T-13 C-10 storage full: the panel doesn't offer what doesn't fit.
-- [ ] T-14 C-11 the screens in English and Arabic; Back always leaves.
-- [ ] T-15 C-12 the long run: **Big**, unattended.
+**By hand, on the release APK, with the remote only.** Left:
+- [x] T-8 C-6 **the TV switched off at the wall** mid-download and on again, **Big** (2026-12-12). ❌ *First cut, at 60%: it continued by itself, and the finished file came out **damaged** (the check caught it and deleted it): the markers counted bytes that never reached the disk (DOWNLOADS.md §13.39), seen on a second cut. Fixed (patch AB).* Third cut, at 21%: every marker backed by bytes equal to the CDN's, it continued by itself, verified, and the whole file read back from the disk has the server's checksum.
+- [x] T-9 **The TV's own sleep:** the screen saver and sleep after a while with a download running: it finishes, or continues from its bytes when woken. *2026-12-12, **Bigger**, the TV's own timers (screen saver after 10 min, sleep after 20): the screen saver changes nothing. Asleep it went on for 3 min, then Android TV cut the app's network (Low Power Standby, DOWNLOADS.md §13.37) at 27.56 of 29.9 GB.* ❌ *awake and the app opened, it stood still for 6 min under "19 MB/s · 3 min left", until the engine's next try; then it finished, with the server's checksum (read back from the disk). Fixed: it continues when the app comes to the front. Then, on the fixed app: 5 min asleep (continued before the app was even opened), 16 min (running again 3 s after waking), and 45 s in a 2.4 GB film that verified.* ❌ *30 min asleep left it on "Paused" (§13.37); fixed, but proven only by the test that replays the TV's events: since its restart the TV cuts the network at once, and the fault can't be brought about there any more.*
 - [ ] T-16 **Sign-off** (the owner).
 
 ---
 
 ## 6. When it's all ticked
 
-- [ ] E-1 Every number found is in `docs/DOWNLOADS.md` (§13: the speed tables per platform, the check times, what P-9 found and how it was fixed); F6 is ticked in §13.4; the §13.8 items done are marked.
-- [ ] E-2 This file is deleted, in the same commit.
+- [ ] E-1 Every number found is in `docs/DOWNLOADS.md` (§13.36), its §12 says only what's still open, and F6 is ticked in §13.4.
+- [ ] E-2 This file is deleted, in the same commit, with its mentions in AGENTS.md, DOWNLOADS.md, `third_party/README.md` and `android/app/src/debug/AndroidManifest.xml`.

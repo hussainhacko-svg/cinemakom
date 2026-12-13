@@ -33,6 +33,16 @@ void main() {
       'ember': palette.ember,
     };
 
+    test(
+      '[${profile.name}] bulb on the tab bar\'s bulbGlow pill is readable (>= 4.5:1)',
+      () {
+        expect(
+          contrast(palette.bulb, palette.bulbGlow),
+          greaterThanOrEqualTo(4.5),
+        );
+      },
+    );
+
     for (final s in surfaces.entries) {
       for (final t in texts.entries) {
         test('[${profile.name}] ${t.key} on ${s.key} is readable (>= 4.5:1)', () {

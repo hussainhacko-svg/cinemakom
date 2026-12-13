@@ -3,13 +3,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n/app_localizations.dart';
 import '../../app/navigation.dart';
+import '../../app/shell/nav_layout.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/controls.dart';
 import '../../app/widgets/paged_grid.dart';
 import '../../app/widgets/tab_page.dart';
+import '../../core/platform/platform_info.dart';
 import '../../data/repositories/library_repository.dart';
 import 'library_providers.dart';
+import 'continue_menu.dart';
 import 'new_episodes_providers.dart';
 import 'widgets/continue_card.dart';
 import '../../app/widgets/page_end.dart';
@@ -32,7 +35,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final width = MediaQuery.sizeOf(context).width;
+    final gutter = MarqueeSpace.pageGutter(width);
     ref.watch(libraryRefreshProvider);
     return TabPage(
       title: l10n.navLibrary,
@@ -46,18 +50,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               gutter,
               MarqueeSpace.l,
             ),
-            // Shrinks only when the labels don't fit (large text sizes).
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Segmented(
-                segments: [
-                  (_Shelf.continueWatching, l10n.rowContinueWatching),
-                  (_Shelf.favorites, l10n.libraryFavorites),
-                ],
-                selected: _shelf,
-                onChanged: (s) => setState(() => _shelf = s),
-              ),
+            child: Segmented(
+              // Across a phone, a comfortable target for a thumb on a
+              // tablet, small for a mouse (owner, 2026-12-12).
+              maxWidth: width < Breakpoints.wide
+                  ? double.infinity
+                  : isDesktop
+                  ? null
+                  : 400,
+              segments: [
+                (_Shelf.continueWatching, l10n.rowContinueWatching),
+                (_Shelf.favorites, l10n.libraryFavorites),
+              ],
+              selected: _shelf,
+              onChanged: (s) => setState(() => _shelf = s),
             ),
           ),
           Expanded(
@@ -96,9 +102,11 @@ class _ContinueList extends ConsumerWidget {
             pageEndSpace(context),
           ),
           sliver: SliverGrid.builder(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 560,
-              mainAxisExtent: 100,
+              mainAxisExtent: ContinueCard.heightFor(
+                MediaQuery.textScalerOf(context),
+              ),
               crossAxisSpacing: MarqueeSpace.m,
               mainAxisSpacing: MarqueeSpace.m,
             ),
@@ -110,7 +118,7 @@ class _ContinueList extends ConsumerWidget {
                 onTap: () => openTitle(context, entry.progress.item),
                 trailing: IconButton(
                   tooltip: l10n.play,
-                  onPressed: () => playContinue(context, entry),
+                  onPressed: () => playContinue(context, ref, entry),
                   style: IconButton.styleFrom(
                     backgroundColor: context.palette.boothRaised,
                     side: BorderSide(color: context.palette.velvetStrong),

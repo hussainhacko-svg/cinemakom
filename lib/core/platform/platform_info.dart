@@ -8,6 +8,7 @@ const _platformChannel = MethodChannel(
 bool _isTv = false;
 bool _isAppleTv = false;
 bool _hasLiquidGlass = false;
+bool _isLowRamDevice = false;
 
 /// Test override for [isTv], mirroring [debugDefaultTargetPlatformOverride].
 @visibleForTesting
@@ -21,6 +22,10 @@ bool? debugIsAppleTvOverride;
 @visibleForTesting
 bool? debugHasLiquidGlassOverride;
 
+/// Test override for [isLowRamDevice].
+@visibleForTesting
+bool? debugIsLowRamDeviceOverride;
+
 /// Marks the process as running on Apple TV (tvOS), called once by
 /// `lib/main_tvos.dart`. Kept out of `lib/main.dart` so all other platforms
 /// stay unchanged.
@@ -28,8 +33,9 @@ void markAppleTv() {
   _isAppleTv = true;
 }
 
-/// Queries native platform flags once at startup (currently Android TV
-/// Leanback / television UI mode, docs/TV.md, and iOS's Liquid Glass).
+/// Queries native platform flags once at startup: Android TV (Leanback /
+/// television UI mode, docs/TV.md), low-RAM Android devices, and iOS's
+/// Liquid Glass.
 Future<void> initPlatformInfo() async {
   if (isIos) {
     try {
@@ -49,6 +55,12 @@ Future<void> initPlatformInfo() async {
   } on Object {
     _isTv = false;
   }
+  try {
+    _isLowRamDevice =
+        (await _platformChannel.invokeMethod<bool>('isLowRamDevice')) ?? false;
+  } on Object {
+    _isLowRamDevice = false;
+  }
 }
 
 /// Keeps the Apple TV display awake during playback via UIKit's
@@ -61,6 +73,11 @@ Future<void> setAppleTvWakelock({required bool on}) async {
     // Platform channel unavailable (tests, simulator without plugin).
   }
 }
+
+/// An Android Go class device (`ActivityManager.isLowRamDevice`, about
+/// 2 GB or less): heavy effects stay off there.
+bool get isLowRamDevice =>
+    (debugIsLowRamDeviceOverride ?? _isLowRamDevice) && isAndroid;
 
 /// Platform checks used across the app. Use these instead of `dart:io`
 /// `Platform` so the logic stays testable via [debugDefaultTargetPlatformOverride]

@@ -8,6 +8,7 @@ import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/error_view.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../core/network/reachability_providers.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
 import '../../../data/repositories/library_repository.dart';
@@ -15,8 +16,8 @@ import '../../../features/home/home_providers.dart';
 import '../../../features/home/widgets/hero_title.dart';
 import '../../focus/tv_zone.dart';
 import '../../theme/tv_text.dart';
-import '../../tv_navigation.dart';
 import '../../widgets/tv_button.dart';
+import '../../widgets/tv_play_or_say.dart';
 import '../../widgets/tv_image.dart';
 
 /// The Home hero on TV (the TV Home design, "side by side"): "NOW SHOWING",
@@ -120,8 +121,8 @@ class _TvHomeHeroState extends ConsumerState<TvHomeHero> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          errorMessage(AppLocalizations.of(context), error),
+                        ErrorText(
+                          error,
                           style: MarqueeTvText.of(context).body
                               .copyWith(color: context.palette.creamSoft),
                         ),
@@ -134,7 +135,10 @@ class _TvHomeHeroState extends ConsumerState<TvHomeHero> {
                             index: 0,
                             primary: true,
                             label: AppLocalizations.of(context).retry,
-                            onSelect: () => ref.invalidate(bannersProvider),
+                            onSelect: () => tryAgain(
+                              ref,
+                              () => ref.invalidate(bannersProvider),
+                            ),
                           ),
                         ),
                       ],
@@ -273,8 +277,9 @@ class _HeroText extends ConsumerWidget {
                 primary: true,
                 icon: Icons.play_arrow_rounded,
                 label: l10n.play,
-                onSelect: () => tvOpenPlayer(
+                onSelect: () => tvPlayOrSay(
                   context,
+                  ref,
                   PlaybackRequest(item: item, episodeId: item.linkedEpisodeId),
                 ),
               ),

@@ -67,6 +67,8 @@ Future<int> _walk(
   var stops = 0;
   double? lastY;
   double? lastX;
+  double? lastTop;
+  ScrollableState? lastPage;
   while (true) {
     await _tab(tester);
     final focus = FocusManager.instance.primaryFocus!;
@@ -93,7 +95,11 @@ Future<int> _walk(
               .dy;
     final y = rect.top - pageTop + (page?.position.pixels ?? 0);
     final x = rtl ? -rect.right : rect.left;
-    if (lastY != null) {
+    if (lastY != null && page != lastPage) {
+      // Into or out of the page's scroll view (the back button above it,
+      // then the poster at its top): compared on the window.
+      expect(rect.top, greaterThan(lastTop!), reason: '$where: back up');
+    } else if (lastY != null) {
       // Side by side (a row, or Play beside Favorite) or further down.
       final sameLine = (y - lastY).abs() <= 16;
       if (sameLine) {
@@ -104,6 +110,8 @@ Future<int> _walk(
     }
     lastY = y;
     lastX = x;
+    lastTop = rect.top;
+    lastPage = page;
   }
   return stops;
 }

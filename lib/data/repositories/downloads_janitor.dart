@@ -9,6 +9,12 @@ import '../models/download.dart';
 /// extension since patch J (docs/DOWNLOADS.md §13.16).
 final _chunkName = RegExp(r'^\..+\.\d+\.chunk(\.[^./]+)?$');
 
+/// Whether [name] is one of the range files of the download whose video is
+/// named [videoName] (`.<video name>.<n>.chunk<.ext>`, docs/DOWNLOADS.md
+/// §13.16).
+bool isChunkFileOf(String name, String videoName) =>
+    _chunkName.hasMatch(name) && name.startsWith('.$videoName.');
+
 /// What [DownloadsJanitor.sweep] removed.
 class JanitorReport {
   const JanitorReport({
@@ -142,11 +148,21 @@ class DownloadsJanitor {
     );
     removedTemp += chunkResult.$1;
     reclaimed += chunkResult.$2;
+    removedDirs += chunkResult.$3;
 
     // The paths rows own. Only a failed row's leftover video may go; a
     // complete, queued, running or paused row's file is kept (a queued or
     // running one may have just been moved into place natively, moments
     // before its `complete` event reaches Dart).
+    // A failed row that can still continue (the network gone, stopped by
+    // the system) keeps its files as a paused one does: in ranges its video
+    // isn't there until the end, and its subtitles and folder went with the
+    // cut-short ones (§13.26: the phone, three times in one morning).
+    final continuable = <String>{
+      for (final d in rows)
+        if (d.status == DownloadStatus.failed && await canResume(d.videoId))
+          d.videoId,
+    };
     final failedVideos = <String>{};
     final keptRowVideos = <String>{};
     final rowVideoPaths = <String, String>{};
@@ -155,7 +171,9 @@ class DownloadsJanitor {
       final rawPath = await pathOf(d);
       final videoPath = _norm(rawPath);
       rowVideoPaths[d.videoId] = videoPath;
-      if (d.status == DownloadStatus.failed && _cutShort(d, rawPath)) {
+      if (d.status == DownloadStatus.failed &&
+          !continuable.contains(d.videoId) &&
+          _cutShort(d, rawPath)) {
         failedVideos.add(videoPath);
       } else {
         keptRowVideos.add(videoPath);
@@ -188,6 +206,7 @@ class DownloadsJanitor {
         keptRowVideos: keptRowVideos,
         normalizedTempDirs: normalizedTempDirs,
         pathOf: pathOf,
+        continuable: continuable,
       );
       removedVideos += videos;
       removedSubs += subs;
@@ -236,7 +255,7 @@ class DownloadsJanitor {
           continue;
         }
         final size = _safeLengthSync(file);
-        if (_deleteFileSync(file)) {
+        if (await _deleteFile(file)) {
           removedVideos++;
           reclaimed += size;
         }
@@ -252,6 +271,7 @@ class DownloadsJanitor {
         final dir = p.dirname(videoPath);
         final keep =
             d.status != DownloadStatus.failed ||
+            continuable.contains(d.videoId) ||
             survivingVideos.contains(videoPath);
         for (final s in d.subtitles) {
           (keep ? keptSubtitles : droppedSubtitles).add(
@@ -268,7 +288,7 @@ class DownloadsJanitor {
         if (droppedSubtitles.contains(norm) ||
             !claimedSubtitles.contains(norm)) {
           final size = _safeLengthSync(file);
-          if (_deleteFileSync(file)) {
+          if (await _deleteFile(file)) {
             removedSubs++;
             reclaimed += size;
           }
@@ -318,6 +338,7 @@ class DownloadsJanitor {
     required Set<String> keptRowVideos,
     required Set<String> normalizedTempDirs,
     required Future<String> Function(Download) pathOf,
+    required Set<String> continuable,
   }) async {
     var videos = 0;
     var subs = 0;
@@ -325,13 +346,15 @@ class DownloadsJanitor {
     var bytes = 0;
     final keptSubtitles = <String>{
       for (final d in rows)
-        if (d.status != DownloadStatus.failed)
+        if (d.status != DownloadStatus.failed ||
+            continuable.contains(d.videoId))
           for (final s in d.subtitles)
             _norm(p.join(p.dirname(rowVideoPaths[d.videoId]!), s.fileName)),
     };
     final emptiedDirs = <String>{};
     for (final d in rows) {
       if (d.status != DownloadStatus.failed) continue;
+      if (continuable.contains(d.videoId)) continue;
       final norm = rowVideoPaths[d.videoId]!;
       if (keptRowVideos.contains(norm)) continue;
       if (!_isUnderAny(norm, {normRoot}) || norm == normRoot) continue;
@@ -343,7 +366,7 @@ class DownloadsJanitor {
       final video = File(videoPath);
       if (video.existsSync()) {
         final size = _safeLengthSync(video);
-        if (!_deleteFileSync(video)) continue;
+        if (!await _deleteFile(video)) continue;
         videos++;
         bytes += size;
       }
@@ -354,7 +377,7 @@ class DownloadsJanitor {
           continue;
         }
         final size = _safeLengthSync(sub);
-        if (_deleteFileSync(sub)) {
+        if (await _deleteFile(sub)) {
           subs++;
           bytes += size;
         }
@@ -380,8 +403,10 @@ class DownloadsJanitor {
   /// of a download in ranges, waiting for the join; before patch J, without
   /// the `<.ext>`, docs/DOWNLOADS.md §13.16): kept while their row is
   /// running, queued or paused, or failed and can resume; deleted when no
-  /// such row owns them. Returns (files, bytes).
-  Future<(int, int)> _sweepChunkFiles({
+  /// such row owns them. A title's folder they leave empty goes too (a
+  /// download in ranges canceled while its chunks were still being written:
+  /// docs/DOWNLOADS.md §13.22, T-11). Returns (files, bytes, folders).
+  Future<(int, int, int)> _sweepChunkFiles({
     required List<Download> rows,
     required Iterable<String> roots,
     required Future<String> Function(Download) pathOf,
@@ -405,7 +430,8 @@ class DownloadsJanitor {
         continue;
       }
     }
-    if (chunkFiles.isEmpty) return (0, 0);
+    if (chunkFiles.isEmpty) return (0, 0, 0);
+    final rootDirs = {for (final r in roots) _norm(r)};
     // Each live row's folder and chunk-name prefix.
     final owners = <(String, String)>[];
     for (final d in rows) {
@@ -422,17 +448,31 @@ class DownloadsJanitor {
     }
     var files = 0;
     var bytes = 0;
+    final emptied = <Directory>{};
     for (final file in chunkFiles) {
       final dir = _norm(file.parent.path);
       final name = p.basename(file.path);
       if (owners.any((o) => o.$1 == dir && name.startsWith(o.$2))) continue;
       final size = _safeLengthSync(file);
-      if (_deleteFileSync(file)) {
+      if (await _deleteFile(file)) {
         files++;
         bytes += size;
+        if (!rootDirs.contains(dir)) emptied.add(file.parent);
       }
     }
-    return (files, bytes);
+    var dirs = 0;
+    for (final folder in emptied) {
+      try {
+        if (folder.existsSync() &&
+            folder.listSync(followLinks: false).isEmpty) {
+          folder.deleteSync();
+          dirs++;
+        }
+      } on FileSystemException {
+        // Not empty or already gone.
+      }
+    }
+    return (files, bytes, dirs);
   }
 
   Future<(int, int)> _sweepTempFiles({
@@ -522,7 +562,7 @@ class DownloadsJanitor {
     var reclaimed = 0;
     for (final e in entries) {
       if (keep.contains(_norm(e.file.path))) continue;
-      if (_deleteFileSync(e.file)) {
+      if (await _deleteFile(e.file)) {
         removed++;
         reclaimed += e.size;
       }
@@ -554,9 +594,12 @@ class DownloadsJanitor {
     }
   }
 
-  static bool _deleteFileSync(File file) {
+  /// Off the UI thread (dart:io's own): removing a 28 GB file takes
+  /// seconds on a phone, and a sync delete froze the app for 7 s after a
+  /// cancel (docs/DOWNLOADS.md §13.26).
+  static Future<bool> _deleteFile(File file) async {
     try {
-      file.deleteSync();
+      await file.delete();
       return true;
     } on FileSystemException {
       return false;

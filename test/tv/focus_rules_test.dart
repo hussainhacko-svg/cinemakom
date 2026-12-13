@@ -196,6 +196,33 @@ void main() {
     expect(tv.focused, 'Remove Row D');
   });
 
+  // On the TCL, Back closes the TV's keyboard without telling the app: the
+  // box was left typing, and Down, Up and OK did nothing (2026-12-12).
+  testWidgets('R8: the keyboard closed by itself: Up and Down leave the box, '
+      'OK opens the keyboard again', (tester) async {
+    final tv = await _pump(tester);
+    await tv.focusLabel('Remove Row D');
+    await tv.down();
+    await tv.ok();
+    await tester.enterText(find.byType(EditableText), 'dune');
+    tester.testTextInput.log.clear();
+    await tv.ok();
+    expect(
+      tester.testTextInput.log.map((c) => c.method),
+      contains('TextInput.show'),
+    );
+    expect(find.byType(EditableText), findsOneWidget);
+    await tv.up();
+    expect(tv.focused, 'Remove Row D');
+    expect(find.byType(EditableText), findsNothing);
+    expect(find.text('dune'), findsOneWidget);
+    await tv.down();
+    await tv.ok();
+    await tv.down(); // nothing under the box: it keeps the focus
+    expect(tv.focused, 'Search');
+    expect(find.byType(EditableText), findsNothing);
+  });
+
   testWidgets('R10: rows scroll the focused card to the keyline; a held '
       'arrow jumps', (tester) async {
     final tv = await _pump(tester);

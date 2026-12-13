@@ -22,6 +22,7 @@ import '../../widgets/tv_shelf.dart';
 /// The TV's free space, read again whenever the downloads change.
 final _freeSpaceProvider = FutureProvider.autoDispose<int?>((ref) {
   ref.watch(downloadsProvider);
+  ref.watch(downloadFilesDeletedProvider);
   return ref.read(downloadFreeSpaceProvider)();
 });
 
@@ -186,6 +187,9 @@ class _ActiveRow extends ConsumerWidget {
     final fraction = downloadFraction(d, progress);
     final sizes = downloadSizesLabel(l10n, d, progress);
     final percent = l10n.tvPercent((fraction * 100).round());
+    final retry = d.status == DownloadStatus.failed
+        ? watchRetryKind(ref, d)
+        : null;
     // "42% · 1080p · 3.2 MB/s · 4 min left" with saved bytes in idle states.
     final meta = switch (d.status) {
       DownloadStatus.running => context.joinMeta([
@@ -212,11 +216,12 @@ class _ActiveRow extends ConsumerWidget {
         d.quality,
       ]),
       DownloadStatus.failed => context.joinMeta([
-        problemText(l10n, d.problem),
-        ?sizes,
+        downloadProblemText(l10n, d),
+        // Its saved bytes can't be used: say so before Start over
+        if (retry == RetryKind.startOver) l10n.downloadCantContinue else ?sizes,
       ]),
       DownloadStatus.checking => context.joinMeta([
-        l10n.downloadChecking,
+        ...checkingParts(l10n, progress),
         d.quality,
       ]),
       DownloadStatus.complete => '',
@@ -228,7 +233,7 @@ class _ActiveRow extends ConsumerWidget {
         () => tvResumeDownload(context, ref, d),
       ),
       DownloadStatus.failed => (
-        d.problem == DownloadProblem.damaged ? l10n.downloadAgain : l10n.retry,
+        retryLabel(l10n, retry!),
         () => tvResumeDownload(context, ref, d),
       ),
       // Downloaded and being checked: nothing to pause.
@@ -274,8 +279,8 @@ class _ActiveRow extends ConsumerWidget {
             if (await tvConfirm(
               context,
               l10n.downloadCancel,
-              l10n.downloadCancelTitle,
-              l10n.tvKeepDownloading,
+              '${l10n.downloadCancelQuestion} ${l10n.downloadCancelLost}',
+              l10n.keepDownloading,
             )) {
               await repo.cancel(d.videoId);
             }
@@ -332,7 +337,7 @@ class _TitleRow extends ConsumerWidget {
                   )
                 : null,
             onSelect: () => series
-                ? context.push('/downloads/saved/${first.titleId}')
+                ? tvOpenSavedSeries(context, first.titleId)
                 : missingMovie
                 ? tvDownloadMenu(context, ref, first)
                 : tvOpenPlayer(context, first.request),
@@ -355,7 +360,7 @@ class _TitleRow extends ConsumerWidget {
               context,
               series ? l10n.downloadDeleteAll : l10n.downloadDelete,
               series ? title : l10n.tvDeleteQuestion,
-              l10n.tvKeepIt,
+              l10n.keepIt,
             )) {
               await (series
                   ? repo.deleteTitle(first.titleId)
@@ -368,7 +373,8 @@ class _TitleRow extends ConsumerWidget {
   }
 }
 
-/// One series' episodes on the TV (a page pushed from Downloads): the
+/// One series' episodes on the TV (a page pushed from Downloads
+/// and the Offline Home): the
 /// title, then the episodes in order (zone 0, each a row of cells: the
 /// episode, OK plays it · Delete), then Delete all episodes (zone 1).
 class TvSavedSeriesScreen extends ConsumerWidget {
@@ -481,7 +487,7 @@ class TvSavedSeriesScreen extends ConsumerWidget {
                               context,
                               l10n.downloadDelete,
                               l10n.tvDeleteQuestion,
-                              l10n.tvKeepIt,
+                              l10n.keepIt,
                             )) {
                               await repo.delete(d.videoId);
                             }
@@ -510,7 +516,7 @@ class TvSavedSeriesScreen extends ConsumerWidget {
                               context,
                               l10n.downloadDeleteAll,
                               title,
-                              l10n.tvKeepIt,
+                              l10n.keepIt,
                             ) &&
                             context.mounted) {
                           await repo.deleteTitle(titleId);

@@ -33,7 +33,7 @@ class TabPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = MarqueeText.of(context);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     final heading =
         header ??
         Semantics(

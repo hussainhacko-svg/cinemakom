@@ -74,18 +74,7 @@ final tvRouterProvider = Provider<GoRouter>((ref) {
           _branch('/search', const TvSearchScreen()),
           _branch('/library', const TvLibraryScreen()),
           if (supportsDownloads)
-            _branch(
-              '/downloads',
-              const TvDownloadsScreen(),
-              routes: [
-                // One series' downloaded episodes.
-                _route(
-                  'saved/:id',
-                  (state) =>
-                      TvSavedSeriesScreen(titleId: state.pathParameters['id']!),
-                ),
-              ],
-            ),
+            _branch('/downloads', const TvDownloadsScreen()),
           _branch(
             '/settings',
             const TvSettingsScreen(),
@@ -154,6 +143,11 @@ final _browse = <RouteBase>[
       id: state.pathParameters['id']!,
       args: state.extra is PersonArgs ? state.extra! as PersonArgs : null,
     ),
+  ),
+  // One series' downloaded episodes.
+  _route(
+    'saved/:id',
+    (state) => TvSavedSeriesScreen(titleId: state.pathParameters['id']!),
   ),
   _route(
     'list',

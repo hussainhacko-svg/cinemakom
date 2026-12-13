@@ -33,6 +33,21 @@ String themeLabel(AppLocalizations l10n, AppThemeProfile t) => switch (t) {
   AppThemeProfile.tigris => l10n.themeTigris,
 };
 
+/// The row's value; the choices add the connections ([connectionsLabel]).
+String connectionsName(AppLocalizations l10n, DownloadConnections c) =>
+    switch (c) {
+      DownloadConnections.light => l10n.downloadSpeedLightName,
+      DownloadConnections.standard => l10n.downloadSpeedStandardName,
+      DownloadConnections.fast => l10n.downloadSpeedFastName,
+    };
+
+String connectionsLabel(AppLocalizations l10n, DownloadConnections c) =>
+    switch (c) {
+      DownloadConnections.light => l10n.downloadSpeedLight(c.count),
+      DownloadConnections.standard => l10n.downloadSpeedStandard(c.count),
+      DownloadConnections.fast => l10n.downloadSpeedFast(c.count),
+    };
+
 String galleryLabel(AppLocalizations l10n, DownloadsInGallery g) => switch (g) {
   DownloadsInGallery.show => l10n.galleryShowDownloads,
   DownloadsInGallery.hide => l10n.galleryHideDownloads,

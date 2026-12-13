@@ -348,7 +348,7 @@ void main() {
 
     for (final arabic in [false, true]) {
       final name = arabic ? 'ar' : 'en';
-      testWidgets('Downloads rows are at most 900 wide, at the start ($name)', (
+      testWidgets('Downloads rows are at most 900 wide, centred ($name)', (
         tester,
       ) async {
         await pumpApp(
@@ -368,13 +368,9 @@ void main() {
         expect(row, findsWidgets);
         final (left, right) = edges(tester, row.first);
         expect(right - left, MarqueeSpace.readingWidth);
-        // The gutter from the window's start edge (the top bar left the
-        // page the whole width).
-        if (arabic) {
-          expect(right, 1920 - 48);
-        } else {
-          expect(left, 48);
-        }
+        // In the middle of the window (DESIGN.md §3, 2026-12-11).
+        expect(left, (1920 - MarqueeSpace.readingWidth) / 2);
+        expect(right, 1920 - left);
       }, variant: _desktop);
     }
 
@@ -464,20 +460,33 @@ void main() {
       expect(tester.getRect(row).right - chevron.right, MarqueeSpace.l);
     }, variant: _desktop);
 
-    testWidgets('Details: the synopsis at most 500, the episodes 900', (
-      tester,
-    ) async {
+    testWidgets('Details: the synopsis at most 500 (580 in the wide header), '
+        'the episodes 900', (tester) async {
+      await pumpApp(tester, width: 1100, height: 800, devicePixelRatio: 1);
+      await _push(tester, '/home/title/4328');
+      final narrow = find.byWidgetPredicate(
+        (w) =>
+            w is ConstrainedBox &&
+            w.constraints.maxWidth == MarqueeSpace.measure,
+      );
+      expect(narrow, findsOneWidget);
+      expect(
+        tester.getSize(narrow).width,
+        lessThanOrEqualTo(MarqueeSpace.measure),
+      );
+
+      await tester.pumpWidget(const SizedBox());
       await pumpApp(tester, width: 1920, height: 1080, devicePixelRatio: 1);
       await _push(tester, '/home/title/4328');
       final synopsis = find.byWidgetPredicate(
         (w) =>
             w is ConstrainedBox &&
-            w.constraints.maxWidth == MarqueeSpace.measure,
+            w.constraints.maxWidth == MarqueeSpace.measureLarge,
       );
       expect(synopsis, findsOneWidget);
       expect(
         tester.getSize(synopsis).width,
-        lessThanOrEqualTo(MarqueeSpace.measure),
+        lessThanOrEqualTo(MarqueeSpace.measureLarge),
       );
       final episodes = find.text('EPISODES');
       expect(episodes, findsOneWidget);

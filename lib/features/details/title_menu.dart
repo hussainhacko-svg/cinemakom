@@ -10,10 +10,13 @@ import '../../data/models/media_item.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../data/models/watch_progress.dart';
+import '../../data/repositories/downloads_repository.dart';
 import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
+import '../downloads/play_or_say.dart';
+import '../library/clear_progress.dart';
 import '../library/watched_flow.dart';
 import '../library/widgets/watched_button.dart';
 import 'play_target.dart';
@@ -55,7 +58,9 @@ Future<List<ContextMenuItem>> titleMenu(
     }),
     ContextMenuItem(l10n.play, () {
       if (!context.mounted) return;
-      play == null ? playTitle(context, ref, item) : openPlayer(context, play);
+      play == null
+          ? playTitle(context, ref, item)
+          : playOrSay(context, ref, play);
     }),
     ContextMenuItem(
       saved ? l10n.removeFromFavorites : l10n.addToFavorites,
@@ -94,13 +99,25 @@ Future<void> playTitle(
   MediaItem item,
 ) async {
   if (!item.isSeries) {
-    openPlayer(context, PlaybackRequest(item: item));
+    playOrSay(context, ref, PlaybackRequest(item: item));
     return;
   }
-  final List<Episode> episodes;
+  var episodes = const <Episode>[];
+  var savedOnly = false;
   final Map<String, WatchProgress> watched;
   try {
-    episodes = await ref.read(mediaRepositoryProvider).episodes(item.seriesId);
+    try {
+      episodes = await ref
+          .read(mediaRepositoryProvider)
+          .episodes(item.seriesId);
+    } on Object {
+      // Without the list, the downloaded ones (docs/OFFLINE.md §4.7)
+      episodes = await ref
+          .read(downloadsRepositoryProvider)
+          .downloadedEpisodes(item.seriesId);
+      if (episodes.isEmpty) rethrow;
+      savedOnly = true;
+    }
     watched = await ref
         .read(libraryRepositoryProvider)
         .watchSeries(item.seriesId)
@@ -118,15 +135,22 @@ Future<void> playTitle(
     return;
   }
   if (!context.mounted) return;
-  openPlayer(
+  playOrSay(
     context,
-    playTarget(item, watched: watched, episodes: episodes).request,
+    ref,
+    playTarget(
+      item,
+      watched: watched,
+      episodes: episodes,
+      savedOnly: savedOnly,
+    ).request,
   );
 }
 
-/// An episode row's right-click menu (docs/DESKTOP.md §5.7): Play, the
-/// watched marks (docs/WATCHED.md) and Download (or what its download is
-/// doing).
+/// An episode row's menu: a right-click on desktop (docs/DESKTOP.md §5.7), a
+/// long press on a phone. Play, watched marks (docs/WATCHED.md), Download (or
+/// what its download is doing), and Clear progress once it was watched, even
+/// partly. The page's episode list keeps the series' progress loaded.
 List<ContextMenuItem> episodeMenu(
   BuildContext context,
   WidgetRef ref, {
@@ -136,10 +160,10 @@ List<ContextMenuItem> episodeMenu(
 }) {
   final l10n = AppLocalizations.of(context);
   final d = ref.read(downloadOfProvider(episode.id));
-  final watched = isWatched(
-    ref.read(seriesProgressProvider(series.seriesId)).value ?? const {},
-    episode,
-  );
+  final seriesProgress =
+      ref.read(seriesProgressProvider(series.seriesId)).value ?? const {};
+  final progress = seriesProgress[episode.id];
+  final watched = isWatched(seriesProgress, episode);
   return [
     ContextMenuItem(l10n.play, onPlay),
     ContextMenuItem(watched ? l10n.markUnwatched : l10n.markWatched, () {
@@ -163,5 +187,9 @@ List<ContextMenuItem> episodeMenu(
             : showDownloadMenu(context, ref, d);
       },
     ),
+    if (progress != null)
+      ContextMenuItem(l10n.clearProgress, () {
+        if (context.mounted) clearProgress(context, ref, progress);
+      }),
   ];
 }

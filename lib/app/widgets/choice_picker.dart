@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../shell/app_shell.dart';
 import '../theme/marquee_colors.dart';
 import '../theme/marquee_text.dart';
+import 'context_menu.dart';
+import 'menu_title.dart';
 import 'pressable.dart';
 
 /// One option in [showChoicePicker].
@@ -17,7 +19,8 @@ class Choice<T> {
 }
 
 /// Lets the user pick one of [choices]. A bottom sheet on narrow windows, a
-/// dialog on wide ones (DESIGN.md §8). Returns null when dismissed.
+/// dialog on wide ones (DESIGN.md §8). Returns null when dismissed. To ask
+/// "are you sure?", use `showConfirm`.
 Future<T?> showChoicePicker<T>(
   BuildContext context, {
   required String title,
@@ -33,9 +36,12 @@ Future<T?> showChoicePicker<T>(
     return showModalBottomSheet<T>(
       context: context,
       useRootNavigator: true,
+      // Keeps the sheet below the status bar only: Android draws the app
+      // under its navigation bar, so the choices keep clear of it
+      // themselves, and the sheet's colour still reaches the screen's edge.
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => content,
+      builder: (_) => SafeArea(top: false, child: content),
     );
   }
   return showDialog<T>(
@@ -65,25 +71,13 @@ class _ChoiceList<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = MarqueeText.of(context);
     return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.only(bottom: MarqueeSpace.l),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              MarqueeSpace.xxl,
-              0,
-              MarqueeSpace.xxl,
-              MarqueeSpace.s,
-            ),
-            child: Semantics(
-              header: true,
-              child: Text(title, style: text.title),
-            ),
-          ),
+          MenuTitle(title, gutter: MarqueeSpace.xxl),
           for (final c in choices)
             _ChoiceRow(choice: c, selected: c.value == selected),
         ],
@@ -133,4 +127,19 @@ class _ChoiceRow<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A desktop menu's [items] in the picker, for a phone's long press.
+Future<void> showMenuPicker(
+  BuildContext context, {
+  required String title,
+  required List<ContextMenuItem> items,
+}) async {
+  final picked = await showChoicePicker<ContextMenuItem?>(
+    context,
+    title: title,
+    selected: null,
+    choices: [for (final i in items) Choice(i, i.label)],
+  );
+  picked?.onSelected();
 }

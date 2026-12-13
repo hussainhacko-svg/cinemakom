@@ -40,6 +40,7 @@ class TvPosterCard extends StatelessWidget {
     required this.onSelect,
     this.onFocus,
     this.note,
+    this.meta,
   });
 
   final int index;
@@ -50,12 +51,15 @@ class TvPosterCard extends StatelessWidget {
   /// Shown in `bulb` instead of "2023 · Drama" ("3 new episodes").
   final String? note;
 
+  /// Instead of "2023 · Drama".
+  final String? meta;
+
   @override
   Widget build(BuildContext context) {
     final text = MarqueeTvText.of(context);
     final title = context.titleOf(item);
     final note = this.note;
-    final meta = note ?? context.cardMeta(item);
+    final meta = note ?? this.meta ?? context.cardMeta(item);
     return TvFocusable(
       index: index,
       label: note == null ? title : '$title, $note',

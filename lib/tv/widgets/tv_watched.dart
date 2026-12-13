@@ -56,7 +56,7 @@ class TvWatchedButton extends ConsumerWidget {
           TvChoice(
             e,
             episodeLabel(l10n, e.numbering),
-            caption: isWatched(watched, e) ? l10n.tvWatched : null,
+            caption: isWatched(watched, e) ? l10n.episodeWatched : null,
           ),
       ],
     );

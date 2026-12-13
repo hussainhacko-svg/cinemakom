@@ -20,6 +20,10 @@ abstract interface class LibraryRepository {
 
   Future<WatchProgress?> progress(String videoId);
 
+  /// Forgets how far [videoId] (a movie or an episode) was watched, as if it
+  /// never was. [save] with the old row undoes it.
+  Future<void> clearProgress(String videoId);
+
   Stream<WatchProgress?> watchProgress(String videoId);
 
   /// A series' episodes: episode ID → progress.
@@ -33,6 +37,9 @@ abstract interface class LibraryRepository {
   /// Removes [titleId] (a movie or series) from Continue watching until it
   /// is watched again. Its history stays.
   Future<void> hideFromContinue(String titleId);
+
+  /// Undoes [hideFromContinue].
+  Future<void> showInContinue(String titleId);
 
   /// Marks the movie [item], or [episodes] of the series [item], as watched
   /// (docs/WATCHED.md §3, dated by [watchedMarks]). A title hidden from
@@ -275,6 +282,11 @@ class DriftLibraryRepository implements LibraryRepository {
   }
 
   @override
+  Future<void> clearProgress(String videoId) => (_db.delete(
+    _db.watchHistory,
+  )..where((t) => t.videoId.equals(videoId))).go();
+
+  @override
   Stream<WatchProgress?> watchProgress(String videoId) =>
       _byId(videoId)
           .watchSingleOrNull()
@@ -332,6 +344,11 @@ class DriftLibraryRepository implements LibraryRepository {
           ContinueHiddenCompanion.insert(titleId: titleId, hiddenAt: at),
         );
   }
+
+  @override
+  Future<void> showInContinue(String titleId) => (_db.delete(
+    _db.continueHidden,
+  )..where((t) => t.titleId.equals(titleId))).go();
 
   Future<List<WatchProgress>> _titleRows(String titleId) async => [
     for (final r
@@ -669,6 +686,12 @@ class MemoryLibraryRepository implements LibraryRepository {
   Future<WatchProgress?> progress(String videoId) async => rows[videoId];
 
   @override
+  Future<void> clearProgress(String videoId) async {
+    rows.remove(videoId);
+    _changes.add(null);
+  }
+
+  @override
   Stream<WatchProgress?> watchProgress(String videoId) =>
       _watch(() => rows[videoId]);
 
@@ -746,6 +769,12 @@ class MemoryLibraryRepository implements LibraryRepository {
       row == null ? rows.remove(id) : rows[id] = row;
     }
     if (change.hiddenAt case final at?) hidden[change.titleId] = at;
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> showInContinue(String titleId) async {
+    hidden.remove(titleId);
     _changes.add(null);
   }
 

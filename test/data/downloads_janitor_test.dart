@@ -202,6 +202,52 @@ void main() {
     expect(report.removedVideos, 1);
   });
 
+  test('a failed download that can continue keeps its subtitles, range '
+      'files and folder; one that can\'t loses them (§13.26)', () async {
+    // In ranges: no video until the end, the first range's file and the
+    // subtitles beside it
+    final waitDir = p.join(dlRoot.path, 'Waiting Movie');
+    final waitRange = _write(
+      p.join(waitDir, '.Waiting Movie 2160p.mp4.0.chunk.mp4'),
+      500,
+    );
+    final waitSub = _write(p.join(waitDir, 'Waiting Movie 2160p.ar.srt'), 30);
+    final deadDir = p.join(dlRoot.path, 'Dead Movie');
+    final deadSub = _write(p.join(deadDir, 'Dead Movie 2160p.ar.srt'), 30);
+    DownloadedSubtitle sub(String name) =>
+        DownloadedSubtitle(language: 'ar', fileName: name, format: 'srt');
+    final rows = [
+      _row(
+        'wait',
+        dir: waitDir,
+        fileName: 'Waiting Movie 2160p.mp4',
+        status: DownloadStatus.failed,
+        totalBytes: 29901349360,
+        subtitles: [sub('Waiting Movie 2160p.ar.srt')],
+      ),
+      _row(
+        'dead',
+        dir: deadDir,
+        fileName: 'Dead Movie 2160p.mp4',
+        status: DownloadStatus.failed,
+        totalBytes: 1000,
+        subtitles: [sub('Dead Movie 2160p.ar.srt')],
+      ),
+    ];
+    final report = await DownloadsJanitor(clock: () => now).sweep(
+      rows: rows,
+      tempDirs: [tempDir.path],
+      downloadRoots: [dlRoot.path],
+      pathOf: (d) async => p.join(d.directory, d.fileName),
+      canResume: (id) async => id == 'wait',
+    );
+    expect(waitSub.existsSync(), isTrue);
+    expect(waitRange.existsSync(), isTrue);
+    expect(deadSub.existsSync(), isFalse);
+    expect(Directory(deadDir).existsSync(), isFalse);
+    expect(report.removedSubtitles, 1);
+  });
+
   test('keeps every video the user owns; removes only a failed download\'s '
       'leftover, its subtitles and its emptied folder', () async {
     final goodDir = p.join(dlRoot.path, 'Good Movie');
@@ -701,5 +747,43 @@ void main() {
     expect(oldOrphan.existsSync(), isFalse);
     expect(hidden.existsSync(), isTrue);
     expect(report.removedTempFiles, 4);
+  });
+
+  test('a title folder left with only stray range files goes with them; the '
+      'download folder itself stays', () async {
+    // T-11 on the TV: canceled in ranges, its range files were removed after
+    // the delete looked at the folder, so the folder stayed, empty
+    final show = p.join(dlRoot.path, 'Show (2026)');
+    final chunks = [
+      for (var i = 0; i < 4; i++)
+        _write(p.join(show, '.Show S01E01.mp4.$i.chunk.mp4'), 10),
+    ];
+    // A folder with something else in it stays
+    final kept = p.join(dlRoot.path, 'Kept');
+    _write(p.join(kept, '.gone.mp4.0.chunk.mp4'), 10);
+    final mine = _write(p.join(kept, 'notes.txt'), 10);
+    // A stray range file right in the download folder: the folder stays
+    _write(p.join(dlRoot.path, '.top.mp4.0.chunk.mp4'), 10);
+    final report = await DownloadsJanitor(clock: () => now).sweep(
+      rows: const [],
+      tempDirs: [tempDir.path],
+      downloadRoots: [dlRoot.path],
+      pathOf: (d) async => p.join(d.directory, d.fileName),
+      canResume: (_) async => false,
+    );
+    expect(chunks.any((c) => c.existsSync()), isFalse);
+    expect(Directory(show).existsSync(), isFalse);
+    expect(mine.existsSync(), isTrue);
+    expect(dlRoot.existsSync(), isTrue);
+    expect(report.removedTempFiles, 6);
+    expect(report.removedDirs, 1);
+  });
+
+  test('isChunkFileOf matches only that video\'s range files', () {
+    expect(isChunkFileOf('.a b.mp4.0.chunk.mp4', 'a b.mp4'), isTrue);
+    expect(isChunkFileOf('.a b.mp4.3.chunk', 'a b.mp4'), isTrue);
+    expect(isChunkFileOf('.a b.mp4.0.chunk.mp4', 'a.mp4'), isFalse);
+    expect(isChunkFileOf('a b.mp4', 'a b.mp4'), isFalse);
+    expect(isChunkFileOf('.a b.mp4.x.chunk.mp4', 'a b.mp4'), isFalse);
   });
 }

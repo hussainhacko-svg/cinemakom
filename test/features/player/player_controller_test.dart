@@ -5,9 +5,12 @@ import 'package:cinemakom/core/network/api_client.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_exception.dart';
 import 'package:cinemakom/core/network/api_providers.dart';
+import 'package:cinemakom/core/network/cdn.dart';
+import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
+import 'package:cinemakom/data/models/playback_models.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
@@ -23,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../fixture.dart';
 import '../../helpers/fake_downloader.dart';
+import '../../helpers/fake_reachability.dart';
 import '../../repositories/fake_api_client.dart';
 import 'fake_engine.dart';
 
@@ -80,9 +84,14 @@ Env start(
   FakeEngine? fake,
   MemoryLibraryRepository? library,
   MemoryDownloadStore? downloads,
+
+  /// The downloaded episodes or movies, by ID, instead of [downloads].
+  List<Episode>? saved,
+  FakeApiClient Function(List<Route> routes) api = F.new,
+  FakeReachability? reach,
 }) {
   final engine = fake ?? FakeEngine();
-  final api = F([
+  final client = api([
     ...routes,
     F.path('transcoddedFiles/', streams()),
     F.fixtureAt('translationFiles/', 'subtitles_movie'),
@@ -97,7 +106,8 @@ Env start(
         (ref) =>
             MemoryPreferenceStore({PreferenceKeys.language: 'en', ...prefs}),
       ),
-      apiClientProvider.overrideWithValue(api),
+      apiClientProvider.overrideWithValue(client),
+      if (reach != null) reachabilityProvider.overrideWithValue(reach),
       playerEngineFactoryProvider.overrideWithValue(() => engine),
       libraryRepositoryProvider.overrideWithValue(
         library ?? MemoryLibraryRepository(),
@@ -106,13 +116,51 @@ Env start(
         downloads ?? MemoryDownloadStore(),
       ),
       downloaderProvider.overrideWithValue(FakeDownloader()),
+      if (saved != null)
+        downloadsRepositoryProvider.overrideWithValue(_Saved(saved)),
     ],
   );
   c.read(preferenceStoreProvider.future);
   async.flushMicrotasks();
   c.listen(playerControllerProvider(request), (_, _) {});
-  final env = Env(async, c, engine, api, request)..flush();
+  final env = Env(async, c, engine, client, request)..flush();
   return env;
+}
+
+/// Downloads that are all there (the real files would need real time).
+class _Saved implements DownloadsRepository {
+  _Saved(this.episodes);
+
+  final List<Episode> episodes;
+
+  @override
+  Future<LocalPlayback?> playable(String videoId) async =>
+      episodes.any((e) => e.id == videoId)
+      ? LocalPlayback(
+          path: '/saved/$videoId.mp4',
+          quality: '720p',
+          subtitles: const [],
+        )
+      : null;
+
+  @override
+  Future<List<Episode>> downloadedEpisodes(String titleId) async => episodes;
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Episode [n] of season [s] in [_seasonOf]'s list.
+Episode _ep(int n, {int s = 1, EpisodeNumbering? numbering}) =>
+    Episode(id: '${s * 100 + n}', season: s, episode: n, numbering: numbering);
+
+/// The server's list: [count] episodes of season 1.
+List<Object?> _seasonOf(int count) {
+  final model = (fixture('series_episodes')! as List).first as Map;
+  return [
+    for (var n = 1; n <= count; n++)
+      {...model, 'nb': '${100 + n}', 'season': '1', 'episodeNummer': '$n'},
+  ];
 }
 
 /// The player's lines in the flight recorder.
@@ -122,6 +170,219 @@ List<String> playerLog() => [
 ];
 
 void main() {
+  group('without Cinemana (docs/OFFLINE.md §4.7)', () {
+    test('a stream that lost it goes on from the same second', () {
+      fakeAsync((async) {
+        final reach = FakeReachability()..start();
+        async.flushMicrotasks();
+        final env = start(
+          async,
+          reach: reach,
+          api: (routes) => gated(FakeApiClient(routes), reach),
+        );
+        env.engine.emitReady(at: const Duration(minutes: 10));
+        env.flush();
+        expect(env.state.phase, PlayerPhase.ready);
+        reach.lose();
+        env.engine.emitError('cut');
+        env.flush(const Duration(minutes: 2));
+        expect(env.state.phase, PlayerPhase.failed);
+        final opened = env.engine.opened.length;
+
+        reach.comeBack();
+        env.flush(const Duration(seconds: 1));
+        expect(env.engine.opened, hasLength(opened + 1));
+        expect(env.engine.opened.last.start, const Duration(minutes: 10));
+        expect(env.engine.opened.last.play, isTrue);
+        reach.dispose();
+      });
+    });
+
+    PlaybackRequest episode(Episode e) => PlaybackRequest(
+      item: const MediaItem(
+        id: '101',
+        title: LocalizedText(en: 'A show'),
+        kind: VideoKind.series,
+      ),
+      episode: e,
+    );
+    const length = Duration(minutes: 22);
+    const last5s = Duration(minutes: 21, seconds: 55);
+
+    /// Episode [from] playing from the disk with [saved] downloaded.
+    (Env, FakeReachability) local(
+      FakeAsync async,
+      List<Episode> saved, {
+      bool answers = false,
+    }) {
+      final reach = FakeReachability(answers: answers)..start();
+      // Known by now, either way
+      async.elapse(const Duration(seconds: 5));
+      final env = start(
+        async,
+        reach: reach,
+        saved: saved,
+        request: episode(saved.first),
+        api: (routes) => gated(
+          FakeApiClient([F.path('videoSeason/', _seasonOf(6)), ...routes]),
+          reach,
+        ),
+      );
+      return (env, reach);
+    }
+
+    test('a download starts at once, whatever Cinemana does', () {
+      fakeAsync((async) {
+        // Nothing answers, and nobody knows yet that it won't
+        final engine = FakeEngine();
+        final env = start(
+          async,
+          fake: engine,
+          saved: [_ep(4), _ep(5)],
+          request: episode(_ep(4)),
+          api: (_) => FakeApiClient([
+            ((_) => true, (_) => Completer<Object?>().future),
+          ]),
+        );
+        expect(env.engine.opened.single.source.uri, 'file:///saved/104.mp4');
+        expect(env.state.nextEpisode?.id, '105');
+        expect(env.state.skipsToNext, isFalse);
+      });
+    });
+
+    test("with Cinemana, a download's details and episodes join it", () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4), _ep(6)], answers: true);
+        env.flush();
+        expect(env.engine.opened, hasLength(1));
+        expect(env.state.details, isNotNull);
+        expect(env.state.episodes, hasLength(6));
+        expect(env.state.episodesSavedOnly, isFalse);
+        expect(env.state.nextEpisode?.id, '105');
+        expect(env.state.skipsToNext, isFalse);
+        reach.dispose();
+      });
+    });
+
+    test('the true next episode starts by itself', () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4), _ep(5)]);
+        env.engine.emitReady(duration: length, at: last5s);
+        expect(env.state.upNext, UpNext.countdown);
+        env.flush(upNextCountdown);
+        expect(env.state.videoId, '105');
+        expect(env.engine.opened.last.source.uri, 'file:///saved/105.mp4');
+        reach.dispose();
+      });
+    });
+
+    test('after a double episode, the one after both', () {
+      fakeAsync((async) {
+        final double = _ep(7, numbering: const EpisodeNumbering(7, last: 8));
+        final (env, reach) = local(async, [double, _ep(9)]);
+        expect(env.state.skipsToNext, isFalse);
+        reach.dispose();
+      });
+    });
+
+    test("a later one waits for a press: 4 → 6, or the next season's", () {
+      for (final later in [_ep(6), _ep(1, s: 2)]) {
+        fakeAsync((async) {
+          final (env, reach) = local(async, [_ep(4), later]);
+          env.engine.emitReady(
+            duration: length,
+            at: const Duration(minutes: 20, seconds: 30),
+          );
+          expect(env.state.upNext, UpNext.card);
+          expect(env.state.skipsToNext, isTrue);
+          env.engine.emitPosition(last5s);
+          expect(env.state.upNext, UpNext.offer);
+          env.engine.emitPosition(length);
+          env.engine.emitCompleted();
+          env.flush(const Duration(minutes: 5));
+          expect(env.state.videoId, '104');
+          expect(env.state.upNext, UpNext.offer);
+
+          env.controller.playNext();
+          env.flush();
+          expect(env.state.videoId, later.id);
+          reach.dispose();
+        });
+      }
+    });
+
+    test('back while it plays: the real next episode takes its place', () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4), _ep(6)]);
+        env.engine.emitReady(duration: length, at: last5s);
+        expect(env.state.upNext, UpNext.offer);
+        expect(env.state.details, isNull);
+        final opened = env.engine.opened.length;
+
+        reach.comeBack();
+        env.flush(const Duration(seconds: 1));
+        expect(env.engine.opened, hasLength(opened));
+        expect(env.state.nextEpisode?.id, '105');
+        expect(env.state.details, isNotNull);
+        expect(env.state.upNext, UpNext.countdown);
+        reach.dispose();
+      });
+    });
+
+    test('gone while it plays: only what can play is next', () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4), _ep(6)], answers: true);
+        env.engine.emitReady(duration: length, at: last5s);
+        expect(env.state.upNext, UpNext.countdown);
+        reach.lose(network: false);
+        env.flush(const Duration(seconds: 1));
+        expect(env.state.episodes, hasLength(6));
+        expect(env.state.nextEpisode?.id, '106');
+        expect(env.state.upNext, UpNext.offer);
+        env.flush(const Duration(minutes: 1));
+        expect(env.state.videoId, '104');
+
+        reach.comeBack();
+        env.flush(const Duration(seconds: 1));
+        expect(env.state.nextEpisode?.id, '105');
+        expect(env.state.skipsToNext, isFalse);
+        reach.dispose();
+      });
+    });
+
+    test('nothing more downloaded: it just ends', () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4)]);
+        env.engine.emitReady(duration: length, at: last5s);
+        env.engine.emitCompleted();
+        env.flush(const Duration(minutes: 1));
+        expect(env.state.upNext, UpNext.none);
+        expect(env.state.videoId, '104');
+        reach.dispose();
+      });
+    });
+
+    test('a title with no stream stays that way', () {
+      fakeAsync((async) {
+        final reach = FakeReachability()..start();
+        async.flushMicrotasks();
+        final env = start(
+          async,
+          reach: reach,
+          routes: [F.path('transcoddedFiles/', const [])],
+        );
+        expect(env.state.phase, PlayerPhase.failed);
+        final asked = env.api.requests.length;
+        reach
+          ..lose()
+          ..comeBack();
+        env.flush(const Duration(seconds: 10));
+        expect(env.api.requests, hasLength(asked));
+        reach.dispose();
+      });
+    });
+  });
+
   group('the flight recorder', () {
     test('a session: what changed, what was asked, at which position', () {
       fakeAsync((async) {
@@ -502,6 +763,166 @@ void main() {
       env.engine.emitError('decoder: renderer');
       env.flush();
       expect(env.state.phase, PlayerPhase.failed);
+    });
+  });
+
+  group('the node that serves the file (API.md §3, Node failures)', () {
+    String front(String q) =>
+        'https://cdn.shabakaty.com/a-$q.mp4?Expires=4070908800&Signature=S';
+    String node(String q) =>
+        'https://cndw1.shabakaty.com/a-$q.mp4?Expires=4070908800&Signature=S';
+    Route served(String q) => F.path(
+      'probe:${front(q)}',
+      ProbeServed(url: node(q), size: 1, etag: null),
+    );
+    Route gone(String q) => F.path('probe:${front(q)}', const ProbeGone());
+
+    test('a file the front refuses opens on the node that serves it', () {
+      fakeAsync((async) {
+        // The Gallerist's 4K: the front answers 503 or sends it to cndw2,
+        // which answers 503; cndw1 serves it.
+        final env = start(async, routes: [served('1080p')]);
+        final open = env.engine.opened.single;
+        expect(open.source.uri, node('1080p'));
+        expect(open.source.headers, ApiClient.defaultHeaders);
+        expect(env.api.probes.single.$1, front('1080p'));
+        // The quality is still the API's stream: menus and retries match it.
+        expect(env.state.quality!.url, front('1080p'));
+      });
+    });
+
+    test('a quality no node serves drops one step at once', () {
+      fakeAsync((async) {
+        final env = start(async, routes: [gone('1080p'), served('720p')]);
+        expect(env.engine.opened.single.source.uri, node('720p'));
+        expect(env.state.quality!.height, 720);
+        expect(env.state.loweredFrom!.height, 1080);
+        expect(env.state.loweredWhy, QualityDrop.stream);
+        // No retries were spent on a file that isn't there.
+        expect(env.freshRequests, 0);
+        expect(playerLog(), contains(startsWith('no node serves 1080p')));
+      });
+    });
+
+    test('the lowest quality no node serves still gets the usual recovery', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [
+            F.path('transcoddedFiles/', streams(['480p'])),
+            gone('480p'),
+          ],
+        );
+        expect(env.engine.opened.single.source.uri, front('480p'));
+        expect(env.state.phase, PlayerPhase.loading);
+        failOpens(env, PlayerController.recoveryDelays.length);
+        expect(env.state.phase, isNot(PlayerPhase.failed));
+        failOpens(env, 1);
+        expect(env.state.phase, PlayerPhase.failed);
+      });
+    });
+
+    test('offline or expired, the API\'s URL is opened as it is', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [F.path('probe:', const ProbeRefused(403))],
+        );
+        expect(env.engine.opened.single.source.uri, front('1080p'));
+      });
+      fakeAsync((async) {
+        // No probe route: the fake answers as offline.
+        final env = start(async);
+        expect(env.engine.opened.single.source.uri, front('1080p'));
+      });
+    });
+
+    test('a URL off the CDN is opened without looking', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [
+            F.path('transcoddedFiles/', [
+              {
+                'resolution': '1080p',
+                'videoUrl': 'http://127.0.0.1:8765/clip.mp4',
+              },
+            ]),
+          ],
+        );
+        expect(env.api.probes, isEmpty);
+        expect(
+          env.engine.opened.single.source.uri,
+          'http://127.0.0.1:8765/clip.mp4',
+        );
+      });
+    });
+
+    test('a node that doesn\'t answer in time is not waited for', () {
+      fakeAsync((async) {
+        final env = start(async, api: _HeldProbes.new);
+        expect(env.engine.opened, isEmpty);
+        env.flush(PlayerController.nodeLookupLimit);
+        expect(env.engine.opened.single.source.uri, front('1080p'));
+      });
+    });
+
+    test('a retry looks again, with the fresh URL', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [served('1080p')],
+          fake: FakeEngine(errorsStopPlayback: true),
+        );
+        env.engine.emitReady(at: const Duration(minutes: 5));
+        env.flush();
+        failOpens(env, 1);
+        expect(env.freshRequests, 1);
+        expect(env.api.probes, hasLength(2));
+        expect(env.engine.opened.last.source.uri, node('1080p'));
+        expect(env.engine.opened.last.start, const Duration(minutes: 5));
+      });
+    });
+
+    test('an open overtaken while its node is looked for is dropped', () {
+      fakeAsync((async) {
+        final env = start(async, api: _HeldProbes.new);
+        final api = env.api as _HeldProbes;
+        final hd = env.state.sources.firstWhere((s) => s.height == 720);
+        env.controller.selectQuality(hd);
+        env.flush();
+        expect(api.held, hasLength(2));
+        api.held[1].complete(
+          ProbeServed(url: node('720p'), size: 1, etag: null),
+        );
+        env.flush();
+        api.held[0].complete(
+          ProbeServed(url: node('1080p'), size: 1, etag: null),
+        );
+        env.flush();
+        expect(env.engine.opened.single.source.uri, node('720p'));
+      });
+    });
+
+    test('engine errors are logged without the URL\'s query', () {
+      fakeAsync((async) {
+        final env = start(async);
+        env.engine.emitError(
+          'Failed to open https://cdn.shabakaty.com/a.mp4?response-content-'
+          'disposition=attachment%3B&AWSAccessKeyId=K&Expires=1&Signature=S.',
+        );
+        env.flush();
+        final line = playerLog().firstWhere((l) => l.contains('engine error'));
+        expect(
+          line,
+          startsWith(
+            'engine error: Failed to open '
+            'https://cdn.shabakaty.com/a.mp4?…',
+          ),
+        );
+        expect(line, isNot(contains('Signature')));
+        expect(line, isNot(contains('AWSAccessKeyId')));
+      });
     });
   });
 
@@ -1229,4 +1650,19 @@ void main() {
       });
     });
   });
+}
+
+/// A CDN whose node lookups answer only when the test completes them.
+class _HeldProbes extends FakeApiClient {
+  _HeldProbes(super.routes);
+
+  final held = <Completer<StreamProbe>>[];
+
+  @override
+  Future<StreamProbe> probeStream(String url, {String? ifMatch}) {
+    probes.add((url, ifMatch));
+    final probe = Completer<StreamProbe>();
+    held.add(probe);
+    return probe.future;
+  }
 }

@@ -8,6 +8,8 @@ import '../../app/navigation.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/bulb_loader.dart';
+import '../../app/widgets/choice_picker.dart';
+import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_image.dart';
 import '../../app/widgets/media_row.dart';
@@ -15,6 +17,7 @@ import '../../app/widgets/media_text.dart';
 import '../../app/widgets/pressable.dart';
 import '../../app/widgets/word_fit_title.dart';
 import '../../app/widgets/sub_page.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../data/models/catalog_models.dart';
 import '../../data/models/media_details.dart';
 import '../../data/models/media_item.dart';
@@ -22,12 +25,16 @@ import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../data/repositories/library_repository.dart';
 import '../downloads/download_actions.dart';
+import '../downloads/play_or_say.dart';
+import '../library/clear_progress.dart';
 import '../library/new_episodes_providers.dart';
 import '../library/widgets/favorite_button.dart';
 import '../library/widgets/watched_button.dart';
 import 'details_providers.dart';
 import 'play_target.dart';
 import 'title_menu.dart';
+import 'widgets/about_panel.dart';
+import 'widgets/poster_viewer.dart';
 import 'widgets/credits_row.dart';
 import 'widgets/episode_list.dart';
 import '../../app/widgets/page_end.dart';
@@ -35,6 +42,12 @@ import '../../app/widgets/page_end.dart';
 /// From this content width the details header puts the text beside a large
 /// poster (the desktop two-column layout).
 const _wideHeader = 900.0;
+
+/// From this content width the header grows a size (a larger poster, title
+/// and synopsis) and an About panel takes the end of the row (DESIGN.md §8).
+/// A 1280 dp window is just past it; the page stops growing at
+/// `MarqueeSpace.pageWidth`.
+const _cinemaHeader = 1150.0;
 
 /// A title's page, pushed inside the current tab (DESIGN.md §8): poster,
 /// title and metadata, Play and Trailer, synopsis, genres, episodes for a
@@ -51,7 +64,8 @@ class DetailsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    // At most pageWidth wide, in the middle of a wide window.
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     final details = ref.watch(detailsProvider(id));
     final record = details.value;
     final item = record?.item ?? args?.item;
@@ -108,12 +122,30 @@ class DetailsScreen extends ConsumerWidget {
     }
 
     if (item.isSeries) ref.watch(seenEpisodesProvider(item.seriesId));
+    List<ContextMenuItem> episodeItems(Episode episode) => episodeMenu(
+      context,
+      ref,
+      series: item,
+      episode: episode,
+      onPlay: () => playOrSay(
+        context,
+        ref,
+        PlaybackRequest(item: item, episode: episode),
+      ),
+    );
+    // Said once: the episodes and More like this fail for the same reason.
+    final unloaded = record == null && details.hasError;
     return page(
       ListView(
         padding: EdgeInsetsDirectional.only(bottom: pageEndSpace(context)),
         children: [
-          _Header(item: item, details: record, gutter: gutter),
-          if (record == null && details.hasError)
+          _Header(
+            item: item,
+            details: record,
+            gutter: gutter,
+            unloaded: unloaded,
+          ),
+          if (unloaded)
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
                 gutter,
@@ -129,21 +161,24 @@ class DetailsScreen extends ConsumerWidget {
             ),
           if (item.isSeries)
             EpisodeList(
+              // Keeps its season when the message above it goes.
+              key: const ValueKey('episodes'),
               seriesId: item.seriesId,
               gutter: gutter,
-              onPlay: (episode) => openPlayer(
-                context,
-                PlaybackRequest(item: item, episode: episode),
-              ),
-              menu: (episode) => episodeMenu(
+              pageSays: unloaded,
+              onPlay: (episode) => playOrSay(
                 context,
                 ref,
-                series: item,
-                episode: episode,
-                onPlay: () => openPlayer(
-                  context,
-                  PlaybackRequest(item: item, episode: episode),
-                ),
+                PlaybackRequest(item: item, episode: episode),
+              ),
+              menu: episodeItems,
+              onMenu: (episode) => showMenuPicker(
+                context,
+                title: context.joinMeta([
+                  context.titleOf(item),
+                  episodeLabel(l10n, episode.numbering),
+                ]),
+                items: episodeItems(episode),
               ),
               initialSeason: args?.item.rootSeriesId != null
                   ? args?.item.season
@@ -167,9 +202,10 @@ class DetailsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+              centered: true,
             ),
           if (record != null) CreditsRow(details: record, gutter: gutter),
-          _MoreLikeThis(id: id),
+          if (!unloaded) _MoreLikeThis(id: id, gutter: gutter),
         ],
       ),
     );
@@ -181,11 +217,15 @@ class _Header extends ConsumerWidget {
     required this.item,
     required this.details,
     required this.gutter,
+    required this.unloaded,
   });
 
   final MediaItem item;
   final MediaDetails? details;
   final double gutter;
+
+  /// [details] couldn't be loaded.
+  final bool unloaded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -208,18 +248,27 @@ class _Header extends ConsumerWidget {
     ].join(', ');
     final external = details?.imdbUrl;
     final trailer = details?.trailerUrl;
+    // A movie that was watched, even partly. An episode has Clear progress
+    // in its row's menu.
+    final watched = item.isSeries
+        ? null
+        : ref.watch(watchProgressProvider(item.id)).value;
 
-    final titleBlock = <Widget>[
+    // [cinema]: the wide header's larger sizes, with audio in the About
+    // panel instead.
+    List<Widget> titleBlock({required bool cinema}) => [
       // A long word steps the size down instead of breaking in half.
       WordFitTitle(
         arabicTitle ? title : title.toUpperCase(),
-        style: text.displayLargeFor(title),
+        style: cinema
+            ? text.displayWideFor(title)
+            : text.displayLargeFor(title),
       ),
       if (meta.isNotEmpty) ...[
-        const SizedBox(height: MarqueeSpace.s),
-        Text(meta, style: text.caption),
+        SizedBox(height: cinema ? MarqueeSpace.m : MarqueeSpace.s),
+        Text(meta, style: cinema ? text.captionLarge : text.caption),
       ],
-      if (audio.isNotEmpty) ...[
+      if (audio.isNotEmpty && !cinema) ...[
         const SizedBox(height: 2),
         Text(l10n.audioLanguages(audio), style: text.caption),
       ],
@@ -252,21 +301,35 @@ class _Header extends ConsumerWidget {
             icon: const Icon(Icons.smart_display_outlined, size: 18),
             label: Text(l10n.trailer),
           ),
+        // Last, so it moves none of the others when it comes and goes.
+        if (watched != null)
+          OutlinedButton.icon(
+            onPressed: () => clearProgress(context, ref, watched),
+            icon: const Icon(Icons.restart_alt_rounded, size: 18),
+            label: Text(l10n.clearProgress),
+          ),
       ],
     );
 
     final description = item.description.resolve(arabic: arabic);
-    final extras = <Widget>[
-      const SizedBox(height: MarqueeSpace.l),
+    List<Widget> extras({required bool cinema}) => [
+      SizedBox(height: cinema ? MarqueeSpace.xxl : MarqueeSpace.l),
       actions,
       if (description != null && description.isNotEmpty) ...[
-        const SizedBox(height: MarqueeSpace.l),
+        SizedBox(height: cinema ? MarqueeSpace.xxl : MarqueeSpace.l),
         // About 70 characters a line, however wide the window.
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: MarqueeSpace.measure),
-            child: _Synopsis(description),
+            constraints: BoxConstraints(
+              maxWidth: cinema
+                  ? MarqueeSpace.measureLarge
+                  : MarqueeSpace.measure,
+            ),
+            child: _Synopsis(
+              description,
+              style: cinema ? text.bodyLarge : text.body,
+            ),
           ),
         ),
       ],
@@ -283,15 +346,50 @@ class _Header extends ConsumerWidget {
       child: LayoutBuilder(
         builder: (context, box) {
           final wide = box.maxWidth >= _wideHeader;
-          final posterWidth = wide ? 220.0 : 128.0;
+          final cinema = box.maxWidth >= _cinemaHeader;
+          final posterWidth = cinema
+              ? 260.0
+              : wide
+              ? 220.0
+              : 128.0;
           final poster = SizedBox(
             width: posterWidth,
             height: posterWidth * 1.5,
-            child: MediaImage(
-              url: item.hdPosterUrl ?? item.posterUrl,
-              borderRadius: const BorderRadius.all(MarqueeRadius.poster),
-            ),
+            child: _Poster(item: item),
           );
+          if (cinema) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                poster,
+                const SizedBox(width: MarqueeSpace.huge),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.topStart,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ...titleBlock(cinema: true),
+                          ...extras(cinema: true),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: MarqueeSpace.huge),
+                SizedBox(
+                  width: 320,
+                  child: AboutPanel(
+                    item: item,
+                    details: details,
+                    unloaded: unloaded,
+                  ),
+                ),
+              ],
+            );
+          }
           if (wide) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -303,7 +401,10 @@ class _Header extends ConsumerWidget {
                     constraints: const BoxConstraints(maxWidth: 720),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [...titleBlock, ...extras],
+                      children: [
+                        ...titleBlock(cinema: false),
+                        ...extras(cinema: false),
+                      ],
                     ),
                   ),
                 ),
@@ -323,12 +424,12 @@ class _Header extends ConsumerWidget {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: titleBlock,
+                      children: titleBlock(cinema: false),
                     ),
                   ),
                 ],
               ),
-              ...extras,
+              ...extras(cinema: false),
             ],
           );
         },
@@ -344,9 +445,10 @@ Future<void> _open(String url) async {
 
 /// The synopsis, four lines until expanded.
 class _Synopsis extends StatefulWidget {
-  const _Synopsis(this.text);
+  const _Synopsis(this.text, {required this.style});
 
   final String text;
+  final TextStyle style;
 
   @override
   State<_Synopsis> createState() => _SynopsisState();
@@ -360,7 +462,7 @@ class _SynopsisState extends State<_Synopsis> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final style = MarqueeText.of(context).body;
+    final style = widget.style;
     return LayoutBuilder(
       builder: (context, box) {
         final overflows = (TextPainter(
@@ -472,14 +574,20 @@ class _GenreChips extends ConsumerWidget {
 }
 
 class _MoreLikeThis extends ConsumerWidget {
-  const _MoreLikeThis({required this.id});
+  const _MoreLikeThis({required this.id, required this.gutter});
 
   final String id;
+  final double gutter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recs = ref.watch(recommendationsProvider(id));
+    // Nothing to say in a row that can't load: it comes when Cinemana does
+    // (docs/OFFLINE.md §4.7).
+    final away = ref.watch(reachProvider.select((r) => r.isAway));
+    if (away && !recs.hasValue) return const SizedBox.shrink();
     return MediaRow(
+      gutter: gutter,
       title: AppLocalizations.of(context).moreLikeThis,
       items: recs.value ?? const [],
       loading: recs.isLoading,
@@ -500,15 +608,17 @@ class _PlayButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final target = item.isSeries
+    final episodes = item.isSeries
+        ? ref.watch(seriesEpisodesProvider(item.seriesId))
+        : null;
+    final target = episodes != null
         ? playTarget(
             item,
             watched:
                 ref.watch(seriesProgressProvider(item.seriesId)).value ??
                 const {},
-            episodes:
-                ref.watch(episodesProvider(item.seriesId)).value ??
-                const <Episode>[],
+            episodes: episodes.list,
+            savedOnly: episodes.savedOnly,
           )
         : playTarget(
             item,
@@ -524,9 +634,60 @@ class _PlayButton extends ConsumerWidget {
     ].join(' · ');
 
     return FilledButton.icon(
-      onPressed: () => openPlayer(context, request),
+      onPressed: () => playOrSay(context, ref, request),
       icon: const Icon(Icons.play_arrow_rounded, size: 20),
       label: Text(label),
+    );
+  }
+}
+
+/// The title's poster. A tap (or Enter) opens it full size, to zoom or save
+/// (`showPosterViewer`); hover draws the poster card's ring.
+class _Poster extends StatelessWidget {
+  const _Poster({required this.item});
+
+  final MediaItem item;
+
+  static const _radius = BorderRadius.all(MarqueeRadius.poster);
+
+  @override
+  Widget build(BuildContext context) {
+    final url = item.hdPosterUrl ?? item.posterUrl;
+    final image = MediaImage(url: url, borderRadius: _radius);
+    if (url == null) return image;
+    // Its own node: merged into the header's, a screen reader would read
+    // the whole header as the poster's button.
+    return Semantics(container: true, child: _button(context, url, image));
+  }
+
+  Widget _button(BuildContext context, String url, Widget image) {
+    return Pressable(
+      onTap: () =>
+          showPosterViewer(context, url: url, title: context.titleOf(item)),
+      label: AppLocalizations.of(context).posterOpen,
+      borderRadius: _radius,
+      builder: (context, s) {
+        final palette = context.palette;
+        final ring = s.focused
+            ? palette.bulb
+            : s.pressed
+            ? palette.dust
+            : s.hovered
+            ? palette.velvetStrong
+            : null;
+        return AnimatedContainer(
+          duration: stateDuration(context),
+          curve: Curves.easeOut,
+          foregroundDecoration: BoxDecoration(
+            borderRadius: _radius,
+            border: Border.all(
+              color: ring ?? palette.velvetStrong.withAlpha(0),
+              width: 2,
+            ),
+          ),
+          child: image,
+        );
+      },
     );
   }
 }

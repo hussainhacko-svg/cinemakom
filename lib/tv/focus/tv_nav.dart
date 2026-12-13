@@ -260,6 +260,11 @@ class TvNavZone extends TvNavNode {
   /// which scroll by themselves under one heading).
   bool? pageWhole;
 
+  /// True: the page stays as near its top as keeps the whole zone on screen,
+  /// so what's above it stays too (the Offline Home's downloads, under its
+  /// message).
+  bool withTop = false;
+
   void register(int index, TvItem item) {
     _items[index] = item;
     parent?.contentAdded();
@@ -366,6 +371,9 @@ bool tvFocusIsLost() {
   if (tvAutofocusPending > 0) return false;
   final focus = FocusManager.instance.primaryFocus;
   if (focus == null || focus.context == null) return true;
+  // An item of a route going away (a panel sliding out) can't take focus any
+  // more: it's lost, though it holds focus until the route is gone.
+  if (!focus.canRequestFocus) return true;
   if (focus is TvItemNode) return !(focus.zone?.isActive ?? false);
   return !tvIsEditingText(focus);
 }

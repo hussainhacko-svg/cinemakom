@@ -7,7 +7,11 @@
 #   tool/tv_keep_awake.sh watch <tv-ip:port>  # every 60 s: reconnect, wake (run in the background)
 #   tool/tv_keep_awake.sh off <tv-ip:port>    # put the saved settings back
 #
-# The saved values go in build/tv-awake-<device>.saved. Wake-up keys never
+# The saved values go in build/tv-awake-<serial>.saved: by the TV's serial,
+# because its port changes, and a second "on" would save the values this
+# script set as if they were the TV's own (seen 2026-12-12). Lost them
+# anyway? `adb shell dumpsys settings` shows each setting's "default:", what
+# Android itself set. Wake-up keys never
 # reach the app (Android keeps KEYCODE_WAKEUP to itself), and the watchdog
 # sends one only when the TV isn't awake, so a test's remote keys are left
 # alone.
@@ -15,8 +19,13 @@ set -euo pipefail
 cmd=${1:?on, watch or off}
 dev=${2:?the TV as ip:port}
 adb=${ADB:-$(command -v adb || echo ~/Android/Sdk/platform-tools/adb)}
-saved="build/tv-awake-${dev//[:.]/_}.saved"
 a() { "$adb" -s "$dev" "$@" </dev/null; }
+# Only on and off need it; watch must start with the TV unreachable too
+saved_file() {
+  local serial
+  serial=$(a shell getprop ro.serialno | tr -d '\r')
+  echo "build/tv-awake-${serial:?no serial from $dev}.saved"
+}
 
 # namespace key value-while-testing
 settings=(
@@ -32,7 +41,11 @@ settings=(
 case $cmd in
   on)
     mkdir -p build
+    saved=$(saved_file)
     if [[ ! -f $saved ]]; then
+      if [[ $(a shell settings get system screen_off_timeout | tr -d '\r') == 2147483647 ]]; then
+        echo "warning: the TV is already kept awake, so its own settings can't be saved from here (see the top of this script)" >&2
+      fi
       for s in "${settings[@]}"; do
         read -r ns key _ <<<"$s"
         echo "$ns $key $(a shell settings get "$ns" "$key" | tr -d '\r')"
@@ -62,6 +75,7 @@ case $cmd in
     done
     ;;
   off)
+    saved=$(saved_file)
     [[ -f $saved ]] || { echo "nothing saved in $saved"; exit 1; }
     while read -r ns key value; do
       if [[ $value == null ]]; then

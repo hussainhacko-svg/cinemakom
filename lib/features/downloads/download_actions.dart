@@ -8,14 +8,20 @@ import '../../app/navigation.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/choice_picker.dart';
+import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
+import '../../core/diagnostics/event_log.dart';
 import '../../core/platform/platform_info.dart';
+import '../../core/storage/preferences.dart';
 import '../../data/models/download.dart';
 import '../../data/models/media_item.dart';
 import '../../data/models/playback_models.dart';
+import '../../data/models/watch_progress.dart';
 import '../../data/repositories/downloads_repository.dart';
+import '../../data/repositories/library_repository.dart';
+import '../library/clear_progress.dart';
 import '../player/quality.dart';
 import 'download_flow.dart';
 
@@ -141,6 +147,7 @@ enum _Action {
   showInFolder,
   openWith,
   details,
+  clearProgress,
   goToTitle,
   cancel,
   delete,
@@ -158,8 +165,8 @@ Future<void> showInFolder(String filePath) async {
 }
 
 /// What can be done with [d]: play, show in folder (desktop) or open with
-/// another app (Android), details, its title's page, or delete a finished
-/// one; Download again or Remove when its file was removed outside the app;
+/// another app (Android), details, its title's page, clear its progress once
+/// it was [watched] (even partly), or delete a finished one; Download again or Remove when its file was removed outside the app;
 /// pause, resume or try again, details, its title's page, and cancel an
 /// unfinished one. Without [titleLink] (a series' own screen, which has one
 /// "Go to series" for all its episodes) there's no link to the title's page.
@@ -168,6 +175,7 @@ List<Choice<_Action>> _downloadChoices(
   WidgetRef ref,
   Download d, {
   bool titleLink = true,
+  bool watched = false,
 }) {
   final l10n = AppLocalizations.of(context);
   final missing = ref.read(isDownloadMissingProvider(d.videoId));
@@ -187,6 +195,7 @@ List<Choice<_Action>> _downloadChoices(
       if (isTouchMobile) Choice(_Action.openWith, l10n.downloadOpenWith),
       Choice(_Action.details, l10n.downloadDetails),
       if (titleLink) goToTitle,
+      if (watched) Choice(_Action.clearProgress, l10n.clearProgress),
       Choice(_Action.delete, l10n.downloadDelete),
     ] else ...[
       if (d.status == DownloadStatus.running ||
@@ -196,10 +205,8 @@ List<Choice<_Action>> _downloadChoices(
       else if (d.status != DownloadStatus.checking)
         Choice(
           _Action.resume,
-          d.problem == DownloadProblem.damaged
-              ? l10n.downloadAgain
-              : d.status == DownloadStatus.failed
-              ? l10n.retry
+          d.status == DownloadStatus.failed
+              ? retryLabel(l10n, readRetryKind(ref, d))
               : l10n.downloadResume,
         ),
       Choice(_Action.details, l10n.downloadDetails),
@@ -209,6 +216,24 @@ List<Choice<_Action>> _downloadChoices(
   ];
 }
 
+/// How far [d]'s video was watched; unreadable counts as not watched.
+Future<WatchProgress?> _progressOf(WidgetRef ref, Download d) async {
+  try {
+    return await ref.read(libraryRepositoryProvider).progress(d.videoId);
+  } on Object catch (e) {
+    logEvent('menu', "can't read the progress: $e");
+    return null;
+  }
+}
+
+/// "Friends · S1 E4", or a movie's title.
+String _nameOf(BuildContext context, Download d) => d.isEpisode
+    ? context.joinMeta([
+        context.titleOf(d.item),
+        AppLocalizations.of(context).seasonEpisodeShort(d.season!, d.episode!),
+      ])
+    : context.titleOf(d.item);
+
 /// [_downloadChoices] in a picker (a long press, the "…" button, a tap on
 /// a started download).
 Future<void> showDownloadMenu(
@@ -217,17 +242,19 @@ Future<void> showDownloadMenu(
   Download d, {
   bool titleLink = true,
 }) async {
-  final l10n = AppLocalizations.of(context);
+  final watched = await _progressOf(ref, d) != null;
+  if (!context.mounted) return;
   final action = await showChoicePicker<_Action?>(
     context,
-    title: d.isEpisode
-        ? context.joinMeta([
-            context.titleOf(d.item),
-            l10n.seasonEpisodeShort(d.season!, d.episode!),
-          ])
-        : context.titleOf(d.item),
+    title: _nameOf(context, d),
     selected: null,
-    choices: _downloadChoices(context, ref, d, titleLink: titleLink),
+    choices: _downloadChoices(
+      context,
+      ref,
+      d,
+      titleLink: titleLink,
+      watched: watched,
+    ),
   );
   if (!context.mounted || action == null) return;
   await _runDownloadAction(context, ref, d, action);
@@ -235,17 +262,27 @@ Future<void> showDownloadMenu(
 
 /// The same choices as [showDownloadMenu], for a right-click on desktop
 /// (docs/DESKTOP.md §5.7, decision 12).
-List<ContextMenuItem> downloadContextMenu(
+Future<List<ContextMenuItem>> downloadContextMenu(
   BuildContext context,
   WidgetRef ref,
   Download d, {
   bool titleLink = true,
-}) => [
-  for (final c in _downloadChoices(context, ref, d, titleLink: titleLink))
-    ContextMenuItem(c.label, () {
-      if (context.mounted) _runDownloadAction(context, ref, d, c.value);
-    }),
-];
+}) async {
+  final watched = await _progressOf(ref, d) != null;
+  if (!context.mounted) return const [];
+  return [
+    for (final c in _downloadChoices(
+      context,
+      ref,
+      d,
+      titleLink: titleLink,
+      watched: watched,
+    ))
+      ContextMenuItem(c.label, () {
+        if (context.mounted) _runDownloadAction(context, ref, d, c.value);
+      }),
+  ];
+}
 
 Future<void> _runDownloadAction(
   BuildContext context,
@@ -270,19 +307,26 @@ Future<void> _runDownloadAction(
       await _openWith(context, ref, d);
     case _Action.details:
       await showDownloadDetails(context, ref, d);
+    case _Action.clearProgress:
+      final progress = await _progressOf(ref, d);
+      if (progress != null && context.mounted) {
+        await clearProgress(context, ref, progress);
+      }
     case _Action.goToTitle:
       openTitle(context, d.item);
     case _Action.cancel:
     case _Action.remove:
       await repo.delete(d.videoId);
     case _Action.delete:
-      final sure = await showChoicePicker<bool>(
+      final sure = await showConfirm(
         context,
         title: l10n.downloadDeleteConfirm,
-        selected: false,
-        choices: [Choice(true, l10n.downloadDelete)],
+        subject: _nameOf(context, d),
+        message: l10n.downloadDeleteFile,
+        action: l10n.deleteAction,
+        keep: l10n.keepIt,
       );
-      if (sure == true) await repo.delete(d.videoId);
+      if (sure) await repo.delete(d.videoId);
   }
 }
 
@@ -365,15 +409,14 @@ Future<bool> _confirmSwitch(
   VideoSource fallback,
 ) async {
   final l10n = AppLocalizations.of(context);
-  final sure = await showChoicePicker<bool>(
+  final sure = await showConfirm(
     context,
     title: l10n.downloadQualityGoneTitle(previousQuality),
-    selected: false,
-    choices: [
-      Choice(true, l10n.downloadSwitchQuality(qualityChipLabel(fallback))),
-    ],
+    subject: _nameOf(context, d),
+    action: l10n.downloadSwitchQuality(qualityChipLabel(fallback)),
+    keep: l10n.keepIt,
   );
-  if (sure != true || !context.mounted) return false;
+  if (!sure || !context.mounted) return false;
   final bytes = await ref.read(downloadsRepositoryProvider).sizeOf(fallback);
   if (!context.mounted) return false;
   return _fits(context, ref, d, bytes: bytes);
@@ -382,7 +425,20 @@ Future<bool> _confirmSwitch(
 /// Hands [d]'s finished file to another app (Android's "Open with"), and
 /// says so when no app can open it.
 Future<void> _openWith(BuildContext context, WidgetRef ref, Download d) async {
-  final opened = await ref.read(downloadsRepositoryProvider).openWith(d);
+  final l10n = AppLocalizations.of(context);
+  final opened = await ref
+      .read(downloadsRepositoryProvider)
+      .openWith(
+        d,
+        title: _nameOf(context, d),
+        preferred: switch (ref.read(settingsProvider).defaultSubtitle) {
+          SubtitlePreference.arabic => 'ar',
+          SubtitlePreference.english => 'en',
+          SubtitlePreference.off => null,
+        },
+        nameOf: (language) =>
+            language == 'ar' ? l10n.subtitleArabic : l10n.subtitleEnglish,
+      );
   if (!opened && context.mounted) {
     _say(context, AppLocalizations.of(context).downloadOpenWithFailed);
   }
@@ -419,7 +475,7 @@ Future<void> showDownloadDetails(
               Text(l10n.downloadDetailReason, style: text.caption),
               const SizedBox(height: 2),
               Text(
-                problemText(l10n, d.problem),
+                downloadProblemText(l10n, d),
                 style: text.body.copyWith(color: context.palette.ember),
               ),
               const SizedBox(height: MarqueeSpace.m),
@@ -447,7 +503,13 @@ Future<void> showDownloadDetails(
             ],
             Text(l10n.downloadDetailPath, style: text.caption),
             const SizedBox(height: 2),
-            SelectableText(path, style: text.caption),
+            // A path reads left to right in Arabic too: in RTL its leading
+            // "/" moved to the end.
+            SelectableText(
+              path,
+              textDirection: TextDirection.ltr,
+              style: text.caption,
+            ),
           ],
         ),
       ),
@@ -587,9 +649,12 @@ String downloadStateLabel(
       d!.isWaitingForConnection
           ? l10n.downloadWaitingConnection
           : l10n.downloadPaused,
-    DownloadStatus.failed => problemText(l10n, d!.problem),
+    DownloadStatus.failed => downloadProblemText(l10n, d!),
     DownloadStatus.queued => l10n.downloadQueued,
-    DownloadStatus.checking => l10n.downloadChecking,
+    DownloadStatus.checking =>
+      progress == null
+          ? l10n.downloadChecking
+          : context.joinMeta(checkingParts(l10n, progress)),
     DownloadStatus.running =>
       progress == null && d!.downloadedBytes == 0
           ? l10n.downloadingStatus
@@ -624,7 +689,7 @@ class EpisodeDownloadButton extends ConsumerWidget {
           : d.status == DownloadStatus.complete
           ? (missing ? l10n.downloadFileRemoved : l10n.downloaded)
           : d.status == DownloadStatus.failed
-          ? problemText(l10n, d.problem)
+          ? downloadProblemText(l10n, d)
           : d.status == DownloadStatus.checking
           ? l10n.downloadChecking
           : l10n.downloadingStatus,
@@ -663,13 +728,15 @@ Future<void> confirmCancel(
   Download d,
 ) async {
   final l10n = AppLocalizations.of(context);
-  final sure = await showChoicePicker<bool>(
+  final sure = await showConfirm(
     context,
-    title: l10n.downloadCancelTitle,
-    selected: false,
-    choices: [Choice(true, l10n.downloadCancel)],
+    title: l10n.downloadCancelQuestion,
+    subject: _nameOf(context, d),
+    message: l10n.downloadCancelLost,
+    action: l10n.downloadCancel,
+    keep: l10n.keepDownloading,
   );
-  if (sure != true) return;
+  if (!sure) return;
   await ref.read(downloadsRepositoryProvider).cancel(d.videoId);
 }
 
@@ -682,13 +749,81 @@ Future<bool> confirmDeleteTitle(
   String title,
 ) async {
   final l10n = AppLocalizations.of(context);
-  final sure = await showChoicePicker<bool>(
+  final sure = await showConfirm(
     context,
-    title: title,
-    selected: false,
-    choices: [Choice(true, l10n.downloadDeleteAll)],
+    title: l10n.downloadDeleteAllQuestion,
+    subject: title,
+    action: l10n.deleteAction,
+    keep: l10n.keepIt,
   );
-  if (sure != true) return false;
+  if (!sure) return false;
   await ref.read(downloadsRepositoryProvider).deleteTitle(titleId);
   return true;
+}
+
+/// Asks, then deletes [episodes], one season's finished downloads.
+Future<void> confirmDeleteSeason(
+  BuildContext context,
+  WidgetRef ref,
+  List<Download> episodes,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final first = episodes.first;
+  final sure = await showConfirm(
+    context,
+    title: l10n.downloadDeleteSeasonQuestion(first.season!),
+    subject: context.titleOf(first.item),
+    message: downloadsSummary(context, episodes),
+    action: l10n.deleteAction,
+    keep: l10n.keepIt,
+  );
+  if (!sure) return;
+  await ref.read(downloadsRepositoryProvider).deleteEach([
+    for (final d in episodes) d.videoId,
+  ]);
+}
+
+/// What can be done with a downloaded series' row or poster, all its
+/// episodes together: open its page, or delete them.
+List<ContextMenuItem> savedSeriesMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Download first,
+) {
+  final l10n = AppLocalizations.of(context);
+  return [
+    ContextMenuItem(l10n.downloadGoToSeries, () {
+      if (context.mounted) openTitle(context, first.item);
+    }),
+    ContextMenuItem(l10n.downloadDeleteAll, () {
+      if (!context.mounted) return;
+      confirmDeleteTitle(
+        context,
+        ref,
+        first.titleId,
+        context.titleOf(first.item),
+      );
+    }),
+  ];
+}
+
+/// [savedSeriesMenu] in a picker: a long press.
+Future<void> showSavedSeriesMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Download first,
+) => showMenuPicker(
+  context,
+  title: context.titleOf(first.item),
+  items: savedSeriesMenu(context, ref, first),
+);
+
+/// "9 episodes · 2.2 GB".
+String downloadsSummary(BuildContext context, List<Download> episodes) {
+  final l10n = AppLocalizations.of(context);
+  final bytes = episodes.fold<int>(0, (a, d) => a + (d.totalBytes ?? 0));
+  return context.joinMeta([
+    l10n.downloadEpisodeCount(episodes.length),
+    if (bytes > 0) formatBytes(l10n, bytes),
+  ]);
 }

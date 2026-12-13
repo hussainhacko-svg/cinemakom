@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show PluginUtilities;
 
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -12,8 +15,10 @@ import '../../data/repositories/download_url_refresh.dart';
 import '../diagnostics/event_log.dart';
 import '../network/api_client.dart';
 import '../network/cdn.dart';
+import '../platform/open_video.dart';
 import '../platform/platform_info.dart';
 import 'downloader.dart';
+import 'file_check.dart';
 import 'kept_resume_store.dart';
 
 /// [Downloader] on background_downloader: WorkManager / UIDT on Android,
@@ -78,6 +83,24 @@ class BackgroundFileDownloader implements Downloader {
   /// Tasks [stop] is cancelling: their `canceled` leaves the kept resume
   /// data alone.
   final _stopping = <String>{};
+
+  /// Tasks [pause] has asked to pause, until the engine says they have:
+  /// completed by their `paused` (or a final state).
+  final _pausing = <String, Completer<void>>{};
+
+  /// Tasks whose last run has ended (complete or failed): a Pause that comes
+  /// just after that gets no `paused`, so [pause] doesn't wait for one.
+  final _ended = <String>{};
+
+  /// Pauses the engine hasn't said it took yet ([pauseUnconfirmed]).
+  final _unconfirmedPauses = <String>{};
+
+  @override
+  bool pauseUnconfirmed(String taskId) => _unconfirmedPauses.contains(taskId);
+
+  /// How long [pause] waits for the engine's `paused`: longer than a
+  /// download in ranges waits for its chunks (10 s, patch L).
+  static const _pauseWait = Duration(seconds: 15);
   final _events = StreamController<DownloaderEvent>.broadcast();
   final _taps = StreamController<String>.broadcast();
   bool _started = false;
@@ -98,6 +121,15 @@ class BackgroundFileDownloader implements Downloader {
     _started = true;
     _partialDir = partialDir;
     _maxRunning = maxRunning;
+    // A saved task carries the URL refresh ([refreshOptions]) as a callback
+    // handle, which the engine turns back into the function through this
+    // process's callback cache. On desktop that cache starts empty (nothing
+    // is kept on disk), so a task the engine continued after the app was
+    // killed, before the app had made a task of its own, found no function
+    // and failed ("type 'Null' is not a subtype of type '(Task) =>
+    // Future<Task?>'", docs/DOWNLOADS.md §13.23). Asking for the handle
+    // puts the hook in the cache first.
+    PluginUtilities.getCallbackHandle(refreshSignedUrl);
     await _storage.loadMirror();
     await _fd.configure(
       globalConfig: [
@@ -121,7 +153,7 @@ class BackgroundFileDownloader implements Downloader {
       taskNotificationTapCallback: (task, type) => _taps.add(task.taskId),
     );
     // Lives as long as the app (the service is never disposed).
-    _fd.updates.listen(_onUpdate);
+    _fd.updates.listen(onUpdate);
     // Tracks tasks in its database, reconciles what finished while the app
     // was closed, and reschedules tasks the OS killed.
     await _fd.start();
@@ -231,10 +263,21 @@ class BackgroundFileDownloader implements Downloader {
     );
   }
 
-  void _onUpdate(TaskUpdate update) {
+  @visibleForTesting
+  void onUpdate(TaskUpdate update) {
     final id = update.task.taskId;
     switch (update) {
       case TaskStatusUpdate(:final status, :final exception):
+        // Not a cancel: the same id may already be on its way again.
+        if (status.isFinalState && status != TaskStatus.canceled) {
+          _ended.add(id);
+        } else {
+          _ended.remove(id);
+        }
+        if (status == TaskStatus.paused || status.isFinalState) {
+          _pausing.remove(id)?.complete();
+          _unconfirmedPauses.remove(id);
+        }
         // The engine has just cleared this task's resume data. A failure
         // keeps it for Retry; a finished or cancelled task needs none.
         if (status.isFinalState) {
@@ -317,11 +360,14 @@ class BackgroundFileDownloader implements Downloader {
     }
   }
 
+  @visibleForTesting
+  DownloadTask taskFor(DownloadJob job) => _task(job);
+
   DownloadTask _task(DownloadJob job) => chunks > 1
       ? ParallelDownloadTask(
           taskId: job.taskId,
           url: job.url,
-          chunks: chunks,
+          chunks: job.ranges ?? chunks,
           headers: job.headers,
           baseDirectory: _base(job.spot.baseDirectory),
           directory: job.spot.directory,
@@ -445,6 +491,8 @@ class BackgroundFileDownloader implements Downloader {
 
   @override
   Future<bool> enqueue(DownloadJob job) async {
+    _unconfirmedPauses.remove(job.taskId);
+    _ended.remove(job.taskId);
     // A task with this ID may linger from an earlier attempt.
     _stopping.remove(job.taskId);
     await _fd.database.deleteRecordWithId(job.taskId);
@@ -477,25 +525,63 @@ class BackgroundFileDownloader implements Downloader {
   }
 
   @override
+  /// Returns once the engine says the task has paused, when its resume data
+  /// is stored: a resume before that found none and started over. A
+  /// download in ranges says so only when its chunks have stopped, which
+  /// takes a moment on Android (patch L, docs/DOWNLOADS.md §13.19).
   Future<bool> pause(String taskId) async {
+    if (_ended.contains(taskId)) return true;
+    // Before anything is awaited: the run can end meanwhile, and says so once
+    // (docs/DOWNLOADS.md §13.32).
+    final paused = _pausing.putIfAbsent(taskId, Completer<void>.new);
     final task = await _known(taskId);
-    return task != null && await _fd.pause(task);
+    if (paused.isCompleted) return true;
+    if (task == null || !await _fd.pause(task)) {
+      if (_pausing[taskId] == paused) _pausing.remove(taskId);
+      return false;
+    }
+    final started = DateTime.now();
+    try {
+      await paused.future.timeout(_pauseWait);
+    } on TimeoutException {
+      _unconfirmedPauses.add(taskId);
+      logEvent(
+        'downloads',
+        '$taskId: no paused from the engine after ${_pauseWait.inSeconds} s',
+      );
+    } finally {
+      if (_pausing[taskId] == paused) _pausing.remove(taskId);
+    }
+    final ms = DateTime.now().difference(started).inMilliseconds;
+    if (ms > 1000) {
+      logEvent('downloads', '$taskId: the engine paused in $ms ms');
+    }
+    return true;
   }
 
   @override
   Future<bool> resume(
     String taskId,
-    String url, {
+    String? fresh, {
     DownloadTaskNotice? notice,
   }) async {
+    _unconfirmedPauses.remove(taskId);
+    _ended.remove(taskId);
     final restored = await _restoreKept(taskId);
     final task = await _known(taskId);
     if (task == null || !restored) return false;
+    // An empty list of ranges, saved by a Pause that came too early
+    // (§13.33): nothing to continue from, so the caller starts over.
+    if ((await _storage.retrieveResumeData(taskId))?.data == '[]') {
+      logEvent('downloads', '$taskId: no ranges in its resume data');
+      return false;
+    }
     unawaited(_verdict(task, null));
     _configureNotice(task, notice);
     // Resume sends the task it's given, so the partial file continues from
     // the fresh signed URL (docs/PLAN.md Phase 6), with every retry again
     // and the URL refresh set for the new URL.
+    final url = fresh ?? task.url;
     final ok = await _fd.resume(
       task.copyWith(
         url: url,
@@ -513,6 +599,7 @@ class BackgroundFileDownloader implements Downloader {
   /// has no isolate to delete it), protected by the kept data.
   @override
   Future<void> stop(String taskId) async {
+    _unconfirmedPauses.remove(taskId);
     await _keeping[taskId];
     final saved = await _storage.retrieveResumeData(taskId);
     if (saved != null) {
@@ -540,6 +627,7 @@ class BackgroundFileDownloader implements Downloader {
     required String title,
     required String body,
     required bool ok,
+    ({String id, String title})? group,
   }) async {
     if (!isAndroid) return;
     final task = await _known(taskId);
@@ -547,7 +635,7 @@ class BackgroundFileDownloader implements Downloader {
       logEvent('downloads', '$taskId verdict: no task to notify for');
       return;
     }
-    await _verdict(task, TaskNotification(title, body), ok: ok);
+    await _verdict(task, TaskNotification(title, body), ok: ok, group: group);
   }
 
   @override
@@ -563,10 +651,11 @@ class BackgroundFileDownloader implements Downloader {
     Task task,
     TaskNotification? notification, {
     bool ok = true,
+    ({String id, String title})? group,
   }) async {
     if (!isAndroid) return;
     try {
-      await _fd.verdictNotification(task, notification, ok: ok);
+      await _fd.verdictNotification(task, notification, ok: ok, group: group);
     } on Object catch (e) {
       logEvent(
         'downloads',
@@ -578,11 +667,44 @@ class BackgroundFileDownloader implements Downloader {
   @override
   Future<void> cancel(String taskId) async {
     _stopping.remove(taskId);
+    _unconfirmedPauses.remove(taskId);
     final known = await _known(taskId);
     if (known != null) unawaited(_verdict(known, null));
     await _kept.remove(taskId);
     await _fd.cancelTaskWithId(taskId);
     await _fd.database.deleteRecordWithId(taskId);
+    final dir = _partialDir;
+    if (dir != null) await deletePartHashes(dir, taskId);
+  }
+
+  /// Removes the part MD5s [taskId]'s ranges saved (patch P:
+  /// `md5/<task>/<range>` in [partialDir]). The engine does it for a running
+  /// download; a paused one has no run to do it (docs/DOWNLOADS.md §13.43).
+  @visibleForTesting
+  static Future<void> deletePartHashes(String partialDir, String taskId) async {
+    final folder = Directory(
+      p.join(partialDir, 'md5', tempFilenameFor(taskId)),
+    );
+    try {
+      await folder.delete(recursive: true);
+    } on FileSystemException {
+      // Not there.
+    }
+    try {
+      // Not while another download's are in it
+      await folder.parent.delete();
+    } on FileSystemException {
+      // Not empty, or gone.
+    }
+  }
+
+  @override
+  Future<void> forgetRecord(String taskId) async {
+    try {
+      await _fd.database.deleteRecordWithId(taskId);
+    } on Object catch (e) {
+      logEvent('downloads', '$taskId record not dropped: $e');
+    }
   }
 
   /// Read from the storage rather than `taskCanResume`, which waits for a
@@ -621,8 +743,47 @@ class BackgroundFileDownloader implements Downloader {
     return files;
   }
 
+  /// The most a download can have, not the number new ones get: one started
+  /// with more ranges may still be waiting (§13.31).
   @override
-  int get tempFilesPerDownload => _chunks;
+  int get tempFilesPerDownload =>
+      _chunks > 1 ? math.max(_chunks, DownloadJob.maxRanges) : 1;
+
+  /// The engine's merged part MD5s of [taskId] (patch P): `md5/<task>.parts`
+  /// in the partial folder.
+  File? _knownPartsFile(String taskId) {
+    final dir = _partialDir;
+    if (dir == null) return null;
+    return File(p.join(dir, 'md5', '${tempFilenameFor(taskId)}.parts'));
+  }
+
+  @override
+  Future<KnownParts?> knownParts(String taskId) async {
+    final file = _knownPartsFile(taskId);
+    if (file == null) return null;
+    try {
+      return KnownParts.parse(await file.readAsString());
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> forgetKnownParts(String taskId) async {
+    final file = _knownPartsFile(taskId);
+    if (file == null) return;
+    try {
+      await file.delete();
+    } on FileSystemException {
+      // Not there.
+    }
+    try {
+      // Its folder, when no other download's parts are in it
+      await file.parent.delete();
+    } on FileSystemException {
+      // Not empty, or gone.
+    }
+  }
 
   @override
   Future<void> sync() => _fd.resumeFromBackground();
@@ -651,6 +812,7 @@ class BackgroundFileDownloader implements Downloader {
         failure: state == DownloaderState.failed
             ? statusFrom(r.taskId, r.status, r.exception)
             : null,
+        waitsToRetry: r.status == TaskStatus.waitingToRetry,
       );
     }
     // `allTasks` lists paused tasks too, so a paused (or finished) record
@@ -702,7 +864,23 @@ class BackgroundFileDownloader implements Downloader {
   ).filePath();
 
   @override
-  Future<bool> openWith(String filePath) async {
+  Future<bool> openWith(
+    String filePath, {
+    String? title,
+    List<SubtitleFile> subtitles = const [],
+    bool showSubtitles = true,
+  }) async {
+    if (isAndroid && subtitles.isNotEmpty) {
+      // The engine's openFile hands over the video alone
+      // (docs/DOWNLOADS.md §13.45)
+      final opened = await openVideo(
+        filePath,
+        title: title,
+        subtitles: subtitles,
+        showSubtitles: showSubtitles,
+      );
+      if (opened) return true;
+    }
     try {
       // Android: ACTION_VIEW through the library's FileProvider, which covers
       // the public Movies folder (docs/DOWNLOADS.md §5.6).
@@ -710,6 +888,28 @@ class BackgroundFileDownloader implements Downloader {
     } on Object catch (e) {
       logEvent('downloads', 'open with failed: ${e.runtimeType}');
       return false;
+    }
+  }
+
+  @override
+  Future<String?> moveToGallery(
+    String filePath, {
+    required String mimeType,
+  }) async {
+    if (!isAndroid) return null;
+    try {
+      // Android 7–9 needs the storage permission for it; later versions
+      // add it through MediaStore without one.
+      await askForStorage();
+      return await _fd.moveFileToSharedStorage(
+        filePath,
+        SharedStorage.images,
+        directory: 'Cinemakom',
+        mimeType: mimeType,
+      );
+    } on Object catch (e) {
+      logEvent('poster', 'to the gallery failed: ${e.runtimeType}');
+      return null;
     }
   }
 }

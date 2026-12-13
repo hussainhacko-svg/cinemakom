@@ -5,6 +5,7 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/widgets/row_scroller.dart';
 import '../../../app/widgets/section_header.dart';
+import '../../library/library_providers.dart';
 import '../../library/new_episodes_providers.dart';
 import '../../library/widgets/continue_card.dart';
 
@@ -12,14 +13,18 @@ import '../../library/widgets/continue_card.dart';
 /// list as the Library's, less the New episodes row ([homeContinueProvider]). A tap plays where it
 /// was left, or the next episode. Hidden when empty.
 class ContinueRow extends ConsumerWidget {
-  const ContinueRow({super.key});
+  const ContinueRow({super.key, this.downloadedFirst = false});
+
+  /// The ones that play without Cinemana come first (Offline Home).
+  final bool downloadedFirst;
 
   static const _cardWidth = 300.0;
-  static const _cardHeight = 100.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final items = ref.watch(homeContinueProvider);
+    final items = downloadedFirst
+        ? ref.watch(continueSavedFirstProvider).value ?? const <ContinueEntry>[]
+        : ref.watch(homeContinueProvider);
     if (items.isEmpty) return const SizedBox.shrink();
     final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
     return Padding(
@@ -38,7 +43,7 @@ class ContinueRow extends ConsumerWidget {
             ),
           ),
           SizedBox(
-            height: _cardHeight,
+            height: ContinueCard.heightFor(MediaQuery.textScalerOf(context)),
             child: DesktopRowScroller(
               itemExtent: _cardWidth,
               spacing: MarqueeSpace.m,

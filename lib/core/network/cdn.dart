@@ -16,6 +16,19 @@ const cdnNodes = [
   'cndw2.shabakaty.com',
 ];
 
+/// The CDN's front: it answers `302` to the file's node, or `503`.
+const cdnFront = 'cdn.shabakaty.com';
+
+/// Whether [url] is a video on the CDN, at its front or on one of [nodes]:
+/// a file [ApiClient.probeStream] can look for on the other nodes.
+bool isOnCdn(String url, {List<String> nodes = cdnNodes}) {
+  final origin = originOf(url);
+  return [
+    cdnFront,
+    ...nodes,
+  ].any((host) => originOf(onNode(url, host)) == origin);
+}
+
 /// [url] with its scheme, host and port replaced by [node]'s (a host, or a
 /// `scheme://host:port` origin), keeping its path and query: the same file
 /// from another node.

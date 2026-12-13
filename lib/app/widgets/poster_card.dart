@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../../data/models/media_item.dart';
 import '../../features/details/title_menu.dart';
 import '../theme/marquee_colors.dart';
 import '../theme/marquee_text.dart';
+import 'context_menu.dart';
 import 'media_image.dart';
 import 'media_text.dart';
 import 'pressable.dart';
@@ -23,6 +26,9 @@ class PosterCard extends ConsumerStatefulWidget {
     required this.item,
     required this.onTap,
     this.note,
+    this.meta,
+    this.menu,
+    this.onLongPress,
   });
 
   final MediaItem item;
@@ -30,6 +36,15 @@ class PosterCard extends ConsumerStatefulWidget {
 
   /// Shown in `bulb` instead of "year · genre" ("3 new episodes").
   final String? note;
+
+  /// Under the title, instead of "year · genre".
+  final String? meta;
+
+  /// A right-click, instead of [titleMenu].
+  final FutureOr<List<ContextMenuItem>> Function()? menu;
+
+  /// A long press, and a right-click on a phone.
+  final VoidCallback? onLongPress;
 
   /// The card's height for a given width. With a bigger font ([scaler],
   /// the user's text size) the two lines get the room they grow by: at
@@ -58,11 +73,15 @@ class _PosterCardState extends ConsumerState<PosterCard> {
     final item = widget.item;
     final title = context.titleOf(item);
     final note = widget.note;
-    final meta = note ?? context.cardMeta(item);
+    final meta = note ?? widget.meta ?? context.cardMeta(item);
     final duration = stateDuration(context);
     return Pressable(
       onTap: widget.onTap,
-      menu: () => titleMenu(context, ref, item, onOpen: widget.onTap),
+      onLongPress: widget.onLongPress,
+      onSecondaryTap: widget.onLongPress,
+      menu:
+          widget.menu ??
+          () => titleMenu(context, ref, item, onOpen: widget.onTap),
       label: meta.isEmpty ? title : '$title, $meta',
       borderRadius: _radius,
       builder: (context, s) {

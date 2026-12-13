@@ -16,8 +16,10 @@ import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
+import 'package:cinemakom/tv/focus/tv_nav.dart' show tvFocusIsLost;
 import 'package:cinemakom/tv/screens/details/tv_details_screen.dart';
 import 'package:cinemakom/tv/tv_app.dart';
+import 'package:cinemakom/tv/widgets/tv_shelf.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/fake_downloader.dart';
@@ -312,7 +314,60 @@ void main() {
       );
       expect(find.textContaining('3.6 GB of 27 GB'), findsOneWidget);
       expect(find.textContaining('Stopped: interrupted'), findsOneWidget);
+      // Its bytes can't be used: it says so, not "1.0 GB of 4.0 GB" (the
+      // owner, 2026-12-10)
+      expect(
+        find.textContaining("Can't continue · it starts over"),
+        findsOneWidget,
+      );
+      expect(find.textContaining('1.0 GB of 4.0 GB'), findsNothing);
+      expect(find.text('Start over'), findsOneWidget);
+      // The bar reaches the card's end, 18 from it, as far as the text starts
+      // from the poster (the owner, 2026-12-12: it stopped at 60%)
+      final card = find.ancestor(
+        of: find.textContaining('3.6 GB of 27 GB'),
+        matching: find.byType(TvShelfRow),
+      );
+      final bar = find.descendant(
+        of: card,
+        matching: find.byType(LinearProgressIndicator),
+      );
+      expect(tester.getRect(card).right - tester.getRect(bar).right, 18);
+    });
+
+    testWidgets('a failed row that can continue: Continue, with its saved '
+        'bytes', (tester) async {
+      final store = MemoryDownloadStore([
+        Download(
+          videoId: 'f1',
+          titleId: 'f1',
+          title: const LocalizedText(en: 'Dune'),
+          kind: VideoKind.movies,
+          quality: '1080p',
+          baseDirectory: 'root',
+          directory: _dir,
+          fileName: 'f1.mp4',
+          status: DownloadStatus.failed,
+          // Not one the app continues by itself (the storage, not the network)
+          problem: DownloadProblem.storage,
+          totalBytes: 4 * 1024 * 1024 * 1024,
+          downloadedBytes: 1024 * 1024 * 1024,
+          addedAt: DateTime(2026, 11, 20),
+        ),
+      ]);
+      final downloader = FakeDownloader();
+      final tv = await _openTab(
+        tester,
+        3,
+        downloads: store,
+        downloader: downloader,
+        freeSpace: 50 * 1024 * 1024 * 1024,
+      );
       expect(find.textContaining('1.0 GB of 4.0 GB'), findsOneWidget);
+      expect(find.textContaining("Can't continue"), findsNothing);
+      await tv.right();
+      expect(tv.focused, 'Continue');
+      expect(find.text('Try again'), findsNothing);
     });
 
     testWidgets('a download that finishes on screen turns into its row', (
@@ -370,6 +425,62 @@ void main() {
       expect(find.text('Delete'), findsOneWidget);
     });
 
+    testWidgets('Details open while it checks: when it finishes the focus '
+        'stays on the screen', (tester) async {
+      // The owner's find on the TV (2026-12-09): the panel went with the
+      // checking row it was opened from, and the ring was gone for good.
+      final store = MemoryDownloadStore([
+        _download('3119279', status: DownloadStatus.running, createFile: false),
+      ]);
+      final downloader = FakeDownloader();
+      final checks = FakeFileChecks()..hold = true;
+      final tv = await _openTab(
+        tester,
+        3,
+        downloads: store,
+        downloader: downloader,
+        fileChecks: checks,
+      );
+      await tester.runAsync(() async {
+        File(p.join(_dir, '3119279.mp4')).writeAsBytesSync(const [0]);
+        downloader.knownStates['3119279'] = DownloaderState.complete;
+        downloader.send(
+          const DownloaderStatus('3119279', DownloaderState.complete),
+        );
+        for (var i = 0; i < 20; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Checking'), findsOneWidget);
+      await tv.focusLabel('Details');
+      await tv.ok();
+      await tester.pumpAndSettle();
+      expect(find.text('DETAILS'), findsOneWidget);
+      // Nothing to try again while it's checked
+      expect(find.text('Try again'), findsNothing);
+      expect(tv.focused, 'OK');
+      checks.release();
+      await tester.runAsync(() async {
+        for (var i = 0; i < 10; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+        }
+      });
+      await tester.pumpAndSettle();
+      // Closed with OK, the row it was opened from gone (finished)
+      expect(find.text('DETAILS'), findsOneWidget);
+      await tv.ok();
+      await tester.pumpAndSettle();
+      expect(find.text('DETAILS'), findsNothing);
+      expect(tvFocusIsLost(), isFalse, reason: 'focus at "${tv.focused}"');
+      // And the remote moves it.
+      await tv.down();
+      await tv.up();
+      expect(tvFocusIsLost(), isFalse);
+    });
+
     testWidgets('a damaged file says so; its button is Download again, which '
         'starts it from 0', (tester) async {
       final store = MemoryDownloadStore([
@@ -414,7 +525,8 @@ void main() {
     });
 
     testWidgets(
-      'a failed row: Try again · Details · Cancel; Details says why',
+      'a failed row that must start over: Start over · Details · Cancel; '
+      'Details says why',
       (tester) async {
         final store = MemoryDownloadStore([
           Download(
@@ -442,7 +554,7 @@ void main() {
         );
         expect(tv.focused, startsWith('Dune'));
         await tv.right();
-        expect(tv.focused, 'Try again');
+        expect(tv.focused, 'Start over');
         await tv.right();
         expect(tv.focused, 'Details');
         await tv.ok();
@@ -451,7 +563,7 @@ void main() {
           find.textContaining('Progress: 1.0 GB of 4.0 GB'),
           findsOneWidget,
         );
-        expect(tv.focused, 'Try again');
+        expect(tv.focused, 'Start over');
         await tv.back();
         expect(tv.focused, 'Details');
         await tv.right();

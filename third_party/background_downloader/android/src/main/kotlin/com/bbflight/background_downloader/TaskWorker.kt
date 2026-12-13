@@ -151,7 +151,10 @@ open class TaskWorker(
             
             runInForeground = false 
 
-            if (runAttemptCount > 0 && skipReRun()) {
+            // Cinemakom (patch AC): a range's work left by another process too,
+            // whatever its attempt
+            val staleChunk = task.group == TaskRunner.chunkGroup && !ChunkRuns.mayRun(runId)
+            if ((runAttemptCount > 0 || staleChunk) && skipReRun()) {
                 return Result.success()
             }
             val runner = createRunner()
@@ -178,6 +181,28 @@ open class TaskWorker(
                 .getWorkInfosByTag("taskId=${task.taskId}").get()
         }.filter { !it.state.isFinished && it.id != id }.map { it.id.toString() }
         val attempt = "WorkManager re-run (attempt $runAttemptCount) of taskId ${task.taskId}"
+        // Cinemakom (patch N, docs/DOWNLOADS.md §13.22): a download in ranges
+        // is continued by the app, from what each range saved (its next start
+        // after a kill: `continueKilledTasks`; after a stop: its failure's
+        // Continue). WorkManager's own re-runs would start it from 0 beside it:
+        // a chunk's runs only for the parent run that knows it, a parent's never
+        // (in a process with no app its chunks can't be enqueued anyway)
+        val ranges = when {
+            // Cinemakom (patch AC, docs/DOWNLOADS.md §13.40)
+            task.group == TaskRunner.chunkGroup && !ChunkRuns.mayRun(runId) ->
+                "it started before, or in another process"
+            task.group == TaskRunner.chunkGroup && !ParallelDownloadTaskRunner.ownsChunk(task) ->
+                "its parent isn't running it"
+            task.taskType == "ParallelDownloadTask" -> "the app continues it from its chunks"
+            else -> null
+        }
+        if (ranges != null) {
+            Log.i(BDPlugin.TAG, "Skipping $attempt: $ranges")
+            if (!BDPlugin.slotReleasedRunIds.remove(runId)) {
+                BDPlugin.holdingQueue?.taskFinished(task)
+            }
+            return true
+        }
         return when (reRunDecision(runAttemptCount, taskInTasksMap, otherUnfinishedWorkIds)) {
             ReRunDecision.run -> {
                 Log.i(BDPlugin.TAG, "Running $attempt")

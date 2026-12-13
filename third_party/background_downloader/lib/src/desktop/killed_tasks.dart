@@ -36,14 +36,20 @@ final _log = Logger('KilledTasks');
 /// Of the [killed] tasks, resumes those whose bytes are found and returns
 /// the rest, to be enqueued from 0. A chunk is never returned: its parent
 /// resumes it, or it's dropped with a parent that's gone.
+///
+/// Partial files are looked for in [partialDir] (on Android, patch N: the
+/// configured temp folder), else in desktop's.
 Future<Set<Task>> continueKilled(
   BaseDownloader downloader,
   Set<Task> killed,
-  List<TaskRecord> records,
-) async {
+  List<TaskRecord> records, {
+  String? partialDir,
+}) async {
   final rest = <Task>{};
   final dir =
-      DesktopDownloader.tempFilePath ?? await defaultPrivateTempDirPath();
+      partialDir ??
+      DesktopDownloader.tempFilePath ??
+      await defaultPrivateTempDirPath();
   final killedIds = {for (final t in killed) t.taskId};
   for (final task in killed) {
     try {
@@ -141,26 +147,67 @@ Future<bool> _continueOne(
   return resumed;
 }
 
+/// Whether the range [task] writes into its download's one file (patch O,
+/// docs/DOWNLOADS.md §13.24: `inPlaceFile` in its metadata, Android only).
+bool _writesInPlace(Task task) {
+  try {
+    final meta = jsonDecode(task.metaData);
+    return meta is Map && (meta['inPlaceFile'] as String? ?? '').isNotEmpty;
+  } on Object {
+    return false;
+  }
+}
+
 Future<bool> _continueRanges(
   BaseDownloader downloader,
   ParallelDownloadTask task,
   String dir,
 ) async {
-  // The chunk list the parent stored when it made them (patch F), or at
-  // its last pause or failure
+  // The chunk list the parent stored when it made them (patch F, on
+  // Android patch N), or at its last pause or failure. Desktop stores it
+  // with -1 for its start byte, Android with 0: either is the list
   final stored = await downloader.getResumeData(task.taskId);
-  if (stored == null || stored.requiredStartByte != -1) return false;
-  final chunks =
-      jsonDecode(stored.data, reviver: Chunk.listReviver) as List<dynamic>;
-  if (chunks.isEmpty) return false;
+  if (stored == null) return false;
+  final List<dynamic> chunks;
+  try {
+    chunks =
+        jsonDecode(stored.data, reviver: Chunk.listReviver) as List<dynamic>;
+  } on Object {
+    return false;
+  }
+  if (chunks.isEmpty || chunks.any((c) => c is! Chunk)) return false;
   var saved = 0;
   final resumeData = <ResumeData>[];
+  final total = chunks.cast<Chunk>().fold<int>(
+    0,
+    (sum, c) => sum + c.toByte - c.fromByte + 1,
+  );
+  // Killed after the join or the rename (docs/DOWNLOADS.md §13.24): the
+  // file is whole at its destination, so every range is done and the
+  // parent's resume finishes at once. Before, no range file was found and
+  // the whole download started over
+  final whole = File(await task.filePath());
+  final isWhole = whole.existsSync() && await whole.length() == total;
   for (final chunk in chunks.cast<Chunk>()) {
     final size = chunk.toByte - chunk.fromByte + 1;
+    if (isWhole) {
+      chunk.status = TaskStatus.complete;
+      chunk.progress = 1;
+      saved += size;
+      continue;
+    }
     // A range is done once its file is whole beside the destination: the
-    // engine writes it there only when the range finished
-    final done = File(await chunk.task.filePath());
-    if (done.existsSync() && await done.length() == size) {
+    // engine writes it there only when the range finished. A range written
+    // in place (patch O, §13.24) is done once its marker says all its
+    // bytes, or the stored list says so (its bytes never move until the
+    // rename, which checks the file's size; a finished range's marker may
+    // be gone: the app's cleanup keeps only the unfinished ones)
+    final inPlace = _writesInPlace(chunk.task);
+    final done = inPlace
+        ? await _partialFile(chunk.task, dir)
+        : File(await chunk.task.filePath());
+    if ((inPlace && chunk.status == TaskStatus.complete) ||
+        (done != null && done.existsSync() && await done.length() == size)) {
       chunk.status = TaskStatus.complete;
       chunk.progress = 1;
       saved += size;
@@ -178,9 +225,12 @@ Future<bool> _continueRanges(
       await downloader.removeResumeData(chunk.task.taskId);
     }
   }
-  if (chunks.every((c) => (c as Chunk).status == TaskStatus.complete)) {
+  if (!isWhole &&
+      !_writesInPlace((chunks.first as Chunk).task) &&
+      chunks.every((c) => (c as Chunk).status == TaskStatus.complete)) {
     // Killed while joining them: a resume with nothing to download would
-    // wait forever, so the last range is fetched again
+    // wait forever, so the last range is fetched again (written in place,
+    // the parent's resume just renames the file)
     final last = chunks.last as Chunk;
     last.status = TaskStatus.enqueued;
     last.progress = 0;

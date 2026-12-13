@@ -43,7 +43,7 @@ const _endSnap = 120.0;
 ///   keyline, until the row's end;
 /// - the page puts the zone's top at the page keyline (a row, or a grid's
 ///   first row), or scrolls only as far as the item needs, or back to the top
-///   for the first zone;
+///   for the first zone, or stays near the top ([TvNavZone.withTop]);
 /// - any other vertical scroll view (a column that scrolls by itself) only as
 ///   far as needed.
 void tvReveal(BuildContext item, TvNavZone zone, int index) {
@@ -70,6 +70,8 @@ void tvReveal(BuildContext item, TvNavZone zone, int index) {
         // See all grid is the first zone, and its rows go on down).
         if (zone == page!.firstZone && zone.revealsWhole(index)) {
           target = position.minScrollExtent;
+        } else if (zone.withTop) {
+          target = _nearTop(item, position, viewport, zone);
         } else if (_zoneBox(zone, index) case final zoneBox?) {
           target = _aligned(position, viewport, zoneBox, page.keylineTop);
         } else {
@@ -102,6 +104,23 @@ RenderBox? _zoneBox(TvNavZone zone, int index) {
   if (!zone.revealsWhole(index)) return null;
   final box = zone.context?.findRenderObject();
   return box is RenderBox && box.attached ? box : null;
+}
+
+/// The least the page scrolls from its top to show all of [zone], its end
+/// above the overscan. Measured on the whole screen: the tab bar slides away
+/// while focus is here, after this.
+double? _nearTop(
+  BuildContext item,
+  ScrollPosition position,
+  RenderBox viewport,
+  TvNavZone zone,
+) {
+  final box = zone.context?.findRenderObject();
+  if (box is! RenderBox) return null;
+  final span = _span(position, viewport, box);
+  if (span == null) return null;
+  final end = position.pixels + span.$1 + span.$2;
+  return end + TvSpace.safeV - MediaQuery.sizeOf(item).height;
 }
 
 /// Where [box] starts and how long it is along [position]'s axis, in the

@@ -112,9 +112,21 @@ class Episode {
   final String? imageUrl;
   final Duration? duration;
 
+  /// Whether this is the very next one after episode [number] of [season],
+  /// by the numbers shown: for a list with gaps (the downloaded episodes,
+  /// docs/OFFLINE.md §4.7). A new season never is: how many episodes the last
+  /// one had isn't known.
+  bool comesRightAfter(int season, EpisodeNumbering number) =>
+      this.season == season && numbering.first == number.last + 1;
+
   @override
   String toString() => 'Episode($id, S${season}E$episode)';
 }
+
+/// By season, then episode.
+int byEpisode(Episode a, Episode b) => a.season != b.season
+    ? a.season.compareTo(b.season)
+    : a.episode.compareTo(b.episode);
 
 /// One plain track per language, in first-seen order, preferring [prefer]
 /// when a language comes in several formats (the API sends both srt and

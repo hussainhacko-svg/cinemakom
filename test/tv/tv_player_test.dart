@@ -444,6 +444,30 @@ void main() {
     expect(engine.opened, hasLength(2));
   });
 
+  testWidgets('ended in the countdown: OK is still the next episode', (
+    tester,
+  ) async {
+    final engine = FakeEngine();
+    final tv = await _open(
+      tester,
+      engine,
+      request: _episode,
+      duration: const Duration(minutes: 22),
+      at: const Duration(minutes: 20, seconds: 30),
+    );
+    engine.emitPosition(const Duration(minutes: 21, seconds: 58));
+    await tester.pump(TvPlayerScreen.hideAfter);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tv.focused, 'Play now');
+    engine.emitCompleted();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tv.focused, 'Play now');
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(engine.opened, hasLength(2));
+  });
+
   testWidgets('a title without streams says so, with Back focused', (
     tester,
   ) async {

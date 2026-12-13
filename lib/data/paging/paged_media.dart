@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/network/api_exception.dart';
+import '../../core/network/reachability_providers.dart';
 import '../models/media_item.dart';
 import 'media_sources.dart';
 
@@ -80,6 +82,10 @@ class PagedMediaNotifier extends Notifier<PagedMedia> {
 
   var _repeatedPages = 0;
 
+  /// Set while the last load failed for lack of a connection: it loads again
+  /// by itself when Cinemana is back.
+  ProviderSubscription<int>? _back;
+
   @override
   PagedMedia build() {
     final link = ref.keepAlive();
@@ -89,6 +95,7 @@ class PagedMediaNotifier extends Notifier<PagedMedia> {
       ..onResume(() => timer?.cancel())
       ..onDispose(() => timer?.cancel());
     _repeatedPages = 0;
+    _back = null;
     Future.microtask(loadMore);
     return PagedMedia(next: source.firstCursor);
   }
@@ -100,6 +107,7 @@ class PagedMediaNotifier extends Notifier<PagedMedia> {
     if (!ref.mounted || state.isLoading || cursor == null) return;
     if (state.started && state.error != null) return;
     state = state.copyWith(isLoading: true, error: () => null);
+    final since = ref.read(reachProvider).returns;
     try {
       final page = await source.load(ref, cursor);
       if (!ref.mounted) return;
@@ -120,11 +128,16 @@ class PagedMediaNotifier extends Notifier<PagedMedia> {
     } catch (e) {
       if (!ref.mounted) return;
       state = state.copyWith(isLoading: false, error: () => e);
+      if (e is! ApiException || !e.isConnection) return;
+      if (ref.read(reachProvider).returns != since) return retry();
+      _back?.close();
+      _back = ref.whenBack(retry);
     }
   }
 
   /// Clears the last error and loads the failed page again.
   Future<void> retry() async {
+    if (state.isLoading) return;
     state = state.copyWith(error: () => null);
     await loadMore();
   }

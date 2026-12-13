@@ -21,7 +21,7 @@ class ActivityLogScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final text = MarqueeText.of(context);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
     final entries = ref.watch(activityLogProvider).value ?? const [];
     final actions = ref.read(activityLogActionsProvider);
     final folder = actions.folder;
@@ -31,9 +31,13 @@ class ActivityLogScreen extends ConsumerWidget {
         bottom: false,
         child: ReadingWidth(
           gutter: gutter,
+          centered: true,
           builder: (context, insets) => CustomScrollView(
             slivers: [
-              SubPageHeader(title: l10n.settingsActivityLog, gutter: gutter),
+              SubPageHeader(
+                title: l10n.settingsActivityLog,
+                gutter: insets.start,
+              ),
               SliverPadding(
                 padding: insets,
                 sliver: SliverList.list(

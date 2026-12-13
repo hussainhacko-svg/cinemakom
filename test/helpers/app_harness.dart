@@ -1,3 +1,4 @@
+import 'package:cinemakom/features/details/widgets/poster_viewer.dart';
 import 'package:cinemakom/features/settings/activity_log_flow.dart';
 import 'package:cinemakom/features/settings/report_flow.dart';
 
@@ -8,6 +9,7 @@ import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/features/downloads/download_flow.dart';
 import 'package:cinemakom/tv/tv_app.dart';
+import 'package:cinemakom/core/platform/background_activity.dart';
 import 'package:cinemakom/core/platform/full_screen.dart';
 import 'package:cinemakom/core/platform/storage_space.dart';
 import 'package:cinemakom/app/app.dart';
@@ -17,6 +19,7 @@ import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_providers.dart';
+import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/player/player_controller.dart';
@@ -30,8 +33,10 @@ import 'fake_log_actions.dart';
 import '../features/player/fake_engine.dart';
 import '../repositories/fake_api_client.dart';
 import 'fake_downloader.dart';
+import 'fake_poster_files.dart';
 import 'fake_file_check.dart';
 import 'fake_no_media_folder.dart';
+import 'fake_reachability.dart';
 
 typedef Route = (bool Function(ApiRequest), Object? Function(ApiRequest));
 
@@ -106,10 +111,14 @@ Future<void> pumpApp(
   WidgetTester tester, {
   MemoryPreferenceStore? store,
   FakeApiClient? api,
+
+  /// Whether Cinemana can be reached; by default it can.
+  FakeReachability? reach,
   FakeEngine? engine,
   MemoryLibraryRepository? library,
   MemoryDownloadStore? downloads,
   FakeDownloader? downloader,
+
   /// Finished-file checks; by default each passes at once.
   FakeFileChecks? fileChecks,
   FakeFullScreen? fullScreen,
@@ -120,6 +129,8 @@ Future<void> pumpApp(
   int? freeSpace,
   FakeLogActions? logActions,
   NoMediaFolder? noMedia,
+  FakePosterFiles? posterFiles,
+  BackgroundActivity? background,
 }) async {
   // The TV UI draws at 960 × 540 dp, ratio 2 (docs/TV.md §6.1, the TCL).
   if (tv) {
@@ -140,6 +151,11 @@ Future<void> pumpApp(
               store ?? MemoryPreferenceStore({PreferenceKeys.language: 'en'}),
         ),
         apiClientProvider.overrideWithValue(api ?? fixtureApi()),
+        reachabilityProvider.overrideWith((ref) {
+          final r = reach ?? FakeReachability();
+          ref.onDispose(r.dispose);
+          return r;
+        }),
         networkImagesProvider.overrideWithValue(false),
         playerEngineFactoryProvider.overrideWithValue(
           () => engine ?? FakeEngine(),
@@ -167,6 +183,10 @@ Future<void> pumpApp(
           (ref) async => (version: '1.0.0 (1)', device: 'Test device'),
         ),
         noMediaFolderProvider.overrideWithValue(noMedia ?? FakeNoMediaFolder()),
+        backgroundActivityProvider.overrideWithValue(
+          background ?? FakeBackgroundActivity(),
+        ),
+        posterFilesProvider.overrideWithValue(posterFiles ?? FakePosterFiles()),
         downloadRootProvider.overrideWithValue(
           () async => (
             baseDirectory: 'root',
@@ -178,6 +198,20 @@ Future<void> pumpApp(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Android's background setting, allowed unless a test says.
+class FakeBackgroundActivity implements BackgroundActivity {
+  FakeBackgroundActivity({this.isAllowed = true});
+
+  bool isAllowed;
+  var opened = 0;
+
+  @override
+  Future<bool> allowed() async => isAllowed;
+
+  @override
+  Future<void> openAppInfo() async => opened++;
 }
 
 /// The desktop window's full screen, without a window.

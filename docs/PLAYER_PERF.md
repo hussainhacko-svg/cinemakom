@@ -14,8 +14,11 @@ render rows), docs/MEMORY.md (memory targets every change here must keep),
 > Wayland, no hitches on the laptop, raster p90 under 1 ms on this PC,
 > memory better; the owner watched a 4K film on the AppImage
 > `v2.0.0-145-g8a98fda` on this PC and the laptop and checked speed, styled
-> subtitles, Up next, the lock and Arabic over the video. **Left:** V5
-> (Windows), later.
+> subtitles, Up next, the lock and Arabic over the video. **V5 (Windows,
+> 2026-12-09):** picture and sound in sync as with plain mpv, every frame
+> within one refresh at 300 and 240 Hz (§6); **left:** a 60 Hz screen.
+> **2026-12-12:** hitches were back on the laptop, and the player crashed
+> once: both fixed and measured there (§6, V6); **left:** KDE.
 
 ## 1. What the owner saw (2026-12-02)
 
@@ -139,7 +142,16 @@ tool/test_native.sh                 # the scheduler's tests (frame_schedule.h)
   wrong), pushed (ready too late for their refresh), the refresh period,
   the lead, the delay, the targets' jitter, the longest draw and mpv's
   `hwdec-current`. It agrees with the recordings, and needs no recorder.
-  `CINEMAKOM_VIDEO_LAYER_TRACE=1` adds a line a frame.
+  `CINEMAKOM_VIDEO_LAYER_TRACE=1` adds two lines a frame: its plan, and
+  when it was shown (how long the commit took, how far off the plan).
+- **Plain mpv by the same feedback, without a recorder** (2026-12-12):
+  `WAYLAND_DEBUG=client mpv --no-config --hwdec=vaapi <file> 2> log`, then
+  the differences between the sequence numbers (the fifth and sixth
+  arguments, high and low) of its `wp_presentation_feedback.presented` lines: 2 and 3 at
+  24 fps on 60 Hz. Drop repeats of the same number (two reports a refresh).
+- **Nobody touches the laptop during a run:** on another workspace the video
+  isn't shown, so the run is void. Several runs each: a collision with
+  something that redraws once a second depends on when playback started.
 - **Recording at 240 fps** tells recorder jitter (a 7 next to a 9) from a
   hitch on a 60 Hz screen (4 = 1 refresh, 16 = 4), but it loads the laptop:
   with the AppImage's `vaapi-copy` the video itself crawled while it
@@ -150,6 +162,42 @@ tool/test_native.sh                 # the scheduler's tests (frame_schedule.h)
   AppImage loads a second libmpv and crashes (issue #15, fixed for local
   builds); build the test AppImage in Docker instead. The laptop's test app
   can open on another workspace: check a frame of the recording.
+
+**On Windows, and picture against sound** (2026-12-09, V5):
+
+```
+tool/cadence_clip.sh build/cadence/numbered4k24-beeps.mp4 1680 24000/1001 beeps
+                  # the same clip, with silence and a 30 ms 1 kHz beep starting
+                  # exactly when frames 0, 24, 48, ... are due (~5 min, 25 MB)
+python -I tool/serve_video.py build/cadence/numbered4k24-beeps.mp4
+fvm flutter build windows --release -t integration_test/memory_test.dart \
+  --dart-define=MEMORY_SCENARIO=perf \
+  --dart-define=MEMORY_STREAM=http://127.0.0.1:8765/clip.mp4 \
+  --dart-define=PERF_ROUNDS=1   # copy build/windows/x64/runner/Release aside, run
+                                # its cinemakom.exe from the repo (stdout to a file)
+tool/av_sync.py --monitor 0 --rate 300 --seconds 20   # ~16 s after the start,
+                                # the pointer off the window; --monitor 1 --rate 240
+mpv --no-config --hwdec=auto --start=1200 <url>   # plain mpv: the same build as
+                                # the app's libmpv (shinchiro 20261111, mpv-x86_64-…7z)
+```
+
+- **`tool/av_sync.py`** (Windows; `pip install dxcam soundcard numpy`, in a
+  venv): watches the screen through Desktop Duplication (each update
+  Windows composes, timed as it arrives; only three rows across the bars
+  are kept and decoded afterwards, so the loop keeps up with the app's 300
+  updates a second) and records what the default output is sent (WASAPI
+  loopback), both on `time.perf_counter`. It reports the cadence as
+  `screen_cadence.py` does, and **sound after picture**: each beep's start
+  minus the moment its frame came on screen. Loopback is what Windows hands
+  the device, before the device's own latency, so compare with plain mpv
+  measured the same way, never with zero.
+- At 240 Hz Desktop Duplication reports the app's updates at Flutter's
+  300 Hz (Flutter's frame clock is the main monitor's, docs/DESKTOP.md
+  §8.12), so a frame's time there can be off by one refresh either way;
+  plain mpv reads 9/10/11 there too.
+- A first version decoded the rows inside the capture loop: it fell behind
+  the app's updates and doubled its off-by-one counts (24–56 at 300 Hz,
+  against 12 decoded afterwards).
 
 **Targets** (the laptop on battery, power-saver: §3 decision 5): 0 dropped
 and 0 skipped frames, and no stalls; hitches no more than plain mpv's on
@@ -250,7 +298,8 @@ on (`frame_schedule.h`: the targets smoothed by an alpha-beta filter, the
 nearest refresh with hysteresis around the midpoint) and commits it a
 *lead* before that refresh, with swap interval 0. `wp_presentation` feedback
 gives the refresh grid and moves the lead (a frame shown a refresh late
-adds an eighth of a refresh, one early takes it away): 20.8 ms on the
+adds an eighth of a refresh, one early takes it away; changed 2026-12-12,
+below): 20.8 ms on the
 laptop's Hyprland, 6.5–6.9 ms on this PC's KDE. The prototype's audio and
 display sync are gone (17–34 hitches on the laptop, against 0 for this).
 Unit tests: `tool/test_native.sh` (480 simulated display and frame-rate
@@ -434,6 +483,64 @@ perf-test AppImage (zero-copy VA-API, PipeWire), the numbered clip:
 - The player tests (`player_test`, `player_engine_test`) pass on this PC,
   the layer made in each.
 
+**A crash and the laptop's hitches again (2026-12-12).** The AppImage
+crashed once in 16 playbacks, and 4K had 0–26 hitches a block on the laptop
+(Hyprland 0.57.2), differing run by run; plain mpv 0–2.
+
+- **The crash:** the layer's thread took mpv's EGL context while the GTK
+  thread was still releasing it. Mesa (26.3.1) marks a context free before
+  it has let go of it, then clears the window's buffers from it, and the
+  first draw read a null framebuffer (`_mesa_bind_framebuffers`). A small
+  program with the same handover crashed at the same instruction within
+  1,000 tries; with the release finished first, 5,000 were fine. Now
+  `video_layer_start` starts the thread after the release.
+- **The hidden clocks:** the seek bar's two times kept ticking under the
+  faded controls, so Flutter presented the whole window twice a second, and
+  a frame committed next to that missed its refresh. Whether they met
+  depended on when playback started, hence good and bad runs.
+  `PlayerClock.hidden` stops them.
+- **The lead:** each late frame moved it an eighth of a refresh earlier for
+  good, so rare late frames (a busy GPU) took it to the early edge, where it
+  bounced. Now it moves half a refresh, only on three wrong frames close
+  together, and a move that had to be undone needs more the next time. It
+  settles at 18.75 ms here.
+- **Measured** with all three, 7 runs (5 in power-saver, 2 in performance):
+  0 hitches in every block after the first, 0–6 in the first. Not measured
+  on KDE yet.
+
+**V5, Windows (2026-12-09).** The owner's Windows PC (docs/DESKTOP.md
+§8.12: RTX 5070, the main monitor 1920 × 1080 at 300 Hz, a second 2560 ×
+1440 at 240 Hz), Flutter 3.50.2, the texture path as it ships (media_kit's
+ANGLE/D3D11 texture, `d3d11va`, WASAPI sound to the monitor's speakers),
+the beeps clip served locally, 20 s from 20:00 each:
+
+| | App, 300 Hz | Plain mpv, 300 Hz | App, 240 Hz | Plain mpv, 240 Hz |
+|---|---|---|---|---|
+| Sound after picture, median | −26.0, −25.8, −25.7 ms | −24.4, −23.7 ms | −25.8, −26.7 ms | −24.6, −24.3 ms |
+| Its spread (stdev), range | 1.0–1.6 ms, 7 ms at most | 1.0–1.2 ms | 1.6 ms | 1.5 ms |
+| Frames held other than expected (of ~479) | 12 | 1, 1 | 114 | 87, 85 |
+| Skipped, out of order | 0 | 0 | 0 | 0 |
+
+- **Picture and sound are in sync, as with plain mpv:** the app's sound
+  leaves 1–2 ms earlier relative to the picture than mpv's, steady over
+  20 beeps (no drift). Both sit ~25 ms before the picture in the loopback:
+  that's the output's own latency, which mpv accounts for and the loopback
+  doesn't see. Nothing like the Linux problems of §1 and §6.
+- **Cadence:** at 23.976 fps a frame should stay 12 or 13 refreshes at
+  300 Hz and 10 at 240 Hz. Every frame the app showed is within one
+  refresh of that (3.3 or 4.2 ms): no hitch of the Linux kind (a frame 4
+  and the next 1 at 60 Hz, 17 ms). Plain mpv is a little more even at
+  300 Hz (1 against 12 of 479). At 240 Hz both read 9/10/11, the app
+  somewhat more often; part of that is the capture (above).
+- **mpv's own counts** (the perf test's `perf #1`): 0 dropped, 0
+  decoder-dropped, 0 late, no stalls; start 208 ms, seeks 102–156 ms;
+  Flutter's raster p50/p90/p99 0.2/0.3/0.4 ms.
+- **So no Windows video layer is needed on this PC** (the second V5 box
+  stays open only for a 60 Hz screen: there one refresh is 17 ms, the size
+  of the Linux hitch, and the app's texture is timed by Flutter's frame
+  clock, the main monitor's: not measured, no 60 Hz screen here).
+- Raw times: `build/cadence/win-*.json` (`tool/av_sync.py --json`).
+
 ## 7. Milestones
 
 ### V0: Measuring tools
@@ -474,6 +581,12 @@ perf-test AppImage (zero-copy VA-API, PipeWire), the numbered clip:
 - [x] Every V2 measurement again with the finished build; the player tests, `player_perf_test`, the desktop frame-time test, a memory cycle (docs/MEMORY.md T1, T2): no hitches on the laptop, raster p90 under 1 ms, T1 +1 and +6 MB (§6) *(2026-12-07)*
 - [x] The AppImage on the laptop and this PC; the owner watches a 4K film on each: done on `v2.0.0-145-g8a98fda` *(2026-12-07)*
 
-### V5: Windows (later)
-- [ ] The same measurement on the owner's Windows PC (record with ffmpeg's desktop capture, a step in `tool/windows_input.ps1`)
-- [ ] If it hitches: the Windows version of the idea (a DirectComposition visual or a child window for the video, under Flutter's)
+### V5: Windows
+- [x] The same measurement on the owner's Windows PC, and picture against sound (`tool/av_sync.py`: Desktop Duplication and WASAPI loopback on one clock, against plain mpv of the same build): in sync as plain mpv, every frame within one refresh at 300 and 240 Hz, 0 dropped (§6) *(2026-12-09)*
+- [ ] A 60 Hz screen (a laptop, or the main monitor set to 60 Hz): the same measurement. If it hitches: the Windows version of the idea (a DirectComposition visual or a child window for the video, under Flutter's)
+
+### V6: The laptop again (2026-12-12)
+- [x] The crash as the video appears: the layer's thread starts after the context's release (§6) *(2026-12-12, `619b751`)*
+- [x] The hitches: the hidden clocks stand still, and one late frame no longer moves the lead; 0 after the first block, as plain mpv (§6) *(2026-12-12, `619b751`)*
+- [ ] This PC (KDE, NVIDIA): the layer's log over a 4K film with the new lead, before the next release
+- [ ] The first 10 s still have 0–6 hitches a block while the film opens (plain mpv 2–3)

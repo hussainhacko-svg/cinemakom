@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/storage/preferences.dart' show AppThemeProfile;
@@ -25,6 +27,11 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
     required this.bulbFill,
     required this.bulbBright,
     required this.bulbDeep,
+    required this.bulbGlow,
+    required this.bulbEdge,
+    required this.glassTint,
+    required this.glassPill,
+    required this.rimLight,
     required this.onBulb,
     required this.ember,
   });
@@ -75,6 +82,26 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
   /// A primary button held down with the mouse (docs/DESKTOP.md §4).
   final Color bulbDeep;
 
+  /// The floating tab bar's pill behind the current tab: [bulb] at 14 %
+  /// over [booth], kept opaque so it costs no blending (DESIGN.md §5).
+  final Color bulbGlow;
+
+  /// The pill's 1 dp edge: [bulb] at 30 % over [booth].
+  final Color bulbEdge;
+
+  /// The floating tab bar's liquid glass: a darkening of [booth] at 36 %
+  /// over the page behind, which shows through blurred and vivid
+  /// (DESIGN.md §5).
+  final Color glassTint;
+
+  /// The selected tab's capsule on the glass: a frosted white sheen at
+  /// 10 %, like Apple's, with no border (the glass draws its rim).
+  final Color glassPill;
+
+  /// The floating tab bar's top light: a 1 dp [cream] line at 8 % just
+  /// inside the capsule's upper half, as if lit from above (DESIGN.md §5).
+  final Color rimLight;
+
   /// Text and icons on [bulbFill].
   final Color onBulb;
 
@@ -98,6 +125,11 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
     bulbFill: Color(0xFFF4B740),
     bulbBright: Color(0xFFFFD27A),
     bulbDeep: Color(0xFFDCA53A),
+    bulbGlow: Color(0xFF3F301A),
+    bulbEdge: Color(0xFF614921),
+    glassTint: Color(0x5C221A14),
+    glassPill: Color(0x1AFFFFFF),
+    rimLight: Color(0x14F4EAD7),
     onBulb: Color(0xFF1A1208),
     ember: Color(0xFFE8735A),
   );
@@ -120,6 +152,11 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
     bulbFill: Color(0xFF9B1B30),
     bulbBright: Color(0xFFB8223B),
     bulbDeep: Color(0xFF7D1526),
+    bulbGlow: Color(0xFF351A21),
+    bulbEdge: Color(0xFF572631),
+    glassTint: Color(0x5C181014),
+    glassPill: Color(0x1AFFFFFF),
+    rimLight: Color(0x14F6ECEE),
     onBulb: Color(0xFFFFF6F7),
     ember: Color(0xFFF2915E),
   );
@@ -142,6 +179,11 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
     bulbFill: Color(0xFF45CFC0),
     bulbBright: Color(0xFF7FE8DB),
     bulbDeep: Color(0xFF33AEA1),
+    bulbGlow: Color(0xFF17393A),
+    bulbEdge: Color(0xFF205553),
+    glassTint: Color(0x5C102024),
+    glassPill: Color(0x1AFFFFFF),
+    rimLight: Color(0x14E9F3F0),
     onBulb: Color(0xFF04211E),
     ember: Color(0xFFF28B6B),
   );
@@ -173,6 +215,11 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
     Color? bulbFill,
     Color? bulbBright,
     Color? bulbDeep,
+    Color? bulbGlow,
+    Color? bulbEdge,
+    Color? glassTint,
+    Color? glassPill,
+    Color? rimLight,
     Color? onBulb,
     Color? ember,
   }) => MarqueePalette(
@@ -191,6 +238,11 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
     bulbFill: bulbFill ?? this.bulbFill,
     bulbBright: bulbBright ?? this.bulbBright,
     bulbDeep: bulbDeep ?? this.bulbDeep,
+    bulbGlow: bulbGlow ?? this.bulbGlow,
+    bulbEdge: bulbEdge ?? this.bulbEdge,
+    glassTint: glassTint ?? this.glassTint,
+    glassPill: glassPill ?? this.glassPill,
+    rimLight: rimLight ?? this.rimLight,
     onBulb: onBulb ?? this.onBulb,
     ember: ember ?? this.ember,
   );
@@ -214,6 +266,11 @@ class MarqueePalette extends ThemeExtension<MarqueePalette> {
       bulbFill: Color.lerp(bulbFill, other.bulbFill, t)!,
       bulbBright: Color.lerp(bulbBright, other.bulbBright, t)!,
       bulbDeep: Color.lerp(bulbDeep, other.bulbDeep, t)!,
+      bulbGlow: Color.lerp(bulbGlow, other.bulbGlow, t)!,
+      bulbEdge: Color.lerp(bulbEdge, other.bulbEdge, t)!,
+      glassTint: Color.lerp(glassTint, other.glassTint, t)!,
+      glassPill: Color.lerp(glassPill, other.glassPill, t)!,
+      rimLight: Color.lerp(rimLight, other.rimLight, t)!,
       onBulb: Color.lerp(onBulb, other.onBulb, t)!,
       ember: Color.lerp(ember, other.ember, t)!,
     );
@@ -243,6 +300,11 @@ abstract final class MarqueeColors {
   static const bulbFill = Color(0xFFF4B740);
   static const bulbBright = Color(0xFFFFD27A);
   static const bulbDeep = Color(0xFFDCA53A);
+  static const bulbGlow = Color(0xFF3F301A);
+  static const bulbEdge = Color(0xFF614921);
+  static const glassTint = Color(0x5C221A14);
+  static const glassPill = Color(0x1AFFFFFF);
+  static const rimLight = Color(0x14F4EAD7);
   static const onBulb = Color(0xFF1A1208);
   static const ember = Color(0xFFE8735A);
 }
@@ -262,10 +324,26 @@ abstract final class MarqueeSpace {
   /// each on average in English), the synopsis (docs/DESKTOP.md §5.5).
   static const double measure = 500;
 
+  /// The same 70 characters in `bodyLarge`, the synopsis beside a wide
+  /// window's large poster.
+  static const double measureLarge = 580;
+
   /// The widest a list you read gets, at the start edge, on a wide window:
   /// episodes, Downloads, the Activity log (docs/DESKTOP.md §5.5). Poster
   /// rows and grids keep the whole width.
   static const double readingWidth = 900;
+
+  /// The widest a page gets, centred on a wide window (DESIGN.md §3): a
+  /// title's large header and its About panel fit it without a gap.
+  static const double pageWidth = 1280;
+
+  /// The horizontal padding of a page in a window [width] wide: the
+  /// [gutter], or more on a wide window, so the page is at most [pageWidth]
+  /// in the middle (DESIGN.md §3). The top bar uses it too, so its contents
+  /// line up with the page. Scroll views stay as wide as the window and pad
+  /// their content with it; rows scroll past it to the window's edges.
+  static double pageGutter(double width) =>
+      math.max(gutter(width), (width - pageWidth) / 2);
 
   /// Horizontal screen padding for a given window width.
   static double gutter(double width) => width >= 1200

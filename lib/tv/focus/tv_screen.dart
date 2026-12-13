@@ -64,6 +64,9 @@ class _TvScreenState extends State<TvScreen> implements TvPage {
   TvNavZone? get firstZone => _root.firstZone;
 
   @override
+  void recoverFocus() => _scheduleFocus();
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Depends on the route: rebuilt when it's current again after a pop.

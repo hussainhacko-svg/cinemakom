@@ -110,6 +110,12 @@ Future<void> doParallelDownloadTask(
         // the chunks of a download killed while running (chunks have no
         // records of their own on desktop); a pause or a failure replaces it
         sendPort.send(('resumeData', jsonEncode(chunks), -1, null));
+        // Cinemakom (patch X, docs/DOWNLOADS.md §13.33): a Pause that came
+        // before the server's answer: the ranges are saved, none starts.
+        if (isPaused) {
+          await processStatusUpdateInIsolate(task, TaskStatus.paused, sendPort);
+          return;
+        }
         for (final chunk in chunks) {
           // Ask main isolate to enqueue the child task. Updates related to the child
           // will be sent to this isolate (the child's metaData contains the parent taskId).
@@ -141,6 +147,12 @@ Future<void> doParallelDownloadTask(
         }
       }
     } catch (e) {
+      if (isPaused && chunks.isEmpty) {
+        // Cinemakom (patch X): paused while asking, and no answer came: there
+        // is nothing to save, so its Resume starts it.
+        await processStatusUpdateInIsolate(task, TaskStatus.paused, sendPort);
+        return;
+      }
       logError(task, e.toString());
       setTaskError(e);
       await processStatusUpdateInIsolate(task, TaskStatus.failed, sendPort);
@@ -175,6 +187,9 @@ Future<void> doParallelDownloadTask(
           responseStatusCode,
         ),
       );
+    } else if (isPaused) {
+      // Cinemakom (patch X): paused before its ranges resumed
+      pauseParallelDownloadTask(task, sendPort);
     } else {
       for (final chunk in chunks) {
         if (chunk.status != TaskStatus.complete) {
@@ -195,6 +210,19 @@ Future<void> chunkStatusUpdate(
   SendPort sendPort,
 ) async {
   final chunkTask = update.task;
+  // Cinemakom (patch AE, docs/DOWNLOADS.md §13.46): every try again for a
+  // chunk that moved on since it last failed
+  if (update.status == TaskStatus.failed) {
+    final chunk = chunks.firstWhereOrNull((c) => c.task == chunkTask);
+    if (chunk != null) {
+      chunkTask.retriesRemaining = retriesAfterProgress(
+        chunkTask,
+        chunk.progress,
+        chunk.progressAtFailure,
+      );
+      chunk.progressAtFailure = chunk.progress;
+    }
+  }
   // Cinemakom (docs/DOWNLOADS.md §13.12): no retries for an answer a retry
   // can't change (F1's rule, for chunks too: their retries are here).
   if (update.status == TaskStatus.failed && retryCantChange(update.exception)) {
@@ -387,16 +415,18 @@ double? updateChunkProgress(TaskProgressUpdate update) {
 ///
 /// The updates are received from the [DeskTopDownloader], which intercepts
 /// progress updates for the [chunkGroup].
-/// Only true progress updates (in range 0-1) are passed on to this method,
-/// so we just calculate the average progress
+/// Only true progress updates (in range 0-1) are passed on to this method.
+/// Cinemakom (patch AA, docs/DOWNLOADS.md §13.38): each chunk counts by its
+/// size, not all the same
 double parentTaskProgress() {
-  final avgProgress =
-      chunks.fold(
-        0.0,
-        (previousValue, chunk) => previousValue + chunk.progress,
-      ) /
-      chunks.length;
-  return avgProgress;
+  var total = 0;
+  var done = 0.0;
+  for (final chunk in chunks) {
+    final size = chunk.toByte - chunk.fromByte + 1;
+    total += size;
+    done += size * chunk.progress;
+  }
+  return total <= 0 ? 0 : done / total;
 }
 
 void _completeParallelTask(TaskStatusUpdate update) {
@@ -432,7 +462,17 @@ void cancelAllChunkTasks(SendPort sendPort) {
 /// To resume, we need to recreate the list of [Chunk]s and pass this with
 /// the resumed [ParallelDownloadTask], then resume each of the
 /// [DownloadTask]s. This is done in [DesktopDownloader.resume]
+///
+/// Cinemakom (patch W, docs/DOWNLOADS.md §13.32): with every chunk complete
+/// the join is running, and says how the download ended; before, "paused"
+/// could win with the file whole.
+///
+/// Cinemakom (patch X, §13.33): with no chunks yet (the server hasn't
+/// answered) the run pauses itself once it has them; before, an empty list
+/// was saved, and the download could never continue.
 void pauseParallelDownloadTask(ParallelDownloadTask task, SendPort sendPort) {
+  if (chunks.isEmpty) return;
+  if (chunks.every((chunk) => chunk.status == TaskStatus.complete)) return;
   pauseAllChunkTasks(sendPort);
   sendPort.send(('resumeData', jsonEncode(chunks), -1, null));
   _completeParallelTask(TaskStatusUpdate(task, TaskStatus.paused));
@@ -461,6 +501,24 @@ Future<TaskStatus> stitchChunks() async {
     await Directory(p.dirname(destPath)).create(recursive: true);
     final sorted = chunks.sorted((a, b) => a.fromByte - b.fromByte);
     final first = File(await sorted.first.task.filePath());
+    // Cinemakom (docs/DOWNLOADS.md §13.24): joined already by a run killed
+    // before it could say so (the killed task's continue resumes it with
+    // every range done): no range file left, the file whole
+    final total = chunks.fold<int>(
+      0,
+      (sum, c) => sum + c.toByte - c.fromByte + 1,
+    );
+    final done = File(destPath);
+    if (await done.exists() && await done.length() == total) {
+      var left = false;
+      for (final chunk in chunks) {
+        if (await File(await chunk.task.filePath()).exists()) left = true;
+      }
+      if (!left) {
+        completed = true;
+        return TaskStatus.complete;
+      }
+    }
     if (!await first.exists()) {
       throw const FileSystemException('Missing chunk file');
     }

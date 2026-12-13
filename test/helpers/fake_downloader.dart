@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cinemakom/core/downloads/downloader.dart';
+import 'package:cinemakom/core/downloads/file_check.dart';
 import 'package:path/path.dart' as p;
 
 /// A [Downloader] that records what it's asked and lets tests send the
@@ -16,7 +17,7 @@ class FakeDownloader implements Downloader {
 
   final enqueued = <DownloadJob>[];
   final paused = <String>[];
-  final resumed = <(String, String)>[];
+  final resumed = <(String, String?)>[];
 
   /// The notification each [resume] was given, by task ID.
   final resumeNotices = <String, DownloadTaskNotice?>{};
@@ -24,6 +25,9 @@ class FakeDownloader implements Downloader {
   final canceled = <String>[];
   final knownStates = <String, DownloaderState>{};
   final knownFailures = <String, DownloaderStatus>{};
+
+  /// Queued tasks the engine holds between two tries.
+  final waitingToRetry = <String>{};
   final knownProgress = <String, (double, int?)>{};
   final tempDirectories = <String>[];
 
@@ -104,7 +108,7 @@ class FakeDownloader implements Downloader {
   @override
   Future<bool> resume(
     String taskId,
-    String url, {
+    String? url, {
     DownloadTaskNotice? notice,
   }) async {
     resumed.add((taskId, url));
@@ -122,9 +126,23 @@ class FakeDownloader implements Downloader {
     knownProgress.remove(taskId);
   }
 
+  /// [forgetRecord]'s task IDs: their records are gone.
+  final forgotten = <String>[];
+
+  @override
+  Future<void> forgetRecord(String taskId) async {
+    forgotten.add(taskId);
+    knownStates.remove(taskId);
+    knownFailures.remove(taskId);
+    knownProgress.remove(taskId);
+  }
+
   /// [showVerdict]'s notifications, and [clearVerdict]'s task IDs.
   final verdicts = <({String taskId, String title, String body, bool ok})>[];
   final clearedVerdicts = <String>[];
+
+  /// The group each of [verdicts] was shown in.
+  final verdictGroups = <({String id, String title})?>[];
 
   @override
   Future<void> showVerdict(
@@ -132,7 +150,9 @@ class FakeDownloader implements Downloader {
     required String title,
     required String body,
     required bool ok,
+    ({String id, String title})? group,
   }) async {
+    verdictGroups.add(group);
     verdicts.add((taskId: taskId, title: title, body: body, ok: ok));
   }
 
@@ -166,6 +186,7 @@ class FakeDownloader implements Downloader {
         fraction: knownProgress[e.key]?.$1,
         expectedBytes: knownProgress[e.key]?.$2,
         failure: knownFailures[e.key],
+        waitsToRetry: waitingToRetry.contains(e.key),
       ),
   };
 
@@ -186,17 +207,70 @@ class FakeDownloader implements Downloader {
   @override
   int get tempFilesPerDownload => filesPerDownload;
 
+  /// While set, [pathOf] waits for it: a delete has removed its row by then
+  /// and not its file, as with a file of many GB.
+  Future<void>? holdPaths;
+
   @override
-  Future<String> pathOf(FileSpot spot) async => spot.baseDirectory == 'root'
-      ? p.join(spot.directory, spot.fileName)
-      : p.join(root, spot.baseDirectory, spot.directory, spot.fileName);
+  Future<String> pathOf(FileSpot spot) async {
+    await holdPaths;
+    return spot.baseDirectory == 'root'
+        ? p.join(spot.directory, spot.fileName)
+        : p.join(root, spot.baseDirectory, spot.directory, spot.fileName);
+  }
 
   /// The paths [openWith] was asked to open.
   final opened = <String>[];
 
+  /// The last [openWith]'s subtitles, and whether the first one shows.
+  List<SubtitleFile> openedSubtitles = const [];
+  bool openedShown = false;
+  String? openedTitle;
+
   @override
-  Future<bool> openWith(String filePath) async {
+  Future<bool> openWith(
+    String filePath, {
+    String? title,
+    List<SubtitleFile> subtitles = const [],
+    bool showSubtitles = true,
+  }) async {
     opened.add(filePath);
+    openedTitle = title;
+    openedSubtitles = subtitles;
+    openedShown = showSubtitles;
     return true;
+  }
+
+  /// The images [moveToGallery] was given.
+  final gallery = <String>[];
+
+  /// Task IDs whose pause the engine hasn't confirmed (§13.26).
+  final unconfirmedPauses = <String>{};
+
+  @override
+  bool pauseUnconfirmed(String taskId) => unconfirmedPauses.contains(taskId);
+
+  /// Part MD5s by task ID, as the engine would have made them (patch P).
+  final parts = <String, KnownParts>{};
+
+  /// Task IDs whose part MD5s were dropped.
+  final forgottenParts = <String>[];
+
+  @override
+  Future<KnownParts?> knownParts(String taskId) async => parts[taskId];
+
+  @override
+  Future<void> forgetKnownParts(String taskId) async {
+    parts.remove(taskId);
+    forgottenParts.add(taskId);
+  }
+
+  @override
+  Future<String?> moveToGallery(
+    String filePath, {
+    required String mimeType,
+  }) async {
+    gallery.add(filePath);
+    return '/storage/emulated/0/Pictures/Cinemakom/${p.basename(filePath)}';
   }
 }

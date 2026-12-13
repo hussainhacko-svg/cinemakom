@@ -1,17 +1,23 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/platform_info.dart';
 import '../theme/marquee_colors.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/pressable.dart';
-import 'liquid_glass.dart';
+import 'liquid_glass.dart' as ios_glass;
 
 /// The phone's tab bar (DESIGN.md §5, decided 2026-12-08): a `booth`
 /// capsule floating over the page, 16 dp in from the sides and 12 dp above
 /// the bottom edge (and the system's navigation bar), with five icons in
-/// equal slots that never move. A `boothRaised` pill sits behind the
-/// current tab's `bulb` icon and glides to the next one when the tab
-/// changes; the others are `dust`. The names are tooltips (a long press)
-/// and what screen readers say.
+/// equal slots that never move. A `bulbGlow` pill with a `bulbEdge` rim
+/// sits behind the current tab's filled `bulb` icon and glides to the
+/// next one when the tab changes; the others are outlined and `dust`.
+/// The capsule has a `velvetStrong` outline and a faint `rimLight` line
+/// inside its upper half, as if lit from above (owner, 2026-12-10: the
+/// bar felt flat). On a phone that can run it the capsule is liquid glass
+/// ([LiquidGlass], [liquidGlassProvider]), with a see-through `glassPill`.
+/// The names are tooltips (a long press) and what screen readers say.
 ///
 /// No ripple: the gliding pill is the tap's answer. (The first version
 /// grew the current tab to show its name; a tap's ripple was sized to the
@@ -25,7 +31,7 @@ import 'liquid_glass.dart';
 /// It's the Scaffold's `bottomNavigationBar` with `extendBody`, so the page
 /// scrolls on under it and around it; pages leave [height] plus the system
 /// inset at their end (`pageEndSpace`) so their last item scrolls clear.
-class FloatingTabBar extends StatelessWidget {
+class FloatingTabBar extends ConsumerWidget {
   const FloatingTabBar({
     super.key,
     required this.selectedIndex,
@@ -37,7 +43,8 @@ class FloatingTabBar extends StatelessWidget {
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final List<({IconData icon, String label})> destinations;
+  final List<({IconData icon, IconData selectedIcon, String label})>
+  destinations;
 
   /// The tab that shows a `bulb` dot while it isn't current (Downloads,
   /// while a download runs), and what screen readers add to its name.
@@ -90,11 +97,14 @@ class FloatingTabBar extends StatelessWidget {
   static const maxWidth = 440.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final nativeGlass = hasLiquidGlass;
+    final shaderGlass =
+        !nativeGlass && ref.watch(liquidGlassProvider.select((m) => m.shown));
+    final onGlass = nativeGlass || shaderGlass;
     final inset = MediaQuery.paddingOf(context).bottom;
     final still = MediaQuery.disableAnimationsOf(context);
     final palette = context.palette;
-    final glass = hasLiquidGlass;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         sideMargin,
@@ -106,81 +116,128 @@ class FloatingTabBar extends StatelessWidget {
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: maxWidth),
-          child: Material(
-            color: glass ? palette.booth.withAlpha(0) : palette.booth,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: const BorderRadius.all(Radius.circular(height / 2)),
-              // The glass has its own lit edge.
-              side: glass ? BorderSide.none : BorderSide(color: palette.velvet),
-            ),
-            child: SizedBox(
-              height: height,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  if (glass)
-                    Positioned.fill(
-                      child: LiquidGlass(
-                        tint: palette.booth.withValues(alpha: _glassTint),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final width = box.maxWidth;
+              final slot = (width - 2 * _inner) / destinations.length;
+              final pill = slot - gap;
+              final rtl = Directionality.of(context) == TextDirection.rtl;
+              final tabs = Padding(
+                padding: const EdgeInsets.symmetric(horizontal: _inner),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < destinations.length; i++)
+                      SizedBox(
+                        width: slot,
+                        height: height,
+                        child: _Tab(
+                          icon: i == selectedIndex
+                              ? destinations[i].selectedIcon
+                              : destinations[i].icon,
+                          label: destinations[i].label,
+                          index: i,
+                          count: destinations.length,
+                          selected: i == selectedIndex,
+                          busy: i == busyIndex,
+                          busyLabel: busyLabel,
+                          pillWidth: pill,
+                          still: still,
+                          onGlass: onGlass,
+                          onTap: () => onSelected(i),
+                        ),
                       ),
+                  ],
+                ),
+              );
+              // The pill glides between slots, and the glass's lens with
+              // it: both from this one animation.
+              return TweenAnimationBuilder<double>(
+                tween: Tween(end: selectedIndex.toDouble()),
+                duration: still ? Duration.zero : glide,
+                curve: Curves.easeOutCubic,
+                child: tabs,
+                builder: (context, at, tabs) {
+                  final start = _inner + at * slot + (slot - pill) / 2;
+                  final pillRect = Rect.fromLTWH(
+                    rtl ? width - start - pill : start,
+                    (height - pillHeight) / 2,
+                    pill,
+                    pillHeight,
+                  );
+                  final capsule = Material(
+                    type: shaderGlass
+                        ? MaterialType.transparency
+                        : MaterialType.canvas,
+                    color: nativeGlass
+                        ? palette.booth.withAlpha(0)
+                        : shaderGlass
+                        ? null
+                        : palette.booth,
+                    // On glass the edge is the glass's own, lit by the
+                    // system (iOS) or the shader (Android).
+                    shape: RoundedSuperellipseBorder(
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(height / 2),
+                      ),
+                      side: onGlass
+                          ? BorderSide.none
+                          : BorderSide(color: palette.velvetStrong),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: _inner),
-                    child: LayoutBuilder(
-                      builder: (context, box) {
-                        final slot = box.maxWidth / destinations.length;
-                        final pill = slot - gap;
-                        return Stack(
+                    child: CustomPaint(
+                      key: const ValueKey('tab-top-light'),
+                      foregroundPainter: onGlass
+                          ? null
+                          : _TopLight(color: palette.rimLight),
+                      child: SizedBox(
+                        height: height,
+                        child: Stack(
+                          clipBehavior: Clip.none,
                           children: [
-                            AnimatedPositionedDirectional(
-                              duration: still ? Duration.zero : glide,
-                              curve: Curves.easeOutCubic,
-                              start: selectedIndex * slot + (slot - pill) / 2,
-                              top: (height - pillHeight) / 2,
-                              width: pill,
-                              height: pillHeight,
+                            if (nativeGlass)
+                              Positioned.fill(
+                                child: ios_glass.LiquidGlass(
+                                  tint: palette.booth.withValues(
+                                    alpha: _glassTint,
+                                  ),
+                                ),
+                              ),
+                            Positioned.fromRect(
+                              rect: pillRect,
                               child: DecoratedBox(
                                 key: const ValueKey('tab-pill'),
                                 decoration: ShapeDecoration(
-                                  color: glass
+                                  color: nativeGlass
                                       ? palette.velvetStrong.withValues(
                                           alpha: _glassPill,
                                         )
-                                      : palette.boothRaised,
-                                  shape: pillShape,
+                                      : shaderGlass
+                                      ? palette.glassPill
+                                      : palette.bulbGlow,
+                                  shape: pillShape.copyWith(
+                                    side: onGlass
+                                        ? BorderSide.none
+                                        : BorderSide(color: palette.bulbEdge),
+                                  ),
                                 ),
                               ),
                             ),
-                            Row(
-                              children: [
-                                for (var i = 0; i < destinations.length; i++)
-                                  SizedBox(
-                                    width: slot,
-                                    height: height,
-                                    child: _Tab(
-                                      icon: destinations[i].icon,
-                                      label: destinations[i].label,
-                                      index: i,
-                                      count: destinations.length,
-                                      selected: i == selectedIndex,
-                                      busy: i == busyIndex,
-                                      busyLabel: busyLabel,
-                                      pillWidth: pill,
-                                      still: still,
-                                      glass: glass,
-                                      onTap: () => onSelected(i),
-                                    ),
-                                  ),
-                              ],
-                            ),
+                            tabs!,
                           ],
-                        );
-                      },
+                        ),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
+                  );
+                  if (!shaderGlass) return capsule;
+                  return LiquidGlass(
+                    radius: height / 2,
+                    lens: pillRect,
+                    lensRadius: pillHeight / 2,
+                    tint: palette.glassTint,
+                    child: capsule,
+                  );
+                },
+              );
+            },
           ),
         ),
       ),
@@ -189,7 +246,7 @@ class FloatingTabBar extends StatelessWidget {
 }
 
 /// One tab: its slot is the touch target; its icon fades between `dust`
-/// and `bulb` as the pill comes and goes.
+/// and `bulb` as the pill comes and goes, and is filled while current.
 class _Tab extends StatelessWidget {
   const _Tab({
     required this.icon,
@@ -201,7 +258,7 @@ class _Tab extends StatelessWidget {
     required this.busyLabel,
     required this.pillWidth,
     required this.still,
-    required this.glass,
+    required this.onGlass,
     required this.onTap,
   });
 
@@ -214,7 +271,10 @@ class _Tab extends StatelessWidget {
   final String? busyLabel;
   final double pillWidth;
   final bool still;
-  final bool glass;
+
+  /// On liquid glass the others are `cream`, like Apple's: `dust` faded
+  /// over bright posters seen through it.
+  final bool onGlass;
   final VoidCallback onTap;
 
   @override
@@ -252,7 +312,7 @@ class _Tab extends StatelessWidget {
                 tween: ColorTween(
                   end: selected
                       ? context.palette.bulb
-                      : s.hovered || glass
+                      : s.hovered || onGlass
                       ? context.palette.cream
                       : context.palette.dust,
                 ),
@@ -290,4 +350,37 @@ class _Tab extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// The capsule's top light (DESIGN.md §5): a 1 dp `rimLight` line just
+/// inside the outline, along the upper half only, as if lit from above.
+/// A stroke, not a gradient or a shadow: no layer, no blur.
+class _TopLight extends CustomPainter {
+  const _TopLight({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The outline is the capsule's outer 1 dp; the light runs on the next.
+    const inset = 1.5;
+    final rect = (Offset.zero & size).deflate(inset);
+    final path = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.all(Radius.circular(rect.height / 2)),
+    ).getOuterPath(rect);
+    canvas
+      ..save()
+      ..clipRect(Rect.fromLTWH(0, 0, size.width, size.height / 2))
+      ..drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = color,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_TopLight oldDelegate) => oldDelegate.color != color;
 }

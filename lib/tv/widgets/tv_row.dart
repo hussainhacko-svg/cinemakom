@@ -45,12 +45,15 @@ class TvPosterRow extends StatelessWidget {
     required this.order,
     required this.title,
     required this.items,
-    required this.onOpen,
+    this.onOpen = _nothing,
     this.onSeeAll,
     this.loading = false,
     this.error,
     this.onRetry,
     this.noteOf,
+    this.card,
+    this.initial = false,
+    this.withTop = false,
   });
 
   final int order;
@@ -64,6 +67,15 @@ class TvPosterRow extends StatelessWidget {
 
   /// A card's note, instead of its year and genre.
   final String? Function(MediaItem item)? noteOf;
+
+  /// Builds the card at an index instead of a [TvPosterCard].
+  final Widget Function(int index)? card;
+
+  /// See [TvZone.initial] and [TvZone.withTop].
+  final bool initial;
+  final bool withTop;
+
+  static void _nothing(MediaItem _) {}
 
   static const double height =
       TvPoster.growRoom + TvPoster.cardHeight + TvSpace.safeV / 3;
@@ -87,8 +99,8 @@ class TvPosterRow extends StatelessWidget {
         child: Row(
           children: [
             Flexible(
-              child: Text(
-                errorMessage(l10n, error!),
+              child: ErrorText(
+                error!,
                 style: text.body.copyWith(color: context.palette.dust),
               ),
             ),
@@ -120,12 +132,13 @@ class TvPosterRow extends StatelessWidget {
           itemBuilder: (context, i) {
             if (items.isEmpty) return const TvPosterPlaceholder();
             final card = i < items.length
-                ? TvPosterCard(
-                    index: i,
-                    item: items[i],
-                    note: noteOf?.call(items[i]),
-                    onSelect: () => onOpen(items[i]),
-                  )
+                ? this.card?.call(i) ??
+                      TvPosterCard(
+                        index: i,
+                        item: items[i],
+                        note: noteOf?.call(items[i]),
+                        onSelect: () => onOpen(items[i]),
+                      )
                 : TvSeeAllCard(index: i, onSelect: onSeeAll!);
             return Align(alignment: AlignmentDirectional.topStart, child: card);
           },
@@ -136,6 +149,8 @@ class TvPosterRow extends StatelessWidget {
       // screen edge.
       return TvZone.row(
         order: order,
+        initial: initial,
+        withTop: withTop,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [TvSectionTitle(title), body],

@@ -59,13 +59,17 @@ upstream's. Nothing else changed:
     commits it a lead before that refresh (swap interval 0), a whole
     number of refreshes later if frames keep coming too late (mpv on
     PulseAudio). Presentation feedback (`wp_presentation`) gives the refresh
-    grid and moves the lead. The prototype's audio and display sync are
+    grid and moves the lead (half a refresh, on repeated evidence:
+    2026-12-12). The prototype's audio and display sync are
     gone.
     `protocols/` holds the client code `wayland-scanner` 1.26 generated from
     wayland-protocols 1.45's `stable/presentation-time` (MIT): regenerate it
     rather than edit it. `CINEMAKOM_VIDEO_LAYER_TRACE=1` logs a line a frame;
     every 240 frames the layer logs what it saw (hitches, late, early,
     the lead, mpv's `hwdec-current`).
+  - **The context's handover (2026-12-12):** `video_output.cc` starts the
+    layer's thread (`video_layer_start`) only after it has released mpv's
+    context: taking it mid-release crashed in Mesa (docs/PLAYER_PERF.md §6).
   - **Finished (V3, 2026-12-07):** two channel methods in the plugin,
     `VideoOutputManager.UsesLayer` and `VideoOutputManager.SetLayerVisible`
     (through `video_output_manager_uses_layer` / `_set_layer_visible` and
@@ -88,6 +92,11 @@ BSD-3-Clause, `LICENSE`), without its example app, tests, test server,
 `doc/`, and upstream's agent and test notes (`ios/` kept, unchanged, on the
 `apple` branch; `main` leaves it out).
 
+**Not updated to 9.8.0 (2026-12-12):** since 9.7.0 Android keeps its queue,
+retries and resume data in a new native SQLite store, the code many of our
+patches change. Re-apply them as a task of its own, after F6, and repeat the
+phone checks (docs/DOWNLOADS_TEST_PLAN.md).
+
 **Changed:** one Android function, the retries, downloads in ranges
 (`ParallelDownloadTask`) on both platforms, and the app's own notification
 after its check (H). Everything else is upstream's:
@@ -104,6 +113,22 @@ after its check (H). Everything else is upstream's:
   `requiredStartByte`, `eTag`) when the file still has exactly those bytes,
   except after a 416. The next resume still checks the 206, the
   Content-Range and the ETag, and drops the file if they don't match.
+  AC. (Android, 2026-12-13, docs/DOWNLOADS.md §13.40) A range's WorkManager
+     work runs once, and only in the process that enqueued it (`ChunkRuns`).
+     When the system stopped one, WorkManager ran it again beside the
+     parent's retry: two failures, two retries, two copies of the range. The
+     parent also ignores a failure of a chunk that waits to retry already.
+     JVM test `ChunkRunsTest`.
+  AD. (Android, 2026-12-13, docs/DOWNLOADS.md §13.41) A range's status that
+     comes before its parent's run knows its ranges is held for it
+     (`EarlyChunkUpdates`, `methodUpdateChunkStatus`). It was dropped, so a
+     range that failed first was never retried. JVM test
+     `EarlyChunkUpdatesTest`.
+  AE. (2026-12-13, docs/DOWNLOADS.md §13.46) A failure after progress gives a
+     download, or a range, all its retries back (`retriesAfterProgress`, in
+     Kotlin and in Dart), so its waits start at 2 s again. They counted for
+     the whole file. JVM test `RetriesAfterProgressTest`, Dart test
+     `test/core/downloads/engine_retries_test.dart`.
   Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.
 
 - **No retries for an answer a retry can't change** (2026-12-08,
@@ -198,4 +223,143 @@ after its check (H). Everything else is upstream's:
      in `TaskRunner.kt`, `processProgressUpdateInIsolate` in
      `desktop/isolate.dart`; §13.18): K's update comes a few ms after the
      last, and its jump made speeds of hundreds of MB/s.
+  L. (2026-12-09, docs/DOWNLOADS.md §13.19) Android: a download in ranges
+     says paused (or failed) only once its chunks have stopped, up to 10 s
+     (`awaitChunksStopped` in `ParallelDownloadTaskRunner.kt`), and a chunk
+     waiting to retry is `waitingToRetry`, not running. Before, the parent
+     said paused at once and a resume right after found no resume data for
+     some chunks: they started from 0.
+  M. (2026-12-10, docs/DOWNLOADS.md §13.21) Android: a download in ranges
+     stopped by the system (the network gone: its job's constraint) keeps
+     its chunks as a failure does: pauses them, stores their list as resume
+     data and fails "stopped by the system" (`keepChunksAfterStop`, from the
+     tester and from `process`'s catch, where the stop's cancel lands). Its
+     `finally` completes the run's completer, so no chunk retry outlives it
+     (patch I's check). `TaskRunner.isTaskCanceled` is protected for it.
+     Before, the chunks were canceled, their resume data lost and their
+     files deleted by the app's cleanup; then, with the keep, their retries
+     ran when the network came back beside the app's resume: two copies of
+     each chunk on one file, a 416 and a start over.
+  N. (2026-12-10, docs/DOWNLOADS.md §13.22) Android's patch F: a download
+     running when the app was killed continues from its bytes. Partial files
+     are named after their task (`tempFilenameFor`, as Dart's); a parent
+     stores its chunk list as resume data when it makes them; WorkManager's
+     own re-runs are skipped for a chunk unless the parent run that knows it
+     is live in the process (`ParallelDownloadTaskRunner.ownsChunk`), and
+     always for a parent; `NativeDownloader.continueKilledTasks` runs
+     `continueKilled` (killed_tasks.dart, which now takes the folder and
+     accepts a chunk list stored with either start byte) in the configured
+     temp folder. Before, WorkManager restarted the chunks from 0 with no
+     parent, the app's start enqueued the parent from 0 beside them, and a
+     416 started it over.
+  O. (Android, 2026-12-11, docs/DOWNLOADS.md §13.24) Ranges written in
+     place: each chunk writes into the first chunk's file beside the
+     destination at its own offset (`InPlaceOutputStream` in the new
+     `InPlaceChunk.kt`, used by `DownloadTaskRunner.kt` for a chunk whose
+     `ChunkTaskMetaData.inPlaceFile` is set; `createChunks` sets it), and its
+     partial file in the temp folder is a marker, a sparse file whose length
+     is the bytes written; the join is a rename (`finishInPlace` in
+     `ParallelDownloadTaskRunner.kt`), which deletes the markers. A resume
+     with every chunk complete finishes at once, and a file already joined
+     counts as finished (`stitchChunks` in Kotlin and in
+     `desktop/parallel_download_isolate.dart`); `continueKilled`
+     (`desktop/killed_tasks.dart`) continues from a whole file and judges an
+     in-place chunk by its marker or its stored status. Before, every chunk
+     was copied from the temp folder into `Movies/` (another mount: EXDEV)
+     and the join copied three of four again. JVM tests in `android/src/test`
+     (`InPlaceOutputStreamTest`, `build.gradle` adds the folder).
+  P. (Android, 2026-12-11, docs/DOWNLOADS.md §13.25) Part MD5s while
+     downloading: `createChunks` reads the multipart ETag's part size
+     (`InPlaceTarget.partSizeOf`) and starts the ranges on part boundaries;
+     `ChunkTaskMetaData` carries `partSize` and `fileSize`; an in-place chunk
+     hashes the parts it holds as it writes them (`PartHasher` in
+     `InPlaceChunk.kt`) into `<temp folder>/md5/<parent>/<chunk>`, and
+     `finishInPlace` merges them into `<temp folder>/md5/<parent>.parts` for
+     the app's check. `tempFilenameFor` is exported. JVM tests in
+     `PartHasherTest`.
+  Q. (Android, 2026-12-12, docs/DOWNLOADS.md §13.27) The finish hashes what
+     the ranges couldn't, and waits for the app's check: after the rename,
+     `finishInPlace` (`writeFinishDigests`) has `FinishDigests`
+     (`InPlaceChunk.kt`) read the parts the ranges left out, or, for a
+     plain-MD5 ETag (a single-part file), the whole file as one part of its
+     size, up to 4 GiB, into the `.parts` file (the ETag is the task's
+     `If-Match`). Then the run says complete early (`TaskRunner.afterComplete`
+     and `sendCompleteNow`; the end of the run sends no second one) and stays
+     open until the app posts its verdict (`verdictNotification` adds the
+     task to `BDPlugin.verdictTaskIds`), a cancel or stop, or 5 minutes; not
+     when no Flutter side is attached. JVM tests in `FinishTest`.
+  R. (Android, 2026-12-12, docs/DOWNLOADS.md §13.27) A finish in place whose
+     file isn't whole keeps it when a range's marker falls short of its size
+     (`InPlaceFinish.shortRanges`): those ranges are set back to failed with
+     their markers as resume data, the chunk list is posted, and the run
+     fails as a connection error, so the app (or, for a parent that was
+     resumed, the engine's own retry) resumes them. Only
+     when every marker is full (the file was changed or deleted outside) do
+     the file and markers go, as before. The finish's file decision is
+     `InPlaceFinish.step`. JVM tests in `FinishTest`.
+  S. (Android, 2026-12-12, docs/DOWNLOADS.md §13.27) A Pause that comes
+     while the system stops a parallel run (its coroutine canceled before
+     the tester sees the Pause) pauses: `ParallelDownloadTaskRunner` overrides
+     `handlePause` to pause and stop the chunks, post their list as resume
+     data and say paused. The base answer was a failure ("paused but cannot
+     resume"), which the engine retried 2 s later, downloading under a row
+     that said Paused.
+  T. (Android, 2026-12-12, docs/DOWNLOADS.md §13.29) A JobScheduler re-run of
+     a download in ranges is skipped, as patch N skips WorkManager's: every
+     UIDT job carries a new run token (`UidtReRuns.keyRunToken`, set in
+     `BDPlugin`), the token of a task's run that started is kept in the
+     preferences, and `UIDTJobService.onStartJob` ends a run whose token
+     started already (the same job run again after the app was updated or
+     killed, with its first run's extras: it would start from 0). The app
+     continues it from its ranges on its next start. JVM tests in
+     `UidtReRunTest`.
+  U. (Android, 2026-12-12, docs/DOWNLOADS.md §13.30) The notification of a
+     download in ranges pauses and resumes it: the parent says it can resume
+     once its ranges exist or on a resume (`canPauseFromNotification`, so the
+     notification gets its Pause button), and the notification's Resume of a
+     `ParallelDownloadTask` goes to the Dart side (`resumeFromNotification`
+     in `NotificationReceiver`, handled in `native_downloader.dart` by
+     `FileDownloader().resume`), which resumes its ranges; the native side
+     has neither their list nor their resume.
+  V. (Android, 2026-12-12, docs/DOWNLOADS.md §13.31) More than 4 ranges are
+     never more than a multipart file's parts, down to 4
+     (`InPlaceTarget.rangesFor`, used by `createChunks`), so each range
+     still holds whole parts and hashes them (patch P). JVM test in
+     `PartHasherTest`.
+  W. (2026-12-12, docs/DOWNLOADS.md §13.32) Three parts. (1) Android:
+     `pause` answers false for a task still in the holding queue, as on
+     desktop (`methodPause`): the app stops it itself at once, instead of
+     waiting 15 s for a `paused` that never came. (2) Android: a download in
+     ranges resumed while another runs keeps its ranges waiting too: Dart
+     asks `rangesWait` (`HoldingQueue.mustWait`) before the resume, and the
+     parent's run posts `resumeChunks` when it starts. Before, its ranges ran
+     at once, with no parent to hear them end: the download then stayed
+     "running" for good, and the queue behind it waited. (3) Both: a Pause
+     that finds every range complete leaves the run to its finish
+     (`everyRangeDone`, `pauseParallelDownloadTask`). JVM test `MustWaitTest`.
+  X. (2026-12-12, docs/DOWNLOADS.md §13.33) A Pause that comes before the run
+     knows its ranges (just after a start, before the server's answer, or
+     just after a resume) waits for them: they are saved and none starts.
+     Before, the empty list was saved as the resume data, and the download
+     could never continue. An empty list found on a resume starts from 0.
+  Y. (Android, 2026-12-12, docs/DOWNLOADS.md §13.34) A range that starts a
+     download in place makes the download's folder (`InPlaceOutputStream`,
+     a fresh run only). Before, the folder was there only when the app had
+     saved subtitles in it, and a title without any failed. JVM test in
+     `InPlaceOutputStreamTest`.
+  Z. (Android, 2026-12-12, docs/DOWNLOADS.md §13.35) The "Downloaded"
+     notifications (patch H) of one series are one Android group
+     (`verdictNotification`'s `group`, `VerdictGroup`): the group's summary
+     is posted with its first episode and removed with its last. JVM test
+     `VerdictGroupTest`.
+  AA. (2026-12-12, docs/DOWNLOADS.md §13.38) A download in ranges counts each
+     range by its size in its progress (`progressBySize`; desktop:
+     `parentTaskProgress`). The library averages them as equals, but since
+     patch P they follow the file's parts: 2.47 GB shown for 2.37 GB saved.
+     JVM test `ProgressBySizeTest`.
+  AB. (Android, 2026-12-12, docs/DOWNLOADS.md §13.39) A range's marker moves
+     only after the video's bytes are synced to the disk
+     (`InPlaceOutputStream.mark`, at most once in 3 s a range), so a power
+     cut can't leave a marker past bytes that were never saved. JVM tests in
+     `InPlaceOutputStreamTest`.
   Marked `Cinemakom`.

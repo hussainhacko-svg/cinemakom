@@ -8,9 +8,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/brand/cinemakom_mark.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/router.dart';
+import '../../app/shell/nav_layout.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/choice_picker.dart';
+import '../../app/widgets/liquid_glass.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/reading_width.dart';
 import '../../app/widgets/tab_page.dart';
@@ -40,8 +42,9 @@ class SettingsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final text = MarqueeText.of(context);
     final settings = ref.watch(settingsProvider);
+    final glass = ref.watch(liquidGlassProvider);
     final notifier = ref.read(settingsProvider.notifier);
-    final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+    final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
 
     Future<void> pick<T>(
       String title,
@@ -84,6 +87,27 @@ class SettingsScreen extends ConsumerWidget {
       for (final g in DownloadsInGallery.values)
         Choice(g, galleryLabel(l10n, g)),
     ];
+    // Phones, tablets and desktop (docs/DOWNLOADS.md §13.31).
+    final speedRow = SettingsRow(
+      label: l10n.settingsDownloadSpeed,
+      value: connectionsName(l10n, settings.downloadConnections),
+      onTap: () => pick(
+        l10n.settingsDownloadSpeed,
+        [
+          for (final c in DownloadConnections.values)
+            Choice(c, connectionsLabel(l10n, c)),
+        ],
+        settings.downloadConnections,
+        notifier.setDownloadConnections,
+      ),
+    );
+    final speedNote = Padding(
+      padding: const EdgeInsetsDirectional.only(
+        top: MarqueeSpace.s,
+        start: MarqueeSpace.xs,
+      ),
+      child: Text(l10n.settingsDownloadSpeedNote, style: text.caption),
+    );
     final sizes = [
       for (final s in SubtitleSize.values)
         Choice(s, subtitleSizeLabel(l10n, s)),
@@ -142,6 +166,20 @@ class SettingsScreen extends ConsumerWidget {
                       notifier.setScreenRotation,
                     ),
                   ),
+                // Only where the floating bar is shown and can be glass.
+                if (glass != LiquidGlassMode.unsupported &&
+                    navLayoutOf(context) == NavLayout.floating)
+                  SettingsRow(
+                    label: l10n.settingsLiquidGlass,
+                    value: switch (glass) {
+                      LiquidGlassMode.on => l10n.settingsLiquidGlassOn,
+                      LiquidGlassMode.slow => l10n.settingsLiquidGlassSlow,
+                      _ => l10n.settingsLiquidGlassOff,
+                    },
+                    onTap: () => ref
+                        .read(liquidGlassProvider.notifier)
+                        .setOn(glass != LiquidGlassMode.on),
+                  ),
               ],
             ),
             const SizedBox(height: MarqueeSpace.xxl),
@@ -185,6 +223,7 @@ class SettingsScreen extends ConsumerWidget {
               SettingsGroup(
                 title: l10n.settingsDownloads,
                 rows: [
+                  speedRow,
                   SettingsRow(
                     label: l10n.settingsDownloadFolder,
                     value: settings.downloadFolder ?? defaultDesktopFolder(),
@@ -211,6 +250,7 @@ class SettingsScreen extends ConsumerWidget {
                   style: text.caption,
                 ),
               ),
+              speedNote,
             ],
             // Android phones and tablets: downloads go to Movies/Cinemakom,
             // which the gallery lists (docs/DOWNLOADS.md §5.6a).
@@ -219,6 +259,7 @@ class SettingsScreen extends ConsumerWidget {
               SettingsGroup(
                 title: l10n.settingsDownloads,
                 rows: [
+                  speedRow,
                   SettingsRow(
                     label: l10n.settingsDownloadsInGallery,
                     value: galleryLabel(l10n, settings.downloadsInGallery),
@@ -243,6 +284,7 @@ class SettingsScreen extends ConsumerWidget {
                   style: text.caption,
                 ),
               ),
+              speedNote,
             ],
             const SizedBox(height: MarqueeSpace.xxl),
             SettingsGroup(

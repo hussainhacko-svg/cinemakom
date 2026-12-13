@@ -31,6 +31,9 @@ abstract final class AppRoutes {
   static const search = '/search';
   static const library = '/library';
   static const downloads = '/downloads';
+
+  /// One series' downloaded episodes.
+  static String savedSeries(String titleId) => '$downloads/saved/$titleId';
   static const settings = '/settings';
   static const debug = '/settings/debug';
   static const activityLog = '/settings/log';
@@ -83,15 +86,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           _branch(
             AppRoutes.downloads,
             const DownloadsScreen(),
-            routes: [
-              ..._browse,
-              // One series' downloaded episodes.
-              GoRoute(
-                path: 'saved/:id',
-                builder: (_, state) =>
-                    SavedSeriesScreen(titleId: state.pathParameters['id']!),
-              ),
-            ],
+            routes: _browse,
           ),
           _branch(
             AppRoutes.settings,
@@ -124,8 +119,14 @@ StatefulShellBranch _branch(
 );
 
 /// Pages any tab can open from its lists (see navigation.dart): details,
-/// a genre, a person, and "See all". They open inside that tab.
+/// a genre, a person, a series' downloaded episodes, and "See all". They
+/// open inside that tab.
 final _browse = <RouteBase>[
+  GoRoute(
+    path: 'saved/:id',
+    builder: (_, state) =>
+        SavedSeriesScreen(titleId: state.pathParameters['id']!),
+  ),
   GoRoute(
     path: 'title/:id',
     builder: (_, state) => DetailsScreen(

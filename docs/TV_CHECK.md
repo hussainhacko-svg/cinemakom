@@ -111,7 +111,7 @@ Start a movie from Details (Play), and an episode from a series.
 
 ## 13. TV-6, with the TV connected to this machine
 
-- [ ] **Offline Home:** turn Wi-Fi off and open the app. The hero says there's no connection, with **Try again focused**; the rows say so too. Wi-Fi back on, Try again loads them.
+- [x] **Offline Home:** turn Wi-Fi off and open the app. It says you're offline, with the **first download focused** under it (Try again without any), then Continue watching. Wi-Fi back on, Home loads by itself. *Run over adb 2026-12-13, English and Arabic (docs/OFFLINE.md N4).*
 - [x] **Performance** (Claude runs it over adb; it uninstalls the app at the end, wiping its data): `fvm flutter drive --profile --no-dds -d 192.168.0.145:<port> --driver=test_driver/perf_driver.dart --target=integration_test/tv_perf_test.dart`. *Run 2026-11-21: led to Skia on TVs; the numbers are in `TV.md` §9.* For video smoothness, `tool/tv_cadence.sh 192.168.0.145:<port>` while something plays.
 
 When everything passes, tick TV-4 and TV-5 in `TV.md` §10 and in `PLAN.md`.

@@ -90,6 +90,21 @@ enum AppThemeProfile {
 /// are (docs/DOWNLOADS.md §5.6a).
 enum DownloadsInGallery { show, hide }
 
+/// How many connections a new download uses: its ranges
+/// (docs/DOWNLOADS.md §13.31, decision 19). Never 1, which is another path
+/// in the engine (two downloads at a time, nothing hashed while
+/// downloading), and never over 6: Android runs at most 8 jobs an app, and
+/// each range is one.
+enum DownloadConnections {
+  light(2),
+  standard(4),
+  fast(6);
+
+  const DownloadConnections(this.count);
+
+  final int count;
+}
+
 /// The user's settings. [language] is null until the first-launch picker
 /// has been answered.
 class AppSettings {
@@ -102,6 +117,7 @@ class AppSettings {
     this.screenRotation = ScreenRotation.auto,
     this.downloadFolder,
     this.downloadsInGallery = DownloadsInGallery.show,
+    this.downloadConnections = DownloadConnections.standard,
     this.showFrameRate = false,
   });
 
@@ -119,6 +135,10 @@ class AppSettings {
   /// Android phones and tablets: shown by default (the owner's choice,
   /// 2026-12-08), so an update hides nothing.
   final DownloadsInGallery downloadsInGallery;
+
+  /// For downloads started from now on; the others keep the ranges they
+  /// have. Phones, tablets and desktop: the TV doesn't offer it.
+  final DownloadConnections downloadConnections;
 
   /// The frame rate, frame times and wheel events shown over every page
   /// (`FrameRateHud`, docs/DESKTOP.md §8.11), to check how smooth it is.
@@ -138,6 +158,7 @@ class AppSettings {
     ScreenRotation? screenRotation,
     String? downloadFolder,
     DownloadsInGallery? downloadsInGallery,
+    DownloadConnections? downloadConnections,
     bool? showFrameRate,
   }) => AppSettings(
     language: language ?? this.language,
@@ -148,6 +169,7 @@ class AppSettings {
     screenRotation: screenRotation ?? this.screenRotation,
     downloadFolder: downloadFolder ?? this.downloadFolder,
     downloadsInGallery: downloadsInGallery ?? this.downloadsInGallery,
+    downloadConnections: downloadConnections ?? this.downloadConnections,
     showFrameRate: showFrameRate ?? this.showFrameRate,
   );
 
@@ -162,6 +184,7 @@ class AppSettings {
       other.screenRotation == screenRotation &&
       other.downloadFolder == downloadFolder &&
       other.downloadsInGallery == downloadsInGallery &&
+      other.downloadConnections == downloadConnections &&
       other.showFrameRate == showFrameRate;
 
   @override
@@ -174,6 +197,7 @@ class AppSettings {
     screenRotation,
     downloadFolder,
     downloadsInGallery,
+    downloadConnections,
     showFrameRate,
   );
 }
@@ -322,12 +346,25 @@ abstract final class PreferenceKeys {
   /// Android phones and tablets: `show` or `hide` ([DownloadsInGallery]).
   static const downloadsInGallery = 'downloadsInGallery';
 
+  /// `light`, `standard` or `fast` ([DownloadConnections]).
+  static const downloadConnections = 'downloadConnections';
+
   /// Desktop: the window's size, position and maximised state, JSON
   /// (`WindowPlacement`, docs/DESKTOP.md §5.6).
   static const window = 'window';
 
   /// 1 shows the frame rate over every page ([AppSettings.showFrameRate]).
   static const showFrameRate = 'showFrameRate';
+
+  /// Android phones and tablets: `due` while Downloads suggests allowing
+  /// background activity, `dismissed` once the user said no
+  /// (docs/DOWNLOADS.md §13.44).
+  static const backgroundHint = 'backgroundHint';
+
+  /// The tab bar's liquid glass (`liquidGlassProvider`, DESIGN.md §5):
+  /// `on`, `off` (Settings) or `slow` (it made frames late here). Missing
+  /// is off: the bar is solid until the user turns the glass on.
+  static const liquidGlass = 'liquidGlass';
 
   static const all = {
     language,
@@ -340,8 +377,11 @@ abstract final class PreferenceKeys {
     searchHistory,
     downloadFolder,
     downloadsInGallery,
+    downloadConnections,
     window,
     showFrameRate,
+    liquidGlass,
+    backgroundHint,
   };
 }
 
@@ -382,6 +422,11 @@ AppSettings readSettings(PreferenceStore store) {
           PreferenceKeys.downloadsInGallery,
         )] ??
         defaults.downloadsInGallery,
+    downloadConnections:
+        DownloadConnections.values.asNameMap()[store.getString(
+          PreferenceKeys.downloadConnections,
+        )] ??
+        defaults.downloadConnections,
     showFrameRate: store.getInt(PreferenceKeys.showFrameRate) == 1,
   );
 }
@@ -455,5 +500,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setDownloadsInGallery(DownloadsInGallery value) async {
     state = state.copyWith(downloadsInGallery: value);
     await _store.setString(PreferenceKeys.downloadsInGallery, value.name);
+  }
+
+  /// Read when a download starts, so it never touches one already there.
+  Future<void> setDownloadConnections(DownloadConnections value) async {
+    state = state.copyWith(downloadConnections: value);
+    await _store.setString(PreferenceKeys.downloadConnections, value.name);
   }
 }

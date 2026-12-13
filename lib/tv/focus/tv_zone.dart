@@ -23,6 +23,7 @@ class TvZone extends StatefulWidget {
     this.onEdge,
     this.remember = true,
     this.pageWhole,
+    this.withTop = false,
   }) : columns = null;
 
   /// A single column: Up and Down move, Left and Right leave the zone.
@@ -36,6 +37,7 @@ class TvZone extends StatefulWidget {
     this.onEdge,
     this.remember = true,
     this.pageWhole,
+    this.withTop = false,
   }) : columns = 1;
 
   /// A grid of [columns] (also a list of rows of cells: an episode's play
@@ -51,6 +53,7 @@ class TvZone extends StatefulWidget {
     this.onEdge,
     this.remember = true,
     this.pageWhole,
+    this.withTop = false,
   });
 
   final int order;
@@ -78,6 +81,10 @@ class TvZone extends StatefulWidget {
   /// True: the page aligns the whole zone for any of its items (a split's
   /// column, which scrolls by itself under one heading).
   final bool? pageWhole;
+
+  /// True: the page stays as near its top as keeps the whole zone on screen,
+  /// so what's above it stays too, instead of putting it at the keyline.
+  final bool withTop;
 
   final Widget child;
 
@@ -114,6 +121,9 @@ class _TvZoneState extends State<TvZone> {
     final reorder = old.order != widget.order;
     _apply();
     if (reorder) _group?.sort();
+    // It's only now known that focus starts here: a screen whose focus waits
+    // elsewhere moves it (R11).
+    if (widget.initial && !old.initial) _group?.contentAdded();
   }
 
   void _apply() {
@@ -126,6 +136,7 @@ class _TvZoneState extends State<TvZone> {
       ..onEdge = widget.onEdge
       ..remember = widget.remember
       ..pageWhole = widget.pageWhole
+      ..withTop = widget.withTop
       ..context = context;
   }
 

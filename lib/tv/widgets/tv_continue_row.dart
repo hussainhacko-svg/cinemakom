@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/media_text.dart';
+import '../../features/downloads/download_flow.dart';
 import '../../features/library/library_providers.dart';
 import '../../features/library/new_episodes_providers.dart';
 import '../focus/tv_focusable.dart';
@@ -12,8 +13,13 @@ import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
 import 'tv_focus_look.dart';
 import 'tv_image.dart';
+import 'tv_play_or_say.dart';
 import 'tv_poster_card.dart';
 import 'tv_row.dart';
+
+/// Plays [entry]: where it was left, or the next episode.
+void tvPlayContinue(BuildContext context, WidgetRef ref, ContinueEntry entry) =>
+    tvPlayOrSay(context, ref, continueRequest(entry));
 
 /// Home's Continue watching row (the TV Home design), zone [order]: the
 /// same list as the Library's, less the New episodes row. OK plays where it was left, or the next
@@ -23,10 +29,16 @@ import 'tv_row.dart';
 /// The design draws 16:9 artwork, but history only keeps the poster, so the
 /// card is the poster beside its text (TV.md §7.1 allows this).
 class TvContinueRow extends ConsumerWidget {
-  const TvContinueRow({super.key, required this.order, required this.onPlay});
+  const TvContinueRow({
+    super.key,
+    required this.order,
+    this.downloadedFirst = false,
+  });
 
   final int order;
-  final void Function(ContinueEntry entry) onPlay;
+
+  /// The ones that play without Cinemana come first (Offline Home).
+  final bool downloadedFirst;
 
   static const double cardWidth = 300;
   static const double cardHeight = 117;
@@ -38,7 +50,9 @@ class TvContinueRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entries = ref.watch(homeContinueProvider);
+    final entries = downloadedFirst
+        ? ref.watch(continueSavedFirstProvider).value ?? const <ContinueEntry>[]
+        : ref.watch(homeContinueProvider);
     if (entries.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     // The title is inside the zone, so the page scrolls it, not the cards,
@@ -67,7 +81,7 @@ class TvContinueRow extends ConsumerWidget {
                 child: _ContinueCard(
                   index: i,
                   entry: entries[i],
-                  onSelect: () => onPlay(entries[i]),
+                  onSelect: () => tvPlayContinue(context, ref, entries[i]),
                 ),
               ),
             ),
@@ -78,7 +92,7 @@ class TvContinueRow extends ConsumerWidget {
   }
 }
 
-class _ContinueCard extends StatelessWidget {
+class _ContinueCard extends ConsumerWidget {
   const _ContinueCard({
     required this.index,
     required this.entry,
@@ -90,14 +104,14 @@ class _ContinueCard extends StatelessWidget {
   final VoidCallback onSelect;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final text = MarqueeTvText.of(context);
     final p = entry.progress;
     final next = entry.upNext;
     final title = context.titleOf(p.item);
     final String where;
-    final String? left;
+    String? left;
     if (next != null) {
       where = context.joinMeta([
         l10n.playerUpNext,
@@ -111,6 +125,9 @@ class _ContinueCard extends StatelessWidget {
           ? l10n.seasonEpisodeShort(p.season!, p.episode!)
           : '';
       left = minutesLeft(l10n, p.remaining);
+    }
+    if (ref.watch(needsConnectionProvider(entry.videoId))) {
+      left = l10n.needsConnection;
     }
     final meta = context.joinMeta([where, ?left].where((s) => s.isNotEmpty));
     return TvFocusable(

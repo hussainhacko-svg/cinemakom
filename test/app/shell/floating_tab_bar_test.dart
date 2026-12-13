@@ -136,11 +136,27 @@ void main() {
     final material = tester.widget<Material>(_capsule);
     expect(material.color, MarqueeColors.booth);
     final shape = material.shape! as RoundedSuperellipseBorder;
-    expect(shape.side.color, MarqueeColors.velvet);
+    expect(shape.side.color, MarqueeColors.velvetStrong);
+    // The top light: a 1 dp rimLight stroke inside the upper half.
+    expect(
+      find.byKey(const ValueKey('tab-top-light')),
+      paints
+        ..clipRect(rect: Rect.fromLTWH(0, 0, bar.width, bar.height / 2))
+        ..path(
+          color: MarqueeColors.rimLight,
+          style: PaintingStyle.stroke,
+          strokeWidth: 1,
+        ),
+    );
     expect(shape.borderRadius, const BorderRadius.all(Radius.circular(32)));
     // The pill and its focus ring: continuous corners too.
     final pill = tester.widget<DecoratedBox>(_pill).decoration;
-    expect((pill as ShapeDecoration).shape, FloatingTabBar.pillShape);
+    expect(
+      (pill as ShapeDecoration).shape,
+      FloatingTabBar.pillShape.copyWith(
+        side: const BorderSide(color: MarqueeColors.bulbEdge),
+      ),
+    );
     // Five equal slots across the capsule, each a whole touch target.
     final slots = [for (final tab in _tabs) tester.getRect(findTab(tab))];
     for (final r in slots) {
@@ -207,7 +223,7 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
-  testWidgets('the current icon is bulb on a boothRaised pill, 48 tall', (
+  testWidgets('the current icon is bulb on a bulbGlow pill, 48 tall', (
     tester,
   ) async {
     await pumpApp(tester);
@@ -221,10 +237,28 @@ void main() {
     expect(pill.height, 48);
     expect(pill.center, tester.getCenter(findTab('Home')));
     final box = tester.widget<DecoratedBox>(_pill);
+    final decoration = box.decoration as ShapeDecoration;
+    expect(decoration.color, MarqueeColors.bulbGlow);
     expect(
-      (box.decoration as ShapeDecoration).color,
-      MarqueeColors.boothRaised,
+      (decoration.shape as OutlinedBorder).side,
+      const BorderSide(color: MarqueeColors.bulbEdge),
     );
+  });
+
+  testWidgets('the current icon is filled', (tester) async {
+    await pumpApp(tester);
+    IconData? glyph(String tab) => tester
+        .widget<Icon>(
+          find.descendant(of: findTab(tab), matching: find.byType(Icon)),
+        )
+        .icon;
+    expect(glyph('Home'), Icons.home);
+    expect(glyph('Library'), Icons.video_library_outlined);
+    expect(glyph('Settings'), Icons.settings_outlined);
+
+    await tapTab(tester, 'Library');
+    expect(glyph('Library'), Icons.video_library);
+    expect(glyph('Home'), Icons.home_outlined);
   });
 
   testWidgets('the pill glides to the next tab; the icons never move', (

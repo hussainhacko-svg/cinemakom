@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:background_downloader/background_downloader.dart';
 import 'package:cinemakom/core/downloads/background_file_downloader.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   DownloaderStatus failedWith(TaskException e) =>
@@ -372,6 +375,71 @@ void main() {
       final k = BackgroundFileDownloader.knownFrom(const [], [task('q')]);
       expect(k['q']!.state, DownloaderState.queued);
       expect(k['q']!.fraction, isNull);
+    });
+  });
+
+  // docs/DOWNLOADS.md §13.43: a paused film cancelled on the phone left them
+  test("a cancel removes its ranges' part hashes, and no other's", () async {
+    final partial = Directory.systemTemp.createTempSync('part-hashes');
+    addTearDown(() => partial.deleteSync(recursive: true));
+    File range(String task) => File(
+      p.join(
+        partial.path,
+        'md5',
+        'com.bbflight.background_downloader.$task',
+        'com.bbflight.background_downloader.7',
+      ),
+    )..createSync(recursive: true);
+    final film = range('11812');
+    final other = range('1065008');
+    await BackgroundFileDownloader.deletePartHashes(partial.path, '11812');
+    expect(film.parent.existsSync(), isFalse);
+    expect(other.existsSync(), isTrue);
+    await BackgroundFileDownloader.deletePartHashes(partial.path, '1065008');
+    expect(partial.listSync(), isEmpty);
+    // Nothing there: nothing to do
+    await BackgroundFileDownloader.deletePartHashes(partial.path, '843');
+  });
+
+  test('a Pause just after the run ended does not wait for a paused that '
+      'never comes (§13.32)', () async {
+    final engine = BackgroundFileDownloader(chunks: 4);
+    final task = DownloadTask(taskId: 'ended', url: 'https://x/f.mp4');
+    engine.onUpdate(TaskStatusUpdate(task, TaskStatus.complete));
+    final watch = Stopwatch()..start();
+    expect(await engine.pause('ended'), isTrue);
+    expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
+  });
+
+  // docs/DOWNLOADS.md §13.31.
+  group('the download speed setting', () {
+    DownloadJob job(int? ranges) => DownloadJob(
+      taskId: 't',
+      url: 'https://x/f.mp4',
+      headers: const {},
+      spot: const FileSpot('root', 'videos', 'f.mp4'),
+      displayName: 'f',
+      ranges: ranges,
+    );
+
+    test('a download gets its own ranges, else the engine\'s number', () {
+      final engine = BackgroundFileDownloader(chunks: 4);
+      int ranges(int? n) =>
+          (engine.taskFor(job(n)) as ParallelDownloadTask).chunks;
+      expect([ranges(2), ranges(6), ranges(null)], [2, 6, 4]);
+      // The engine's own number, and its queue, didn't change.
+      expect(engine.chunks, 4);
+    });
+
+    test('an engine on one connection stays on one', () {
+      final engine = BackgroundFileDownloader();
+      expect(engine.taskFor(job(6)), isNot(isA<ParallelDownloadTask>()));
+      expect(engine.tempFilesPerDownload, 1);
+    });
+
+    test('the cleanup allows for the most ranges a download can have: one '
+        'started at 6 may wait while the setting says 2', () {
+      expect(BackgroundFileDownloader(chunks: 4).tempFilesPerDownload, 6);
     });
   });
 

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/l10n/app_localizations.dart';
+import '../../core/network/api_exception.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../core/downloads/downloader.dart';
 import '../../core/platform/storage_space.dart';
 import '../../core/storage/preferences.dart';
@@ -9,6 +11,7 @@ import '../../data/models/download.dart';
 import '../../data/models/media_item.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/repositories/downloads_repository.dart';
+import '../../data/repositories/library_repository.dart';
 import '../player/quality.dart';
 
 // The download steps without any UI, shared by the phone and desktop
@@ -100,6 +103,77 @@ final isDownloadMissingProvider = Provider.autoDispose.family<bool, String>(
       ref.watch(downloadMissingProvider).value?.contains(videoId) ?? false,
 );
 
+/// Whether [videoId] is on this device and plays without Cinemana.
+final isDownloadedProvider = Provider.autoDispose.family<bool, String>(
+  (ref, videoId) =>
+      ref.watch(downloadOfProvider(videoId))?.status ==
+          DownloadStatus.complete &&
+      !ref.watch(isDownloadMissingProvider(videoId)),
+);
+
+/// Whether [videoId] can't play now: Cinemana can't be reached and it isn't
+/// on this device (docs/OFFLINE.md §4.5).
+final needsConnectionProvider = Provider.autoDispose.family<bool, String>(
+  (ref, videoId) =>
+      ref.watch(reachProvider.select((r) => r.isAway)) &&
+      !ref.watch(isDownloadedProvider(videoId)),
+);
+
+/// A movie, or a series with its episodes, that is on this device.
+class SavedTitle {
+  const SavedTitle(this.downloads);
+
+  /// The movie, or the series' episodes, the last added first.
+  final List<Download> downloads;
+
+  Download get first => downloads.first;
+  bool get isSeries => first.isEpisode;
+}
+
+/// What plays without Cinemana (docs/OFFLINE.md §4.5): one per movie or
+/// series, the last watched first, then the last added. `null` until it's
+/// known.
+final savedTitlesProvider = Provider.autoDispose<List<SavedTitle>?>((ref) {
+  final all = ref.watch(downloadsProvider).value;
+  if (all == null) return null;
+  final titles = <String, List<Download>>{};
+  for (final d in all) {
+    if (d.status == DownloadStatus.complete &&
+        !ref.watch(isDownloadMissingProvider(d.videoId))) {
+      (titles[d.titleId] ??= []).add(d);
+    }
+  }
+  final saved = <(SavedTitle, DateTime?, DateTime)>[];
+  for (final MapEntry(key: id, value: downloads) in titles.entries) {
+    downloads.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    final title = SavedTitle(downloads);
+    final DateTime? watched;
+    if (title.isSeries) {
+      final progress = ref.watch(seriesProgressProvider(id));
+      if (progress.isLoading && !progress.hasValue) return null;
+      watched = progress.value?.values
+          .map((p) => p.updatedAt)
+          .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    } else {
+      final progress = ref.watch(
+        watchProgressProvider(downloads.first.videoId),
+      );
+      if (progress.isLoading && !progress.hasValue) return null;
+      watched = progress.value?.updatedAt;
+    }
+    saved.add((title, watched, downloads.first.addedAt));
+  }
+  saved.sort((a, b) {
+    final (_, aSeen, aAdded) = a;
+    final (_, bSeen, bAdded) = b;
+    if (aSeen != null && bSeen != null) return bSeen.compareTo(aSeen);
+    if (aSeen != null) return -1;
+    if (bSeen != null) return 1;
+    return bAdded.compareTo(aAdded);
+  });
+  return [for (final (title, _, _) in saved) title];
+});
+
 /// Builds localized [DownloadNotices] for both global and per-task system
 /// notifications (docs/DOWNLOADS.md §5.9).
 DownloadNotices buildDownloadNotices(AppLocalizations l10n) => DownloadNotices(
@@ -114,7 +188,7 @@ DownloadNotices buildDownloadNotices(AppLocalizations l10n) => DownloadNotices(
 );
 
 /// Reads the free bytes where downloads go, or `null` where that can't be
-/// read (only Android can; docs/TV.md §7.4). Tests override it.
+/// read ([freeBytes]; docs/TV.md §7.4). Tests override it.
 final downloadFreeSpaceProvider = Provider<Future<int?> Function()>(
   (ref) => () async {
     final root = await ref.read(downloadRootProvider)();
@@ -122,10 +196,12 @@ final downloadFreeSpaceProvider = Provider<Future<int?> Function()>(
   },
 );
 
-/// Free space and engine temp-file bytes, refreshed whenever downloads change.
+/// Free space and engine temp-file bytes, refreshed whenever downloads change
+/// and when a deleted one's files are gone.
 final downloadStorageInfoProvider =
     FutureProvider.autoDispose<({int? freeBytes, int tempBytes})>((ref) async {
       ref.watch(downloadsProvider);
+      ref.watch(downloadFilesDeletedProvider);
       final free = await ref.read(downloadFreeSpaceProvider)();
       final temp = await ref.read(downloadsRepositoryProvider).tempBytes();
       return (freeBytes: free, tempBytes: temp);
@@ -210,6 +286,17 @@ int downloadDoneBytes(Download d, DownloadProgress? progress) {
 
 /// 0–1 progress fraction for [d], using live progress when running and saved
 /// bytes otherwise (DOWNLOADS.md §5.10).
+/// The parts of "Checking", then "Checking · 45%" while the check reads
+/// the file (docs/DOWNLOADS.md §13.26; the check's own fraction is a
+/// checking row's progress). Join them with `context.joinMeta`.
+List<String> checkingParts(
+  AppLocalizations l10n,
+  DownloadProgress? progress,
+) => [
+  l10n.downloadChecking,
+  if (progress != null) '${(progress.fraction.clamp(0.0, 1.0) * 100).floor()}%',
+];
+
 double downloadFraction(Download d, DownloadProgress? progress) {
   if (d.status == DownloadStatus.complete) return 1;
   if (progress != null) return progress.fraction.clamp(0.0, 1.0);
@@ -299,6 +386,73 @@ int seasonEpisodesToQueue(WidgetRef ref, List<Episode> season) {
   return season.where((e) => !have.contains(e.id)).length;
 }
 
+/// What a stopped download's button does: the owner's rule (2026-12-10) is
+/// that "Try again" never hides whether the saved bytes are kept.
+enum RetryKind {
+  /// Nothing saved yet: "Try again".
+  tryAgain,
+
+  /// Continues from the bytes it saved: "Continue".
+  continueSaved,
+
+  /// Its saved bytes can't be used (no resume data): "Start over", and the
+  /// row says it can't continue.
+  startOver,
+
+  /// The file came out damaged: "Download again" (decision 18).
+  downloadAgain,
+}
+
+/// [RetryKind] of a failed download, asking the engine whether its bytes can
+/// be continued. Keyed by the row's id, saved bytes and last change, so it
+/// asks again when the row changes.
+final retryKindProvider = FutureProvider.autoDispose
+    .family<RetryKind, (String, int, DateTime?, DownloadProblem?)>((
+      ref,
+      key,
+    ) async {
+      final (videoId, saved, _, problem) = key;
+      if (problem == DownloadProblem.damaged) return RetryKind.downloadAgain;
+      if (saved <= 0) return RetryKind.tryAgain;
+      return await ref.read(downloaderProvider).canResume(videoId)
+          ? RetryKind.continueSaved
+          : RetryKind.startOver;
+    });
+
+(String, int, DateTime?, DownloadProblem?) _retryKey(Download d) =>
+    (d.videoId, d.downloadedBytes, d.updatedAt, d.problem);
+
+/// Until the engine has answered: the bytes are there unless it says
+/// otherwise.
+RetryKind _retryGuess(Download d) => d.problem == DownloadProblem.damaged
+    ? RetryKind.downloadAgain
+    : d.downloadedBytes <= 0
+    ? RetryKind.tryAgain
+    : RetryKind.continueSaved;
+
+/// [retryKindProvider] of [d], watched (a row).
+RetryKind watchRetryKind(WidgetRef ref, Download d) =>
+    ref.watch(retryKindProvider(_retryKey(d))).value ?? _retryGuess(d);
+
+/// [retryKindProvider] of [d] now (a menu as it opens).
+RetryKind readRetryKind(WidgetRef ref, Download d) =>
+    ref.read(retryKindProvider(_retryKey(d))).value ?? _retryGuess(d);
+
+/// The button label of a stopped download of [kind].
+String retryLabel(AppLocalizations l10n, RetryKind kind) => switch (kind) {
+  RetryKind.tryAgain => l10n.retry,
+  RetryKind.continueSaved => l10n.downloadContinue,
+  RetryKind.startOver => l10n.downloadStartOver,
+  RetryKind.downloadAgain => l10n.downloadAgain,
+};
+
+/// What stopped [d], as its row says it: a stop by Android isn't "no
+/// connection" (docs/DOWNLOADS.md §13.28).
+String downloadProblemText(AppLocalizations l10n, Download d) =>
+    d.stoppedBySystem
+    ? l10n.downloadProblemSystemStop
+    : problemText(l10n, d.problem);
+
 String problemText(AppLocalizations l10n, DownloadProblem? problem) =>
     switch (problem) {
       DownloadProblem.network => l10n.downloadProblemNetwork,
@@ -326,6 +480,16 @@ class DownloadOffer {
 /// For a season, pass its first episode: the others are about the same size.
 Future<DownloadOffer?> downloadOffer(WidgetRef ref, String videoId) async {
   final height = ref.read(settingsProvider).defaultQuality.height;
+  // The downloads' own requests aren't gated (docs/OFFLINE.md O7), but a
+  // person is waiting for this one.
+  final reach = ref.read(reachProvider).state;
+  if (reach.isAway) {
+    throw ApiException(
+      reach == ReachState.noNetwork
+          ? ApiErrorKind.offline
+          : ApiErrorKind.unreachable,
+    );
+  }
   final choices = await ref.read(downloadsRepositoryProvider).choices(videoId);
   if (choices.isEmpty) return null;
   final preferred = pickQuality([for (final c in choices) c.source], height);

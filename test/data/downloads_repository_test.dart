@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cinemakom/core/network/reachability.dart' show SystemNetwork;
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/downloads/connectivity_monitor.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:cinemakom/core/downloads/file_check.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/cdn.dart';
+import 'package:cinemakom/main.dart';
 import 'package:cinemakom/core/storage/database.dart';
 import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
@@ -16,8 +18,10 @@ import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/downloads_janitor.dart';
 import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/data/repositories/media_repository.dart';
+import 'package:cinemakom/features/downloads/download_flow.dart';
 import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -55,6 +59,9 @@ class FakeConnectivity implements ConnectivityMonitor {
 
   @override
   Stream<bool> get onChanged => _controller.stream;
+
+  @override
+  Stream<SystemNetwork> get networks => const Stream.empty();
 }
 
 class Env {
@@ -66,10 +73,16 @@ class Env {
     Duration progressSaveInterval = const Duration(seconds: 2),
     Duration reconcileCooldown = const Duration(seconds: 5),
     Duration serverRetryBaseDelay = const Duration(seconds: 2),
+    Duration systemStopRetryDelay = const Duration(milliseconds: 30),
     DateTime Function()? clock,
     Duration Function()? elapsed,
     Duration userPauseGrace = const Duration(seconds: 3),
+    Duration? quietLimit,
+    Duration? quietOnReturn,
+    bool Function()? inFront,
+    List<Duration>? slowRetryDelays,
     bool hideFromGallery = false,
+    int? Function()? ranges,
   }) : dir = Directory.systemTemp.createTempSync('dl-test') {
     api = fixtureApi([
       ...routes,
@@ -89,14 +102,20 @@ class Env {
       clock: clock ?? () => DateTime(2026, 11, 19, 12, tick++),
       elapsed: elapsed,
       userPauseGrace: userPauseGrace,
+      quietLimit: quietLimit,
+      quietOnReturn: quietOnReturn,
+      inFront: inFront,
+      slowRetryDelays: slowRetryDelays ?? const [Duration(minutes: 2)],
       reconnectRetryBaseDelay: const Duration(milliseconds: 10),
       rescheduleGrace: rescheduleGrace,
       stallGuardDuration: stallGuardDuration,
       progressSaveInterval: progressSaveInterval,
       reconcileCooldown: reconcileCooldown,
       serverRetryBaseDelay: serverRetryBaseDelay,
+      systemStopRetryDelay: systemStopRetryDelay,
       hideFromGallery: hideFromGallery,
       noMedia: noMedia,
+      ranges: ranges,
       fileCheck: checks.start,
     );
   }
@@ -163,6 +182,55 @@ void main() {
           .query,
       contains('_'),
     );
+    expect(env.api.probes, isEmpty, reason: 'the front gave every size');
+  });
+
+  // DOWNLOADS.md §13.23: a quality whose node answers 503 had no size in
+  // the picker, though its download moved node.
+  test('choices: a size the front can\'t give is asked of the other nodes, '
+      'as a download would be', () async {
+    final e = Env(
+      routes: [
+        FakeApiClient.path('size:', (ApiRequest r) => null),
+        FakeApiClient.path(
+          'probe:',
+          (ApiRequest r) => ProbeServed(
+            url: r.path.substring('probe:'.length),
+            size: 155710174,
+            etag: null,
+            tried: const ['https://cndw2.shabakaty.com'],
+          ),
+        ),
+      ],
+    );
+    addTearDown(() {
+      e.repo.dispose();
+      e.connectivity.close();
+      e.dir.deleteSync(recursive: true);
+    });
+    final choices = await e.repo.choices(movie.id);
+    expect(choices, hasLength(5));
+    expect(choices.map((c) => c.bytes), everyElement(155710174));
+    expect(e.api.probes.map((p) => p.$1).toSet(), {
+      for (final c in choices) c.source.url,
+    });
+  });
+
+  test('choices: no size when no node serves the file', () async {
+    final e = Env(
+      routes: [
+        FakeApiClient.path('size:', (ApiRequest r) => null),
+        FakeApiClient.path('probe:', (ApiRequest r) => const ProbeGone()),
+      ],
+    );
+    addTearDown(() {
+      e.repo.dispose();
+      e.connectivity.close();
+      e.dir.deleteSync(recursive: true);
+    });
+    final choices = await e.repo.choices(movie.id);
+    expect(choices, hasLength(5));
+    expect(choices.map((c) => c.bytes), everyElement(isNull));
   });
 
   test('a movie: subtitles saved, the video queued with the headers', () async {
@@ -192,6 +260,38 @@ void main() {
     // Asking again does nothing.
     await env.repo.download(movie, source: await env.source('720p'));
     expect(env.downloader.enqueued, hasLength(1));
+  });
+
+  // docs/DOWNLOADS.md §13.31.
+  test('the download speed is read as each download starts, and one already '
+      'there keeps its ranges', () async {
+    var speed = 6;
+    final e = Env(ranges: () => speed);
+    addTearDown(() {
+      e.repo.dispose();
+      e.connectivity.close();
+      e.dir.deleteSync(recursive: true);
+    });
+    await e.start();
+    await e.repo.download(movie, source: await e.source('720p'), bytes: 1000);
+    e.downloader.send(DownloaderStatus(movie.id, DownloaderState.running));
+    await e.settle();
+
+    // Changed while it runs, then paused and resumed: the same task goes on.
+    speed = 2;
+    await e.repo.pause(movie.id);
+    e.downloader.send(DownloaderStatus(movie.id, DownloaderState.paused));
+    await e.settle();
+    await e.repo.resume(movie.id);
+    expect(e.downloader.resumed, hasLength(1));
+    expect(e.downloader.enqueued.single.ranges, 6);
+
+    await e.repo.download(
+      series,
+      episode: ep('e1', 2, 5),
+      source: const VideoSource(url: 'https://x', resolution: '1080p'),
+    );
+    expect(e.downloader.enqueued.map((j) => j.ranges), [6, 2]);
   });
 
   test('an episode is named by season and episode', () async {
@@ -273,6 +373,87 @@ void main() {
       await sub.cancel();
     },
   );
+
+  // VLC got the video alone, 2026-12-13 (docs/DOWNLOADS.md §13.45)
+  test('Open with hands over the subtitles there are, the default language '
+      'first, shown only when it is there', () async {
+    await env.start();
+    await env.repo.download(movie, source: await env.source('240p'));
+    await env.downloader.finish(env.downloader.enqueued.single, bytes: 1234);
+    await env.settle();
+    final d = (await env.store.get(movie.id))!;
+    final folder = p.dirname(await env.repo.filePath(d));
+    List<String> languages() => [
+      for (final s in env.downloader.openedSubtitles) s.name,
+    ];
+
+    await env.repo.openWith(d, title: 'A film', preferred: 'en');
+    expect(env.downloader.opened.single, await env.repo.filePath(d));
+    expect(env.downloader.openedTitle, 'A film');
+    expect(languages(), ['en', 'ar']);
+    expect(env.downloader.openedShown, isTrue);
+    expect(
+      env.downloader.openedSubtitles.every((s) => File(s.path).existsSync()),
+      isTrue,
+    );
+
+    await env.repo.openWith(d, preferred: 'ar', nameOf: (l) => 'name-$l');
+    expect(languages(), ['name-ar', 'name-en']);
+
+    await env.repo.openWith(d);
+    expect(env.downloader.openedShown, isFalse, reason: 'off in Settings');
+
+    File(
+      p.join(
+        folder,
+        d.subtitles.firstWhere((s) => s.language == 'ar').fileName,
+      ),
+    ).deleteSync();
+    await env.repo.openWith(d, preferred: 'ar');
+    expect(languages(), ['en']);
+    expect(env.downloader.openedShown, isFalse, reason: 'never another one');
+  });
+
+  test('every byte in: the row drops its speed and time left before the '
+      'finish', () async {
+    await env.start();
+    await env.repo.download(movie, source: await env.source('240p'));
+    final progress = <Map<String, DownloadProgress>>[];
+    final sub = env.repo.watchProgress().listen(progress.add);
+
+    env.downloader.send(
+      const DownloaderProgress(
+        '3119279',
+        fraction: 0.97,
+        expectedBytes: 2000,
+        bytesPerSecond: 12e6,
+        timeLeft: Duration(seconds: 3),
+      ),
+    );
+    await env.settle();
+    expect(progress.last[movie.id]!.bytesPerSecond, 12e6);
+    expect(progress.last[movie.id]!.timeLeft, const Duration(seconds: 3));
+
+    // The last range done (patch K): 100% at once, the engine still
+    // finishing; its speed is the one it last measured.
+    env.downloader.send(
+      const DownloaderProgress(
+        '3119279',
+        fraction: 1,
+        expectedBytes: 2000,
+        bytesPerSecond: 12e6,
+        timeLeft: Duration.zero,
+      ),
+    );
+    await env.settle();
+    final last = progress.last[movie.id]!;
+    expect(last.fraction, 1);
+    expect(last.expectedBytes, 2000);
+    expect(last.bytesPerSecond, isNull);
+    expect(last.timeLeft, isNull);
+    expect((await env.store.get(movie.id))!.status, DownloadStatus.running);
+    await sub.cancel();
+  });
 
   test('a refused URL is retried once with a fresh one, then fails', () async {
     await env.start();
@@ -810,6 +991,25 @@ void main() {
       },
     );
 
+    test('a pause in the last instant: the engine answers complete, and the '
+        'download is checked, not paused (TODO 24)', () async {
+      await env.start();
+      await env.repo.download(
+        movie,
+        source: await env.source('720p'),
+        bytes: 5000,
+      );
+      final job = env.downloader.enqueued.single;
+      env.downloader.send(DownloaderStatus(movie.id, DownloaderState.running));
+      await env.settle();
+      await env.repo.pause(movie.id);
+      await env.downloader.finish(job);
+      await env.settle();
+      final d = (await env.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.complete);
+      expect(d.pausedByUser, isFalse);
+    });
+
     test('pause while in holding queue stops the engine task and Resume enqueues it', () async {
       await env.start();
       await env.repo.download(
@@ -1168,6 +1368,512 @@ void main() {
       expect((await env.store.get('e2'))!.pausedByUser, isTrue);
     });
 
+    // docs/DOWNLOADS.md §13.23, fault 4: on desktop a range could stay
+    // unrun after a resume, and the download sat "running" for good.
+    group('a download that gets no bytes', () {
+      late Env quiet;
+      setUp(() => quiet = Env(quietLimit: const Duration(milliseconds: 120)));
+      tearDown(() async {
+        quiet.repo.dispose();
+        quiet.connectivity.close();
+      });
+
+      Future<void> startOne() async {
+        await quiet.start();
+        await quiet.repo.download(
+          series,
+          episode: ep('e1', 1, 1),
+          source: const VideoSource(url: 'https://x/1', resolution: '720p'),
+          bytes: 10000,
+        );
+        quiet.downloader.send(
+          const DownloaderProgress('e1', fraction: 0.4, expectedBytes: 10000),
+        );
+        await quiet.settle();
+      }
+
+      test('is paused with its bytes and resumed', () async {
+        await startOne();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(quiet.downloader.resumed.map((r) => r.$1), ['e1']);
+        expect(
+          EventLog.instance.recent.map((e) => e.message),
+          containsAllInOrder([
+            contains(
+              'e1 running -> paused (waiting for connection, no bytes '
+              'for 0 s) bytes=4000/10000',
+            ),
+            contains('e1 no bytes for 0 s -> resuming'),
+          ]),
+        );
+      });
+
+      test('is left alone while its bytes grow', () async {
+        await startOne();
+        for (var i = 1; i <= 10; i++) {
+          quiet.downloader.send(
+            DownloaderProgress(
+              'e1',
+              fraction: 0.4 + i / 100,
+              expectedBytes: 10000,
+            ),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+        }
+        expect(quiet.downloader.resumed, isEmpty);
+        expect((await quiet.store.get('e1'))!.status, DownloadStatus.running);
+      });
+
+      test('offline, waits for the network as before', () async {
+        await startOne();
+        quiet.connectivity.setOnline(false);
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(quiet.downloader.resumed, isEmpty);
+        expect((await quiet.store.get('e1'))!.isWaitingForConnection, isTrue);
+      });
+    });
+
+    // docs/DOWNLOADS.md §13.37: an Android TV asleep blocks the app's
+    // network with the Wi-Fi up; awake, the ranges still waited for minutes.
+    group('a download gone quiet in the background', () {
+      late Env tv;
+      var elapsed = Duration.zero;
+      var front = true;
+      Completer<void>? held;
+      void open({required Duration quietLimit}) {
+        elapsed = Duration.zero;
+        front = true;
+        held = null;
+        tv = Env(
+          routes: [
+            (
+              (r) => held != null && r.path.startsWith('transcoddedFiles'),
+              (r) async {
+                await held!.future;
+                held = null;
+                return fixtureApi().fetch(r);
+              },
+            ),
+          ],
+          quietLimit: quietLimit,
+          quietOnReturn: const Duration(seconds: 20),
+          inFront: () => front,
+          elapsed: () => elapsed,
+          reconcileCooldown: Duration.zero,
+        );
+        addTearDown(() {
+          tv.repo.dispose();
+          tv.connectivity.close();
+        });
+      }
+
+      Future<void> startOne() async {
+        await tv.start();
+        await tv.repo.download(
+          series,
+          episode: ep('e1', 1, 1),
+          source: const VideoSource(url: 'https://x/1', resolution: '720p'),
+          bytes: 10000,
+        );
+        tv.downloader.send(
+          const DownloaderProgress('e1', fraction: 0.9, expectedBytes: 10000),
+        );
+        await tv.settle();
+      }
+
+      test('is left alone there, and continues from its bytes as soon as the '
+          'app is in front', () async {
+        // Its watch looks every 10 ms
+        open(quietLimit: const Duration(milliseconds: 60));
+        await startOne();
+        front = false;
+        elapsed = const Duration(minutes: 11);
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(
+          tv.downloader.resumed,
+          isEmpty,
+          reason: 'the network is blocked',
+        );
+        expect((await tv.store.get('e1'))!.status, DownloadStatus.running);
+
+        front = true;
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+        expect(
+          EventLog.instance.recent.map((e) => e.message),
+          contains(contains('no bytes for 660 s) bytes=9000/10000')),
+        );
+        expect((await tv.store.get('e1'))!.startedOver, isFalse);
+      });
+
+      // The phone, 2026-12-13 (docs/DOWNLOADS.md §13.44)
+      group('cut off behind', () {
+        late int waited;
+        Future<void> cutBehind() async {
+          open(quietLimit: const Duration(seconds: 90));
+          await startOne();
+          waited = 0;
+          tv.repo.waitedBehind.listen((_) => waited++);
+          front = false;
+          tv.connectivity.setOnline(false);
+          await tv.settle();
+        }
+
+        Future<void> openApp() async {
+          front = true;
+          tv.repo.cameToFront();
+          await tv.repo.reconcile();
+          await tv.settle();
+        }
+
+        test('the network heard back only once the app is open: it '
+            'waited', () async {
+          await cutBehind();
+          elapsed = const Duration(minutes: 3);
+          await openApp();
+          expect(waited, 0, reason: 'still offline');
+          elapsed += const Duration(milliseconds: 1500);
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          expect(waited, 1);
+        });
+
+        test('the network back long after the app is open: the network was '
+            'gone, nothing waited for the app', () async {
+          await cutBehind();
+          elapsed = const Duration(minutes: 3);
+          await openApp();
+          elapsed += const Duration(minutes: 1);
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          expect(waited, 0);
+        });
+
+        test('it continued behind: nothing to say, now or later', () async {
+          await cutBehind();
+          elapsed = const Duration(minutes: 3);
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          await openApp();
+          expect(waited, 0);
+          tv.connectivity.setOnline(false);
+          await tv.settle();
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          expect(waited, 0);
+        });
+
+        test('the network back behind, but no bytes until the app is open: it '
+            'waited', () async {
+          open(quietLimit: const Duration(seconds: 90));
+          await startOne();
+          await tv.repo.reconcile();
+          waited = 0;
+          tv.repo.waitedBehind.listen((_) => waited++);
+          front = false;
+          // The engine held it, not pausable: left as it is
+          tv.downloader.pauseable['e1'] = false;
+          tv.connectivity.setOnline(false);
+          await tv.settle();
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          tv.downloader.pauseable.remove('e1');
+          elapsed = const Duration(minutes: 11);
+          await openApp();
+          expect(waited, 1);
+          expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+        });
+      });
+
+      test('a late progress event after the app paused it is no resume from '
+          'outside: it still continues by itself', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        elapsed = const Duration(minutes: 27);
+        // As on the TV: the ranges' last bytes, then their `paused`, both
+        // before the fresh link is in
+        final link = held = Completer<void>();
+        await tv.repo.reconcile();
+        await tv.settle();
+        tv.downloader
+          ..send(
+            const DownloaderProgress(
+              'e1',
+              fraction: 0.92,
+              expectedBytes: 10000,
+            ),
+          )
+          ..send(const DownloaderStatus('e1', DownloaderState.paused));
+        await tv.settle();
+        expect((await tv.store.get('e1'))!.isWaitingForConnection, isTrue);
+        link.complete();
+        await tv.settle();
+        expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+        expect((await tv.store.get('e1'))!.pausedByUser, isFalse);
+      });
+
+      test('one the engine holds between retries is stopped, its bytes kept, '
+          'and continues', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        tv.downloader
+          ..waitingToRetry.add('e1')
+          ..knownStates['e1'] = DownloaderState.queued
+          ..pauseable['e1'] = false
+          ..send(const DownloaderStatus('e1', DownloaderState.queued));
+        await tv.settle();
+        expect((await tv.store.get('e1'))!.status, DownloadStatus.queued);
+        elapsed = const Duration(minutes: 27);
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.stopped, ['e1']);
+        expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+        expect((await tv.store.get('e1'))!.downloadedBytes, 9000);
+      });
+
+      test('one the system had just started again is left running', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        tv.downloader.send(
+          const DownloaderStatus('e1', DownloaderState.queued),
+        );
+        await tv.settle();
+        elapsed = const Duration(minutes: 16);
+        tv.downloader.send(
+          const DownloaderStatus('e1', DownloaderState.running),
+        );
+        await tv.settle();
+        elapsed += const Duration(seconds: 3);
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.paused, isEmpty);
+        expect((await tv.store.get('e1'))!.status, DownloadStatus.running);
+        // Still nothing 20 s on: it's quiet after all
+        elapsed += const Duration(seconds: 20);
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+      });
+
+      test('one waiting its turn in the queue is left alone', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        tv.downloader
+          ..knownStates['e1'] = DownloaderState.queued
+          ..send(const DownloaderStatus('e1', DownloaderState.queued));
+        await tv.settle();
+        elapsed = const Duration(minutes: 27);
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect(tv.downloader.stopped, isEmpty);
+        expect(tv.downloader.resumed, isEmpty);
+      });
+
+      test('but not one that got bytes just before', () async {
+        open(quietLimit: const Duration(seconds: 90));
+        await startOne();
+        front = false;
+        elapsed = const Duration(minutes: 11);
+        tv.downloader.send(
+          const DownloaderProgress('e1', fraction: 0.95, expectedBytes: 10000),
+        );
+        await tv.settle();
+        elapsed += const Duration(seconds: 5);
+        front = true;
+        await tv.repo.reconcile();
+        await tv.settle();
+        expect((await tv.store.get('e1'))!.status, DownloadStatus.running);
+      });
+    });
+
+    // docs/DOWNLOADS.md §13.21: Android stops a download's job when the
+    // network goes, often before the app hears it: a network failure.
+    test('a network failure just before the network goes waits for it, '
+        'and continues when it is back', () async {
+      // "Just before" is real time: the usual clock moves a minute a call
+      env.repo.dispose();
+      env.connectivity.close();
+      env.dir.deleteSync(recursive: true);
+      env = Env(clock: DateTime.now);
+      await env.start();
+      await env.repo.download(movie, source: await env.source('720p'));
+      env.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.4, expectedBytes: 1000),
+      );
+      await env.settle();
+      env.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          detail: 'TaskException: Task was stopped by the system',
+        ),
+      );
+      await env.settle();
+      expect((await env.store.get(movie.id))!.status, DownloadStatus.failed);
+
+      env.connectivity.setOnline(false);
+      await env.settle();
+      final waiting = (await env.store.get(movie.id))!;
+      expect(waiting.isWaitingForConnection, isTrue);
+      expect(waiting.downloadedBytes, 400);
+
+      env.connectivity.setOnline(true);
+      await env.settle();
+      expect(env.downloader.resumed.map((r) => r.$1), [movie.id]);
+      expect(env.downloader.enqueued, hasLength(1), reason: 'not again from 0');
+    });
+
+    test('a stop by the system with the network up continues from its '
+        'bytes in seconds, not a slow retry', () async {
+      await env.start();
+      await env.repo.download(movie, source: await env.source('720p'));
+      env.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.4, expectedBytes: 1000),
+      );
+      await env.settle();
+      env.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          detail: 'TaskException: Task was stopped by the system',
+        ),
+      );
+      await env.settle();
+      expect((await env.store.get(movie.id))!.status, DownloadStatus.failed);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(env.downloader.resumed.map((r) => r.$1), [movie.id]);
+      expect((await env.store.get(movie.id))!.status, DownloadStatus.queued);
+      expect(env.downloader.enqueued, hasLength(1), reason: 'not again from 0');
+    });
+
+    // docs/DOWNLOADS.md §13.28: in the background with no download running,
+    // Android gives the app no network, so its fresh link can't be had;
+    // the engine's run can, and refreshes the link itself.
+    test('a stop by the system in the background: no fresh link from the '
+        'app, so the engine continues with the link it has', () async {
+      var down = false;
+      final e = Env(
+        routes: [
+          (
+            (ApiRequest r) => down && r.path.startsWith('transcoddedFiles'),
+            (ApiRequest r) => offline,
+          ),
+        ],
+      );
+      addTearDown(() {
+        e.repo.dispose();
+        e.connectivity.close();
+        e.dir.deleteSync(recursive: true);
+      });
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      e.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.4, expectedBytes: 1000),
+      );
+      await e.settle();
+      down = true;
+      e.downloader.send(
+        const DownloaderStatus(
+          '3119279',
+          DownloaderState.failed,
+          detail: 'TaskException: Task was stopped by the system',
+        ),
+      );
+      await e.settle();
+      final stopped = (await e.store.get(movie.id))!;
+      expect(stopped.stoppedBySystem, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await e.settle();
+      expect(e.downloader.resumed, [(movie.id, null)]);
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.queued);
+      expect(d.problem, isNull);
+      expect(d.downloadedBytes, 400);
+      expect(e.downloader.enqueued, hasLength(1), reason: 'not again from 0');
+      expect(
+        EventLog.instance.recent.map((l) => l.message),
+        contains(contains('the engine refreshes it')),
+      );
+    });
+
+    test(
+      'no fresh link and nothing to continue from: fails as before',
+      () async {
+        var down = false;
+        final e = Env(
+          routes: [
+            (
+              (ApiRequest r) => down && r.path.startsWith('transcoddedFiles'),
+              (ApiRequest r) => offline,
+            ),
+          ],
+        );
+        addTearDown(() {
+          e.repo.dispose();
+          e.connectivity.close();
+          e.dir.deleteSync(recursive: true);
+        });
+        await e.start();
+        await e.repo.download(movie, source: await e.source('720p'));
+        e.downloader.send(
+          const DownloaderProgress(
+            '3119279',
+            fraction: 0.4,
+            expectedBytes: 1000,
+          ),
+        );
+        await e.settle();
+        down = true;
+        e.downloader.resumeAllowed = false;
+        e.downloader.send(
+          const DownloaderStatus(
+            '3119279',
+            DownloaderState.failed,
+            detail: 'TaskException: Task was stopped by the system',
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        await e.settle();
+        final d = (await e.store.get(movie.id))!;
+        expect(d.status, DownloadStatus.failed);
+        expect(d.problem, DownloadProblem.network);
+      },
+    );
+
+    test('a network failure while offline waits for the connection; one '
+        'that cannot continue from its bytes stays failed', () async {
+      await env.start();
+      await env.repo.download(movie, source: await env.source('720p'));
+      env.downloader.send(
+        const DownloaderProgress('3119279', fraction: 0.4, expectedBytes: 1000),
+      );
+      await env.settle();
+      // The engine can't pause it (stopping already), then it fails
+      env.downloader.pauseReturns = false;
+      env.connectivity.setOnline(false);
+      await env.settle();
+      env.downloader.send(
+        const DownloaderStatus('3119279', DownloaderState.failed),
+      );
+      await env.settle();
+      expect((await env.store.get(movie.id))!.isWaitingForConnection, isTrue);
+
+      // Without its resume data it would start over: failed, for the user
+      await env.store.put(
+        (await env.store.get(movie.id))!
+            .copyWith(status: DownloadStatus.running),
+      );
+      env.downloader.resumeAllowed = false;
+      env.downloader.send(
+        const DownloaderStatus('3119279', DownloaderState.failed),
+      );
+      await env.settle();
+      final failed = (await env.store.get(movie.id))!;
+      expect(failed.status, DownloadStatus.failed);
+      expect(failed.problem, DownloadProblem.network);
+    });
+
     test('quality gone on Retry asks instead of switching silently; switchTo starts over', () async {
       await env.start();
       await env.store.put(
@@ -1260,6 +1966,23 @@ void main() {
       );
       await env.settle();
       expect(failedTemp.existsSync(), isFalse);
+    });
+    test('canceling a download in ranges takes its range files and its '
+        'empty folder with it (T-11)', () async {
+      await env.start();
+      await env.repo.download(movie, source: await env.source('720p'));
+      final job = env.downloader.enqueued.single;
+      final dir = Directory(job.spot.directory)..createSync(recursive: true);
+      final name = job.spot.fileName;
+      final chunks = [
+        for (var i = 0; i < 4; i++)
+          File(p.join(dir.path, '.$name.$i.chunk${p.extension(name)}'))
+            ..writeAsBytesSync(List.filled(64, i)),
+      ];
+      await env.repo.cancel(movie.id);
+      await env.settle();
+      expect(chunks.any((c) => c.existsSync()), isFalse);
+      expect(dir.existsSync(), isFalse);
     });
   });
 
@@ -1393,6 +2116,44 @@ void main() {
       });
       return e;
     }
+
+    test('a pause the engine has not taken yet stays a pause: the engine '
+        'running is the run it waits for, and the pause is asked again '
+        '(§13.26)', () async {
+      final e = await running(fresh());
+      e.downloader.unconfirmedPauses.add(movie.id);
+      await e.repo.pause(movie.id);
+      expect(e.downloader.paused, [movie.id]);
+      // The engine's parent job runs again (the system had stopped it)
+      e.downloader.knownStates[movie.id] = DownloaderState.queued;
+      e.downloader.send(
+        const DownloaderStatus('3119279', DownloaderState.running),
+      );
+      e.downloader.send(
+        const DownloaderProgress(
+          '3119279',
+          fraction: 0.6,
+          expectedBytes: 10000,
+        ),
+      );
+      await e.settle();
+      await e.repo.reconcile(force: true);
+      final row = (await e.store.get(movie.id))!;
+      expect((row.status, row.pausedByUser), (DownloadStatus.paused, true));
+      expect(e.downloader.paused, [movie.id, movie.id], reason: 'asked again');
+
+      // Taken: a later run is a resume (the notification's), as before
+      e.downloader.unconfirmedPauses.clear();
+      e.downloader.send(
+        const DownloaderProgress(
+          '3119279',
+          fraction: 0.7,
+          expectedBytes: 10000,
+        ),
+      );
+      await e.settle();
+      expect((await e.store.get(movie.id))!.status, DownloadStatus.running);
+    });
 
     test('critical 4: the notification\'s Resume after an in-app pause runs '
         'again; a late event from before the stop does not', () async {
@@ -1609,6 +2370,46 @@ void main() {
       await e.settle();
       expect(e.downloader.resumed.map((r) => r.$1), [movie.id]);
       expect((await e.store.get(movie.id))!.status, DownloadStatus.queued);
+    });
+
+    // docs/DOWNLOADS.md §13.23, fault 4: the CDN down with the network up.
+    test('no bytes with the CDN down: waits, tries again after its tries ran '
+        'out, and continues when the CDN is back', () async {
+      var down = false;
+      final e = Env(
+        routes: [
+          (
+            (ApiRequest r) => down && r.path.startsWith('transcoddedFiles'),
+            (ApiRequest r) => offline,
+          ),
+        ],
+        userPauseGrace: Duration.zero,
+        quietLimit: const Duration(milliseconds: 120),
+        slowRetryDelays: const [Duration(milliseconds: 300)],
+      );
+      addTearDown(() {
+        e.repo.dispose();
+        e.connectivity.close();
+        e.dir.deleteSync(recursive: true);
+      });
+      down = true;
+      await running(e);
+      // Quiet: paused, its resume fails 5 times (10 ms to 160 ms apart).
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      expect((await e.store.get(movie.id))!.isWaitingForConnection, isTrue);
+      expect(e.downloader.resumed, isEmpty);
+      expect(
+        EventLog.instance.recent.map((l) => l.message),
+        contains(contains('still no fresh URL after 5 tries: waiting')),
+      );
+      down = false;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await e.settle();
+      expect(
+        EventLog.instance.recent.map((l) => l.message),
+        contains(contains('waiting with the network up -> resuming')),
+      );
+      expect(e.downloader.resumed.map((r) => r.$1), [movie.id]);
     });
 
     test('high 6: a season\'s episodes each carry their size', () async {
@@ -2273,7 +3074,7 @@ void main() {
       expect(e.api.probes.last.$2, etag);
       final (id, url) = e.downloader.resumed.single;
       expect(id, movie.id);
-      expect(Uri.parse(url).host, 'cndw3.shabakaty.com');
+      expect(Uri.parse(url!).host, 'cndw3.shabakaty.com');
       final d = (await e.store.get(movie.id))!;
       expect((d.downloadedBytes, d.startedOver, d.etag), (400, false, etag));
     });
@@ -2413,7 +3214,7 @@ void main() {
         await e.settle();
         await e.settle();
         final (_, url) = e.downloader.resumed.single;
-        expect(Uri.parse(url).host, 'cndw1.shabakaty.com');
+        expect(Uri.parse(url!).host, 'cndw1.shabakaty.com');
         expect(e.api.probes.last.$2, etag);
       },
     );
@@ -2802,6 +3603,57 @@ void main() {
 
     String log() => EventLog.instance.recent.map((x) => x.message).join('\n');
 
+    test('a check\'s progress is the checking row\'s, and goes with its '
+        'answer (§13.26)', () async {
+      final (e, _) = await finished();
+      final seen = <Map<String, DownloadProgress>>[];
+      final sub = e.repo.watchProgress().listen(seen.add);
+      addTearDown(sub.cancel);
+      e.checks.progress.single!(0.45);
+      await e.settle();
+      expect(seen.last[movie.id]?.fraction, 0.45);
+      e.checks.release();
+      await e.settle();
+      expect(seen.last.containsKey(movie.id), isFalse);
+      expect((await e.store.get(movie.id))!.status, DownloadStatus.complete);
+    });
+
+    test('a late "complete" from the engine never checks a finished file '
+        'again (§13.26)', () async {
+      final (e, job) = await finished(hold: false);
+      expect((await e.store.get(movie.id))!.status, DownloadStatus.complete);
+      expect(e.checks.calls, hasLength(1));
+      e.downloader.send(DownloaderStatus(job.taskId, DownloaderState.complete));
+      e.downloader.send(DownloaderProgress(job.taskId, fraction: 1));
+      await e.settle();
+      final d = (await e.store.get(movie.id))!;
+      expect(d.status, DownloadStatus.complete);
+      expect(d.checked, DownloadCheck.verified);
+      expect(e.checks.calls, hasLength(1), reason: 'no second check');
+      expect(log(), isNot(contains('complete -> checking')));
+    });
+
+    test('the part MD5s made while downloading go to the check, and are '
+        'dropped after it (patch P, §13.25)', () async {
+      final e = served();
+      addTearDown(() => drop(e));
+      e.checks.hold = true;
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      final job = e.downloader.enqueued.single;
+      const parts = KnownParts(1 << 30, 1000, {0: 'abc'});
+      e.downloader.parts[movie.id] = parts;
+      await e.downloader.finish(job);
+      await e.settle();
+      expect(e.checks.calls.single.known, same(parts));
+      expect(e.downloader.forgottenParts, isEmpty);
+
+      e.checks.release();
+      await e.settle();
+      expect((await e.store.get(movie.id))!.status, DownloadStatus.complete);
+      expect(e.downloader.forgottenParts, [movie.id]);
+    });
+
     test('a finished file is "Checking" with what the probe saw, then '
         'complete and verified', () async {
       final (e, job) = await finished();
@@ -2854,6 +3706,13 @@ void main() {
       expect(d.downloadedBytes, 0);
       expect(File(path).existsSync(), isFalse);
       expect(log(), contains('checking -> failed reason=damaged'));
+      // The app opened again: the engine still says complete, but the file is
+      // gone, so nothing is checked (or said) twice
+      final verdicts = e.downloader.verdicts.length;
+      await e.repo.reconcile(force: true);
+      await e.settle();
+      expect(log(), isNot(contains('failed -> checking')));
+      expect(e.downloader.verdicts, hasLength(verdicts));
       // Decision 11: no automatic retry, however long it waits.
       await Future<void>.delayed(const Duration(milliseconds: 200));
       expect(e.downloader.enqueued, hasLength(1));
@@ -2896,6 +3755,34 @@ void main() {
       );
     });
 
+    test('a series\' finished episodes are one notification group; a film '
+        'and a damaged episode have none (§13.35)', () async {
+      final (film, _) = await finished(hold: false);
+      expect(film.downloader.verdictGroups, [null]);
+
+      final e = served();
+      addTearDown(() => drop(e));
+      await e.start();
+      Future<void> episode(String id, int number) async {
+        await e.repo.download(
+          series,
+          episode: ep(id, 3, number),
+          source: await e.source('720p'),
+        );
+        await e.settle();
+        await e.downloader.finish(e.downloader.enqueued.last);
+        await e.settle();
+      }
+
+      await episode('e1', 1);
+      await episode('e2', 2);
+      e.checks.outcome = FileCheckOutcome.damaged;
+      await episode('e3', 3);
+      final group = (id: series.seriesId, title: series.title.en!);
+      expect(e.downloader.verdicts.map((v) => v.ok), [true, true, false]);
+      expect(e.downloader.verdictGroups, [group, group, null]);
+    });
+
     test(
       'Download again on a damaged file starts from 0, with a fresh probe',
       () async {
@@ -2928,6 +3815,58 @@ void main() {
         expect((await e.store.get(movie.id))!.status, DownloadStatus.complete);
       },
     );
+
+    // docs/DOWNLOADS.md §13.23, fault 5: a deleted download's "complete"
+    // record was taken for the next download of the same video.
+    test('a delete drops the engine\'s record, and a new download drops one '
+        'a delete left', () async {
+      final (e, _) = await finished();
+      e.checks.release();
+      await e.settle();
+      expect((await e.store.get(movie.id))!.status, DownloadStatus.complete);
+      final before = e.downloader.forgotten.length;
+      await e.repo.delete(movie.id);
+      expect(e.downloader.forgotten.skip(before), [movie.id]);
+      await e.repo.download(
+        movie,
+        source: const VideoSource(url: 'https://x/v.mp4', resolution: '240p'),
+        bytes: 10000,
+      );
+      expect(e.downloader.forgotten.skip(before), [movie.id, movie.id]);
+    });
+
+    // The phone, 2026-12-13: 28 GB deleted, and Downloads still said 19 GB
+    // free. Its row goes before its file, and free space was read between.
+    test('the free space is read again once a deleted file is gone', () async {
+      final (e, job) = await finished();
+      e.checks.release();
+      await e.settle();
+      final file = File(await e.downloader.pathOf(job.spot));
+      expect(file.existsSync(), isTrue);
+      final container = ProviderContainer(
+        retry: noRetry,
+        overrides: [
+          downloadsRepositoryProvider.overrideWithValue(e.repo),
+          downloadFreeSpaceProvider.overrideWithValue(
+            () async => file.existsSync() ? 19 : 47,
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(downloadStorageInfoProvider, (_, _) {});
+      await e.settle();
+      expect(container.read(downloadStorageInfoProvider).value?.freeBytes, 19);
+      final slow = Completer<void>();
+      e.downloader.holdPaths = slow.future;
+      final deleted = e.repo.delete(movie.id);
+      await e.settle();
+      expect(await e.store.get(movie.id), isNull);
+      expect(container.read(downloadStorageInfoProvider).value?.freeBytes, 19);
+      slow.complete();
+      await deleted;
+      await e.settle();
+      expect(container.read(downloadStorageInfoProvider).value?.freeBytes, 47);
+    });
 
     test('pause and resume do nothing while it checks', () async {
       final (e, _) = await finished();

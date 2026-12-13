@@ -198,13 +198,17 @@ void main() {
       final downloads = tester.getRect(findTab('Downloads'));
       final field = tester.getRect(_field);
       final settings = tester.getRect(findTab('Settings'));
-      expect(logo.left, 48);
+      // The page's gutter: past 1280 dp the bar's contents line up with
+      // the centred page (DESIGN.md §3).
+      final gutter = MarqueeSpace.pageGutter(1440);
+      expect(gutter, 80);
+      expect(logo.left, gutter);
       expect(home.left, logo.right + 32);
       expect(library.left, home.right + 4);
       expect(downloads.left, library.right + 4);
       expect(field.width, TopBar.maxFieldWidth);
       expect(settings.left, field.right + 12);
-      expect(settings.right, 1440 - 48);
+      expect(settings.right, 1440 - gutter);
       for (final r in [home, library, downloads, field, settings]) {
         expect(r.height, 40);
         expect(r.center.dy, 38);

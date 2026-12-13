@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../data/repositories/library_repository.dart';
+import '../../../features/downloads/download_flow.dart';
 import '../../../features/library/library_providers.dart';
 import '../../../features/library/new_episodes_providers.dart';
 import '../../focus/tv_screen.dart';
@@ -11,6 +12,7 @@ import '../../focus/tv_zone.dart';
 import '../../theme/tv_space.dart';
 import '../../tv_navigation.dart';
 import '../../widgets/tv_button.dart';
+import '../../widgets/tv_continue_row.dart';
 import '../../widgets/tv_paged_grid.dart' show tvGridColumns;
 import '../../widgets/tv_poster_card.dart';
 import '../../widgets/tv_shelf.dart';
@@ -123,7 +125,7 @@ class _ContinueRow extends ConsumerWidget {
     final next = entry.upNext;
     final title = context.titleOf(p.item);
     final String where;
-    final String left;
+    String left;
     if (next != null) {
       where = context.joinMeta([
         l10n.playerUpNext,
@@ -139,6 +141,9 @@ class _ContinueRow extends ConsumerWidget {
           : l10n.tvMovie;
       left = minutesLeft(l10n, p.remaining);
     }
+    if (ref.watch(needsConnectionProvider(entry.videoId))) {
+      left = l10n.needsConnection;
+    }
     return Row(
       children: [
         Expanded(
@@ -151,7 +156,7 @@ class _ContinueRow extends ConsumerWidget {
             posterUrl: p.posterUrl,
             lines: [where, left],
             bar: next == null ? p.fraction : null,
-            onSelect: () => tvOpenPlayer(context, continueRequest(entry)),
+            onSelect: () => tvPlayContinue(context, ref, entry),
           ),
         ),
         const SizedBox(width: 14),

@@ -13,6 +13,7 @@ import '../app/theme/marquee_colors.dart';
 import '../app/widgets/bulb_loader.dart';
 import '../app/widgets/error_view.dart';
 import '../app/widgets/media_image.dart';
+import '../core/network/reachability_providers.dart';
 import '../core/platform/platform_info.dart';
 import '../core/storage/preferences.dart';
 import '../data/repositories/downloads_repository.dart';
@@ -90,6 +91,7 @@ class _TvAppState extends ConsumerState<TvApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(connectionWatchProvider);
     final startup = ref.watch(appStartupProvider);
     if (!startup.hasValue) {
       return MaterialApp(
