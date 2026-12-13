@@ -671,6 +671,29 @@ class BackgroundFileDownloader implements Downloader {
     await _kept.remove(taskId);
     await _fd.cancelTaskWithId(taskId);
     await _fd.database.deleteRecordWithId(taskId);
+    final dir = _partialDir;
+    if (dir != null) await deletePartHashes(dir, taskId);
+  }
+
+  /// Removes the part MD5s [taskId]'s ranges saved (patch P:
+  /// `md5/<task>/<range>` in [partialDir]). The engine does it for a running
+  /// download; a paused one has no run to do it (docs/DOWNLOADS.md §13.43).
+  @visibleForTesting
+  static Future<void> deletePartHashes(String partialDir, String taskId) async {
+    final folder = Directory(
+      p.join(partialDir, 'md5', tempFilenameFor(taskId)),
+    );
+    try {
+      await folder.delete(recursive: true);
+    } on FileSystemException {
+      // Not there.
+    }
+    try {
+      // Not while another download's are in it
+      await folder.parent.delete();
+    } on FileSystemException {
+      // Not empty, or gone.
+    }
   }
 
   @override

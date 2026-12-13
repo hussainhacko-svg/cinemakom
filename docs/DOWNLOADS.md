@@ -708,3 +708,7 @@ A resume enqueues the download and its ranges at once, and the system starts the
 ### 13.42 "19 GB free" after 28 GB was deleted *(2026-12-13, the phone)*
 
 A delete removes the row first and the file after it. Free space was read when the row went, so it still counted the file, and nothing read it again: the line stayed wrong until the downloads changed. The TV's line had the same fault. Now `watchFilesDeleted` says when a deleted download's files are gone, and both lines read the space again.
+
+### 13.43 Cancelling a paused download left its part hashes *(2026-12-13, the phone)*
+
+The ranges' part MD5s (`.partial/md5/<task>/<range>`, §13.25) were removed only by the download's own run. A paused download has none, so cancelling it left them there for good: 178 bytes for **Film**. Never a danger to a later download of the same video, whose fresh start clears the folder first. `cancel` removes them now (`deletePartHashes`).

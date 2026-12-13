@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:background_downloader/background_downloader.dart';
 import 'package:cinemakom/core/downloads/background_file_downloader.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   DownloaderStatus failedWith(TaskException e) =>
@@ -373,6 +376,29 @@ void main() {
       expect(k['q']!.state, DownloaderState.queued);
       expect(k['q']!.fraction, isNull);
     });
+  });
+
+  // docs/DOWNLOADS.md §13.43: a paused film cancelled on the phone left them
+  test("a cancel removes its ranges' part hashes, and no other's", () async {
+    final partial = Directory.systemTemp.createTempSync('part-hashes');
+    addTearDown(() => partial.deleteSync(recursive: true));
+    File range(String task) => File(
+      p.join(
+        partial.path,
+        'md5',
+        'com.bbflight.background_downloader.$task',
+        'com.bbflight.background_downloader.7',
+      ),
+    )..createSync(recursive: true);
+    final film = range('11812');
+    final other = range('1065008');
+    await BackgroundFileDownloader.deletePartHashes(partial.path, '11812');
+    expect(film.parent.existsSync(), isFalse);
+    expect(other.existsSync(), isTrue);
+    await BackgroundFileDownloader.deletePartHashes(partial.path, '1065008');
+    expect(partial.listSync(), isEmpty);
+    // Nothing there: nothing to do
+    await BackgroundFileDownloader.deletePartHashes(partial.path, '843');
   });
 
   test('a Pause just after the run ended does not wait for a paused that '
