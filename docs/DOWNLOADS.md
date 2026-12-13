@@ -1,6 +1,6 @@
 # Downloads
 
-> **Status (2026-12-12):** everything is built. Phase 1 (reliability, D0–D6) and Phase 2 (faster and verified, F0–F5) are done; what's left is **F6, the proof on every platform**, in `docs/DOWNLOADS_TEST_PLAN.md`: Linux waits for the owner's reboot check and sign-off, the phone and the TV have some checks by hand left, Windows hasn't started. What is still open is in §12.
+> **Status (2026-12-13):** everything is built. Phase 1 (reliability, D0–D6) and Phase 2 (faster and verified, F0–F5) are done; what's left is **F6, the proof on every platform**, in `docs/DOWNLOADS_TEST_PLAN.md`: Linux waits for the owner's reboot check and sign-off, the phone for one download over 6 hours and the sign-off, the TV for the new release and its sign-off, Windows hasn't started. What is still open is in §12.
 >
 > **Read this before touching `lib/core/downloads`, `downloads_repository.dart`, `downloads_janitor.dart`, `download_store.dart`, the Downloads screens or our copy of background_downloader.**
 >
@@ -351,7 +351,7 @@ The rule was never to fork it; where the engine itself loses bytes (§5.5 point 
 - Desktop: a range in its retry wait when the download is paused may not run again on resume; a 90 s watch works around it (§13.23 fault 4). With the CDN unreachable and the network up, the row shows a stale speed for those 90 s.
 - The `.partial` folder is chosen when the app starts: after a change of download folder, new downloads keep partial files on the old disk until a restart, and finishing then copies across disks.
 - Range files deleted by hand during a pause: the engine restarts those ranges itself, and the bar goes back with no "Started over".
-- `downloads_repository_test` "progress, then complete: playable …" failed once on a busy machine (2026-12-12), then passed 4 of 4: probably too short a wait. Look at it if it fails again.
+- `downloads_repository_test` "progress, then complete: playable …" failed once on a busy machine (2026-12-12), then passed 4 of 4: probably too short a wait. Look at it if it fails again. "the free space is read again once a deleted file is gone" did the same on 2026-12-13 (once, on a busy machine, then passed every time).
 
 **For the owner's review:**
 - A season's waiting rows show in a jumbled order (newest added first, within milliseconds), while the queue runs them in order.
@@ -359,7 +359,7 @@ The rule was never to fork it; where the engine itself loses bytes (§5.5 point 
 - On Windows a `.chunk` file shows in Explorer while it downloads.
 - The slowest range sets the time: splitting what's left of it when another finishes would close that gap. Not planned.
 
-**Not measured or seen on a device:** a weaker phone than the OnePlus (the per-block MD5 and the check); whether the gallery lists the range files while they download (P-22); a finish whose network goes quiet just before it; a multipart file with a part the ranges couldn't hash; whether the ~4 MB/s cap per connection depends on the hour (API.md §3).
+**Not measured or seen on a device:** a weaker phone than the OnePlus (the per-block MD5 and the check); a finish whose network goes quiet just before it; a multipart file with a part the ranges couldn't hash; whether the ~4 MB/s cap per connection depends on the hour (API.md §3).
 
 **Unused:** `Download.contentUri`, kept for the MediaStore fallback (§5.6).
 

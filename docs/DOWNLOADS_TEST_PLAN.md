@@ -7,8 +7,8 @@
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
-- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25 (one over 6 hours). With the owner: P-26.
-- **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release.
+- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25, one download over 6 hours (how: under P-25; the owner hasn't said yet when, it needs the phone for a night). With the owner: P-26.
+- **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release. Build it from HEAD (patches up to AE), install it through adb (the owner gives the address), and try Clear progress on Details too (TV.md §7.3, not yet seen on the TV).
 
 **How to use it**
 - Tick a box only when what it says **must be seen** was seen, with the date and the numbers.
@@ -167,7 +167,7 @@ Never run on Windows yet. New there: the join (the first range renamed over the 
 
 ## 4. The Android phone (OnePlus CPH2423, Android 15, ColorOS)
 
-The release on the phone is HEAD of 2026-12-13 (patches up to AD). adb serial `S4Q8IVAULJTKGIDQ`; the release APK is signed with the release key (`android/key.properties`).
+The release on the phone is `c839d58` of 2026-12-13 (patches up to AE). The test downloads are deleted; its settings are as the owner had them, "Allow background activity" on. adb serial `S4Q8IVAULJTKGIDQ`; the release APK is signed with the release key (`android/key.properties`).
 
 **Driving the phone through adb** (learned 2026-12-11 and 12):
 - It sleeps after 15 s by default: `adb shell svc power stayon true` while testing, `false` after, and put back any setting you change (timeout, rotation) to what it was.
@@ -178,6 +178,8 @@ The release on the phone is HEAD of 2026-12-13 (patches up to AD). adb serial `S
 - `pm grant` is refused (ColorOS), so a freshly installed app can't be given its notification permission from here: the app asks and the owner taps Allow.
 - To check something native without touching the owner's downloads: a throwaway `lib/zz_*_main.dart` that calls the engine, `fvm flutter build apk --debug --target-platform android-arm64 -t` that file, installed as Cinemakom Dev beside the release app. Delete the file and uninstall the app after. (`DOWNLOADS.md` §13.35 was found and checked this way.)
 - Useful: `cmd jobscheduler timeout io.github.sharon_xa.cinemakom` (the system stops the download), `am force-stop` (a kill), `cmd battery unplug` (and `reset`), `dumpsys notification --noredact`, `dumpsys thermalservice`, `top -b -d 5`. adb over Wi-Fi drops with the Wi-Fi: keep a log on the device with `logcat -f /data/local/tmp/…`. On the laptop: `nmcli radio wifi off`, or a route for 46.151.64.0/24 to a gateway that isn't there, for "the CDN unreachable, the network up".
+- A slow or weak network: `settings put global ingress_rate_limit_bytes_per_second 1500000` (all apps; put it back to `-1`), and cuts with `cmd connectivity airplane-mode enable` / `disable`. Don't turn the Wi-Fi off for a cut: mobile data takes over. Run both from a script on the phone that ends by putting them back.
+- The helpers used on 2026-12-13 (tap by text only with our app in front, read our notifications, a full-read ETag) are in `build/phone/` on this PC, not in git: `flutter clean` deletes them.
 - On 2.4 GHz Wi-Fi the phone gets 10–19 MB/s, on 5 GHz up to 30: check the band before judging a speed.
 
 **Automatic** (debug builds; they wipe the app's data, §0.4; the stand-in through `adb reverse`; `flutter drive` prints "All tests passed" even when a test failed, so read the `+N -M` line):
@@ -224,9 +226,10 @@ Left:
 - [x] P-23 C-10 storage full.
   - *(2026-12-13)* 2.4 GB free for **Film**'s 2.2 GB: "Storage full: 503 MB more needed", and nothing left behind. Not tried: the storage filling up while a download runs.
 - [x] P-24 C-11 the screens in English and Arabic, portrait and landscape, and at 2× text size.
-  - *(2026-12-13)* Upright and sideways, 1× and 2×, both languages: Downloading, Waiting, Paused, Waiting for connection, Not available, File removed, finished, Details. ❌ first: upright, a failed row's reason was cut ("Not available for downlo…"), and at 2× the sizes too: the state lines of an unfinished row wrap now. Not seen on the phone: Checking (too short), Started over, and Damaged (P-12).
+  - *(2026-12-13)* Upright and sideways, 1× and 2×, both languages: Downloading, Waiting, Paused, Waiting for connection, Not available, File removed, finished, Details. ❌ first: upright, a failed row's reason was cut ("Not available for downlo…"), and at 2× the sizes too: the state lines of an unfinished row wrap now. Damaged seen later, in both languages (P-12). Not seen on the phone: Checking (too short) and Started over.
 - [ ] P-25 C-12 the long run: **Big** with the app in the background (and one download over 6 hours, or on a throttled network: Android 15's limit, DOWNLOADS.md §12).
   - *(2026-12-13)* ✅ **Bigger** then **Big**, queued, the app in the background for all 27 min: 27.1 and 27.3 MB/s, no pause or failure, the second started by itself 0.4 s after the first, both verified. Left: one over 6 hours.
+  - To run it: a 15.6 GB film (**Resident Evil**, 4K) at 600,000 bytes/s takes about 7 hours. Plugged in, the app in the background. The whole phone is slow meanwhile. Must be seen: past 6 hours it's still running, or stopped and continued from its bytes; then verified. Afterwards put the limit back to `-1` and delete the film.
 - [x] P-28 **A real title with no Arabic or English subtitles** (DOWNLOADS.md §13.34), in a folder that isn't there yet, on the release APK: it downloads, verifies and plays. (2026-12-12: proven only with the stand-in's videos, which have none.)
   - *(2026-12-13)* **503 file** has none: downloaded at 240p, verified, played.
 - [x] P-29 **A series' notifications and its season page** (DOWNLOADS.md §13.35, DESIGN.md §8), on the release APK with real downloads: two or more episodes of one series finish as one card with a count, which opens to them; the download still running keeps its own notification with its buttons; a tap on the card opens the series' downloads (the owner, 2026-12-13; Downloads before). Then, on episodes downloaded for the test: **Delete season** asks, deletes that season only and takes its notifications away. (2026-12-12: the card, its count and its removal seen with made-up notifications; the season page seen with two seasons, nothing deleted.)
