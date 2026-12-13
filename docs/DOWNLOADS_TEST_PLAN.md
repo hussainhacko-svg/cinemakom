@@ -7,7 +7,7 @@
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
-- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25 (one over 6 hours). With the owner: the rest of P-15 (note under it), P-12, P-14, P-21, P-26.
+- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25 (one over 6 hours). With the owner: P-14, P-21, P-29, P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release.
 
 **How to use it**
@@ -206,10 +206,11 @@ Left:
   | 2 | 106.7 s, 22.6 MB/s | 94.6 s, 25.5 MB/s | 1.13 |
   | 3 | 106.6 s, 22.7 MB/s | 91.8 s, 26.3 MB/s | 1.16 |
 
-- [ ] P-12 **The notification of a damaged file** (decision 17; the stand-in, a debug build): "The file came out damaged · Download it again in Downloads", and Download again takes it away. In Arabic too, with the "Downloaded" one. *(2026-12-12, seen on 6 downloads: "Downloaded · size · Movies/Cinemakom" comes only after `checking -> complete`; a tap opens Downloads and clears it; deleting the download takes it away.)*
+- [x] P-12 **The notification of a damaged file** (decision 17; the stand-in, a debug build): "The file came out damaged · Download it again in Downloads", and Download again takes it away. In Arabic too, with the "Downloaded" one. *(2026-12-12, seen on 6 downloads: "Downloaded · size · Movies/Cinemakom" comes only after `checking -> complete`; a tap opens Downloads and clears it; deleting the download takes it away.)*
+  - *(2026-12-13, a profile build with the stand-in's videos)* A copy with one bit changed: file deleted, the notification says so in both languages, Download again took it away at once and ended with "Downloaded".
 - [ ] P-14 C-4 airplane mode for 2 and 20 minutes; Pause while it waits, then Resume continues from its bytes (decision 15); a weak signal or throttled network for 30 minutes.
-- [ ] P-15 C-5 **503 file** on the release APK: it finishes, and the log shows the node change; its quality picker shows a size for every quality (DOWNLOADS.md §13.23, fault 6; the TV too). After a final failure the notification says "Stopped", never stays on "Downloading".
-  - *(2026-12-13)* ✅ 240p and 1080p moved to cndw1 (`503 at cndw2`) and verified; all five qualities show a size; **Gone** is refused at once, with no notification. Left: the "Stopped" notification after a final failure (the stand-in, with P-12).
+- [x] P-15 C-5 **503 file** on the release APK: it finishes, and the log shows the node change; its quality picker shows a size for every quality (DOWNLOADS.md §13.23, fault 6; the TV too). After a final failure the notification says "Stopped", never stays on "Downloading".
+  - *(2026-12-13)* ✅ 240p and 1080p moved to cndw1 (`503 at cndw2`) and verified; all five qualities show a size; **Gone** is refused at once, with no notification. "Download stopped" ("توقف التنزيل") 2 s after the last node went (the stand-in), the row with its 6 MB and **Continue**.
 - [x] P-16 A reboot mid-download: after opening the app, it continues from its bytes.
   - *(2026-12-13)* **Resident Evil** 4K (15.6 GB) restarted at 3.67 GB (`adb reboot`). Unlocked, it waited for the app; opened, it continued from those bytes 5 s later, never from 0. Android stopped its jobs once, 70 s on (the network constraint, as the phone settled after the boot): it went on 5 s later from the same byte. Verified, and a full read of the file gives the server's ETag.
 - [x] P-20 C-8 delete and cleanup: Settings → Apps → Cinemakom → Storage drops; no `.chunk` left in `Movies/Cinemakom`. Also (DOWNLOADS.md §13.23, fault 5): delete a finished download, download the same video again (another quality, or **Gone**), restart the app: the row keeps its own state, never "damaged".
