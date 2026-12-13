@@ -31,6 +31,10 @@ void tvOpenList(BuildContext context, MediaListArgs args) =>
 void tvOpenPlayer(BuildContext context, PlaybackRequest request) =>
     context.push('/watch/${request.videoId}', extra: request);
 
+/// A series' downloaded episodes, which play without a connection.
+void tvOpenSavedSeries(BuildContext context, String titleId) =>
+    context.push('${_tabRoot(context)}/saved/$titleId');
+
 /// An actor's, director's or writer's page: their titles.
 void tvOpenPerson(BuildContext context, StaffCredit credit) => context.push(
   '${_tabRoot(context)}/person/${credit.id}',

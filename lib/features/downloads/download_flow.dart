@@ -111,6 +111,14 @@ final isDownloadedProvider = Provider.autoDispose.family<bool, String>(
       !ref.watch(isDownloadMissingProvider(videoId)),
 );
 
+/// Whether [videoId] can't play now: Cinemana can't be reached and it isn't
+/// on this device (docs/OFFLINE.md §4.5).
+final needsConnectionProvider = Provider.autoDispose.family<bool, String>(
+  (ref, videoId) =>
+      ref.watch(reachProvider.select((r) => r.isAway)) &&
+      !ref.watch(isDownloadedProvider(videoId)),
+);
+
 /// A movie, or a series with its episodes, that is on this device.
 class SavedTitle {
   const SavedTitle(this.downloads);

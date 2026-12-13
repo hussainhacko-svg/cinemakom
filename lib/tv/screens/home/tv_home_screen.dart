@@ -10,14 +10,15 @@ import '../../../core/network/reachability_providers.dart';
 import '../../../data/models/catalog_models.dart';
 import '../../../data/paging/media_sources.dart';
 import '../../../data/paging/paged_media.dart';
+import '../../../features/downloads/download_flow.dart';
 import '../../../features/home/home_providers.dart';
-import '../../../features/library/library_providers.dart';
 import '../../focus/tv_screen.dart';
 import '../../theme/tv_space.dart';
 import '../../tv_navigation.dart';
 import '../../widgets/tv_continue_row.dart';
 import '../../widgets/tv_row.dart';
 import 'tv_home_hero.dart';
+import 'tv_offline_home.dart';
 
 /// How many genres get a row of their own at the end of Home (as on the
 /// phone).
@@ -27,11 +28,36 @@ const _genreRows = 12;
 /// watching, then the same rows as the phone's Home, one zone each, top to
 /// bottom. Focus starts on Play. Rows build as they come near the screen;
 /// the next row is always built before focus can move to it.
-class TvHomeScreen extends ConsumerWidget {
+///
+/// With nothing loaded while Cinemana can't be reached it's the Offline Home
+/// (docs/OFFLINE.md §4.5): why, then what still plays. Focus starts on the
+/// first download.
+class TvHomeScreen extends ConsumerStatefulWidget {
   const TvHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TvHomeScreen> createState() => _TvHomeScreenState();
+}
+
+class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
+  /// Cinemana came back while this was the Offline Home: its downloads stay,
+  /// in the same order, until Home is left, so they don't go from under the
+  /// focus.
+  bool _wasOffline = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Another tab, or a page over this one.
+    if (!TickerMode.valuesOf(context).enabled) _wasOffline = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offline = ref.watch(offlineHomeProvider);
+    if (offline) _wasOffline = true;
+    // Read only for the Offline Home: its rows aren't Home's.
+    final saved = _wasOffline ? ref.watch(savedTitlesProvider) : null;
     final l10n = AppLocalizations.of(context);
     final groups = ref.watch(videoGroupsProvider);
     final genres = ref.watch(genresProvider).value ?? const <Category>[];
@@ -104,24 +130,35 @@ class TvHomeScreen extends ConsumerWidget {
         controller: scroll,
         scrollCacheExtent: const ScrollCacheExtent.pixels(600),
         slivers: [
-          const SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: TvSpace.safeH),
-            sliver: SliverToBoxAdapter(child: TvHomeHero(order: 0)),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: TvSpace.safeH),
+            sliver: SliverToBoxAdapter(
+              child: offline
+                  ? TvOfflineNotice(order: 0, hasDownloads: saved?.isNotEmpty)
+                  : const TvHomeHero(order: 0),
+            ),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 26)),
+          if (saved != null && saved.isNotEmpty)
+            SliverPadding(
+              key: const ValueKey('saved'),
+              padding: const EdgeInsets.only(bottom: 18),
+              sliver: SliverToBoxAdapter(
+                child: TvSavedRow(order: 1, titles: saved, initial: offline),
+              ),
+            ),
           SliverToBoxAdapter(
-            child: TvContinueRow(
-              order: 1,
-              onPlay: (entry) => tvOpenPlayer(context, continueRequest(entry)),
-            ),
+            key: const ValueKey('continue'),
+            child: TvContinueRow(order: 2, downloadedFirst: _wasOffline),
           ),
-          SliverList.builder(
-            itemCount: rows.length,
-            itemBuilder: (_, i) => Padding(
-              padding: const EdgeInsets.only(top: 18),
-              child: rows[i](2 + i),
+          if (!offline)
+            SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: (_, i) => Padding(
+                padding: const EdgeInsets.only(top: 18),
+                child: rows[i](3 + i),
+              ),
             ),
-          ),
           const SliverToBoxAdapter(child: SizedBox(height: TvSpace.safeV)),
         ],
       ),

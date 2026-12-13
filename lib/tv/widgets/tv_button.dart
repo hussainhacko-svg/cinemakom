@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
+import '../../app/widgets/bulb_loader.dart';
 import '../focus/tv_focusable.dart';
 import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
@@ -26,6 +27,7 @@ class TvButton extends StatelessWidget {
     this.onLongSelect,
     this.primary = false,
     this.enabled = true,
+    this.busy = false,
     this.autofocus = false,
     this.onKey,
   });
@@ -37,6 +39,10 @@ class TvButton extends StatelessWidget {
   final VoidCallback? onLongSelect;
   final bool primary;
   final bool enabled;
+
+  /// Working on it: the loader in place of the label, at the same size and
+  /// with the focus kept. Not for a [primary] one, whose fill hides it.
+  final bool busy;
 
   /// See `TvFocusable.autofocus` and `TvFocusable.onKey`.
   final bool autofocus;
@@ -90,11 +96,25 @@ class TvButton extends StatelessWidget {
                   const SizedBox(width: 10),
                 ],
                 Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.label.withWeight(weight).copyWith(color: color),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Visibility(
+                        visible: !busy,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.label
+                              .withWeight(weight)
+                              .copyWith(color: color),
+                        ),
+                      ),
+                      if (busy) const BulbLoader(count: 5),
+                    ],
                   ),
                 ),
               ],

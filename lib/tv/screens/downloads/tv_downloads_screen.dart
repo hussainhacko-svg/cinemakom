@@ -337,7 +337,7 @@ class _TitleRow extends ConsumerWidget {
                   )
                 : null,
             onSelect: () => series
-                ? context.push('/downloads/saved/${first.titleId}')
+                ? tvOpenSavedSeries(context, first.titleId)
                 : missingMovie
                 ? tvDownloadMenu(context, ref, first)
                 : tvOpenPlayer(context, first.request),
@@ -373,7 +373,8 @@ class _TitleRow extends ConsumerWidget {
   }
 }
 
-/// One series' episodes on the TV (a page pushed from Downloads): the
+/// One series' episodes on the TV (a page pushed from Downloads
+/// and the Offline Home): the
 /// title, then the episodes in order (zone 0, each a row of cells: the
 /// episode, OK plays it · Delete), then Delete all episodes (zone 1).
 class TvSavedSeriesScreen extends ConsumerWidget {

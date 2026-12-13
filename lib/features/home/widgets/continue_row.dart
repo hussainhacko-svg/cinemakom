@@ -5,7 +5,6 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/widgets/row_scroller.dart';
 import '../../../app/widgets/section_header.dart';
-import '../../downloads/download_flow.dart';
 import '../../library/library_providers.dart';
 import '../../library/widgets/continue_card.dart';
 
@@ -22,16 +21,16 @@ class ContinueRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    var items =
-        ref.watch(continueEntriesProvider).value ?? const <ContinueEntry>[];
+    final items =
+        ref
+            .watch(
+              downloadedFirst
+                  ? continueSavedFirstProvider
+                  : continueEntriesProvider,
+            )
+            .value ??
+        const <ContinueEntry>[];
     if (items.isEmpty) return const SizedBox.shrink();
-    if (downloadedFirst) {
-      final saved = {
-        for (final e in items)
-          if (ref.watch(isDownloadedProvider(e.videoId))) e,
-      };
-      items = [...saved, ...items.where((e) => !saved.contains(e))];
-    }
     final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
     return Padding(
       padding: const EdgeInsetsDirectional.only(top: MarqueeSpace.xxl),

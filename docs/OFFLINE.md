@@ -1,6 +1,6 @@
 # Offline, and the wrong network: plan
 
-*(2026-12-13. N1–N3 are built: the app knows Cinemana can't be reached, says why, shows the Offline Home on phones, tablets and desktop, and loads by itself when it's back. Left: N4–N7, with trying it on Windows and a TV (N7). Read this before touching what the app does when Cinemana can't be reached.)*
+*(2026-12-13. N1–N4 are built: the app knows Cinemana can't be reached, says why, shows the Offline Home on phones, tablets, desktop and the TV, and loads by itself when it's back. Left: N5–N7, with trying it on Windows (N7). Read this before touching what the app does when Cinemana can't be reached.)*
 
 **Goal:** opening Cinemakom without Cinemana is a normal way to use it. Within 5 seconds the app says what's wrong in one sentence, puts what still works (the downloads) in front, and goes back to normal by itself when Cinemana is back. On Android phones and tablets, Android TV, Linux and Windows.
 
@@ -121,7 +121,7 @@ Shown when Cinemana can't be reached **and Home has nothing loaded** (`offlineHo
 |---|---|
 | Phones, tablets | Pull to refresh is Try again. With a loaded Home it asks first, and takes nothing away when Cinemana can't be reached. Must hold at 2× text, sideways and in Arabic |
 | Linux, Windows | Same, in the wide layout, at Home's full width. The message is an `ErrorView`, so F5 and Ctrl+R work. The top bar's search stays |
-| **TV** (`lib/tv`, its own widgets) | Zones: message with Try again · downloads · Continue watching. Focus starts on the first download, or on Try again without any (replaces TV.md §7.1's "Try again focused"). When Home comes back: from Try again focus goes to Play, anywhere else it stays on its card |
+| **TV** (`tv_offline_home.dart`, its own widgets on the same providers and `OfflineNoticeFlow`) | Zones: message with Try again · downloads · Continue watching. Focus starts on the first download, with the message still above it (`TvZone.withTop`), or on Try again without any. While Home loads, the loader is in the Try again button, which keeps the focus. When Home comes back: from Try again focus goes to Play, anywhere else it stays on its card, and nothing moves (the message has the hero's height). A Continue card that can't play says why in a side panel with OK. No long press: Delete is in Downloads |
 
 ### 4.6 Coming back by itself
 
@@ -132,7 +132,7 @@ The providers do it, not the widgets, so the phone, desktop and TV get it togeth
 | Page | Without Cinemana |
 |---|---|
 | **Details** | One message, not two; More like this is left out. A downloaded movie plays. A series lists its downloaded episodes under their seasons, from `downloadedEpisodes`. Download says the message at once |
-| **Library** | Continue watching as on Home: "Needs a connection" and the message on Play *(built with N3: it's in the card)*. Favorites unchanged |
+| **Library** | Continue watching as on Home: "Needs a connection" and the message on Play *(built with N3: it's in the card)*. The TV's rows too *(N4)*. Favorites unchanged |
 | **Continue watching, Up next** | When the series' list can't load, the next episode comes from the downloads, only if it's really the next one |
 | **Search** | Recent searches stay; a search or a genre shows the message at once |
 | **Downloads, Settings** | Already work |
@@ -158,7 +158,7 @@ Each one can be released alone. N1 and N2 already fix the minute of empty boxes 
 - [x] **N1 Know it** *(2026-12-13; not tried on Windows or a TV yet, that's N7)*: `Reachability`, the monitor's network identity on the three systems, the API client's gate and timeouts, the messages. *Done when:* on mobile data the phone says why within 5 s. *Measured:* the phone on mobile data, 4.6 s from the launch to the Earthlink message (over 45 s before), unchanged 8 s later; back on Wi-Fi, Home in under 8 s. Linux with Cinemana's addresses silent (a network namespace, §6.2): 4.0 s from the start to the Earthlink message. No network: at once on Linux, and on the phone by the first look at 5 s.
 - [x] **N2 Come back** *(2026-12-13)*: the providers reload by themselves. *Done when:* Home fills within 10 s of the Wi-Fi's return, with no tap, on the phone and on Linux. *Measured:* Linux, 1.2 s after the network was back to know it (a 5 s check was due), Home full at the next look. The phone, between 8.7 and 11.8 s after `svc wifi enable`, the Wi-Fi's own joining included. A 4K stream cut on the phone for 2½ min went on from the same second within 8 s. The phone ran a profile build; the release build is N7's.
 - [x] **N3 Offline Home** *(2026-12-13; Windows not tried yet, that's N7)*: phones, tablets, Linux, Windows. *Checked:* Linux (no network and a silent Cinemana, English and Arabic): a downloaded movie plays 0.35 s after the tap. The phone (Wi-Fi off): a downloaded movie plays with its subtitles, from where it was left; Home back by itself with the row kept. Tests: `test/features/home/offline_home_test.dart`.
-- [ ] **N4 Offline Home on the TV,** with its reachability tests in both languages.
+- [x] **N4 Offline Home on the TV** *(2026-12-13)*, with its reachability tests in both languages (`test/tv/tv_offline_home_test.dart`). *Checked on the TCL, its Wi-Fi off (a profile build; the release build is N7's), English and Arabic:* the message and the first download focused within 5 s of opening, the download plays with its subtitles listed, Home back 6–8 s after `svc wifi enable` with the focus kept on its card, and from Try again on Play. The wrong network on the TV is only tested automatically: the phone's hotspot is N7's.
 - [ ] **N5 The pages and the player:** Details, Continue watching, Search, the player, Up next.
 - [ ] **N6 Downloads:** waiting on the wrong network, back with Cinemana, saved posters. *Read `docs/DOWNLOADS.md` first.*
 - [ ] **N7 Proof on every device:** §6.2, then the owner's sign-off.
@@ -178,7 +178,7 @@ Each one can be released alone. N1 and N2 already fix the minute of empty boxes 
 | | No network | Wrong network |
 |---|---|---|
 | Phone | `adb shell svc wifi disable`, over USB | mobile data (**ask the owner each time:** it uses their data) |
-| TV | its Wi-Fi off in Settings; adb goes with it, so watch it and read the log after | the phone's hotspot |
+| TV | its Wi-Fi off; adb goes with it, so push a script that does `svc wifi disable`, `input keyevent`, `screencap`, then `svc wifi enable`, and start it with `setsid nohup sh … &` (it lives on without adb), with a second one that only turns the Wi-Fi back on later, in case. Kill that one before the next run, or it ends it early | the phone's hotspot |
 | Linux | Wi-Fi off | the phone's hotspot |
 | Windows | Wi-Fi off, cable out | the phone's hotspot |
 

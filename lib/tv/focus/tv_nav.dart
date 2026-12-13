@@ -260,6 +260,11 @@ class TvNavZone extends TvNavNode {
   /// which scroll by themselves under one heading).
   bool? pageWhole;
 
+  /// True: the page stays as near its top as keeps the whole zone on screen,
+  /// so what's above it stays too (the Offline Home's downloads, under its
+  /// message).
+  bool withTop = false;
+
   void register(int index, TvItem item) {
     _items[index] = item;
     parent?.contentAdded();

@@ -7,6 +7,7 @@ import '../../data/models/watch_progress.dart';
 import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../details/details_providers.dart';
+import '../downloads/download_flow.dart';
 
 /// One Continue watching card: where a title was left, and for a series
 /// whose newest episode is finished, the episode to watch next.
@@ -56,6 +57,20 @@ final continueEntriesProvider =
                   ContinueEntry(p, upNext: next),
         ],
       );
+    });
+
+/// [continueEntriesProvider] for the Offline Home (docs/OFFLINE.md §4.5):
+/// the ones that play without Cinemana first.
+final continueSavedFirstProvider =
+    Provider.autoDispose<AsyncValue<List<ContinueEntry>>>((ref) {
+      return ref.watch(continueEntriesProvider).whenData((entries) {
+        final saved = <ContinueEntry>[];
+        final others = <ContinueEntry>[];
+        for (final e in entries) {
+          (ref.watch(isDownloadedProvider(e.videoId)) ? saved : others).add(e);
+        }
+        return [...saved, ...others];
+      });
     });
 
 /// Refreshes the stored titles and posters of favorites and history from

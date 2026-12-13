@@ -25,13 +25,12 @@ import 'library_providers.dart';
 /// What isn't downloaded can't play while Cinemana can't be reached: it says
 /// so, and looks whether it's back (docs/OFFLINE.md §4.5).
 void playContinue(BuildContext context, WidgetRef ref, ContinueEntry entry) {
-  final reach = ref.read(reachProvider).state;
-  if (reach.isAway && !ref.read(isDownloadedProvider(entry.videoId))) {
+  if (ref.read(needsConnectionProvider(entry.videoId))) {
     unawaited(ref.read(reachabilityProvider).checkNow());
     final message = errorMessage(
       AppLocalizations.of(context),
       const ApiException(ApiErrorKind.unreachable),
-      reach: reach,
+      reach: ref.read(reachProvider).state,
       health: ref.read(cinemanaHealthProvider).value,
     );
     ScaffoldMessenger.of(context)

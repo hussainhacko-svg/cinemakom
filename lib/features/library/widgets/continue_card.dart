@@ -10,7 +10,6 @@ import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../app/widgets/pressable.dart';
 import '../../../app/widgets/progress_line.dart';
-import '../../../core/network/reachability_providers.dart';
 import '../../downloads/download_flow.dart';
 import '../continue_menu.dart';
 import '../library_providers.dart';
@@ -103,8 +102,7 @@ class ContinueCard extends ConsumerWidget {
       progress = p.fraction;
       left = minutesLeft(l10n, p.remaining);
     }
-    if (ref.watch(reachProvider.select((r) => r.isAway)) &&
-        !ref.watch(isDownloadedProvider(entry.videoId))) {
+    if (ref.watch(needsConnectionProvider(entry.videoId))) {
       left = l10n.needsConnection;
     }
 

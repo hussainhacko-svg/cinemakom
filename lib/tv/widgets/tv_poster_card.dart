@@ -39,6 +39,7 @@ class TvPosterCard extends StatelessWidget {
     required this.item,
     required this.onSelect,
     this.onFocus,
+    this.meta,
   });
 
   final int index;
@@ -46,11 +47,14 @@ class TvPosterCard extends StatelessWidget {
   final VoidCallback onSelect;
   final VoidCallback? onFocus;
 
+  /// Instead of "2023 · Drama".
+  final String? meta;
+
   @override
   Widget build(BuildContext context) {
     final text = MarqueeTvText.of(context);
     final title = context.titleOf(item);
-    final meta = context.cardMeta(item);
+    final meta = this.meta ?? context.cardMeta(item);
     return TvFocusable(
       index: index,
       label: title,
