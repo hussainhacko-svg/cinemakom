@@ -205,6 +205,9 @@ class DownloadNotices {
 /// below it, and the TV's download panel offers only qualities that leave it.
 const downloadSpaceReserveMb = 500;
 
+/// A subtitle file beside a finished video, and what players call it.
+typedef SubtitleFile = ({String path, String name});
+
 abstract interface class Downloader {
   /// Status and progress of every task, also those started before a
   /// restart (after [start]).
@@ -308,9 +311,15 @@ abstract interface class Downloader {
   Future<String> pathOf(FileSpot spot);
 
   /// Hands the finished video at [filePath] to another app (Android's "Open
-  /// with" list, or the app the user chose as "Always"). Returns whether an
-  /// app was opened.
-  Future<bool> openWith(String filePath);
+  /// with" list, or the app the user chose as "Always"), with its
+  /// [subtitles], the one to show first (docs/DOWNLOADS.md §13.45). Returns
+  /// whether an app was opened.
+  Future<bool> openWith(
+    String filePath, {
+    String? title,
+    List<SubtitleFile> subtitles = const [],
+    bool showSubtitles = true,
+  });
 
   /// The part MD5s the engine made while downloading [taskId] in ranges
   /// (Android, patch P, docs/DOWNLOADS.md §13.25), or null: the check reads

@@ -504,9 +504,37 @@ class DownloadsRepository {
   /// The absolute path where [d]'s video file lives (or will live).
   Future<String> filePath(Download d) => _downloader.pathOf(_spot(d));
 
-  /// Hands [d]'s finished file to another app (Android's "Open with").
-  Future<bool> openWith(Download d) async =>
-      _downloader.openWith(await filePath(d));
+  /// Hands [d]'s finished file to another app (Android's "Open with"), with
+  /// the subtitles still beside it, [preferred]'s language first; null shows
+  /// none. [nameOf] is what a player calls a language.
+  Future<bool> openWith(
+    Download d, {
+    String? title,
+    String? preferred,
+    String Function(String language)? nameOf,
+  }) async {
+    final path = await filePath(d);
+    final folder = p.dirname(path);
+    final there = [
+      for (final s in d.subtitles)
+        if (File(p.join(folder, s.fileName)).existsSync()) s,
+    ];
+    return _downloader.openWith(
+      path,
+      title: title,
+      // As in our player: a missing language means none, never another
+      showSubtitles: there.any((s) => s.language == preferred),
+      subtitles: [
+        for (final first in [true, false])
+          for (final s in there)
+            if ((s.language == preferred) == first)
+              (
+                path: p.join(folder, s.fileName),
+                name: nameOf?.call(s.language) ?? s.language,
+              ),
+      ],
+    );
+  }
 
   /// The running downloads' progress, by video ID.
   Stream<Map<String, DownloadProgress>> watchProgress() {

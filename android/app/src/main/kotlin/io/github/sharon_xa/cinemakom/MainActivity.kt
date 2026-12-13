@@ -3,6 +3,7 @@ package io.github.sharon_xa.cinemakom
 import android.Manifest
 import android.app.ActivityManager
 import android.app.UiModeManager
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -25,6 +26,7 @@ import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.Display
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterShellArgs
@@ -113,6 +115,15 @@ open class MainActivity : FlutterActivity() {
                         false
                     },
                 )
+                "openVideo" -> result.success(
+                    openVideo(
+                        call.argument<String>("path")!!,
+                        call.argument<String>("title"),
+                        call.argument<List<String>>("subtitles").orEmpty(),
+                        call.argument<List<String>>("names").orEmpty(),
+                        call.argument<Boolean>("showSubtitles") ?: true,
+                    ),
+                )
                 "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                 // The app's memory as `dumpsys meminfo` sums it (Java heap,
                 // native, graphics…), in kB, for the memory test
@@ -186,6 +197,52 @@ open class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             CONNECTIVITY_CHANNEL,
         ).setStreamHandler(ConnectivityStreamHandler(applicationContext))
+    }
+
+    /**
+     * Opens a finished download in another app, with its subtitles
+     * (docs/DOWNLOADS.md §13.45). Android has no standard for subtitles, only
+     * the extras players read: `subs`, as a list (Next Player reads no array),
+     * with each file twice, as our provider's link (Next Player can't open the
+     * file) and as the file (MX Player skips the link), and VLC's
+     * `subtitles_location`, a path.
+     */
+    private fun openVideo(
+        path: String,
+        title: String?,
+        subtitles: List<String>,
+        names: List<String>,
+        showSubtitles: Boolean,
+    ): Boolean = try {
+        // The engine's provider: it covers the public Movies folder
+        val authority = "$packageName.com.bbflight.background_downloader.fileprovider"
+        fun uriOf(file: String) = FileProvider.getUriForFile(this, authority, File(file))
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uriOf(path), "video/mp4")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (title != null) intent.putExtra("title", title)
+        val subs = subtitles.map { uriOf(it) }
+        if (subs.isNotEmpty()) {
+            val files = subtitles.map { Uri.fromFile(File(it)) }
+            intent.putParcelableArrayListExtra("subs", ArrayList(subs + files))
+            intent.putExtra("subs.name", (names + names).toTypedArray())
+            if (showSubtitles) {
+                // Next Player reads the first only
+                intent.putParcelableArrayListExtra(
+                    "subs.enable",
+                    arrayListOf(subs.first(), files.first()),
+                )
+                intent.putExtra("subtitles_location", subtitles.first())
+            }
+            // The read grant covers the data and the clip, never the extras
+            intent.clipData = ClipData.newRawUri(null, subs.first()).apply {
+                subs.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
+        }
+        startActivity(intent)
+        true
+    } catch (e: Exception) {
+        false
     }
 
     private val noMedia by lazy { NoMedia(applicationContext) }

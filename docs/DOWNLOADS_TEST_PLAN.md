@@ -7,7 +7,7 @@
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
-- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25 (one over 6 hours). P-14 and P-21 (notes under each). With the owner: P-26.
+- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25 (one over 6 hours). With the owner: P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release.
 
 **How to use it**
@@ -208,14 +208,17 @@ Left:
 
 - [x] P-12 **The notification of a damaged file** (decision 17; the stand-in, a debug build): "The file came out damaged · Download it again in Downloads", and Download again takes it away. In Arabic too, with the "Downloaded" one. *(2026-12-12, seen on 6 downloads: "Downloaded · size · Movies/Cinemakom" comes only after `checking -> complete`; a tap opens Downloads and clears it; deleting the download takes it away.)*
   - *(2026-12-13, a profile build with the stand-in's videos)* A copy with one bit changed: file deleted, the notification says so in both languages, Download again took it away at once and ended with "Downloaded".
-- [ ] P-14 C-4 airplane mode for 2 and 20 minutes; Pause while it waits, then Resume continues from its bytes (decision 15); a weak signal or throttled network for 30 minutes.
+- [x] P-14 C-4 airplane mode for 2 and 20 minutes; Pause while it waits, then Resume continues from its bytes (decision 15); a weak signal or throttled network for 30 minutes.
+  - *(2026-12-13)* ✅ **Resident Evil** 4K (15.6 GB). Airplane mode for 20 min: it went on by itself from 1,343,011,488 bytes, the same byte (2 min: P-30). Pause while it waited stayed paused when the network came back; Resume continued from its bytes. 30 min at 1.5 MB/s (`ingress_rate_limit_bytes_per_second`) with six cuts of 8 s: from 2.82 to 5.63 GB, never back, never from 0. At full speed again it finished, verified, and a full read gives the server's ETag.
+  - Found there: each cut doubled the wait before the next try (16, 32, 64 s), though the download had moved on between them (DOWNLOADS.md §13.46).
 - [x] P-15 C-5 **503 file** on the release APK: it finishes, and the log shows the node change; its quality picker shows a size for every quality (DOWNLOADS.md §13.23, fault 6; the TV too). After a final failure the notification says "Stopped", never stays on "Downloading".
   - *(2026-12-13)* ✅ 240p and 1080p moved to cndw1 (`503 at cndw2`) and verified; all five qualities show a size; **Gone** is refused at once, with no notification. "Download stopped" ("توقف التنزيل") 2 s after the last node went (the stand-in), the row with its 6 MB and **Continue**.
 - [x] P-16 A reboot mid-download: after opening the app, it continues from its bytes.
   - *(2026-12-13)* **Resident Evil** 4K (15.6 GB) restarted at 3.67 GB (`adb reboot`). Unlocked, it waited for the app; opened, it continued from those bytes 5 s later, never from 0. Android stopped its jobs once, 70 s on (the network constraint, as the phone settled after the boot): it went on 5 s later from the same byte. Verified, and a full read of the file gives the server's ETag.
 - [x] P-20 C-8 delete and cleanup: Settings → Apps → Cinemakom → Storage drops; no `.chunk` left in `Movies/Cinemakom`. Also (DOWNLOADS.md §13.23, fault 5): delete a finished download, download the same video again (another quality, or **Gone**), restart the app: the row keeps its own state, never "damaged".
   - *(2026-12-13)* 28 and 14 GB given back, no `.chunk` and no folder left; **503 file** deleted at 240p, downloaded again at 1080p, the app killed at 579 MB and again after the end: its own state each time, verified. ❌ first: "19 GB free" stayed after the delete (DOWNLOADS.md §13.42, fixed). The app's own size in Settings doesn't count the videos: look at the free space.
-- [ ] P-21 C-9 the files: in `Movies/Cinemakom`, **Open with…** another player with subtitles, offline play in the app, "File removed" after deleting it in the file manager.
+- [x] P-21 C-9 the files: in `Movies/Cinemakom`, **Open with…** another player with subtitles, offline play in the app, "File removed" after deleting it in the file manager.
+  - *(2026-12-13)* ✅ **Friends** S01E01 offline in the app, with subtitles and seeks; "File removed" after S01E02's file was deleted outside the app (through adb), and Download again brought it back. ❌ first: **Open with…** gave no player any subtitles (DOWNLOADS.md §13.45, fixed): with S01E01, subtitles show in VLC, MX Player and Next Player. Next Player showed Arabic, the Settings language, on S01E02, but English on S01E01, which had been opened in it before.
 - [x] P-22 Settings → Downloads → Gallery and video apps: hidden, a new download finishes hidden; shown again, it's back (§5.6a). Also, with the downloads **shown**: while a download runs, its range files (`.<name>.<n>.chunk.mp4`, patch J) must not appear in the gallery or the system video picker.
   - *(2026-12-13)* seen in the media library the gallery reads (`content query`), not in the gallery app: hidden, none listed; shown, listed at once; **Film** downloading, its range file never listed, the finished film at once; hidden again.
 - [x] P-23 C-10 storage full.

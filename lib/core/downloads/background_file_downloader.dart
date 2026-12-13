@@ -15,6 +15,7 @@ import '../../data/repositories/download_url_refresh.dart';
 import '../diagnostics/event_log.dart';
 import '../network/api_client.dart';
 import '../network/cdn.dart';
+import '../platform/open_video.dart';
 import '../platform/platform_info.dart';
 import 'downloader.dart';
 import 'file_check.dart';
@@ -862,7 +863,23 @@ class BackgroundFileDownloader implements Downloader {
   ).filePath();
 
   @override
-  Future<bool> openWith(String filePath) async {
+  Future<bool> openWith(
+    String filePath, {
+    String? title,
+    List<SubtitleFile> subtitles = const [],
+    bool showSubtitles = true,
+  }) async {
+    if (isAndroid && subtitles.isNotEmpty) {
+      // The engine's openFile hands over the video alone
+      // (docs/DOWNLOADS.md §13.45)
+      final opened = await openVideo(
+        filePath,
+        title: title,
+        subtitles: subtitles,
+        showSubtitles: showSubtitles,
+      );
+      if (opened) return true;
+    }
     try {
       // Android: ACTION_VIEW through the library's FileProvider, which covers
       // the public Movies folder (docs/DOWNLOADS.md §5.6).

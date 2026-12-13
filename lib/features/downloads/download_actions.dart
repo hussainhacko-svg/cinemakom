@@ -13,6 +13,7 @@ import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
 import '../../core/platform/platform_info.dart';
+import '../../core/storage/preferences.dart';
 import '../../data/models/download.dart';
 import '../../data/models/media_item.dart';
 import '../../data/models/playback_models.dart';
@@ -384,7 +385,20 @@ Future<bool> _confirmSwitch(
 /// Hands [d]'s finished file to another app (Android's "Open with"), and
 /// says so when no app can open it.
 Future<void> _openWith(BuildContext context, WidgetRef ref, Download d) async {
-  final opened = await ref.read(downloadsRepositoryProvider).openWith(d);
+  final l10n = AppLocalizations.of(context);
+  final opened = await ref
+      .read(downloadsRepositoryProvider)
+      .openWith(
+        d,
+        title: _nameOf(context, d),
+        preferred: switch (ref.read(settingsProvider).defaultSubtitle) {
+          SubtitlePreference.arabic => 'ar',
+          SubtitlePreference.english => 'en',
+          SubtitlePreference.off => null,
+        },
+        nameOf: (language) =>
+            language == 'ar' ? l10n.subtitleArabic : l10n.subtitleEnglish,
+      );
   if (!opened && context.mounted) {
     _say(context, AppLocalizations.of(context).downloadOpenWithFailed);
   }

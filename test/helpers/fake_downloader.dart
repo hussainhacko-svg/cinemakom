@@ -222,9 +222,22 @@ class FakeDownloader implements Downloader {
   /// The paths [openWith] was asked to open.
   final opened = <String>[];
 
+  /// The last [openWith]'s subtitles, and whether the first one shows.
+  List<SubtitleFile> openedSubtitles = const [];
+  bool openedShown = false;
+  String? openedTitle;
+
   @override
-  Future<bool> openWith(String filePath) async {
+  Future<bool> openWith(
+    String filePath, {
+    String? title,
+    List<SubtitleFile> subtitles = const [],
+    bool showSubtitles = true,
+  }) async {
     opened.add(filePath);
+    openedTitle = title;
+    openedSubtitles = subtitles;
+    openedShown = showSubtitles;
     return true;
   }
 

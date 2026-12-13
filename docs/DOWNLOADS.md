@@ -619,6 +619,8 @@ Since §13.24 the ranges write straight into the title's folder, which existed o
 
 The finished episodes of one series are one Android group (`Downloader.showVerdict`'s `group`, `VerdictGroup`). Android draws a group only with a summary notification, posted with the first episode and removed with the last; Android still lists a notification for a moment after its removal, which the code allows for. A film, the running download and a damaged file stay on their own.
 
+A tap on the card, or on a finished episode's own notification, opens that series' downloads, and Back goes to Downloads *(the owner, 2026-12-13: it opened Downloads)*. Every other notification opens Downloads, where its row is.
+
 ### 13.36 What F6 measured
 
 **Speed**, Friends S1E1 1080p (709,533,626 bytes), every file verified:
@@ -722,3 +724,19 @@ ColorOS's freezer holds a download whose network went while the app was behind, 
 - The button opens the app's page in Android's settings, in a task of its own, cleared first: on top of the app's, opening Cinemakom again showed the settings page, and an old page left open came back with the switch's old value. The app asks for no permission, and never shows Android's own battery dialog. The TV has no hint: its downloads stop for another reason (§13.37).
 
 **Seen on the phone** (the release APK, airplane mode with the app behind): the setting off, twice, the download stood still until the app was opened, and the hint showed at once, in English and Arabic; allowed from its button, it was gone on the way back. With the setting on, the download continued by itself 5 s after the network and nothing showed. Every file verified.
+
+### 13.45 "Open with…" gave players no subtitles *(2026-12-13, the phone)*
+
+The engine's `openFile` hands over one link to the video. A player can't look beside it: VLC looked for subtitles in `/dev/fd/`. Android has no standard for this, only extras that players read, so `openVideo` (`lib/core/platform/open_video.dart`, `MainActivity.openVideo`) sends them with the video. What each player took, tried on the phone:
+
+| Player | What it reads |
+|---|---|
+| Next Player 0.18 | `subs` and `subs.enable` as a **list** of links; an array, MX's own documented form, reads as none. Our provider's links, not files. |
+| MX Player 3.7 | The same two, as a list or an array, but only **files** (`file://`, which it may read); a provider's link is skipped. |
+| VLC 3.7 | `subtitles_location`, one file path. |
+
+So one intent carries a list with each subtitle as a link and as a file, and VLC's path: the right line showed in all three. Next Player lists each subtitle twice, the cost of not knowing which player the user picks. A player without access to all files gets only what it reads as links.
+
+The language chosen in Settings comes first and is the one switched on; off, or when that language isn't there, none is. The read grant covers the subtitles through the intent's clip, never through the extras.
+
+A video with no subtitles, or an intent that fails, still goes through `openFile`.

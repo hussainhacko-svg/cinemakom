@@ -370,6 +370,46 @@ void main() {
     },
   );
 
+  // VLC got the video alone, 2026-12-13 (docs/DOWNLOADS.md §13.45)
+  test('Open with hands over the subtitles there are, the default language '
+      'first, shown only when it is there', () async {
+    await env.start();
+    await env.repo.download(movie, source: await env.source('240p'));
+    await env.downloader.finish(env.downloader.enqueued.single, bytes: 1234);
+    await env.settle();
+    final d = (await env.store.get(movie.id))!;
+    final folder = p.dirname(await env.repo.filePath(d));
+    List<String> languages() => [
+      for (final s in env.downloader.openedSubtitles) s.name,
+    ];
+
+    await env.repo.openWith(d, title: 'A film', preferred: 'en');
+    expect(env.downloader.opened.single, await env.repo.filePath(d));
+    expect(env.downloader.openedTitle, 'A film');
+    expect(languages(), ['en', 'ar']);
+    expect(env.downloader.openedShown, isTrue);
+    expect(
+      env.downloader.openedSubtitles.every((s) => File(s.path).existsSync()),
+      isTrue,
+    );
+
+    await env.repo.openWith(d, preferred: 'ar', nameOf: (l) => 'name-$l');
+    expect(languages(), ['name-ar', 'name-en']);
+
+    await env.repo.openWith(d);
+    expect(env.downloader.openedShown, isFalse, reason: 'off in Settings');
+
+    File(
+      p.join(
+        folder,
+        d.subtitles.firstWhere((s) => s.language == 'ar').fileName,
+      ),
+    ).deleteSync();
+    await env.repo.openWith(d, preferred: 'ar');
+    expect(languages(), ['en']);
+    expect(env.downloader.openedShown, isFalse, reason: 'never another one');
+  });
+
   test('every byte in: the row drops its speed and time left before the '
       'finish', () async {
     await env.start();
