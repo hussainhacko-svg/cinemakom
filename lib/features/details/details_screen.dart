@@ -17,6 +17,7 @@ import '../../app/widgets/media_text.dart';
 import '../../app/widgets/pressable.dart';
 import '../../app/widgets/word_fit_title.dart';
 import '../../app/widgets/sub_page.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../data/models/catalog_models.dart';
 import '../../data/models/media_details.dart';
 import '../../data/models/media_item.dart';
@@ -24,6 +25,7 @@ import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../data/repositories/library_repository.dart';
 import '../downloads/download_actions.dart';
+import '../downloads/play_or_say.dart';
 import '../library/clear_progress.dart';
 import '../library/widgets/favorite_button.dart';
 import 'details_providers.dart';
@@ -122,15 +124,25 @@ class DetailsScreen extends ConsumerWidget {
       ref,
       series: item,
       episode: episode,
-      onPlay: () =>
-          openPlayer(context, PlaybackRequest(item: item, episode: episode)),
+      onPlay: () => playOrSay(
+        context,
+        ref,
+        PlaybackRequest(item: item, episode: episode),
+      ),
     );
+    // Said once: the episodes and More like this fail for the same reason.
+    final unloaded = record == null && details.hasError;
     return page(
       ListView(
         padding: EdgeInsetsDirectional.only(bottom: pageEndSpace(context)),
         children: [
-          _Header(item: item, details: record, gutter: gutter),
-          if (record == null && details.hasError)
+          _Header(
+            item: item,
+            details: record,
+            gutter: gutter,
+            unloaded: unloaded,
+          ),
+          if (unloaded)
             Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
                 gutter,
@@ -146,10 +158,14 @@ class DetailsScreen extends ConsumerWidget {
             ),
           if (item.isSeries)
             EpisodeList(
+              // Keeps its season when the message above it goes.
+              key: const ValueKey('episodes'),
               seriesId: item.seriesId,
               gutter: gutter,
-              onPlay: (episode) => openPlayer(
+              pageSays: unloaded,
+              onPlay: (episode) => playOrSay(
                 context,
+                ref,
                 PlaybackRequest(item: item, episode: episode),
               ),
               menu: episodeItems,
@@ -171,7 +187,7 @@ class DetailsScreen extends ConsumerWidget {
               centered: true,
             ),
           if (record != null) CreditsRow(details: record, gutter: gutter),
-          _MoreLikeThis(id: id, gutter: gutter),
+          if (!unloaded) _MoreLikeThis(id: id, gutter: gutter),
         ],
       ),
     );
@@ -183,11 +199,15 @@ class _Header extends ConsumerWidget {
     required this.item,
     required this.details,
     required this.gutter,
+    required this.unloaded,
   });
 
   final MediaItem item;
   final MediaDetails? details;
   final double gutter;
+
+  /// [details] couldn't be loaded.
+  final bool unloaded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -342,7 +362,11 @@ class _Header extends ConsumerWidget {
                 const SizedBox(width: MarqueeSpace.huge),
                 SizedBox(
                   width: 320,
-                  child: AboutPanel(item: item, details: details),
+                  child: AboutPanel(
+                    item: item,
+                    details: details,
+                    unloaded: unloaded,
+                  ),
                 ),
               ],
             );
@@ -533,6 +557,10 @@ class _MoreLikeThis extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recs = ref.watch(recommendationsProvider(id));
+    // Nothing to say in a row that can't load: it comes when Cinemana does
+    // (docs/OFFLINE.md §4.7).
+    final away = ref.watch(reachProvider.select((r) => r.isAway));
+    if (away && !recs.hasValue) return const SizedBox.shrink();
     return MediaRow(
       gutter: gutter,
       title: AppLocalizations.of(context).moreLikeThis,
@@ -555,15 +583,17 @@ class _PlayButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final target = item.isSeries
+    final episodes = item.isSeries
+        ? ref.watch(seriesEpisodesProvider(item.seriesId))
+        : null;
+    final target = episodes != null
         ? playTarget(
             item,
             watched:
                 ref.watch(seriesProgressProvider(item.seriesId)).value ??
                 const {},
-            episodes:
-                ref.watch(episodesProvider(item.seriesId)).value ??
-                const <Episode>[],
+            episodes: episodes.list,
+            savedOnly: episodes.savedOnly,
           )
         : playTarget(
             item,
@@ -579,7 +609,7 @@ class _PlayButton extends ConsumerWidget {
     ].join(' · ');
 
     return FilledButton.icon(
-      onPressed: () => openPlayer(context, request),
+      onPressed: () => playOrSay(context, ref, request),
       icon: const Icon(Icons.play_arrow_rounded, size: 20),
       label: Text(label),
     );

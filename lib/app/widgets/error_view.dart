@@ -199,6 +199,18 @@ class _ErrorViewState extends ConsumerState<ErrorView> {
       ),
     );
     if (compact) {
+      // Side by side, large text leaves no room for the message.
+      if (MediaQuery.textScalerOf(context).scale(14) > 14 * 1.4) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            message,
+            const SizedBox(height: MarqueeSpace.s),
+            button,
+          ],
+        );
+      }
       return Row(
         children: [
           Expanded(child: message),

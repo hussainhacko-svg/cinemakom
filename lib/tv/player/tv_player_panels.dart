@@ -302,8 +302,12 @@ class _EpisodesPanelState extends ConsumerState<_EpisodesPanel> {
     final text = MarqueeTvText.of(context);
     final series = widget.request.item;
     final id = series.seriesId;
-    // Offline, the player's list (the downloaded episodes) stands in.
-    final all = ref.watch(episodesProvider(id)).value ?? widget.episodes;
+    // The player's own list: it has the downloaded ones without Cinemana, and
+    // stays as it was while the panel is open, so the focus keeps its row
+    // (docs/OFFLINE.md O8).
+    final all = widget.episodes.isNotEmpty
+        ? widget.episodes
+        : ref.watch(episodesProvider(id)).value ?? const <Episode>[];
     final watched =
         ref.watch(seriesProgressProvider(id)).value ??
         const <String, WatchProgress>{};

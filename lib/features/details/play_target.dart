@@ -28,10 +28,15 @@ class PlayTarget {
 
 /// [item]'s play target from its saved progress: for a series, [watched]
 /// (its episodes' progress) and [episodes]; for a movie, [saved].
+///
+/// [savedOnly]: [episodes] are only the downloaded ones, because the list
+/// couldn't be loaded. Then it's always one of them: the one under way, the
+/// next one after it, or the first (docs/OFFLINE.md §4.7).
 PlayTarget playTarget(
   MediaItem item, {
   Map<String, WatchProgress> watched = const {},
   List<Episode> episodes = const [],
+  bool savedOnly = false,
   WatchProgress? saved,
 }) {
   if (!item.isSeries) {
@@ -47,6 +52,9 @@ PlayTarget playTarget(
     null,
     (a, b) => a == null || b.updatedAt.isAfter(a.updatedAt) ? b : a,
   );
+  if (savedOnly && episodes.isNotEmpty) {
+    return _savedTarget(item, latest, episodes);
+  }
   if (latest == null) return PlayTarget(PlaybackRequest(item: item));
   final i = episodes.indexWhere((e) => e.id == latest.videoId);
   final current = i < 0 ? null : episodes[i];
@@ -66,4 +74,35 @@ PlayTarget playTarget(
     );
   }
   return PlayTarget(PlaybackRequest(item: item));
+}
+
+PlayTarget _savedTarget(
+  MediaItem item,
+  WatchProgress? latest,
+  List<Episode> saved,
+) {
+  final current = latest == null
+      ? null
+      : saved.where((e) => e.id == latest.videoId).firstOrNull;
+  if (latest != null && !latest.isFinished && current != null) {
+    return PlayTarget(
+      PlaybackRequest(item: item, episode: current),
+      resume: latest.resumeAt != null,
+      episode: current,
+      left: latest.resumeAt != null ? latest.remaining : null,
+    );
+  }
+  final season = latest?.season;
+  final number = latest?.episode;
+  final next = season == null || number == null
+      ? saved.first
+      : saved.firstWhere(
+          (e) =>
+              e.season > season || (e.season == season && e.episode > number),
+          orElse: () => saved.first,
+        );
+  return PlayTarget(
+    PlaybackRequest(item: item, episode: next),
+    episode: next,
+  );
 }

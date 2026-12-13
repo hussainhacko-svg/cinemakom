@@ -9,37 +9,19 @@ import '../../app/widgets/choice_picker.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
-import '../../core/network/api_exception.dart';
-import '../../core/network/reachability_providers.dart';
 import '../../data/models/watch_progress.dart';
 import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
+import '../downloads/play_or_say.dart';
 import 'clear_progress.dart' show sayWithUndo;
 import 'library_providers.dart';
 
 /// Plays [entry]: the next episode when it offers one, otherwise the movie
 /// or episode where it was left (the player resumes by itself).
-///
-/// What isn't downloaded can't play while Cinemana can't be reached: it says
-/// so, and looks whether it's back (docs/OFFLINE.md §4.5).
-void playContinue(BuildContext context, WidgetRef ref, ContinueEntry entry) {
-  if (ref.read(needsConnectionProvider(entry.videoId))) {
-    unawaited(ref.read(reachabilityProvider).checkNow());
-    final message = errorMessage(
-      AppLocalizations.of(context),
-      const ApiException(ApiErrorKind.unreachable),
-      reach: ref.read(reachProvider).state,
-      health: ref.read(cinemanaHealthProvider).value,
-    );
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-    return;
-  }
-  openPlayer(context, continueRequest(entry));
-}
+void playContinue(BuildContext context, WidgetRef ref, ContinueEntry entry) =>
+    playOrSay(context, ref, continueRequest(entry));
 
 /// What can be done with a Continue card (DESIGN.md §5): play it, open its
 /// title's page ([openLabel]), mark it as watched, download it (or what its

@@ -1,6 +1,6 @@
 # Offline, and the wrong network: plan
 
-*(2026-12-13. N1–N4 are built: the app knows Cinemana can't be reached, says why, shows the Offline Home on phones, tablets, desktop and the TV, and loads by itself when it's back. Left: N5–N7, with trying it on Windows (N7). Read this before touching what the app does when Cinemana can't be reached.)*
+*(2026-12-13. N1–N5 are built: the app knows Cinemana can't be reached, says why, shows the Offline Home on phones, tablets, desktop and the TV, plays what's downloaded from every page, and loads by itself when it's back. Left: N6 and N7, with trying it on Windows (N7). Read this before touching what the app does when Cinemana can't be reached.)*
 
 **Goal:** opening Cinemakom without Cinemana is a normal way to use it. Within 5 seconds the app says what's wrong in one sentence, puts what still works (the downloads) in front, and goes back to normal by itself when Cinemana is back. On Android phones and tablets, Android TV, Linux and Windows.
 
@@ -37,7 +37,7 @@ Cinemana only answers on Earthlink. So there are two ways to be without it, and 
 4. **A downloaded series' page can't play its episodes** offline: Details only knows the server's list. Only Downloads can.
 5. **Posters of downloads can vanish.** They live in the general image cache, which drops a file unused for 30 days, and Android may clear it.
 6. **The genres stay on the built-in list** for the whole session after an offline start, and the Library's refresh isn't tried again.
-7. **A downloaded video waits up to 3 s** on the wrong network before it starts, for details that can't come (`offlineWait`).
+7. **A downloaded video waits up to 3 s** on the wrong network before it starts, for details that can't come (`offlineWait`). *Fixed in N5.*
 
 ## 2. Decisions
 
@@ -139,6 +139,13 @@ The providers do it, not the widgets, so the phone, desktop and TV get it togeth
 | **The player, a download** | Starts at once: no wait when the state isn't `reachable`. Up next starts by itself only the true next episode (same season, the next number); a later one is offered as "Next downloaded: Episode 6" and waits for a press |
 | **The player, a stream** | Cut mid-film: the recovery as today, then the message; when Cinemana is back it continues from the same second *(built with N2)* |
 
+How it's built (N5):
+
+- **`seriesEpisodesProvider`** (`details_providers.dart`) is a series' list as its page shows it: the server's, or the downloaded episodes (`savedOnly`) while it can't be loaded. A page that lists episodes uses it, never `episodesProvider` alone. A list already on screen stays when Cinemana goes away.
+- **`playOrSay`** (`lib/features/downloads/play_or_say.dart`), `tvPlayOrSay` on TV, plays what can play here and says why at once for the rest. Every Play button outside the player goes through it.
+- **The player** opens a downloaded file first and fills in the details, previews and episodes as they come (`_fillIn`), again when Cinemana is back. `offlineWait` is gone. While away it offers only what's downloaded (`savedIds`): the true next counts down as always, a later one is `UpNext.offer` (docs/PLAYER.md §7.7).
+- **On TV the list on screen is kept while the focus is on an episode:** when Cinemana is back, the whole season comes once the focus leaves the episodes (O8). What sits above the episodes comes and goes, so they have a key: without it, an answer of the details before the list's rebuilt them and the focus jumped to the season (seen on the TCL).
+
 ### 4.8 Downloads
 
 - **On the wrong network,** a network failure becomes "Waiting for connection", as it does offline (`_fail`), not a red failure using up its 12 tries.
@@ -159,7 +166,7 @@ Each one can be released alone. N1 and N2 already fix the minute of empty boxes 
 - [x] **N2 Come back** *(2026-12-13)*: the providers reload by themselves. *Done when:* Home fills within 10 s of the Wi-Fi's return, with no tap, on the phone and on Linux. *Measured:* Linux, 1.2 s after the network was back to know it (a 5 s check was due), Home full at the next look. The phone, between 8.7 and 11.8 s after `svc wifi enable`, the Wi-Fi's own joining included. A 4K stream cut on the phone for 2½ min went on from the same second within 8 s. The phone ran a profile build; the release build is N7's.
 - [x] **N3 Offline Home** *(2026-12-13; Windows not tried yet, that's N7)*: phones, tablets, Linux, Windows. *Checked:* Linux (no network and a silent Cinemana, English and Arabic): a downloaded movie plays 0.35 s after the tap. The phone (Wi-Fi off): a downloaded movie plays with its subtitles, from where it was left; Home back by itself with the row kept. Tests: `test/features/home/offline_home_test.dart`.
 - [x] **N4 Offline Home on the TV** *(2026-12-13)*, with its reachability tests in both languages (`test/tv/tv_offline_home_test.dart`). *Checked on the TCL, its Wi-Fi off (a profile build; the release build is N7's), English and Arabic:* the message and the first download focused within 5 s of opening, the download plays with its subtitles listed, Home back 6–8 s after `svc wifi enable` with the focus kept on its card, and from Try again on Play. The wrong network on the TV is only tested automatically: the phone's hotspot is N7's.
-- [ ] **N5 The pages and the player:** Details, Continue watching, Search, the player, Up next.
+- [x] **N5 The pages and the player** *(2026-12-13; the phone and Windows are N7's)*: Details, Continue watching, Search, the player, Up next. *Checked on the TCL, its Wi-Fi off (a profile build, Arabic), with episodes 4, 5 and 7 of a season downloaded:* the series' page with one message and those three; 5 started by itself after 4; 7 was offered after 5 and still waiting 40 s after the end, and OK played it; a film that isn't here said why; a recent search said why with Try again; the Wi-Fi back with the focus on episode 7, which stayed there while the page filled in. *Linux, Cinemana's addresses silent (§6.2), phone, desktop and TV sizes:* the same, the file ready 0.6 s after Play. Fixed from the TV: the focus jump above, and the focus leaving Play now for the replay button when an episode ended during the countdown. Tests: `test/features/offline_pages_test.dart`, `test/tv/tv_offline_pages_test.dart`, `player_controller_test.dart`.
 - [ ] **N6 Downloads:** waiting on the wrong network, back with Cinemana, saved posters. *Read `docs/DOWNLOADS.md` first.*
 - [ ] **N7 Proof on every device:** §6.2, then the owner's sign-off.
 

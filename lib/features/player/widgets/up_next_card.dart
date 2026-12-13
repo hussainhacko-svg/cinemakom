@@ -15,17 +15,24 @@ import '../up_next.dart';
 /// end corner above the seek bar (PLAYER.md §7.7). It stays up when the
 /// controls hide. During the countdown a ring fills around Play now's
 /// icon; after 3 automatic episodes it asks "Still watching?".
+/// Without Cinemana an episode that isn't the next one is "Next downloaded",
+/// and never starts by itself (docs/OFFLINE.md §4.7).
 class UpNextCard extends StatelessWidget {
   const UpNextCard({
     super.key,
     required this.next,
     required this.upNext,
+    this.skips = false,
     required this.onPlayNow,
     required this.onHide,
   });
 
   final Episode next;
   final UpNext upNext;
+
+  /// [next] isn't the episode that follows, only the next downloaded one
+  /// (`PlayerState.skipsToNext`).
+  final bool skips;
   final VoidCallback onPlayNow;
   final VoidCallback onHide;
 
@@ -80,6 +87,8 @@ class UpNextCard extends StatelessWidget {
                           Text(
                             asking
                                 ? l10n.playerStillWatching
+                                : skips
+                                ? l10n.playerNextDownloaded
                                 : l10n.playerUpNext,
                             style: asking
                                 ? text.label

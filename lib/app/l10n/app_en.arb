@@ -1238,6 +1238,10 @@
   "@playerUpNext": {
     "description": "Player: the card near the end of an episode that offers the next one"
   },
+  "playerNextDownloaded": "Next downloaded",
+  "@playerNextDownloaded": {
+    "description": "Player, without a connection: the next episode on this device when others before it aren't. Over its number on the card in place of 'Up next', and on the button in place of 'Next episode'"
+  },
   "playerPlayNow": "Play now",
   "@playerPlayNow": {
     "description": "Up next card: start the next episode at once"

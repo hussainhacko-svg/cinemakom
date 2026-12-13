@@ -10,10 +10,12 @@ import '../../data/models/media_item.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../data/models/watch_progress.dart';
+import '../../data/repositories/downloads_repository.dart';
 import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
+import '../downloads/play_or_say.dart';
 import '../library/clear_progress.dart';
 import 'play_target.dart';
 
@@ -50,7 +52,9 @@ Future<List<ContextMenuItem>> titleMenu(
     }),
     ContextMenuItem(l10n.play, () {
       if (!context.mounted) return;
-      play == null ? playTitle(context, ref, item) : openPlayer(context, play);
+      play == null
+          ? playTitle(context, ref, item)
+          : playOrSay(context, ref, play);
     }),
     ContextMenuItem(
       saved ? l10n.removeFromFavorites : l10n.addToFavorites,
@@ -85,13 +89,25 @@ Future<void> playTitle(
   MediaItem item,
 ) async {
   if (!item.isSeries) {
-    openPlayer(context, PlaybackRequest(item: item));
+    playOrSay(context, ref, PlaybackRequest(item: item));
     return;
   }
-  final List<Episode> episodes;
+  var episodes = const <Episode>[];
+  var savedOnly = false;
   final Map<String, WatchProgress> watched;
   try {
-    episodes = await ref.read(mediaRepositoryProvider).episodes(item.seriesId);
+    try {
+      episodes = await ref
+          .read(mediaRepositoryProvider)
+          .episodes(item.seriesId);
+    } on Object {
+      // Without the list, the downloaded ones (docs/OFFLINE.md §4.7)
+      episodes = await ref
+          .read(downloadsRepositoryProvider)
+          .downloadedEpisodes(item.seriesId);
+      if (episodes.isEmpty) rethrow;
+      savedOnly = true;
+    }
     watched = await ref
         .read(libraryRepositoryProvider)
         .watchSeries(item.seriesId)
@@ -109,9 +125,15 @@ Future<void> playTitle(
     return;
   }
   if (!context.mounted) return;
-  openPlayer(
+  playOrSay(
     context,
-    playTarget(item, watched: watched, episodes: episodes).request,
+    ref,
+    playTarget(
+      item,
+      watched: watched,
+      episodes: episodes,
+      savedOnly: savedOnly,
+    ).request,
   );
 }
 

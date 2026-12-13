@@ -21,12 +21,20 @@ const _writers = 3;
 /// the length (a series: its seasons). A fact the title doesn't have is
 /// left out; with none, so is the panel's body. A `booth` card.
 class AboutPanel extends ConsumerWidget {
-  const AboutPanel({super.key, required this.item, required this.details});
+  const AboutPanel({
+    super.key,
+    required this.item,
+    required this.details,
+    this.unloaded = false,
+  });
 
   final MediaItem item;
 
   /// `null` while the full record loads: the panel shows what [item] has.
   final MediaDetails? details;
+
+  /// The record couldn't be loaded: without a fact, no panel.
+  final bool unloaded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,6 +82,7 @@ class AboutPanel extends ConsumerWidget {
         (l10n.factLength, l10n.seasonCount(seasons)),
     ];
 
+    if (unloaded && facts.isEmpty) return const SizedBox.shrink();
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: MarqueeColors.booth,

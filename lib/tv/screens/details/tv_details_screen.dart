@@ -29,6 +29,7 @@ import '../../widgets/tv_clear_progress.dart';
 import '../../widgets/tv_downloads.dart';
 import '../../widgets/tv_focus_look.dart';
 import '../../widgets/tv_image.dart';
+import '../../widgets/tv_play_or_say.dart';
 import '../../widgets/tv_row.dart';
 import 'tv_episodes.dart';
 
@@ -69,6 +70,34 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
   int? _season;
   int? _block;
 
+  /// The downloaded episodes, listed because the rest couldn't be loaded.
+  /// When the rest comes they stay while the focus is on them, so it isn't
+  /// moved to another episode (docs/OFFLINE.md O8), and so does their season
+  /// after that.
+  List<Episode>? _saved;
+  int? _savedSeason;
+  bool _onEpisodes = false;
+
+  SeriesEpisodes _listed(String seriesId) {
+    final found = ref.watch(seriesEpisodesProvider(seriesId));
+    if (found.savedOnly) {
+      _saved = found.list;
+      return found;
+    }
+    if (!_onEpisodes) _saved = null;
+    return switch (_saved) {
+      final saved? => SeriesEpisodes(saved, savedOnly: true),
+      null => found,
+    };
+  }
+
+  void _episodesFocus(bool focused) {
+    // A page or a panel over this one: the focus comes back here.
+    if (!focused && !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _onEpisodes = focused;
+    if (!focused && _saved != null) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -96,9 +125,12 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
       );
     }
 
-    final all = item.isSeries
-        ? ref.watch(episodesProvider(item.seriesId)).value ?? const <Episode>[]
-        : const <Episode>[];
+    final episodes = item.isSeries
+        ? _listed(item.seriesId)
+        : const SeriesEpisodes([]);
+    final all = episodes.list;
+    // Why the page is empty goes in the header, once for all of it.
+    final unloaded = record == null && details.hasError;
     final watched = item.isSeries
         ? ref.watch(seriesProgressProvider(item.seriesId)).value ?? const {}
         : const <String, WatchProgress>{};
@@ -110,9 +142,10 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
             all,
             watched,
             initialSeason: args?.rootSeriesId != null ? args?.season : null,
-            season: _season,
+            season: _season ?? (episodes.savedOnly ? null : _savedSeason),
             block: _block,
           );
+    if (episodes.savedOnly) _savedSeason = view?.season;
 
     return TvScreen(
       order: 1,
@@ -130,10 +163,12 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
             _Header(
               item: item,
               details: record,
-              seasons: view?.seasons.length,
+              problem: unloaded ? details.error : null,
+              // Not known from the downloaded ones.
+              seasons: episodes.savedOnly ? null : view?.seasons.length,
               actions: _Actions(item: item, details: record),
             ),
-            if (record == null && details.hasError)
+            if (!unloaded && episodes.error != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   TvSpace.safeH,
@@ -142,39 +177,49 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
                   0,
                 ),
                 child: ErrorText(
-                  details.error!,
+                  episodes.error!,
                   style: text.body.copyWith(color: MarqueeColors.dust),
                 ),
               ),
             if (view != null) ...[
               const SizedBox(height: 28),
-              TvEpisodes(
-                order: 1,
-                series: item,
-                all: all,
-                view: view,
-                watched: watched,
-                onClear: (episode, progress) {
-                  // Stay on this season: the page follows the episode
-                  // watched last, which this may be.
-                  setState(() {
-                    _season = view.season;
-                    _block = view.block;
-                  });
-                  tvClearProgress(
-                    context,
-                    ref,
-                    progress,
-                    what: episodeLabel(l10n, episode.numbering),
-                  );
-                },
-                onSelect: (season, block) {
-                  if (season == view.season && block == view.block) return;
-                  setState(() {
-                    _season = season;
-                    _block = block;
-                  });
-                },
+              Focus(
+                // The same one whatever comes or goes above it, or the focus
+                // on an episode is lost.
+                key: const ValueKey('episodes'),
+                canRequestFocus: false,
+                skipTraversal: true,
+                onFocusChange: _episodesFocus,
+                child: TvEpisodes(
+                  order: 1,
+                  // The season has others.
+                  wholeSeason: !episodes.savedOnly,
+                  series: item,
+                  all: all,
+                  view: view,
+                  watched: watched,
+                  onClear: (episode, progress) {
+                    // Stay on this season: the page follows the episode
+                    // watched last, which this may be.
+                    setState(() {
+                      _season = view.season;
+                      _block = view.block;
+                    });
+                    tvClearProgress(
+                      context,
+                      ref,
+                      progress,
+                      what: episodeLabel(l10n, episode.numbering),
+                    );
+                  },
+                  onSelect: (season, block) {
+                    if (season == view.season && block == view.block) return;
+                    setState(() {
+                      _season = season;
+                      _block = block;
+                    });
+                  },
+                ),
               ),
             ],
             if (record != null) _Cast(order: 2, details: record),
@@ -192,10 +237,14 @@ class _Header extends StatelessWidget {
     required this.details,
     required this.seasons,
     required this.actions,
+    this.problem,
   });
 
   final MediaItem item;
   final MediaDetails? details;
+
+  /// Why nothing more could be loaded, where the synopsis goes.
+  final Object? problem;
   final int? seasons;
   final Widget actions;
 
@@ -249,7 +298,13 @@ class _Header extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(meta, style: text.caption),
                 ],
-                if (synopsis.isNotEmpty) ...[
+                if (problem case final problem?) ...[
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: ErrorText(problem, style: text.body),
+                  ),
+                ] else if (synopsis.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 600),
@@ -288,15 +343,17 @@ class _Actions extends ConsumerWidget {
     final watched = item.isSeries
         ? null
         : ref.watch(watchProgressProvider(item.id)).value;
-    final target = item.isSeries
+    final episodes = item.isSeries
+        ? ref.watch(seriesEpisodesProvider(item.seriesId))
+        : null;
+    final target = episodes != null
         ? playTarget(
             item,
             watched:
                 ref.watch(seriesProgressProvider(item.seriesId)).value ??
                 const {},
-            episodes:
-                ref.watch(episodesProvider(item.seriesId)).value ??
-                const <Episode>[],
+            episodes: episodes.list,
+            savedOnly: episodes.savedOnly,
           )
         : playTarget(item, saved: watched);
     final episode = target.episode;
@@ -324,7 +381,7 @@ class _Actions extends ConsumerWidget {
             primary: true,
             icon: Icons.play_arrow_rounded,
             label: playLabel,
-            onSelect: () => tvOpenPlayer(context, target.request),
+            onSelect: () => tvPlayOrSay(context, ref, target.request),
           ),
           // A series downloads a season from the episodes pane.
           if (!item.isSeries) TvMovieDownloadButton(index: 1, item: item),

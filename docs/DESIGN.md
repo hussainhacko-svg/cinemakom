@@ -184,6 +184,7 @@ Drawn on the canvas's "App screens" page (*decisions 2026-11-19*). Every tab scr
 - **Details:** a **full page** pushed inside the current tab, so the nav stays visible. It is not a bottom sheet, because related titles and people open further pages and back must step through them.
   - Back button, then the poster (128 × 192) beside the title, meta, audio language and the external link. The poster is aligned to the top, so a long title grows downwards beside it; the title (`WordFitTitle`) steps its size down rather than break a word in half.
   - Primary button (Play, or "Resume · S2 E5 · 14 min left"), then Favorite and Trailer as secondary pills.
+  - **When it can't be loaded** (docs/OFFLINE.md §4.7): one message with Try again under the actions (on TV in the synopsis' place), a series' downloaded episodes, and no More like this or empty About panel. The message's button goes under the text when the text is bigger than 1.4×.
   - Synopsis, genre chips (each opens the genre page), the season chips and episode rows (§5), Cast and crew, More like this.
   - On desktop the same content sits in two columns.
   - On a wide window the synopsis stops at `measure` (500 dp) and the episodes (chips and rows) at `readingWidth` (900 dp), **centred** (*2026-12-11, the owner*). The whole page is at most `pageWidth` (1280 dp) wide, centred: its gutter grows, so the back button, the header, Cast and crew and More like this all start at the page's edge, and the two rows still scroll out to the window's edges. The scroll view stays as wide as the window.

@@ -12,6 +12,10 @@ enum UpNext {
   /// then the next episode starts.
   countdown,
 
+  /// The same moment, when the next one that can play isn't the next episode
+  /// (`PlayerState.skipsToNext`): nothing starts by itself.
+  offer,
+
   /// After [autoEpisodesBeforeAsking] automatic episodes with no input:
   /// paused, asking "Still watching?" instead of going on.
   stillWatching,

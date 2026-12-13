@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/reachability_providers.dart';
+import '../../data/models/media_item.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../data/models/watch_progress.dart';
@@ -39,10 +40,27 @@ Episode? episodeAfter(List<Episode> episodes, String videoId) {
   return i < 0 || i + 1 >= episodes.length ? null : episodes[i + 1];
 }
 
+/// The episode after the finished [p].
+Episode? _nextOf(SeriesEpisodes episodes, WatchProgress p) {
+  if (!episodes.savedOnly) return episodeAfter(episodes.list, p.videoId);
+  final season = p.season;
+  final number = p.episode;
+  if (season == null || number == null) return null;
+  // Its label, when it's still on the device: "7 & 8" is before 9
+  final shown =
+      episodes.list.where((e) => e.id == p.videoId).firstOrNull?.numbering ??
+      EpisodeNumbering(number);
+  return episodes.list
+      .where((e) => e.comesRightAfter(season, shown))
+      .firstOrNull;
+}
+
 /// Continue watching for Home and the Library (DESIGN.md §8): unfinished
 /// movies and episodes resume; a finished episode offers the next one
 /// ("Up next"). A series shows up once its episode list is in, and not at
-/// all after its last episode (or when the list can't be loaded).
+/// all after its last episode. When the list can't be loaded, the next one
+/// comes from the downloads, only if it's really the next
+/// (docs/OFFLINE.md §4.7).
 final continueEntriesProvider =
     Provider.autoDispose<AsyncValue<List<ContinueEntry>>>((ref) {
       final rows = ref.watch(continueWatchingProvider);
@@ -52,9 +70,9 @@ final continueEntriesProvider =
             if (!p.isFinished)
               ContinueEntry(p)
             else if (p.seriesId case final series?)
-              if (ref.watch(episodesProvider(series)).value case final eps?)
-                if (episodeAfter(eps, p.videoId) case final next?)
-                  ContinueEntry(p, upNext: next),
+              if (_nextOf(ref.watch(seriesEpisodesProvider(series)), p)
+                  case final next?)
+                ContinueEntry(p, upNext: next),
         ],
       );
     });

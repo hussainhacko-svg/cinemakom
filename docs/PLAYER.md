@@ -206,6 +206,7 @@ Every error message goes in the ARB files.
   - **Pause** stops the countdown and keeps the card. Playing again in the last 10 s starts a full countdown.
   - **Hide** also cancels autoplay for that episode. Next episode stays available. A seek back before the finished point hides the card, and it comes back when the playhead returns (unless hidden).
   - **"Still watching?"** is the same card, paused, with Play now and Hide (no extra dialog). "Input" is any tap, key, mouse move or choice in the player (`noteActivity`), so hovering a desktop window counts.
+  - **Without Cinemana** (docs/OFFLINE.md §4.7, *2026-12-13*): the next episode is the next *downloaded* one. The true next (same season, the next number) counts down as always. A later one is only offered (`UpNext.offer`, `skipsToNext`): the card and the button say "Next downloaded", nothing counts down, and it waits for a press after the end.
   - The **Episodes panel** reuses Details' `EpisodeList` (it marks the current episode) as a side sheet from the end edge from 600 dp, so landscape phones get the side panel too, and a bottom sheet below 600 dp. A picked episode plays even if the player was paused.
 
 ### 7.8 Seek-bar previews
@@ -346,7 +347,7 @@ Each milestone ends with something that runs, and is checked on **Android and Li
 - **Picture-in-picture:** not chosen for now. Android could add it later with a small native change (ExoPlayer makes it easier than mpv did).
 - **Casting, background audio, lock-screen controls:** later, if wanted. `audio_session` is a first step toward them.
 - **Audio track switching:** every file has one audio track (API.md §3).
-- **Offline playback (built in Phase 6, 2026-11-19):** `PlayerController._load` asks `DownloadsRepository.playable` first. A finished download plays `file://…` with its saved subtitles and no stream request; ExoPlayer opens it with `VideoPlayerController.file`, and its subtitle loader reads `file:` URLs from disk. Details, previews and episodes wait at most 3 s (`offlineWait`), so a dead connection never holds up playback, and without a connection Next episode uses the downloaded episodes. Recovery reopens the file instead of fetching URLs. Checked live on Linux (`integration_test/downloads_test.dart`).
+- **Offline playback (built in Phase 6, 2026-11-19):** `PlayerController._load` asks `DownloadsRepository.playable` first. A finished download plays `file://…` with its saved subtitles and no stream request; ExoPlayer opens it with `VideoPlayerController.file`, and its subtitle loader reads `file:` URLs from disk. The file opens at once; details, previews and episodes fill in as they come (`_fillIn`, since 2026-12-13), and again when Cinemana is back. Without Cinemana, Next episode uses the downloaded episodes (§7.7). Recovery reopens the file instead of fetching URLs. Checked live on Linux (`integration_test/downloads_test.dart`).
 - **Long-press for 2× speed:** an idea for later.
 
 ## 13. M0 results (2026-11-19)

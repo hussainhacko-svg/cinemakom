@@ -281,7 +281,9 @@ class ControlsOverlay extends StatelessWidget {
             onPressed: () => controller.playEpisode(next),
             icon: const Icon(Icons.skip_next_outlined, size: 22),
             iconAlignment: IconAlignment.end,
-            label: Text(l10n.nextEpisode),
+            label: Text(
+              state.skipsToNext ? l10n.playerNextDownloaded : l10n.nextEpisode,
+            ),
             style: playerButtonStyle(
               TextButton.styleFrom(
                 foregroundColor: MarqueeColors.cream,

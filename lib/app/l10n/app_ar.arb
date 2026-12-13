@@ -267,6 +267,7 @@
   "seasonEpisodeShort": "م{season} ح{episode}",
   "rowContinueWatching": "تابع المشاهدة",
   "playerUpNext": "التالي",
+  "playerNextDownloaded": "التالي من المنزّل",
   "playerPlayNow": "شغّل الآن",
   "playerHide": "إخفاء",
   "playerStillWatching": "هل ما زلت تشاهد؟",

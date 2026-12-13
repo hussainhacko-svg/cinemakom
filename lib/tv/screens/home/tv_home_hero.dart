@@ -16,8 +16,8 @@ import '../../../features/home/home_providers.dart';
 import '../../../features/home/widgets/hero_title.dart';
 import '../../focus/tv_zone.dart';
 import '../../theme/tv_text.dart';
-import '../../tv_navigation.dart';
 import '../../widgets/tv_button.dart';
+import '../../widgets/tv_play_or_say.dart';
 import '../../widgets/tv_image.dart';
 
 /// The Home hero on TV (the TV Home design, "side by side"): "NOW SHOWING",
@@ -277,8 +277,9 @@ class _HeroText extends ConsumerWidget {
                 primary: true,
                 icon: Icons.play_arrow_rounded,
                 label: l10n.play,
-                onSelect: () => tvOpenPlayer(
+                onSelect: () => tvPlayOrSay(
                   context,
+                  ref,
                   PlaybackRequest(item: item, episodeId: item.linkedEpisodeId),
                 ),
               ),

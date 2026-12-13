@@ -1,49 +1,24 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
-import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
-import '../../core/network/reachability_providers.dart';
 import '../../features/downloads/download_flow.dart';
 import '../../features/library/library_providers.dart';
 import '../focus/tv_focusable.dart';
 import '../focus/tv_zone.dart';
 import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
-import '../tv_navigation.dart';
-import 'tv_choice_panel.dart';
 import 'tv_focus_look.dart';
 import 'tv_image.dart';
+import 'tv_play_or_say.dart';
 import 'tv_poster_card.dart';
 import 'tv_row.dart';
 
-/// Plays [entry]: where it was left, or the next episode. What isn't
-/// downloaded can't play while Cinemana can't be reached: a panel says so,
-/// and it looks whether it's back (docs/OFFLINE.md §4.5).
-void tvPlayContinue(BuildContext context, WidgetRef ref, ContinueEntry entry) {
-  if (!ref.read(needsConnectionProvider(entry.videoId))) {
-    return tvOpenPlayer(context, continueRequest(entry));
-  }
-  unawaited(ref.read(reachabilityProvider).checkNow());
-  final l10n = AppLocalizations.of(context);
-  final why = awayMessage(
-    l10n,
-    ref.read(reachProvider).state,
-    ref.read(cinemanaHealthProvider).value,
-  );
-  unawaited(
-    showTvChoicePanel<bool>(
-      context,
-      title: why.title,
-      subtitle: why.text,
-      choices: [TvChoice(true, l10n.tvOk)],
-    ),
-  );
-}
+/// Plays [entry]: where it was left, or the next episode.
+void tvPlayContinue(BuildContext context, WidgetRef ref, ContinueEntry entry) =>
+    tvPlayOrSay(context, ref, continueRequest(entry));
 
 /// Home's Continue watching row (the TV Home design), zone [order]: the
 /// same list as the Library's. OK plays where it was left, or the next

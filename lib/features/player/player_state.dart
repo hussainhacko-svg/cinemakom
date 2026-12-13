@@ -50,6 +50,8 @@ class PlayerState {
     required this.videoId,
     this.episode,
     this.episodes = const [],
+    this.episodesSavedOnly = false,
+    this.savedIds,
     this.details,
     this.sources = const [],
     this.quality,
@@ -90,6 +92,14 @@ class PlayerState {
 
   /// The series' episodes in order. Empty for movies.
   final List<Episode> episodes;
+
+  /// [episodes] are only the downloaded ones: the series' list couldn't be
+  /// loaded (docs/OFFLINE.md §4.7).
+  final bool episodesSavedOnly;
+
+  /// The downloaded episodes, while Cinemana can't be reached: nothing else
+  /// can play. `null` while it can.
+  final Set<String>? savedIds;
   final MediaDetails? details;
   final List<VideoSource> sources;
   final VideoSource? quality;
@@ -138,17 +148,36 @@ class PlayerState {
 
   List<SkipRange> get introRanges => details?.introRanges ?? const [];
 
-  /// The episode after the current one, across seasons. `null` after the
+  /// The episode after the current one that can play, across seasons: while
+  /// Cinemana can't be reached, the next downloaded one. `null` after the
   /// last one, and for movies.
   Episode? get nextEpisode {
     final i = episodes.indexWhere((e) => e.id == videoId);
-    return i < 0 || i + 1 >= episodes.length ? null : episodes[i + 1];
+    if (i < 0) return null;
+    final saved = savedIds;
+    return episodes
+        .skip(i + 1)
+        .where((e) => saved == null || saved.contains(e.id))
+        .firstOrNull;
+  }
+
+  /// Whether [nextEpisode] leaves some out, or might: it's offered as "Next
+  /// downloaded" and never starts by itself.
+  bool get skipsToNext {
+    final next = nextEpisode;
+    if (next == null) return false;
+    final i = episodes.indexWhere((e) => e.id == videoId);
+    if (!episodesSavedOnly) return next != episodes[i + 1];
+    return !next.comesRightAfter(episodes[i].season, episodes[i].numbering);
   }
 
   PlayerState copyWith({
     String? videoId,
     Episode? episode,
     List<Episode>? episodes,
+    bool? episodesSavedOnly,
+    Set<String>? savedIds,
+    bool clearSavedIds = false,
     MediaDetails? details,
     bool clearDetails = false,
     List<VideoSource>? sources,
@@ -185,6 +214,8 @@ class PlayerState {
     videoId: videoId ?? this.videoId,
     episode: episode ?? this.episode,
     episodes: episodes ?? this.episodes,
+    episodesSavedOnly: episodesSavedOnly ?? this.episodesSavedOnly,
+    savedIds: clearSavedIds ? null : (savedIds ?? this.savedIds),
     details: clearDetails ? null : (details ?? this.details),
     sources: sources ?? this.sources,
     quality: quality ?? this.quality,

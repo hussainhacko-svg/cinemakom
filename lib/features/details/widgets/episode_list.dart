@@ -44,7 +44,12 @@ class EpisodeList extends ConsumerStatefulWidget {
     this.menu,
     this.onMenu,
     this.centered = false,
+    this.pageSays = false,
   });
+
+  /// The page already says why nothing loads: without any episode to show,
+  /// this leaves itself out (docs/OFFLINE.md O3).
+  final bool pageSays;
 
   final String seriesId;
   final double gutter;
@@ -86,6 +91,10 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
   /// The picked block of the season; `null` follows the anchor episode.
   int? _block;
 
+  /// The season shown while only the downloaded episodes were listed: it
+  /// stays when the rest comes.
+  int? _savedSeason;
+
   /// Keeps the season and block on screen once an episode's menu is open:
   /// they follow the episode watched last, and Clear progress may be on it.
   void _stay(EpisodeView view) => setState(() {
@@ -97,20 +106,26 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final gutter = widget.gutter;
-    final episodes = ref.watch(episodesProvider(widget.seriesId));
-    final all = episodes.value ?? const <Episode>[];
+    final episodes = ref.watch(seriesEpisodesProvider(widget.seriesId));
+    final all = episodes.list;
     final watched =
         ref.watch(seriesProgressProvider(widget.seriesId)).value ?? const {};
 
+    final problem = widget.pageSays ? null : episodes.error;
+    if (all.isEmpty && !episodes.loading && problem == null) {
+      return const SizedBox.shrink();
+    }
+    Widget why(Object error) => ErrorView(
+      error: error,
+      onRetry: () => ref.invalidate(episodesProvider(widget.seriesId)),
+      compact: true,
+    );
+
     final Widget body;
     if (all.isEmpty) {
-      body = episodes.hasError && !episodes.isLoading
-          ? ErrorView(
-              error: episodes.error!,
-              onRetry: () => ref.invalidate(episodesProvider(widget.seriesId)),
-              compact: true,
-            )
-          : episodes.isLoading
+      body = problem != null && !episodes.loading
+          ? why(problem)
+          : episodes.loading
           ? Padding(
               padding: const EdgeInsets.all(MarqueeSpace.xxl),
               child: Center(child: BulbLoader(semanticLabel: l10n.loading)),
@@ -122,9 +137,10 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
         watched,
         currentId: widget.currentId,
         initialSeason: widget.initialSeason,
-        season: _season,
+        season: _season ?? (episodes.savedOnly ? null : _savedSeason),
         block: _block,
       );
+      if (episodes.savedOnly) _savedSeason = view.season;
       final seasons = view.seasons;
       final season = view.season;
       final blocks = view.blocks;
@@ -139,6 +155,10 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (problem != null) ...[
+            why(problem),
+            const SizedBox(height: MarqueeSpace.m),
+          ],
           if (seasons.length > 1)
             SeasonChips(
               seasons: seasons,
@@ -158,7 +178,9 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
               onSelect: (b) => setState(() => _block = b),
             ),
           ],
-          if (widget.seasonAction case final action?) ...[
+          // Not over the downloaded ones alone: the season has others.
+          if (widget.seasonAction case final action?
+              when !episodes.savedOnly) ...[
             const SizedBox(height: MarqueeSpace.m),
             Align(
               alignment: AlignmentDirectional.centerStart,

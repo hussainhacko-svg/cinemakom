@@ -502,6 +502,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
     final upNext =
         next != null &&
         (state.upNext == UpNext.countdown ||
+            state.upNext == UpNext.offer ||
             state.upNext == UpNext.stillWatching) &&
         !failed;
     final intro = state.intro != null && phase == PlayerPhase.ready && !upNext;
@@ -586,6 +587,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
                   order: 1,
                   next: next,
                   upNext: state.upNext,
+                  skips: state.skipsToNext,
                   autofocus: true,
                   onKey: _cardKey,
                   onPlayNow: controller.playNext,
@@ -671,7 +673,13 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
     final text = MarqueeTvText.of(context);
     final controller = _controller;
     final episode = state.episode;
-    final stillWatching = state.upNext == UpNext.stillWatching && upNext;
+    // What OK should do is the next episode: this one has ended, "Still
+    // watching?", or a later episode offered while paused.
+    final waiting =
+        upNext &&
+        (state.phase == PlayerPhase.ended ||
+            state.upNext == UpNext.stillWatching ||
+            (state.upNext == UpNext.offer && !state.playing));
     final quality = state.quality;
     final series = widget.request.isSeries;
     final next = state.nextEpisode;
@@ -789,7 +797,8 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
                     _UpNextCard(
                       next: next!,
                       upNext: state.upNext,
-                      autofocus: stillWatching,
+                      skips: state.skipsToNext,
+                      autofocus: waiting,
                       onPlayNow: controller.playNext,
                       onHide: controller.hideUpNext,
                     )
@@ -851,7 +860,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
                           TvRoundButton(
                             index: 1,
                             primary: true,
-                            autofocus: !stillWatching,
+                            autofocus: !waiting,
                             label: state.playing ? l10n.playerPause : l10n.play,
                             icon: state.playing
                                 ? Icons.pause_rounded
@@ -890,7 +899,9 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
                             index: 1,
                             icon: Icons.skip_next_outlined,
                             iconAtEnd: true,
-                            label: l10n.nextEpisode,
+                            label: state.skipsToNext
+                                ? l10n.playerNextDownloaded
+                                : l10n.nextEpisode,
                             enabled: next != null,
                             onSelect: controller.playNext,
                           ),
@@ -964,6 +975,7 @@ class _UpNextCard extends StatelessWidget {
   const _UpNextCard({
     required this.next,
     required this.upNext,
+    required this.skips,
     required this.onPlayNow,
     required this.onHide,
     this.order,
@@ -973,6 +985,9 @@ class _UpNextCard extends StatelessWidget {
 
   final Episode next;
   final UpNext upNext;
+
+  /// Only the next downloaded one, not the next episode.
+  final bool skips;
   final VoidCallback onPlayNow;
   final VoidCallback onHide;
 
@@ -1034,7 +1049,11 @@ class _UpNextCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  asking ? l10n.playerStillWatching : l10n.playerUpNext,
+                  asking
+                      ? l10n.playerStillWatching
+                      : skips
+                      ? l10n.playerNextDownloaded
+                      : l10n.playerUpNext,
                   style: asking
                       ? text.title
                       : text.eyebrow.copyWith(

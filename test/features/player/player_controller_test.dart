@@ -10,6 +10,7 @@ import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
+import 'package:cinemakom/data/models/playback_models.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
@@ -83,6 +84,9 @@ Env start(
   FakeEngine? fake,
   MemoryLibraryRepository? library,
   MemoryDownloadStore? downloads,
+
+  /// The downloaded episodes or movies, by ID, instead of [downloads].
+  List<Episode>? saved,
   FakeApiClient Function(List<Route> routes) api = F.new,
   FakeReachability? reach,
 }) {
@@ -112,6 +116,8 @@ Env start(
         downloads ?? MemoryDownloadStore(),
       ),
       downloaderProvider.overrideWithValue(FakeDownloader()),
+      if (saved != null)
+        downloadsRepositoryProvider.overrideWithValue(_Saved(saved)),
     ],
   );
   c.read(preferenceStoreProvider.future);
@@ -119,6 +125,42 @@ Env start(
   c.listen(playerControllerProvider(request), (_, _) {});
   final env = Env(async, c, engine, client, request)..flush();
   return env;
+}
+
+/// Downloads that are all there (the real files would need real time).
+class _Saved implements DownloadsRepository {
+  _Saved(this.episodes);
+
+  final List<Episode> episodes;
+
+  @override
+  Future<LocalPlayback?> playable(String videoId) async =>
+      episodes.any((e) => e.id == videoId)
+      ? LocalPlayback(
+          path: '/saved/$videoId.mp4',
+          quality: '720p',
+          subtitles: const [],
+        )
+      : null;
+
+  @override
+  Future<List<Episode>> downloadedEpisodes(String titleId) async => episodes;
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Episode [n] of season [s] in [_seasonOf]'s list.
+Episode _ep(int n, {int s = 1, EpisodeNumbering? numbering}) =>
+    Episode(id: '${s * 100 + n}', season: s, episode: n, numbering: numbering);
+
+/// The server's list: [count] episodes of season 1.
+List<Object?> _seasonOf(int count) {
+  final model = (fixture('series_episodes')! as List).first as Map;
+  return [
+    for (var n = 1; n <= count; n++)
+      {...model, 'nb': '${100 + n}', 'season': '1', 'episodeNummer': '$n'},
+  ];
 }
 
 /// The player's lines in the flight recorder.
@@ -152,6 +194,170 @@ void main() {
         expect(env.engine.opened, hasLength(opened + 1));
         expect(env.engine.opened.last.start, const Duration(minutes: 10));
         expect(env.engine.opened.last.play, isTrue);
+        reach.dispose();
+      });
+    });
+
+    PlaybackRequest episode(Episode e) => PlaybackRequest(
+      item: const MediaItem(
+        id: '101',
+        title: LocalizedText(en: 'A show'),
+        kind: VideoKind.series,
+      ),
+      episode: e,
+    );
+    const length = Duration(minutes: 22);
+    const last5s = Duration(minutes: 21, seconds: 55);
+
+    /// Episode [from] playing from the disk with [saved] downloaded.
+    (Env, FakeReachability) local(
+      FakeAsync async,
+      List<Episode> saved, {
+      bool answers = false,
+    }) {
+      final reach = FakeReachability(answers: answers)..start();
+      // Known by now, either way
+      async.elapse(const Duration(seconds: 5));
+      final env = start(
+        async,
+        reach: reach,
+        saved: saved,
+        request: episode(saved.first),
+        api: (routes) => gated(
+          FakeApiClient([F.path('videoSeason/', _seasonOf(6)), ...routes]),
+          reach,
+        ),
+      );
+      return (env, reach);
+    }
+
+    test('a download starts at once, whatever Cinemana does', () {
+      fakeAsync((async) {
+        // Nothing answers, and nobody knows yet that it won't
+        final engine = FakeEngine();
+        final env = start(
+          async,
+          fake: engine,
+          saved: [_ep(4), _ep(5)],
+          request: episode(_ep(4)),
+          api: (_) => FakeApiClient([
+            ((_) => true, (_) => Completer<Object?>().future),
+          ]),
+        );
+        expect(env.engine.opened.single.source.uri, 'file:///saved/104.mp4');
+        expect(env.state.nextEpisode?.id, '105');
+        expect(env.state.skipsToNext, isFalse);
+      });
+    });
+
+    test("with Cinemana, a download's details and episodes join it", () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4), _ep(6)], answers: true);
+        env.flush();
+        expect(env.engine.opened, hasLength(1));
+        expect(env.state.details, isNotNull);
+        expect(env.state.episodes, hasLength(6));
+        expect(env.state.episodesSavedOnly, isFalse);
+        expect(env.state.nextEpisode?.id, '105');
+        expect(env.state.skipsToNext, isFalse);
+        reach.dispose();
+      });
+    });
+
+    test('the true next episode starts by itself', () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4), _ep(5)]);
+        env.engine.emitReady(duration: length, at: last5s);
+        expect(env.state.upNext, UpNext.countdown);
+        env.flush(upNextCountdown);
+        expect(env.state.videoId, '105');
+        expect(env.engine.opened.last.source.uri, 'file:///saved/105.mp4');
+        reach.dispose();
+      });
+    });
+
+    test('after a double episode, the one after both', () {
+      fakeAsync((async) {
+        final double = _ep(7, numbering: const EpisodeNumbering(7, last: 8));
+        final (env, reach) = local(async, [double, _ep(9)]);
+        expect(env.state.skipsToNext, isFalse);
+        reach.dispose();
+      });
+    });
+
+    test("a later one waits for a press: 4 → 6, or the next season's", () {
+      for (final later in [_ep(6), _ep(1, s: 2)]) {
+        fakeAsync((async) {
+          final (env, reach) = local(async, [_ep(4), later]);
+          env.engine.emitReady(
+            duration: length,
+            at: const Duration(minutes: 20, seconds: 30),
+          );
+          expect(env.state.upNext, UpNext.card);
+          expect(env.state.skipsToNext, isTrue);
+          env.engine.emitPosition(last5s);
+          expect(env.state.upNext, UpNext.offer);
+          env.engine.emitPosition(length);
+          env.engine.emitCompleted();
+          env.flush(const Duration(minutes: 5));
+          expect(env.state.videoId, '104');
+          expect(env.state.upNext, UpNext.offer);
+
+          env.controller.playNext();
+          env.flush();
+          expect(env.state.videoId, later.id);
+          reach.dispose();
+        });
+      }
+    });
+
+    test('back while it plays: the real next episode takes its place', () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4), _ep(6)]);
+        env.engine.emitReady(duration: length, at: last5s);
+        expect(env.state.upNext, UpNext.offer);
+        expect(env.state.details, isNull);
+        final opened = env.engine.opened.length;
+
+        reach.comeBack();
+        env.flush(const Duration(seconds: 1));
+        expect(env.engine.opened, hasLength(opened));
+        expect(env.state.nextEpisode?.id, '105');
+        expect(env.state.details, isNotNull);
+        expect(env.state.upNext, UpNext.countdown);
+        reach.dispose();
+      });
+    });
+
+    test('gone while it plays: only what can play is next', () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4), _ep(6)], answers: true);
+        env.engine.emitReady(duration: length, at: last5s);
+        expect(env.state.upNext, UpNext.countdown);
+        reach.lose(network: false);
+        env.flush(const Duration(seconds: 1));
+        expect(env.state.episodes, hasLength(6));
+        expect(env.state.nextEpisode?.id, '106');
+        expect(env.state.upNext, UpNext.offer);
+        env.flush(const Duration(minutes: 1));
+        expect(env.state.videoId, '104');
+
+        reach.comeBack();
+        env.flush(const Duration(seconds: 1));
+        expect(env.state.nextEpisode?.id, '105');
+        expect(env.state.skipsToNext, isFalse);
+        reach.dispose();
+      });
+    });
+
+    test('nothing more downloaded: it just ends', () {
+      fakeAsync((async) {
+        final (env, reach) = local(async, [_ep(4)]);
+        env.engine.emitReady(duration: length, at: last5s);
+        env.engine.emitCompleted();
+        env.flush(const Duration(minutes: 1));
+        expect(env.state.upNext, UpNext.none);
+        expect(env.state.videoId, '104');
         reach.dispose();
       });
     });

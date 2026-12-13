@@ -2352,18 +2352,16 @@ class DownloadsRepository {
     );
   }
 
-  /// The downloaded episodes of [titleId], in order, for playing offline.
+  /// The downloaded episodes of [titleId] whose files are there, in order,
+  /// for playing offline.
   Future<List<Episode>> downloadedEpisodes(String titleId) async {
-    final episodes =
-        [
-          for (final d in await _store.all())
-            if (d.titleId == titleId && d.status == DownloadStatus.complete)
-              ?d.asEpisode,
-        ]..sort(
-          (a, b) => a.season != b.season
-              ? a.season.compareTo(b.season)
-              : a.episode.compareTo(b.episode),
-        );
+    final episodes = [
+      for (final d in await _store.all())
+        if (d.titleId == titleId &&
+            d.status == DownloadStatus.complete &&
+            !_missing.contains(d.videoId))
+          ?d.asEpisode,
+    ]..sort(byEpisode);
     return episodes;
   }
 

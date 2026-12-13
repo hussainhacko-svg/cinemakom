@@ -14,11 +14,11 @@ import '../../focus/tv_focusable.dart';
 import '../../focus/tv_zone.dart';
 import '../../theme/tv_space.dart';
 import '../../theme/tv_text.dart';
-import '../../tv_navigation.dart';
 import '../../widgets/tv_button.dart';
 import '../../widgets/tv_clear_progress.dart';
 import '../../widgets/tv_downloads.dart';
 import '../../widgets/tv_focus_look.dart';
+import '../../widgets/tv_play_or_say.dart';
 import '../../widgets/tv_row.dart';
 
 /// Room beside each pane's list for a focus ring, which the list clips.
@@ -46,7 +46,7 @@ typedef _Entry = ({int season, int? block});
 ///
 /// The player's Episodes panel uses the same panes ([downloads] off,
 /// [onPlay] switching in place, [currentId] marked "Playing").
-class TvEpisodes extends StatelessWidget {
+class TvEpisodes extends ConsumerWidget {
   const TvEpisodes({
     super.key,
     required this.order,
@@ -59,6 +59,7 @@ class TvEpisodes extends StatelessWidget {
     this.onClear,
     this.currentId,
     this.downloads = true,
+    this.wholeSeason = true,
     this.initial = false,
     this.heading = true,
     this.height = defaultHeight,
@@ -85,6 +86,10 @@ class TvEpisodes extends StatelessWidget {
 
   /// Download season and each episode's download button.
   final bool downloads;
+
+  /// Download season is there. Not over the downloaded episodes alone
+  /// (docs/OFFLINE.md §4.7).
+  final bool wholeSeason;
 
   /// Focus starts on the episodes (at the anchor): the player's panel.
   final bool initial;
@@ -120,7 +125,7 @@ class TvEpisodes extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final entries = _entries();
     var selected = entries.indexWhere(
@@ -151,6 +156,8 @@ class TvEpisodes extends StatelessWidget {
     // The lists' outer padding: the page's safe area, or (in a panel, with
     // no edge) room for the ring, which the lists clip.
     final outer = edge > 0 ? edge : _ringRoom;
+    // The rows above the episodes: Download season.
+    final above = downloads && wholeSeason ? 1 : 0;
     final panes = TvGroup.split(
       order: order,
       child: Row(
@@ -159,6 +166,9 @@ class TvEpisodes extends StatelessWidget {
           SizedBox(
             width: edge + seasonsWidth + _ringRoom,
             child: TvZone.column(
+              // The downloaded episodes' seasons aren't the whole list's: it
+              // starts again on the one shown.
+              key: ValueKey(wholeSeason),
               order: 0,
               initialIndex: selected < 0 ? 0 : selected,
               pageWhole: true,
@@ -185,26 +195,27 @@ class TvEpisodes extends StatelessWidget {
           Expanded(
             child: TvZone.grid(
               // A new season or block starts on its anchor episode.
-              key: ValueKey((view.season, view.block)),
+              key: ValueKey((view.season, view.block, wholeSeason)),
               order: 1,
               columns: downloads ? 3 : 1,
               initial: initial,
               // With downloads, row 0 is Download season and episode i
               // is row i + 1: its play cell, Clear progress, its download.
               initialIndex: downloads
-                  ? (anchorAt < 0 ? 0 : anchorAt) * 3 + 3
+                  ? ((anchorAt < 0 ? 0 : anchorAt) + above) * 3
                   : (anchorAt < 0 ? 0 : anchorAt),
               pageWhole: true,
               keyline: 0,
               child: ListView.separated(
                 padding: EdgeInsetsDirectional.fromSTEB(_ringRoom, 8, outer, 8),
-                itemCount: shown.length + (downloads ? 1 : 0),
+                itemCount: shown.length + above,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, row) {
                   void play(Episode e) => onPlay != null
                       ? onPlay!(e)
-                      : tvOpenPlayer(
+                      : tvPlayOrSay(
                           context,
+                          ref,
                           PlaybackRequest(item: series, episode: e),
                         );
                   if (!downloads) {
@@ -217,7 +228,7 @@ class TvEpisodes extends StatelessWidget {
                       onSelect: () => play(shown[row]),
                     );
                   }
-                  if (row == 0) {
+                  if (row < above) {
                     return Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: _SeasonDownload(
@@ -227,7 +238,7 @@ class TvEpisodes extends StatelessWidget {
                       ),
                     );
                   }
-                  final i = row - 1;
+                  final i = row - above;
                   final progress = watched[shown[i].id];
                   return Row(
                     children: [

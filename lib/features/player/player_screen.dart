@@ -796,6 +796,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     UpNextCard(
                       next: next,
                       upNext: state.upNext,
+                      skips: state.skipsToNext,
                       onPlayNow: controller.playNext,
                       onHide: controller.hideUpNext,
                     )
