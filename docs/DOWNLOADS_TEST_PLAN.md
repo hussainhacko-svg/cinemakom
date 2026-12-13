@@ -7,7 +7,7 @@
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
-- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25 (one over 6 hours) and P-16, which restarts the phone (ask the owner first). With the owner: the rest of P-15, P-29 and **P-30** (notes under each), P-7, P-12, P-14, P-21, P-26.
+- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25 (one over 6 hours). With the owner: the rest of P-15, P-29 and **P-30** (notes under each), P-7, P-12, P-14, P-21, P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release.
 
 **How to use it**
@@ -209,7 +209,8 @@ Left:
 - [ ] P-14 C-4 airplane mode for 2 and 20 minutes; Pause while it waits, then Resume continues from its bytes (decision 15); a weak signal or throttled network for 30 minutes.
 - [ ] P-15 C-5 **503 file** on the release APK: it finishes, and the log shows the node change; its quality picker shows a size for every quality (DOWNLOADS.md §13.23, fault 6; the TV too). After a final failure the notification says "Stopped", never stays on "Downloading".
   - *(2026-12-13)* ✅ 240p and 1080p moved to cndw1 (`503 at cndw2`) and verified; all five qualities show a size; **Gone** is refused at once, with no notification. Left: the "Stopped" notification after a final failure (the stand-in, with P-12).
-- [ ] P-16 A reboot mid-download: after opening the app, it continues from its bytes.
+- [x] P-16 A reboot mid-download: after opening the app, it continues from its bytes.
+  - *(2026-12-13)* **Resident Evil** 4K (15.6 GB) restarted at 3.67 GB (`adb reboot`). Unlocked, it waited for the app; opened, it continued from those bytes 5 s later, never from 0. Android stopped its jobs once, 70 s on (the network constraint, as the phone settled after the boot): it went on 5 s later from the same byte. Verified, and a full read of the file gives the server's ETag.
 - [x] P-20 C-8 delete and cleanup: Settings → Apps → Cinemakom → Storage drops; no `.chunk` left in `Movies/Cinemakom`. Also (DOWNLOADS.md §13.23, fault 5): delete a finished download, download the same video again (another quality, or **Gone**), restart the app: the row keeps its own state, never "damaged".
   - *(2026-12-13)* 28 and 14 GB given back, no `.chunk` and no folder left; **503 file** deleted at 240p, downloaded again at 1080p, the app killed at 579 MB and again after the end: its own state each time, verified. ❌ first: "19 GB free" stayed after the delete (DOWNLOADS.md §13.42, fixed). The app's own size in Settings doesn't count the videos: look at the free space.
 - [ ] P-21 C-9 the files: in `Movies/Cinemakom`, **Open with…** another player with subtitles, offline play in the app, "File removed" after deleting it in the file manager.
