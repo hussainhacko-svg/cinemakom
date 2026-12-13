@@ -196,7 +196,8 @@ Done 2026-12-12:
 - [x] P-27 The speed setting (§13.31, §13.36): recovery holds at 2 and 6; Fast wasn't faster; the owner keeps it.
 
 Left:
-- [ ] P-7 C-1 start and queue; **Season** finishes with the app in the background.
+- [x] P-7 C-1 start and queue; **Season** finishes with the app in the background.
+  - *(2026-12-13)* **Friends** season 1 (24 episodes), then **Film** behind it: one at a time, each started by itself, the app in the background from the 12th episode on. All 25 verified, no pause or failure.
 - [x] P-8 C-2 speed over Wi-Fi, three pairs *(2026-12-13; **Film**, 1080p, 2.4 GB, instead of **Medium**; 5 GHz)*. One connection ran far over the CDN's usual 7 MB/s, so a pair only has to be faster (§0.2): it was, in all three. All verified.
 
   | Pair | One connection | 4 ranges | × |
