@@ -11,6 +11,7 @@ import '../../data/models/download.dart';
 import '../../data/models/media_item.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/repositories/downloads_repository.dart';
+import '../../data/repositories/library_repository.dart';
 import '../player/quality.dart';
 
 // The download steps without any UI, shared by the phone and desktop
@@ -101,6 +102,69 @@ final isDownloadMissingProvider = Provider.autoDispose.family<bool, String>(
   (ref, videoId) =>
       ref.watch(downloadMissingProvider).value?.contains(videoId) ?? false,
 );
+
+/// Whether [videoId] is on this device and plays without Cinemana.
+final isDownloadedProvider = Provider.autoDispose.family<bool, String>(
+  (ref, videoId) =>
+      ref.watch(downloadOfProvider(videoId))?.status ==
+          DownloadStatus.complete &&
+      !ref.watch(isDownloadMissingProvider(videoId)),
+);
+
+/// A movie, or a series with its episodes, that is on this device.
+class SavedTitle {
+  const SavedTitle(this.downloads);
+
+  /// The movie, or the series' episodes, the last added first.
+  final List<Download> downloads;
+
+  Download get first => downloads.first;
+  bool get isSeries => first.isEpisode;
+}
+
+/// What plays without Cinemana (docs/OFFLINE.md §4.5): one per movie or
+/// series, the last watched first, then the last added. `null` until it's
+/// known.
+final savedTitlesProvider = Provider.autoDispose<List<SavedTitle>?>((ref) {
+  final all = ref.watch(downloadsProvider).value;
+  if (all == null) return null;
+  final titles = <String, List<Download>>{};
+  for (final d in all) {
+    if (d.status == DownloadStatus.complete &&
+        !ref.watch(isDownloadMissingProvider(d.videoId))) {
+      (titles[d.titleId] ??= []).add(d);
+    }
+  }
+  final saved = <(SavedTitle, DateTime?, DateTime)>[];
+  for (final MapEntry(key: id, value: downloads) in titles.entries) {
+    downloads.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+    final title = SavedTitle(downloads);
+    final DateTime? watched;
+    if (title.isSeries) {
+      final progress = ref.watch(seriesProgressProvider(id));
+      if (progress.isLoading && !progress.hasValue) return null;
+      watched = progress.value?.values
+          .map((p) => p.updatedAt)
+          .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    } else {
+      final progress = ref.watch(
+        watchProgressProvider(downloads.first.videoId),
+      );
+      if (progress.isLoading && !progress.hasValue) return null;
+      watched = progress.value?.updatedAt;
+    }
+    saved.add((title, watched, downloads.first.addedAt));
+  }
+  saved.sort((a, b) {
+    final (_, aSeen, aAdded) = a;
+    final (_, bSeen, bAdded) = b;
+    if (aSeen != null && bSeen != null) return bSeen.compareTo(aSeen);
+    if (aSeen != null) return -1;
+    if (bSeen != null) return 1;
+    return bAdded.compareTo(aAdded);
+  });
+  return [for (final (title, _, _) in saved) title];
+});
 
 /// Builds localized [DownloadNotices] for both global and per-task system
 /// notifications (docs/DOWNLOADS.md §5.9).

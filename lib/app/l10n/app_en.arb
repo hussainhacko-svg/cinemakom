@@ -264,6 +264,42 @@
   "@errorNoInternet": {
     "description": "The network is up (Wi-Fi) but there's no internet behind it"
   },
+  "offlineTitle": "You're offline",
+  "@offlineTitle": {
+    "description": "Offline Home's headline, short: the device has no network (errorOffline)"
+  },
+  "unreachableTitle": "Can't reach Cinemana",
+  "@unreachableTitle": {
+    "description": "Offline Home's headline, short, over unreachableText (errorWrongNetwork in two parts)"
+  },
+  "unreachableText": "It only works on Earthlink. If you use a VPN, turn it off.",
+  "@unreachableText": {
+    "description": "Under unreachableTitle"
+  },
+  "noInternetTitle": "No internet",
+  "@noInternetTitle": {
+    "description": "Offline Home's headline, short, over noInternetText (errorNoInternet in two parts)"
+  },
+  "noInternetText": "You're connected, but nothing is getting through.",
+  "@noInternetText": {
+    "description": "Under noInternetTitle"
+  },
+  "downTitle": "Cinemana is down",
+  "@downTitle": {
+    "description": "Offline Home's headline, short, over downText (errorCinemanaDown in two parts)"
+  },
+  "downText": "Try again later.",
+  "@downText": {
+    "description": "Under downTitle"
+  },
+  "offlineDownloadsPlay": "Your downloads still play.",
+  "@offlineDownloadsPlay": {
+    "description": "Under errorOffline, errorWrongNetwork or errorNoInternet, when something is downloaded"
+  },
+  "needsConnection": "Needs a connection",
+  "@needsConnection": {
+    "description": "On a Continue watching card that isn't downloaded, in place of the time left, while Cinemana can't be reached"
+  },
   "errorTimeout": "Cinemana is taking too long to answer.",
   "@errorTimeout": {
     "description": "Request timed out"

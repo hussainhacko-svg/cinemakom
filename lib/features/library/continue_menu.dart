@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +9,8 @@ import '../../app/widgets/choice_picker.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
+import '../../core/network/api_exception.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../data/models/watch_progress.dart';
 import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
@@ -17,8 +21,26 @@ import 'library_providers.dart';
 
 /// Plays [entry]: the next episode when it offers one, otherwise the movie
 /// or episode where it was left (the player resumes by itself).
-void playContinue(BuildContext context, ContinueEntry entry) =>
-    openPlayer(context, continueRequest(entry));
+///
+/// What isn't downloaded can't play while Cinemana can't be reached: it says
+/// so, and looks whether it's back (docs/OFFLINE.md §4.5).
+void playContinue(BuildContext context, WidgetRef ref, ContinueEntry entry) {
+  final reach = ref.read(reachProvider).state;
+  if (reach.isAway && !ref.read(isDownloadedProvider(entry.videoId))) {
+    unawaited(ref.read(reachabilityProvider).checkNow());
+    final message = errorMessage(
+      AppLocalizations.of(context),
+      const ApiException(ApiErrorKind.unreachable),
+      reach: reach,
+      health: ref.read(cinemanaHealthProvider).value,
+    );
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+    return;
+  }
+  openPlayer(context, continueRequest(entry));
+}
 
 /// What can be done with a Continue card (DESIGN.md §5): play it, open its
 /// title's page ([openLabel]), mark it as watched, download it (or what its
@@ -34,10 +56,10 @@ List<ContextMenuItem> continueMenu(
 }) {
   final l10n = AppLocalizations.of(context);
   final p = entry.progress;
-  final videoId = entry.upNext?.id ?? p.videoId;
+  final videoId = entry.videoId;
   return [
     ContextMenuItem(l10n.play, () {
-      if (context.mounted) playContinue(context, entry);
+      if (context.mounted) playContinue(context, ref, entry);
     }),
     ContextMenuItem(openLabel, () {
       if (context.mounted) openTitle(context, p.item);

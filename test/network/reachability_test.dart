@@ -190,4 +190,22 @@ void main() {
       expect(r.value.state, ReachState.unknown);
     });
   });
+
+  test('a repeated check is not one to wait for, until someone asks', () {
+    run((async, r) {
+      answers = null;
+      start(async, r, mobile);
+      expect(r.checking, isNotNull, reason: 'the first one');
+      async.elapse(const Duration(seconds: 4));
+      expect(r.value.state, ReachState.unreachable);
+      async.elapse(const Duration(seconds: 6));
+      expect(checks, 2, reason: 'the repeated one is going on');
+      expect(r.checking, isNull);
+      unawaited(r.checkNow());
+      expect(r.checking, isNotNull);
+      expect(checks, 2, reason: 'it joined it');
+      async.elapse(const Duration(seconds: 4));
+      expect(r.checking, isNull);
+    });
+  });
 }

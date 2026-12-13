@@ -30,7 +30,11 @@ class MediaRow extends StatelessWidget {
     this.onRetry,
     this.onSeeAll,
     this.gutter,
+    this.card,
   });
+
+  /// Builds the card of `items[i]`, by default a poster that opens its page.
+  final Widget Function(BuildContext context, int i)? card;
 
   /// The row's start and end padding; by default the window's gutter, as
   /// on Home, which keeps the whole width. The posters scroll past it to
@@ -90,10 +94,11 @@ class MediaRow extends StatelessWidget {
               width: width,
               child: placeholders
                   ? const _PosterPlaceholder()
-                  : PosterCard(
-                      item: items[i],
-                      onTap: () => openTitle(context, items[i]),
-                    ),
+                  : card?.call(context, i) ??
+                        PosterCard(
+                          item: items[i],
+                          onTap: () => openTitle(context, items[i]),
+                        ),
             ),
           ),
         ),

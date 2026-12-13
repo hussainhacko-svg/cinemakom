@@ -5,6 +5,7 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/widgets/row_scroller.dart';
 import '../../../app/widgets/section_header.dart';
+import '../../downloads/download_flow.dart';
 import '../../library/library_providers.dart';
 import '../../library/widgets/continue_card.dart';
 
@@ -12,14 +13,25 @@ import '../../library/widgets/continue_card.dart';
 /// list as the Library's ([continueEntriesProvider]). A tap plays where it
 /// was left, or the next episode. Hidden when empty.
 class ContinueRow extends ConsumerWidget {
-  const ContinueRow({super.key});
+  const ContinueRow({super.key, this.downloadedFirst = false});
+
+  /// The ones that play without Cinemana come first (Offline Home).
+  final bool downloadedFirst;
 
   static const _cardWidth = 300.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final items = ref.watch(continueEntriesProvider).value ?? const [];
+    var items =
+        ref.watch(continueEntriesProvider).value ?? const <ContinueEntry>[];
     if (items.isEmpty) return const SizedBox.shrink();
+    if (downloadedFirst) {
+      final saved = {
+        for (final e in items)
+          if (ref.watch(isDownloadedProvider(e.videoId))) e,
+      };
+      items = [...saved, ...items.where((e) => !saved.contains(e))];
+    }
     final gutter = MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
     return Padding(
       padding: const EdgeInsetsDirectional.only(top: MarqueeSpace.xxl),

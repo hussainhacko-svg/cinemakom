@@ -23,13 +23,16 @@ import '../tv/tv_driver.dart';
 /// What the app says while Cinemana can't be reached, and that it loads by
 /// itself when it's back (docs/OFFLINE.md §4.4, §4.6).
 void main() {
-  const offlineText = "You're offline.";
+  // Home's headline on phones and desktop, and the line under it
+  const offlineText = "YOU'RE OFFLINE";
   const wrongNetwork =
+      'It only works on Earthlink. If you use a VPN, turn it off.';
+  const noInternet = "You're connected, but nothing is getting through.";
+  const down = 'CINEMANA IS DOWN';
+  // The TV's rows, until its own Offline Home (N4)
+  const tvWrongNetwork =
       "Cinemana can't be reached from this network. It only works on "
       'Earthlink. If you use a VPN, turn it off.';
-  const noInternet =
-      "No internet. You're connected, but nothing is getting through.";
-  const down = 'Cinemana is down right now. Try again later.';
 
   /// Lets an away check run out (it tries for 4 s with the network up).
   Future<void> settle(WidgetTester tester) async {
@@ -187,7 +190,7 @@ void main() {
       );
       await settle(tester);
       final tv = TvDriver(tester);
-      expect(find.text(wrongNetwork), findsWidgets);
+      expect(find.text(tvWrongNetwork), findsWidgets);
       expect(tv.focused, 'Try again');
 
       reach.comeBack();

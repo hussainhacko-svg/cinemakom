@@ -117,7 +117,7 @@ class _ContinueList extends ConsumerWidget {
                 onTap: () => openTitle(context, entry.progress.item),
                 trailing: IconButton(
                   tooltip: l10n.play,
-                  onPressed: () => playContinue(context, entry),
+                  onPressed: () => playContinue(context, ref, entry),
                   style: IconButton.styleFrom(
                     backgroundColor: MarqueeColors.boothRaised,
                     side: const BorderSide(color: MarqueeColors.velvetStrong),

@@ -1,6 +1,6 @@
 # Offline, and the wrong network: plan
 
-*(2026-12-13. N1 and N2 are built: the app knows Cinemana can't be reached, says why, and loads by itself when it's back. Left: N3–N7, and trying N1 and N2 on Windows and a TV (N7). Read this before touching what the app does when Cinemana can't be reached.)*
+*(2026-12-13. N1–N3 are built: the app knows Cinemana can't be reached, says why, shows the Offline Home on phones, tablets and desktop, and loads by itself when it's back. Left: N4–N7, with trying it on Windows and a TV (N7). Read this before touching what the app does when Cinemana can't be reached.)*
 
 **Goal:** opening Cinemakom without Cinemana is a normal way to use it. Within 5 seconds the app says what's wrong in one sentence, puts what still works (the downloads) in front, and goes back to normal by itself when Cinemana is back. On Android phones and tablets, Android TV, Linux and Windows.
 
@@ -79,7 +79,7 @@ One notifier both UIs watch: `unknown` (treated as reachable), `reachable`, `noN
 
 ### 4.2 The API client
 
-- New `ApiErrorKind.offline` and `unreachable`. While Cinemana can't be reached, requests from the screens fail at once with one of them (not logged one by one), and those waiting for an answer are cut. When a check is already running, as after Try again, they wait for it. That's what turns 60 s into 5.
+- New `ApiErrorKind.offline` and `unreachable`. While Cinemana can't be reached, requests from the screens fail at once with one of them (not logged one by one), and those waiting for an answer are cut. When a check someone waits on is running (Try again, another network, the app in front again), they wait for it; never for the repeated ones, which held up a downloaded movie by 2.6 s (found 2026-12-13). That's what turns 60 s into 5.
 - Connecting gets 10 s instead of 30, and a connect timeout isn't tried twice. Reading keeps its 30 s.
 - **The downloads' own requests skip this gate** (O7): they use `ApiClient.ungated`. The status page skips it too.
 - Images: `_CountingFileService` fails at once as well (`imagesAway`), so posters in the cache show and the rest stay plain blocks until it's back.
@@ -109,17 +109,17 @@ With downloads, a second line: "Your downloads still play." The Earthlink messag
 
 ### 4.5 Offline Home
 
-Shown when Cinemana can't be reached **and Home has nothing loaded**. From top to bottom:
-1. The message and **Try again**, where the hero goes.
-2. **On this device:** the finished downloads as a poster row, the last watched first, then the last added. A movie plays, a series opens its downloaded episodes. See all opens Downloads. Left out when there are none.
+Shown when Cinemana can't be reached **and Home has nothing loaded** (`offlineHomeProvider`, `home_providers.dart`, for the TV too). From top to bottom:
+1. The message and **Try again**, where the hero goes: the reason as a headline in `displayLarge` (`awayMessage`: "Can't reach Cinemana"), the rest and "Your downloads still play." under it, in line with the rows. The button shows the loader while it asks.
+2. **On this device** (`savedTitlesProvider`)**:** the finished downloads as a poster row, the last watched first, then the last added, with the quality or "3 episodes" under the title. A movie plays, a series opens its downloaded episodes inside Home's tab. See all opens Downloads; a long press or a right-click is the Downloads tab's menu. Left out when there are none.
 3. **Continue watching:** the downloaded ones first. The others stay, with "Needs a connection" where the time left goes; a tap says the message instead of opening a player that can't play.
 4. Nothing else: no empty rows.
 
-**Coming back:** Home loads behind it and takes its place once the hero is in. The downloads row stays until Home is left, so nothing moves under a finger or the focus.
+**Coming back:** Home loads behind it and takes its place once the hero is in. Until then the loader is where the message was, in the same room. The downloads row stays until Home is left (another tab, a page over it), so it doesn't go from under a finger or the focus. If Cinemana answers but Home fails, it's the normal Home with its own errors.
 
 | | |
 |---|---|
-| Phones, tablets | Pull to refresh is Try again. Must hold at 2× text, sideways and in Arabic |
+| Phones, tablets | Pull to refresh is Try again. With a loaded Home it asks first, and takes nothing away when Cinemana can't be reached. Must hold at 2× text, sideways and in Arabic |
 | Linux, Windows | Same, in the wide layout, at Home's full width. The message is an `ErrorView`, so F5 and Ctrl+R work. The top bar's search stays |
 | **TV** (`lib/tv`, its own widgets) | Zones: message with Try again · downloads · Continue watching. Focus starts on the first download, or on Try again without any (replaces TV.md §7.1's "Try again focused"). When Home comes back: from Try again focus goes to Play, anywhere else it stays on its card |
 
@@ -132,7 +132,7 @@ The providers do it, not the widgets, so the phone, desktop and TV get it togeth
 | Page | Without Cinemana |
 |---|---|
 | **Details** | One message, not two; More like this is left out. A downloaded movie plays. A series lists its downloaded episodes under their seasons, from `downloadedEpisodes`. Download says the message at once |
-| **Library** | Continue watching as on Home. Favorites unchanged |
+| **Library** | Continue watching as on Home: "Needs a connection" and the message on Play *(built with N3: it's in the card)*. Favorites unchanged |
 | **Continue watching, Up next** | When the series' list can't load, the next episode comes from the downloads, only if it's really the next one |
 | **Search** | Recent searches stay; a search or a genre shows the message at once |
 | **Downloads, Settings** | Already work |
@@ -157,7 +157,7 @@ Each one can be released alone. N1 and N2 already fix the minute of empty boxes 
 - [x] **N0 Measure** *(2026-12-13, the phone)*: §1.1.
 - [x] **N1 Know it** *(2026-12-13; not tried on Windows or a TV yet, that's N7)*: `Reachability`, the monitor's network identity on the three systems, the API client's gate and timeouts, the messages. *Done when:* on mobile data the phone says why within 5 s. *Measured:* the phone on mobile data, 4.6 s from the launch to the Earthlink message (over 45 s before), unchanged 8 s later; back on Wi-Fi, Home in under 8 s. Linux with Cinemana's addresses silent (a network namespace, §6.2): 4.0 s from the start to the Earthlink message. No network: at once on Linux, and on the phone by the first look at 5 s.
 - [x] **N2 Come back** *(2026-12-13)*: the providers reload by themselves. *Done when:* Home fills within 10 s of the Wi-Fi's return, with no tap, on the phone and on Linux. *Measured:* Linux, 1.2 s after the network was back to know it (a 5 s check was due), Home full at the next look. The phone, between 8.7 and 11.8 s after `svc wifi enable`, the Wi-Fi's own joining included. A 4K stream cut on the phone for 2½ min went on from the same second within 8 s. The phone ran a profile build; the release build is N7's.
-- [ ] **N3 Offline Home:** phones, tablets, Linux, Windows.
+- [x] **N3 Offline Home** *(2026-12-13; Windows not tried yet, that's N7)*: phones, tablets, Linux, Windows. *Checked:* Linux (no network and a silent Cinemana, English and Arabic): a downloaded movie plays 0.35 s after the tap. The phone (Wi-Fi off): a downloaded movie plays with its subtitles, from where it was left; Home back by itself with the row kept. Tests: `test/features/home/offline_home_test.dart`.
 - [ ] **N4 Offline Home on the TV,** with its reachability tests in both languages.
 - [ ] **N5 The pages and the player:** Details, Continue watching, Search, the player, Up next.
 - [ ] **N6 Downloads:** waiting on the wrong network, back with Cinemana, saved posters. *Read `docs/DOWNLOADS.md` first.*

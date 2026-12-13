@@ -34,12 +34,44 @@ final videoGroupsProvider = FutureProvider.autoDispose<List<VideoGroup>>((ref) {
   );
 });
 
-/// Pull to refresh: reloads every Home section.
-void refreshHome(WidgetRef ref) => tryAgain(
-  ref,
-  () => ref
+/// Whether Home is the Offline Home (docs/OFFLINE.md §4.5): Cinemana can't
+/// be reached and Home has nothing loaded. Home loads behind it when
+/// Cinemana is back, and takes its place once the hero is in (or has failed
+/// for another reason). Phones, desktop and TV.
+final offlineHomeProvider = NotifierProvider.autoDispose<OfflineHome, bool>(
+  OfflineHome.new,
+);
+
+class OfflineHome extends Notifier<bool> {
+  var _on = false;
+
+  @override
+  bool build() {
+    final away = ref.watch(reachProvider.select((r) => r.isAway));
+    // Watched even when hidden behind it, so they load again by themselves.
+    final banners = ref.watch(bannersProvider);
+    final groups = ref.watch(videoGroupsProvider);
+    return _on =
+        !banners.hasValue &&
+        (away ? _on || !groups.hasValue : _on && banners.isLoading);
+  }
+}
+
+/// Pull to refresh: reloads every Home section. Asks Cinemana first, and
+/// keeps what is on screen when it can't be reached.
+Future<void> refreshHome(WidgetRef ref) async {
+  final reachability = ref.read(reachabilityProvider);
+  await reachability.checkNow();
+  if (!ref.context.mounted || reachability.value.isAway) return;
+  ref
     ..invalidate(bannersProvider)
     ..invalidate(videoGroupsProvider)
     ..invalidate(genresProvider)
-    ..invalidate(pagedMediaProvider),
-);
+    ..invalidate(pagedMediaProvider);
+  // Until the hero is back (or has failed)
+  try {
+    await ref.read(bannersProvider.future);
+  } on Object {
+    // The hero says why
+  }
+}

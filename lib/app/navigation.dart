@@ -36,3 +36,10 @@ void openList(BuildContext context, MediaListArgs args) =>
 /// hidden). Back returns to the page it was opened from.
 void openPlayer(BuildContext context, PlaybackRequest request) =>
     context.push('/watch/${request.videoId}', extra: request);
+
+/// Opens a series' downloaded episodes, which play without a connection.
+void openSavedSeries(BuildContext context, String titleId) =>
+    context.push('${_tabRoot(context)}/saved/$titleId');
+
+/// Switches to the Downloads tab.
+void showDownloadsTab(BuildContext context) => context.go('/downloads');

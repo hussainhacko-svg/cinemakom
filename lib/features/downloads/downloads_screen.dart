@@ -10,7 +10,6 @@ import '../../app/navigation.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/button_pair.dart';
-import '../../app/widgets/choice_picker.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/media_image.dart';
 import '../../app/widgets/media_text.dart';
@@ -413,34 +412,15 @@ class _TitleRow extends ConsumerWidget {
     return _Row(
       posterUrl: first.posterUrl,
       onTap: () => series
-          ? context.push('/downloads/saved/${first.titleId}')
+          ? openSavedSeries(context, first.titleId)
           : missingMovie
           ? showDownloadMenu(context, ref, first)
           : openPlayer(context, first.request),
       onMenu: series
-          ? () => _seriesMenu(context, ref, first)
+          ? () => showSavedSeriesMenu(context, ref, first)
           : () => showDownloadMenu(context, ref, first),
       menu: series
-          ? () => [
-              ContextMenuItem(
-                AppLocalizations.of(context).downloadGoToSeries,
-                () {
-                  if (context.mounted) openTitle(context, first.item);
-                },
-              ),
-              ContextMenuItem(
-                AppLocalizations.of(context).downloadDeleteAll,
-                () {
-                  if (!context.mounted) return;
-                  confirmDeleteTitle(
-                    context,
-                    ref,
-                    first.titleId,
-                    context.titleOf(first.item),
-                  );
-                },
-              ),
-            ]
+          ? () => savedSeriesMenu(context, ref, first)
           : () => downloadContextMenu(context, ref, first),
       trailing: [
         if (series)
@@ -486,32 +466,6 @@ class _TitleRow extends ConsumerWidget {
         ),
       ],
     );
-  }
-}
-
-/// A downloaded series' row menu (a long press): its page, or delete all
-/// its episodes.
-Future<void> _seriesMenu(
-  BuildContext context,
-  WidgetRef ref,
-  Download first,
-) async {
-  final l10n = AppLocalizations.of(context);
-  final title = context.titleOf(first.item);
-  final open = await showChoicePicker<bool?>(
-    context,
-    title: title,
-    selected: null,
-    choices: [
-      Choice(true, l10n.downloadGoToSeries),
-      Choice(false, l10n.downloadDeleteAll),
-    ],
-  );
-  if (!context.mounted || open == null) return;
-  if (open) {
-    openTitle(context, first.item);
-  } else {
-    await confirmDeleteTitle(context, ref, first.titleId, title);
   }
 }
 

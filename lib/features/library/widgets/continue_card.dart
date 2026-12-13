@@ -10,13 +10,16 @@ import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../app/widgets/pressable.dart';
 import '../../../app/widgets/progress_line.dart';
+import '../../../core/network/reachability_providers.dart';
+import '../../downloads/download_flow.dart';
 import '../continue_menu.dart';
 import '../library_providers.dart';
 
 /// A continue card (DESIGN.md §5): `booth` row (radius 12, padding 8), a
 /// 56 × 84 poster, the title, "Season 2 · Episode 5", a progress bar and
 /// "14 min left". A finished episode shows the next one instead: "Up next"
-/// in `bulb`, its number and its length, without a bar.
+/// in `bulb`, its number and its length, without a bar. While Cinemana can't
+/// be reached, one that isn't downloaded says "Needs a connection" there.
 ///
 /// A tap runs [onTap] (default: [playContinue]). "⋯" or a long press opens
 /// [showContinueMenu]; on desktop a right-click offers the same at the
@@ -62,7 +65,7 @@ class ContinueCard extends ConsumerWidget {
 
     final Widget? where;
     final double? progress;
-    final String? left;
+    String? left;
     if (next != null) {
       where = Text.rich(
         TextSpan(
@@ -100,13 +103,17 @@ class ContinueCard extends ConsumerWidget {
       progress = p.fraction;
       left = minutesLeft(l10n, p.remaining);
     }
+    if (ref.watch(reachProvider.select((r) => r.isAway)) &&
+        !ref.watch(isDownloadedProvider(entry.videoId))) {
+      left = l10n.needsConnection;
+    }
 
     return Material(
       color: MarqueeColors.booth,
       borderRadius: const BorderRadius.all(MarqueeRadius.card),
       child: Pressable(
         borderRadius: const BorderRadius.all(MarqueeRadius.card),
-        onTap: onTap ?? () => playContinue(context, entry),
+        onTap: onTap ?? () => playContinue(context, ref, entry),
         onLongPress: showMenu,
         onSecondaryTap: showMenu,
         // Desktop: the same at the pointer (docs/DESKTOP.md §5.7).

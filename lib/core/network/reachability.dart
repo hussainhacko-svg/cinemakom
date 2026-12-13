@@ -123,12 +123,17 @@ class Reachability {
   var _disposed = false;
   var _inFront = true;
 
+  /// The check going on is one of the repeated ones ([recheckAfter]).
+  var _repeated = false;
+
   Reach get value => _value;
 
   Stream<Reach> get changes => _changes.stream;
 
-  /// The check going on, if any.
-  Future<void>? get checking => _running;
+  /// The check going on that there's reason to wait for: Try again, another
+  /// network, the app in front again. Not one of the repeated ones while
+  /// Cinemana can't be reached: those would hold up every tap for 4 s.
+  Future<void>? get checking => _repeated ? null : _running;
 
   void start() {
     if (_started || _disposed) return;
@@ -177,6 +182,7 @@ class Reachability {
   /// Asks Cinemana now. Joins the check going on, if any.
   Future<void> checkNow() {
     if (!_started || _disposed) return Future.value();
+    _repeated = false;
     return _running ??= _run().whenComplete(() => _running = null);
   }
 
@@ -218,7 +224,10 @@ class Reachability {
     if (!_value.isAway || !_inFront) return;
     final wait = recheckAfter[_rechecks.clamp(0, recheckAfter.length - 1)];
     _rechecks++;
-    _next = Timer(wait, checkNow);
+    _next = Timer(wait, () {
+      final check = checkNow();
+      _repeated = _running == check;
+    });
   }
 
   Future<bool> _ask() async {

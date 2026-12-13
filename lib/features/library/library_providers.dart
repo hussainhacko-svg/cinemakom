@@ -17,6 +17,9 @@ class ContinueEntry {
 
   /// Set when [progress] is a finished episode.
   final Episode? upNext;
+
+  /// The movie or episode it plays.
+  String get videoId => upNext?.id ?? progress.videoId;
 }
 
 /// What a Continue watching entry plays: where it was left (the player

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../../data/models/media_item.dart';
 import '../../features/details/title_menu.dart';
 import '../theme/marquee_colors.dart';
 import '../theme/marquee_text.dart';
+import 'context_menu.dart';
 import 'media_image.dart';
 import 'media_text.dart';
 import 'pressable.dart';
@@ -18,10 +21,26 @@ const double posterTextHeight = 44;
 /// hover draws a `velvetStrong` ring and a `bulb` title (docs/DESKTOP.md §4).
 /// On desktop a right-click offers [titleMenu] (§5.7).
 class PosterCard extends ConsumerStatefulWidget {
-  const PosterCard({super.key, required this.item, required this.onTap});
+  const PosterCard({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.meta,
+    this.menu,
+    this.onLongPress,
+  });
 
   final MediaItem item;
   final VoidCallback onTap;
+
+  /// Under the title, instead of "year · genre".
+  final String? meta;
+
+  /// A right-click, instead of [titleMenu].
+  final FutureOr<List<ContextMenuItem>> Function()? menu;
+
+  /// A long press, and a right-click on a phone.
+  final VoidCallback? onLongPress;
 
   /// The card's height for a given width. With a bigger font ([scaler],
   /// the user's text size) the two lines get the room they grow by: at
@@ -49,11 +68,15 @@ class _PosterCardState extends ConsumerState<PosterCard> {
     final text = MarqueeText.of(context);
     final item = widget.item;
     final title = context.titleOf(item);
-    final meta = context.cardMeta(item);
+    final meta = widget.meta ?? context.cardMeta(item);
     final duration = stateDuration(context);
     return Pressable(
       onTap: widget.onTap,
-      menu: () => titleMenu(context, ref, item, onOpen: widget.onTap),
+      onLongPress: widget.onLongPress,
+      onSecondaryTap: widget.onLongPress,
+      menu:
+          widget.menu ??
+          () => titleMenu(context, ref, item, onOpen: widget.onTap),
       label: meta.isEmpty ? title : '$title, $meta',
       borderRadius: _radius,
       builder: (context, s) {

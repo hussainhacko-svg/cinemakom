@@ -777,6 +777,41 @@ Future<void> confirmDeleteSeason(
   ]);
 }
 
+/// What can be done with a downloaded series' row or poster, all its
+/// episodes together: open its page, or delete them.
+List<ContextMenuItem> savedSeriesMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Download first,
+) {
+  final l10n = AppLocalizations.of(context);
+  return [
+    ContextMenuItem(l10n.downloadGoToSeries, () {
+      if (context.mounted) openTitle(context, first.item);
+    }),
+    ContextMenuItem(l10n.downloadDeleteAll, () {
+      if (!context.mounted) return;
+      confirmDeleteTitle(
+        context,
+        ref,
+        first.titleId,
+        context.titleOf(first.item),
+      );
+    }),
+  ];
+}
+
+/// [savedSeriesMenu] in a picker: a long press.
+Future<void> showSavedSeriesMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Download first,
+) => showMenuPicker(
+  context,
+  title: context.titleOf(first.item),
+  items: savedSeriesMenu(context, ref, first),
+);
+
 /// "9 episodes · 2.2 GB".
 String downloadsSummary(BuildContext context, List<Download> episodes) {
   final l10n = AppLocalizations.of(context);

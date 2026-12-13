@@ -82,11 +82,17 @@ FakeApiClient gated(
     ),
   (
     (r) => !r.path.contains('statuspage.io') && !reach.world,
-    (_) => ApiException(
-      reach.value.state == ReachState.noNetwork
-          ? ApiErrorKind.offline
-          : ApiErrorKind.unreachable,
-    ),
+    (_) async {
+      // Silence, until the app knows
+      if (!reach.value.isAway) {
+        await reach.changes.firstWhere((r) => r.isAway);
+      }
+      throw ApiException(
+        reach.value.state == ReachState.noNetwork
+            ? ApiErrorKind.offline
+            : ApiErrorKind.unreachable,
+      );
+    },
   ),
   ...api.routes,
 ]);
