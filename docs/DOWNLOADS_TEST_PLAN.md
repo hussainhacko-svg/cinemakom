@@ -7,7 +7,7 @@
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
-- **The phone:** an agent alone, with the phone unlocked and plugged in: P-8, P-15, P-20, P-22, P-23, P-24, P-25, P-28, P-29, **P-30**, and P-16, which restarts the phone (ask the owner first). With the owner: P-7, P-12, P-14, P-21, P-26.
+- **The phone:** an agent alone, with the phone unlocked and plugged in: P-15, P-20, P-22, P-23, P-24, P-25, P-28, P-29, **P-30**, and P-16, which restarts the phone (ask the owner first). With the owner: P-7, P-12, P-14, P-21, P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release.
 
 **How to use it**
@@ -196,13 +196,13 @@ Done 2026-12-12:
 
 Left:
 - [ ] P-7 C-1 start and queue; **Season** finishes with the app in the background.
-- [ ] P-8 C-2 speed over Wi-Fi, three pairs (a one-connection APK built with the define, §0.2):
+- [x] P-8 C-2 speed over Wi-Fi, three pairs *(2026-12-13; **Film**, 1080p, 2.4 GB, instead of **Medium**; 5 GHz)*. One connection ran far over the CDN's usual 7 MB/s, so a pair only has to be faster (§0.2): it was, in all three. All verified.
 
   | Pair | One connection | 4 ranges | × |
   |---|---|---|---|
-  | 1 | | | |
-  | 2 | | | |
-  | 3 | | | |
+  | 1 | 106.9 s, 22.6 MB/s | 92.1 s, 26.2 MB/s | 1.16 |
+  | 2 | 106.7 s, 22.6 MB/s | 94.6 s, 25.5 MB/s | 1.13 |
+  | 3 | 106.6 s, 22.7 MB/s | 91.8 s, 26.3 MB/s | 1.16 |
 
 - [ ] P-12 **The notification of a damaged file** (decision 17; the stand-in, a debug build): "The file came out damaged · Download it again in Downloads", and Download again takes it away. In Arabic too, with the "Downloaded" one. *(2026-12-12, seen on 6 downloads: "Downloaded · size · Movies/Cinemakom" comes only after `checking -> complete`; a tap opens Downloads and clears it; deleting the download takes it away.)*
 - [ ] P-14 C-4 airplane mode for 2 and 20 minutes; Pause while it waits, then Resume continues from its bytes (decision 15); a weak signal or throttled network for 30 minutes.
@@ -217,6 +217,8 @@ Left:
 - [ ] P-28 **A real title with no Arabic or English subtitles** (DOWNLOADS.md §13.34), in a folder that isn't there yet, on the release APK: it downloads, verifies and plays. (2026-12-12: proven only with the stand-in's videos, which have none.)
 - [ ] P-29 **A series' notifications and its season page** (DOWNLOADS.md §13.35, DESIGN.md §8), on the release APK with real downloads: two or more episodes of one series finish as one card with a count, which opens to them; the download still running keeps its own notification with its buttons; a tap on the card opens Downloads. Then, on episodes downloaded for the test: **Delete season** asks, deletes that season only and takes its notifications away. (2026-12-12: the card, its count and its removal seen with made-up notifications; the season page seen with two seasons, nothing deleted.)
 - [ ] P-30 **The TV's fixes of 2026-12-12 haven't run on the phone** (DOWNLOADS.md §13.37, §13.38; what was ticked above ran before them). On the new release APK: (a) a download with the screen off for 10 min and with the app in the background for 10 min: opening the app doesn't interrupt it (no `no bytes for` in the log while bytes came in); (b) airplane mode for 2 min, the app in front and behind: it continues by itself; (c) Pause and Resume in the app and from the notification, and Pause stays paused after leaving and opening the app; (d) the bytes shown match the files; (e) it verifies; (f) the speed is what it was before the ranges synced to the disk (§13.39). `downloads_cdn_test` too, with 4 ranges and 1.
+  - *(2026-12-13)* (a) ✅ screen off 10 min, **Bigger**, 15 MB/s, no pause; opened, not interrupted. In the background 8.5 min, the same (the full 10 are left). (c) ✅. (d) ✅ 12.82 GiB in the markers, "13 GB" shown. (e) ✅ **Big** and **Bigger**: a full read of each file gives the server's ETag. (f) ✅ **Film**: 26.2, 25.5, 26.3 MB/s, and without the sync 27.1, 24.3, 24.6.
+  - (b) In front ✅, by itself 4 s after the network. ❌ **Behind: not until the app is opened** (twice): ColorOS freezes the app (DOWNLOADS.md §12). Opened, it continues from its bytes.
 - [ ] P-26 **Sign-off** (the owner).
 
 ---
