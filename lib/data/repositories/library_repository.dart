@@ -17,6 +17,10 @@ abstract interface class LibraryRepository {
 
   Future<WatchProgress?> progress(String videoId);
 
+  /// Forgets how far [videoId] (a movie or an episode) was watched, as if it
+  /// never was. [save] with the old row undoes it.
+  Future<void> clearProgress(String videoId);
+
   Stream<WatchProgress?> watchProgress(String videoId);
 
   /// A series' episodes: episode ID → progress.
@@ -136,6 +140,11 @@ class DriftLibraryRepository implements LibraryRepository {
     final row = await _byId(videoId).getSingleOrNull();
     return row == null ? null : _fromRow(row);
   }
+
+  @override
+  Future<void> clearProgress(String videoId) => (_db.delete(
+    _db.watchHistory,
+  )..where((t) => t.videoId.equals(videoId))).go();
 
   @override
   Stream<WatchProgress?> watchProgress(String videoId) =>
@@ -376,6 +385,12 @@ class MemoryLibraryRepository implements LibraryRepository {
 
   @override
   Future<WatchProgress?> progress(String videoId) async => rows[videoId];
+
+  @override
+  Future<void> clearProgress(String videoId) async {
+    rows.remove(videoId);
+    _changes.add(null);
+  }
 
   @override
   Stream<WatchProgress?> watchProgress(String videoId) =>

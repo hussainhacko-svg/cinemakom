@@ -437,6 +437,14 @@
   "@markedWatched": {
     "description": "Message after Mark as watched, beside Undo"
   },
+  "clearProgress": "Clear progress",
+  "@clearProgress": {
+    "description": "Menu of a partly or fully watched movie or episode: forgets how far it was watched"
+  },
+  "progressCleared": "Progress cleared",
+  "@progressCleared": {
+    "description": "Message after Clear progress, beside Undo"
+  },
   "removedFromContinue": "Removed from Continue watching",
   "@removedFromContinue": {
     "description": "Message after Remove from Continue watching, beside Undo"

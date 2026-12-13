@@ -12,6 +12,7 @@ import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
+import 'clear_progress.dart';
 import 'library_providers.dart';
 
 /// Plays [entry]: the next episode when it offers one, otherwise the movie
@@ -20,8 +21,8 @@ void playContinue(BuildContext context, ContinueEntry entry) =>
     openPlayer(context, continueRequest(entry));
 
 /// What can be done with a Continue card (DESIGN.md §5): play it, open its
-/// title's page ([openLabel]), mark it as watched, download it (or what its
-/// download is doing) and take it off the list. Up next has nothing to mark:
+/// title's page ([openLabel]), mark it as watched, clear its progress,
+/// download it (or what its download is doing) and take it off the list. Up next has nothing to mark:
 /// that episode hasn't been started. [context] and [ref] are the card's.
 List<ContextMenuItem> continueMenu(
   BuildContext context,
@@ -39,10 +40,14 @@ List<ContextMenuItem> continueMenu(
     ContextMenuItem(openLabel, () {
       if (context.mounted) openTitle(context, p.item);
     }),
-    if (entry.upNext == null)
+    if (entry.upNext == null) ...[
       ContextMenuItem(l10n.markWatched, () {
         if (context.mounted) _markWatched(context, ref, p);
       }),
+      ContextMenuItem(l10n.clearProgress, () {
+        if (context.mounted) clearProgress(context, ref, p);
+      }),
+    ],
     ContextMenuItem(
       downloadStateLabel(
         context,
@@ -68,23 +73,18 @@ Future<void> showContinueMenu(
 ) async {
   final l10n = AppLocalizations.of(context);
   final item = entry.progress.item;
-  final picked = await showChoicePicker<ContextMenuItem?>(
+  await showMenuPicker(
     context,
     title: context.titleOf(item),
-    selected: null,
-    choices: [
-      for (final a in continueMenu(
-        context,
-        ref,
-        entry,
-        openLabel: item.isSeries
-            ? l10n.downloadGoToSeries
-            : l10n.downloadGoToMovie,
-      ))
-        Choice(a, a.label),
-    ],
+    items: continueMenu(
+      context,
+      ref,
+      entry,
+      openLabel: item.isSeries
+          ? l10n.downloadGoToSeries
+          : l10n.downloadGoToMovie,
+    ),
   );
-  picked?.onSelected();
 }
 
 /// Takes the title off Continue watching until it is watched again, with
@@ -98,7 +98,7 @@ Future<void> _remove(
   final messenger = ScaffoldMessenger.of(context);
   final library = ref.read(libraryRepositoryProvider);
   await library.hideFromContinue(p.titleId);
-  _sayWithUndo(
+  sayWithUndo(
     messenger,
     l10n,
     l10n.removedFromContinue,
@@ -117,27 +117,7 @@ Future<void> _markWatched(
   final messenger = ScaffoldMessenger.of(context);
   final library = ref.read(libraryRepositoryProvider);
   await library.save(p.asWatched());
-  _sayWithUndo(messenger, l10n, l10n.markedWatched, () => library.save(p));
-}
-
-/// The card may be gone by now, so this takes what it needs from it.
-void _sayWithUndo(
-  ScaffoldMessengerState messenger,
-  AppLocalizations l10n,
-  String message,
-  VoidCallback undo,
-) {
-  if (!messenger.mounted) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(message),
-        // One with an action stays until it's dismissed, unless told not to.
-        persist: false,
-        action: SnackBarAction(label: l10n.undo, onPressed: undo),
-      ),
-    );
+  sayWithUndo(messenger, l10n, l10n.markedWatched, () => library.save(p));
 }
 
 /// Downloads the movie or episode the card plays; a started one opens its

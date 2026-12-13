@@ -68,6 +68,19 @@ WatchProgress _finished() => WatchProgress(
   kind: VideoKind.series,
 );
 
+/// Friends S2 E1 (fixture series), 10 minutes left.
+WatchProgress _episodeProgress() => WatchProgress(
+  videoId: '4401',
+  seriesId: '4328',
+  season: 2,
+  episode: 1,
+  position: _min * 12,
+  duration: _min * 22,
+  updatedAt: DateTime(2026, 11, 19, 12),
+  title: const LocalizedText(en: 'Friends'),
+  kind: VideoKind.series,
+);
+
 WatchProgress _movieProgress() => WatchProgress(
   videoId: '3119279',
   position: _min * 86,
@@ -482,6 +495,22 @@ void main() {
     expect(find.text('Download quality'), findsOneWidget);
   }, variant: _desktop);
 
+  testWidgets('an episode that was watched offers Clear progress', (
+    tester,
+  ) async {
+    await _app(tester, library: MemoryLibraryRepository([_episodeProgress()]));
+    await _push(tester, '/home/title/4328');
+    final row = find.text('Episode 1').first;
+    await tester.scrollUntilVisible(row, 300, scrollable: pageScroll);
+    await tester.pumpAndSettle();
+    expect(find.text('10 min left'), findsOneWidget);
+    await _rightClick(tester, row);
+    expect(_rows(tester), ['Play', 'Download', 'Clear progress']);
+    await _choose(tester, 'Clear progress');
+    await tester.pumpAndSettle();
+    expect(find.text('10 min left'), findsNothing);
+  }, variant: _desktop);
+
   testWidgets('a Continue card offers its menu at the pointer (decision 13)', (
     tester,
   ) async {
@@ -495,6 +524,7 @@ void main() {
       'Play',
       'Open',
       'Mark as watched',
+      'Clear progress',
       'Download',
       'Remove from Continue watching',
     ]);

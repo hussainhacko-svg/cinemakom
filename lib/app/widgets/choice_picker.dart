@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../shell/app_shell.dart';
 import '../theme/marquee_colors.dart';
 import '../theme/marquee_text.dart';
+import 'context_menu.dart';
 import 'menu_title.dart';
 import 'pressable.dart';
 
@@ -126,4 +127,19 @@ class _ChoiceRow<T> extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A desktop menu's [items] in the picker, for a phone's long press.
+Future<void> showMenuPicker(
+  BuildContext context, {
+  required String title,
+  required List<ContextMenuItem> items,
+}) async {
+  final picked = await showChoicePicker<ContextMenuItem?>(
+    context,
+    title: title,
+    selected: null,
+    choices: [for (final i in items) Choice(i, i.label)],
+  );
+  picked?.onSelected();
 }

@@ -14,6 +14,7 @@ import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
+import '../library/clear_progress.dart';
 import 'play_target.dart';
 
 /// A poster's or the hero's right-click menu on desktop (docs/DESKTOP.md
@@ -114,8 +115,10 @@ Future<void> playTitle(
   );
 }
 
-/// An episode row's right-click menu (docs/DESKTOP.md §5.7): Play and
-/// Download (or what its download is doing).
+/// An episode row's menu: a right-click on desktop (docs/DESKTOP.md §5.7), a
+/// long press on a phone. Play, Download (or what its download is doing),
+/// and Clear progress once it was watched, even partly. The page's episode
+/// list keeps the series' progress loaded.
 List<ContextMenuItem> episodeMenu(
   BuildContext context,
   WidgetRef ref, {
@@ -125,6 +128,9 @@ List<ContextMenuItem> episodeMenu(
 }) {
   final l10n = AppLocalizations.of(context);
   final d = ref.read(downloadOfProvider(episode.id));
+  final progress = ref
+      .read(seriesProgressProvider(series.seriesId))
+      .value?[episode.id];
   return [
     ContextMenuItem(l10n.play, onPlay),
     ContextMenuItem(
@@ -141,5 +147,9 @@ List<ContextMenuItem> episodeMenu(
             : showDownloadMenu(context, ref, d);
       },
     ),
+    if (progress != null)
+      ContextMenuItem(l10n.clearProgress, () {
+        if (context.mounted) clearProgress(context, ref, progress);
+      }),
   ];
 }

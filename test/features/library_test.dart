@@ -262,6 +262,22 @@ void main() {
     expect(library.rows['3119279']!.position, _min * 86);
   });
 
+  testWidgets('Clear progress: the episode is new again and the series '
+      'leaves, Undo puts it back', (tester) async {
+    final library = MemoryLibraryRepository([_startedEpisode()]);
+    await pumpApp(tester, library: library);
+    await _openLibrary(tester);
+    await pick(tester, 'Friends', 'Clear progress');
+    expect(find.byType(ContinueCard), findsNothing);
+    expect(library.rows, isEmpty);
+    // Nothing hidden: watched again, it's back.
+    expect(library.hidden, isEmpty);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('10 min left'), findsOneWidget);
+    expect(library.rows['4401']!.position, _min * 90);
+  });
+
   testWidgets('Mark as watched: a series goes on to its next episode, which '
       "can't be marked", (tester) async {
     await pumpApp(
@@ -275,6 +291,7 @@ void main() {
     await tester.longPress(find.text('Friends'));
     await tester.pumpAndSettle();
     expect(find.text('Mark as watched'), findsNothing);
+    expect(find.text('Clear progress'), findsNothing);
   });
 
   for (final (progress, title, id) in [

@@ -8,6 +8,8 @@ import '../../app/navigation.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/bulb_loader.dart';
+import '../../app/widgets/choice_picker.dart';
+import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_image.dart';
 import '../../app/widgets/media_row.dart';
@@ -114,6 +116,14 @@ class DetailsScreen extends ConsumerWidget {
       );
     }
 
+    List<ContextMenuItem> episodeItems(Episode episode) => episodeMenu(
+      context,
+      ref,
+      series: item,
+      episode: episode,
+      onPlay: () =>
+          openPlayer(context, PlaybackRequest(item: item, episode: episode)),
+    );
     return page(
       ListView(
         padding: EdgeInsetsDirectional.only(bottom: pageEndSpace(context)),
@@ -141,15 +151,14 @@ class DetailsScreen extends ConsumerWidget {
                 context,
                 PlaybackRequest(item: item, episode: episode),
               ),
-              menu: (episode) => episodeMenu(
+              menu: episodeItems,
+              onMenu: (episode) => showMenuPicker(
                 context,
-                ref,
-                series: item,
-                episode: episode,
-                onPlay: () => openPlayer(
-                  context,
-                  PlaybackRequest(item: item, episode: episode),
-                ),
+                title: context.joinMeta([
+                  context.titleOf(item),
+                  episodeLabel(l10n, episode.numbering),
+                ]),
+                items: episodeItems(episode),
               ),
               initialSeason: args?.item.rootSeriesId != null
                   ? args?.item.season

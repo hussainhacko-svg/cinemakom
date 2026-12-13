@@ -12,12 +12,16 @@ import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
+import '../../core/diagnostics/event_log.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/models/download.dart';
 import '../../data/models/media_item.dart';
 import '../../data/models/playback_models.dart';
+import '../../data/models/watch_progress.dart';
 import '../../data/repositories/downloads_repository.dart';
+import '../../data/repositories/library_repository.dart';
+import '../library/clear_progress.dart';
 import '../player/quality.dart';
 import 'download_flow.dart';
 
@@ -143,6 +147,7 @@ enum _Action {
   showInFolder,
   openWith,
   details,
+  clearProgress,
   goToTitle,
   cancel,
   delete,
@@ -160,8 +165,8 @@ Future<void> showInFolder(String filePath) async {
 }
 
 /// What can be done with [d]: play, show in folder (desktop) or open with
-/// another app (Android), details, its title's page, or delete a finished
-/// one; Download again or Remove when its file was removed outside the app;
+/// another app (Android), details, its title's page, clear its progress once
+/// it was [watched] (even partly), or delete a finished one; Download again or Remove when its file was removed outside the app;
 /// pause, resume or try again, details, its title's page, and cancel an
 /// unfinished one. Without [titleLink] (a series' own screen, which has one
 /// "Go to series" for all its episodes) there's no link to the title's page.
@@ -170,6 +175,7 @@ List<Choice<_Action>> _downloadChoices(
   WidgetRef ref,
   Download d, {
   bool titleLink = true,
+  bool watched = false,
 }) {
   final l10n = AppLocalizations.of(context);
   final missing = ref.read(isDownloadMissingProvider(d.videoId));
@@ -189,6 +195,7 @@ List<Choice<_Action>> _downloadChoices(
       if (isTouchMobile) Choice(_Action.openWith, l10n.downloadOpenWith),
       Choice(_Action.details, l10n.downloadDetails),
       if (titleLink) goToTitle,
+      if (watched) Choice(_Action.clearProgress, l10n.clearProgress),
       Choice(_Action.delete, l10n.downloadDelete),
     ] else ...[
       if (d.status == DownloadStatus.running ||
@@ -209,6 +216,16 @@ List<Choice<_Action>> _downloadChoices(
   ];
 }
 
+/// How far [d]'s video was watched; unreadable counts as not watched.
+Future<WatchProgress?> _progressOf(WidgetRef ref, Download d) async {
+  try {
+    return await ref.read(libraryRepositoryProvider).progress(d.videoId);
+  } on Object catch (e) {
+    logEvent('menu', "can't read the progress: $e");
+    return null;
+  }
+}
+
 /// "Friends · S1 E4", or a movie's title.
 String _nameOf(BuildContext context, Download d) => d.isEpisode
     ? context.joinMeta([
@@ -225,11 +242,19 @@ Future<void> showDownloadMenu(
   Download d, {
   bool titleLink = true,
 }) async {
+  final watched = await _progressOf(ref, d) != null;
+  if (!context.mounted) return;
   final action = await showChoicePicker<_Action?>(
     context,
     title: _nameOf(context, d),
     selected: null,
-    choices: _downloadChoices(context, ref, d, titleLink: titleLink),
+    choices: _downloadChoices(
+      context,
+      ref,
+      d,
+      titleLink: titleLink,
+      watched: watched,
+    ),
   );
   if (!context.mounted || action == null) return;
   await _runDownloadAction(context, ref, d, action);
@@ -237,17 +262,27 @@ Future<void> showDownloadMenu(
 
 /// The same choices as [showDownloadMenu], for a right-click on desktop
 /// (docs/DESKTOP.md §5.7, decision 12).
-List<ContextMenuItem> downloadContextMenu(
+Future<List<ContextMenuItem>> downloadContextMenu(
   BuildContext context,
   WidgetRef ref,
   Download d, {
   bool titleLink = true,
-}) => [
-  for (final c in _downloadChoices(context, ref, d, titleLink: titleLink))
-    ContextMenuItem(c.label, () {
-      if (context.mounted) _runDownloadAction(context, ref, d, c.value);
-    }),
-];
+}) async {
+  final watched = await _progressOf(ref, d) != null;
+  if (!context.mounted) return const [];
+  return [
+    for (final c in _downloadChoices(
+      context,
+      ref,
+      d,
+      titleLink: titleLink,
+      watched: watched,
+    ))
+      ContextMenuItem(c.label, () {
+        if (context.mounted) _runDownloadAction(context, ref, d, c.value);
+      }),
+  ];
+}
 
 Future<void> _runDownloadAction(
   BuildContext context,
@@ -272,6 +307,11 @@ Future<void> _runDownloadAction(
       await _openWith(context, ref, d);
     case _Action.details:
       await showDownloadDetails(context, ref, d);
+    case _Action.clearProgress:
+      final progress = await _progressOf(ref, d);
+      if (progress != null && context.mounted) {
+        await clearProgress(context, ref, progress);
+      }
     case _Action.goToTitle:
       openTitle(context, d.item);
     case _Action.cancel:

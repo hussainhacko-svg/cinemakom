@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +42,7 @@ class EpisodeList extends ConsumerStatefulWidget {
     this.trailing,
     this.seasonAction,
     this.menu,
+    this.onMenu,
     this.centered = false,
   });
 
@@ -66,6 +68,9 @@ class EpisodeList extends ConsumerStatefulWidget {
   /// A row's right-click menu on desktop (Details: Play and Download,
   /// docs/DESKTOP.md §5.7).
   final List<ContextMenuItem> Function(Episode episode)? menu;
+
+  /// A row's long press (Details: the same choices in a picker).
+  final void Function(Episode episode)? onMenu;
 
   /// Shown above the rows, for the season on screen (Details: Download
   /// season).
@@ -163,6 +168,10 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
               onTap: () => widget.onPlay(e),
               menu: switch (widget.menu) {
                 final menu? => () => menu(e),
+                null => null,
+              },
+              onMenu: switch (widget.onMenu) {
+                final onMenu? => () => onMenu(e),
                 null => null,
               },
               trailing: widget.trailing?.call(e),
@@ -341,9 +350,9 @@ class EpisodeRow extends StatelessWidget {
     this.problem,
   });
 
-  final List<ContextMenuItem> Function()? menu;
+  final FutureOr<List<ContextMenuItem>> Function()? menu;
 
-  /// A long press (Downloads: the picker).
+  /// A long press (Details and Downloads: the picker).
   final VoidCallback? onMenu;
 
   /// Downloads: the file ("1080p", "184 MB") in place of the length, with

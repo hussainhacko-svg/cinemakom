@@ -77,6 +77,48 @@ void main() {
     );
   });
 
+  testWidgets('a long press clears an episode\'s progress, with Undo', (
+    tester,
+  ) async {
+    final library = MemoryLibraryRepository([
+      WatchProgress(
+        videoId: '900002',
+        seriesId: '4328',
+        season: 1,
+        episode: 2,
+        position: const Duration(minutes: 12),
+        duration: const Duration(minutes: 22),
+        updatedAt: DateTime(2026, 11, 19),
+        title: const LocalizedText(en: 'Friends'),
+      ),
+    ]);
+    await openSeries(tester, library: library, count: 3);
+    final left = find.text('10 min left');
+    await tester.scrollUntilVisible(
+      find.text('Episode 3'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(left, findsOneWidget);
+    // One never watched has nothing to clear.
+    await tester.longPress(find.text('Episode 3'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear progress'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('Episode 2'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear progress'));
+    await tester.pumpAndSettle();
+    expect(left, findsNothing);
+    expect(library.rows, isEmpty);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(left, findsOneWidget);
+  });
+
   testWidgets('it opens on the block of the episode watched last', (
     tester,
   ) async {

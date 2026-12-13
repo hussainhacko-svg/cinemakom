@@ -954,6 +954,53 @@ void main() {
     expect(find.byType(DetailsScreen), findsNothing);
   });
 
+  testWidgets("an episode's and a movie's menu clear their progress, only "
+      'once watched', (tester) async {
+    final library = MemoryLibraryRepository([
+      WatchProgress(
+        videoId: 'e1',
+        seriesId: '4328',
+        season: 1,
+        episode: 1,
+        position: const Duration(minutes: 12),
+        duration: const Duration(minutes: 22),
+        updatedAt: DateTime(2026, 12, 13),
+        title: const LocalizedText(en: 'Friends'),
+        kind: VideoKind.series,
+      ),
+    ]);
+    await pumpApp(
+      tester,
+      library: library,
+      downloads: MemoryDownloadStore([
+        _row('3119279'),
+        _row('e1', titleId: '4328', title: 'Friends', season: 1, episode: 1),
+        _row('e2', titleId: '4328', title: 'Friends', season: 1, episode: 2),
+      ]),
+    );
+    await _openDownloads(tester);
+    await tester.longPress(find.text('Eve of Destruction'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete download'), findsOneWidget);
+    expect(find.text('Clear progress'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('2 episodes'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('10 min left'), findsOneWidget);
+    await tester.tap(find.byTooltip('More options').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear progress'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('min left'), findsNothing);
+    expect(library.rows, isEmpty);
+    expect(find.text('Progress cleared'), findsOneWidget);
+    await tester.tap(find.byTooltip('More options').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Clear progress'), findsNothing);
+  });
+
   testWidgets("a series' page is one Go to series, not one per episode", (
     tester,
   ) async {

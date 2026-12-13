@@ -200,7 +200,7 @@ class _Row extends StatelessWidget {
   final VoidCallback? onMenu;
 
   /// Desktop: the same choices at the pointer (decision 12).
-  final List<ContextMenuItem> Function()? menu;
+  final FutureOr<List<ContextMenuItem>> Function()? menu;
   final List<Widget> trailing;
 
   @override
