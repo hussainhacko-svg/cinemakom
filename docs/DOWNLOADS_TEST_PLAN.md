@@ -7,7 +7,7 @@
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
 - **Windows:** everything but W-1.
-- **The phone:** an agent alone, with the phone unlocked and plugged in: P-15, P-24, P-25, P-29, **P-30**, and P-16, which restarts the phone (ask the owner first). With the owner: P-7, P-12, P-14, P-21, P-26.
+- **The phone:** an agent alone, with the phone unlocked and plugged in: P-25 (one over 6 hours) and P-16, which restarts the phone (ask the owner first). With the owner: the rest of P-15, P-29 and **P-30** (notes under each), P-7, P-12, P-14, P-21, P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release.
 
 **How to use it**
@@ -172,6 +172,7 @@ The release on the phone is HEAD of 2026-12-13 (patches up to AD). adb serial `S
 **Driving the phone through adb** (learned 2026-12-11 and 12):
 - It sleeps after 15 s by default: `adb shell svc power stayon true` while testing, `false` after, and put back any setting you change (timeout, rotation) to what it was.
 - `adb exec-out uiautomator dump /dev/tty` gives each element's text and place. Tap by text, and only after checking that the app is in front: a tap at a remembered place has hit a system dialog, the tab bar and an episode's row (which plays it, and changes the owner's Continue watching).
+- **Never tap in the notification shade, or within 450 px of the top**: on 2026-12-13 a message arrived, the card moved, and the tap opened the owner's private chat. Read our own notifications with `dumpsys notification --noredact`, filtered to our package. A banner can also land in a screenshot: `settings put global heads_up_notifications_enabled 0` while taking them, then back to 1. Check that the app has the focus in the same command as the tap.
 - While a download's progress moves, a dump takes 5–10 s: at 30 MB/s an episode is done by then. For anything shorter than a few seconds run a loop on the phone (`adb push` a script with `input tap`), or use a test with the stand-in.
 - The engine's lines are in logcat (`TaskRunner`, `BackgroundDownloader`); the app's own are in `Android/data/io.github.sharon_xa.cinemakom/files/logs/current.log`, written a moment late.
 - `pm grant` is refused (ColorOS), so a freshly installed app can't be given its notification permission from here: the app asks and the owner taps Allow.
@@ -216,12 +217,14 @@ Left:
   - *(2026-12-13)* seen in the media library the gallery reads (`content query`), not in the gallery app: hidden, none listed; shown, listed at once; **Film** downloading, its range file never listed, the finished film at once; hidden again.
 - [x] P-23 C-10 storage full.
   - *(2026-12-13)* 2.4 GB free for **Film**'s 2.2 GB: "Storage full: 503 MB more needed", and nothing left behind. Not tried: the storage filling up while a download runs.
-- [ ] P-24 C-11 the screens in English and Arabic, portrait and landscape, and at 2× text size.
+- [x] P-24 C-11 the screens in English and Arabic, portrait and landscape, and at 2× text size.
+  - *(2026-12-13)* Upright and sideways, 1× and 2×, both languages: Downloading, Waiting, Paused, Waiting for connection, Not available, File removed, finished, Details. ❌ first: upright, a failed row's reason was cut ("Not available for downlo…"), and at 2× the sizes too: the state lines of an unfinished row wrap now. Not seen on the phone: Checking (too short), Started over, and Damaged (P-12).
 - [ ] P-25 C-12 the long run: **Big** with the app in the background (and one download over 6 hours, or on a throttled network: Android 15's limit, DOWNLOADS.md §12).
   - *(2026-12-13)* ✅ **Bigger** then **Big**, queued, the app in the background for all 27 min: 27.1 and 27.3 MB/s, no pause or failure, the second started by itself 0.4 s after the first, both verified. Left: one over 6 hours.
 - [x] P-28 **A real title with no Arabic or English subtitles** (DOWNLOADS.md §13.34), in a folder that isn't there yet, on the release APK: it downloads, verifies and plays. (2026-12-12: proven only with the stand-in's videos, which have none.)
   - *(2026-12-13)* **503 file** has none: downloaded at 240p, verified, played.
 - [ ] P-29 **A series' notifications and its season page** (DOWNLOADS.md §13.35, DESIGN.md §8), on the release APK with real downloads: two or more episodes of one series finish as one card with a count, which opens to them; the download still running keeps its own notification with its buttons; a tap on the card opens Downloads. Then, on episodes downloaded for the test: **Delete season** asks, deletes that season only and takes its notifications away. (2026-12-12: the card, its count and its removal seen with made-up notifications; the season page seen with two seasons, nothing deleted.)
+  - *(2026-12-13)* ✅ **Friends**, 7 real episodes: one card with the right count (5, then 6); S01E06 running kept its own notification with Pause and Cancel; **Delete season** asked, deleted season 1's six episodes and their notifications, and left season 2's. Left, for the owner: a tap on the card opens Downloads.
 - [ ] P-30 **The TV's fixes of 2026-12-12 haven't run on the phone** (DOWNLOADS.md §13.37, §13.38; what was ticked above ran before them). On the new release APK: (a) a download with the screen off for 10 min and with the app in the background for 10 min: opening the app doesn't interrupt it (no `no bytes for` in the log while bytes came in); (b) airplane mode for 2 min, the app in front and behind: it continues by itself; (c) Pause and Resume in the app and from the notification, and Pause stays paused after leaving and opening the app; (d) the bytes shown match the files; (e) it verifies; (f) the speed is what it was before the ranges synced to the disk (§13.39). `downloads_cdn_test` too, with 4 ranges and 1.
   - *(2026-12-13)* `downloads_cdn_test` ✅ 10 of 10 with 4 ranges, and with 1.
   - *(2026-12-13)* (a) ✅ screen off 10 min, **Bigger**, 15 MB/s, no pause; opened, not interrupted. In the background 8.5 min, the same; later 27 min without a pause (P-25). (c) ✅. (d) ✅ 12.82 GiB in the markers, "13 GB" shown. (e) ✅ **Big** and **Bigger**: a full read of each file gives the server's ETag. (f) ✅ **Film**: 26.2, 25.5, 26.3 MB/s, and without the sync 27.1, 24.3, 24.6.
