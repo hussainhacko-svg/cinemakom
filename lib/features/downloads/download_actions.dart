@@ -82,7 +82,11 @@ Future<void> startDownload(
   if (picked == null || !context.mounted) return;
   final free = await ref.read(downloadFreeSpaceProvider)();
   if (!context.mounted) return;
-  final deficit = downloadSpaceDeficit(picked.bytes, free);
+  final deficit = downloadSpaceDeficit(
+    picked.bytes,
+    free,
+    joinBytes: downloadJoinBytes(ref, picked.bytes),
+  );
   if (deficit > 0) {
     _say(context, l10n.downloadSpaceNeeded(formatBytes(l10n, deficit)));
     return;
@@ -139,6 +143,7 @@ Future<void> startSeasonDownload(
   final deficit = downloadSpaceDeficit(
     picked.bytes == null ? null : picked.bytes! * count,
     free,
+    joinBytes: downloadJoinBytes(ref, picked.bytes),
   );
   if (deficit > 0) {
     _say(context, l10n.downloadSpaceNeeded(formatBytes(l10n, deficit)));

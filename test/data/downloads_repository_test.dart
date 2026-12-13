@@ -25,6 +25,7 @@ import 'package:cinemakom/features/downloads/download_flow.dart';
 import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -102,7 +103,7 @@ class Env {
       downloader: downloader,
       media: MediaRepository(api),
       api: api,
-      root: () async => (baseDirectory: 'root', directory: dir.path),
+      root: () async => (baseDirectory: 'root', directory: folder ?? dir.path),
       connectivity: connectivity,
       styledSubtitles: false,
       clock: clock ?? () => DateTime(2026, 11, 19, 12, tick++),
@@ -140,6 +141,9 @@ class Env {
   File get noMediaFile => File(p.join(dir.path, '.nomedia'));
 
   final Directory dir;
+
+  /// The download folder once the user changed it.
+  String? folder;
   late final FakeApiClient api;
   late final FakeDownloader downloader;
   late final FakeConnectivity connectivity;
@@ -272,6 +276,23 @@ void main() {
     await env.repo.download(movie, source: await env.source('720p'));
     expect(env.downloader.enqueued, hasLength(1));
   });
+
+  // docs/DOWNLOADS.md §13.56: they finish with a rename, on one drive.
+  test(
+    'the partial files follow the download folder when it changes',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await env.start();
+      final source = await env.source('720p');
+      await env.repo.download(movie, source: source);
+      expect(env.downloader.partialDirs, isEmpty);
+      await env.repo.delete(movie.id);
+      final other = env.folder = p.join(env.dir.path, 'other');
+      await env.repo.download(movie, source: source);
+      expect(env.downloader.partialDirs, [p.join(other, '.partial')]);
+    },
+  );
 
   // docs/DOWNLOADS.md §13.31.
   test('the download speed is read as each download starts, and one already '

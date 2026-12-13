@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -16,6 +17,7 @@ import 'busy_file.dart';
 import 'desktop_downloader.dart';
 import 'hidden_file.dart';
 import 'isolate.dart';
+import 'move_file.dart';
 
 var taskRangeStartByte = 0; // Start of the Task's download range
 String? eTagHeader;
@@ -247,6 +249,7 @@ Future<TaskStatus> processOkDownloadResponse(
     return TaskStatus.failed;
   }
   var resultStatus = TaskStatus.failed;
+  var allBytesSaved = false; // Cinemakom (patch AL)
   var actualTempFilePath = tempFilePath;
   IOSink? outStream;
   try {
@@ -291,11 +294,15 @@ Future<TaskStatus> processOkDownloadResponse(
         await verifyTaskDestinationPath(downloadTask, filePath);
         // copy file to destination, creating dirs if needed
         await outStream.flush();
+        // Cinemakom (patch AL): closed, or Windows refuses the rename
+        await outStream.close();
+        outStream = null;
+        allBytesSaved = true;
         final dirPath = p.dirname(filePath);
         Directory(dirPath).createSync(recursive: true);
         // Cinemakom (patch AH, docs/DOWNLOADS.md §13.49): a range's file is
-        // hidden on Windows. A copy takes the attribute with it, so the
-        // file is never seen; one already there would refuse the copy.
+        // hidden on Windows. A move takes the attribute with it, so the
+        // file is never seen; one already there would refuse a copy.
         // Never a whole download's file: only ranges are joined, which
         // shows the file again
         if (Platform.isWindows &&
@@ -305,7 +312,10 @@ Future<TaskStatus> processOkDownloadResponse(
           }
           setHiddenOnWindows(actualTempFilePath, true);
         }
-        File(actualTempFilePath).copySync(filePath);
+        // Cinemakom (patch AL, docs/DOWNLOADS.md §13.56): renamed, not
+        // copied: a copy took minutes on a slow disk, with the isolate
+        // deaf to a pause, and room for every range twice
+        await moveIntoPlace(File(actualTempFilePath), filePath);
         resultStatus = TaskStatus.complete;
 
       case .canceled:
@@ -349,7 +359,11 @@ Future<TaskStatus> processOkDownloadResponse(
         sendPort.send((
           'resumeData',
           actualTempFilePath,
-          bytesTotal + startByte,
+          await _resumableBytes(
+            File(actualTempFilePath),
+            bytesTotal + startByte,
+            isWhole: allBytesSaved,
+          ),
           eTagHeader,
         ));
       } else if (resultStatus != TaskStatus.paused &&
@@ -364,6 +378,31 @@ Future<TaskStatus> processOkDownloadResponse(
     }
   }
   return resultStatus;
+}
+
+/// Cinemakom (patch AL, docs/DOWNLOADS.md §13.56): the bytes a failed
+/// download continues from, of the [received] ones.
+///
+/// A full disk takes only part of the last write, so the file may be shorter
+/// than what was received: a resume would call it damaged and start over.
+/// One that [isWhole] but couldn't be moved into place gives back its last
+/// byte, as a resume past the end is refused (416) and started over too.
+Future<int> _resumableBytes(
+  File file,
+  int received, {
+  required bool isWhole,
+}) async {
+  var bytes = min(received, await file.length());
+  if (isWhole && bytes > 0) {
+    bytes--;
+    final raf = await file.open(mode: FileMode.writeOnlyAppend);
+    try {
+      await raf.truncate(bytes);
+    } finally {
+      await raf.close();
+    }
+  }
+  return bytes;
 }
 
 /// Prepare for resume if possible

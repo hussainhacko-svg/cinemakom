@@ -393,4 +393,11 @@ after its check (H). Everything else is upstream's:
      came, and it lived on for 60 s beside the resumed one. A range never runs
      twice at once (`_runs`, `_untilEnded`), and a pause that reaches a range
      still starting is kept (`_pauseOnStart`). `downloads_cdn_test` 11 and 12.
+  AL. (desktop, 2026-12-13, docs/DOWNLOADS.md §13.56) A full disk loses
+     nothing: a finished file is renamed into place, copied only between two
+     drives (`moveIntoPlace`, `desktop/move_file.dart`); a full disk ends the
+     retries (`diskIsFull` in `exceptions.dart`); a failed download's resume
+     data goes by its file's length (`_resumableBytes`); a join that fails
+     deletes no range and goes on where it stopped (`_joined`,
+     `_recheckRanges`). `join_busy_test`, `downloads_full_disk_test`.
   Marked `Cinemakom`.

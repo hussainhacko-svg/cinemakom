@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart';
+import 'package:background_downloader/src/desktop/move_file.dart';
 import 'package:background_downloader/src/desktop/parallel_download_isolate.dart'
     as engine;
 import 'package:flutter_test/flutter_test.dart';
@@ -84,5 +85,50 @@ void main() {
 
   test('a range that stays open never fails the join', () async {
     await joinsWhile(parts[1], const Duration(minutes: 1));
+  });
+
+  // docs/DOWNLOADS.md §13.56, patch AL: a join the full disk stopped
+  group('a join that stopped goes on from there:', () {
+    Future<void> joins() async {
+      expect(await engine.stitchChunks(), TaskStatus.complete);
+      expect(video.readAsStringSync(), '111222333444');
+      expect(dir.listSync(), hasLength(1));
+    }
+
+    test('partway through a range', () async {
+      parts[0].writeAsStringSync('11122233');
+      parts[1].deleteSync();
+      await joins();
+    });
+
+    test('a range is in, but its file was not deleted', () async {
+      parts[0].writeAsStringSync('111222');
+      await joins();
+    });
+
+    test('every range is in, only the name is missing', () async {
+      parts[0].writeAsStringSync('111222333444');
+      for (final f in parts.skip(1)) {
+        f.deleteSync();
+      }
+      await joins();
+    });
+  });
+
+  test('a join that fails deletes no range', () async {
+    parts[3].deleteSync();
+    expect(await engine.stitchChunks(), TaskStatus.failed);
+    expect(video.existsSync(), isFalse);
+    expect(parts[0].readAsStringSync(), '111222333');
+    parts[3].writeAsStringSync('444'); // downloaded again
+    expect(await engine.stitchChunks(), TaskStatus.complete);
+    expect(video.readAsStringSync(), '111222333444');
+  });
+
+  test('moving into place replaces what is there', () async {
+    video.writeAsStringSync('old');
+    await moveIntoPlace(parts[0], video.path);
+    expect(video.readAsStringSync(), '111');
+    expect(parts[0].existsSync(), isFalse);
   });
 }

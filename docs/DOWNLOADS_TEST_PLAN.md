@@ -6,13 +6,13 @@
 
 **What's left:**
 - **Linux:** a reboot mid-download (L-13) and the sign-off, both the owner's.
-- **Windows:** the faults found under W-16 (a disk that fills up mid-download), then W-16 again; by hand: W-20 (a power cut), a restart of Windows (W-12), a sleep mid-download (W-18), the sign-off.
-- **Linux:** `tool/killed_download_test.sh 4 resumed` (patch AJ, DOWNLOADS.md §13.53) and `downloads_cdn_test` with both range settings (patch AK, §13.55) once: the faults were there too.
+- **Windows:** by hand: a disk that fills up once more on a release build (W-16, fixed), W-20 (a power cut), a restart of Windows (W-12), a sleep mid-download (W-18), the sign-off.
+- **Linux:** `tool/killed_download_test.sh 4 resumed` (patch AJ, DOWNLOADS.md §13.53), `downloads_cdn_test` with both range settings (patch AK, §13.55) and `downloads_full_disk_test` (patch AL, §13.56) once: the faults were there too.
 - **The phone:** an agent alone, with the phone unlocked and plugged in: P-25, one download over 6 hours (how: under P-25; the owner hasn't said yet when, it needs the phone for a night). With the owner: P-26.
 - **The TV:** T-16. The two copies of a range seen there are fixed (DOWNLOADS.md §13.40, 2026-12-13): the TV needs the new release. Build it from HEAD (patches up to AE), install it through adb (the owner gives the address), and try Clear progress on Details too (TV.md §7.3, not yet seen on the TV).
 
 **Windows, where it stopped** *(2026-12-13; branch `windows-downloads-testing`, the owner had to leave the PC)*
-1. Downloads, by hand, on a release build of this branch: a sleep and a restart of Windows mid-download, a power cut, and a disk that fills up, once its faults are fixed (W-16). The flaky network and the to-dos under W-14, W-15 and W-17 were done on 2026-12-13, after the rebase on main. After patch AK, W-1, W-2, W-3, W-5 and W-7 passed again; W-4 and W-6 weren't rerun.
+1. Downloads, by hand, on a release build of this branch: a sleep and a restart of Windows mid-download, a power cut, and a disk that fills up (W-16: fixed, patch AL, and passed as a test on a virtual drive). The flaky network and the to-dos under W-14, W-15 and W-17 were done on 2026-12-13, after the rebase on main. After patch AK, W-1, W-2, W-3, W-5 and W-7 passed again; W-4 and W-6 weren't rerun.
 2. What changed since Windows was last checked (2026-12-10): the poster viewer and its Save, the new Details, Library and Downloads pages, the dialogs, the continue card's menu, the updated packages; and the player's integration tests.
 3. The release: an update from the public v2.0.0 (library schema 4 to 6), the installer, uninstaller and portable zip in Windows Sandbox (the owner turns it on), a truly empty first start, one CI run, the sign-off. The owner's decision (2026-12-12): **released unsigned**, with a short text in English and Arabic on the download page about the SmartScreen warning (still to be written).
 
@@ -141,16 +141,16 @@ Started 2026-12-12 (Windows 11 Pro 25H2, cable, branch `windows-downloads-testin
 W-3, W-5 and W-6 ran on the code before those fixes (`cb8e1b1`); W-2 and W-7, which the new join could change, ran on both.
 
 **Automatic** (on the Windows machine; the stand-in and proxy need Python there, or run them on this PC and point the tests at it):
-- [x] W-1 `fvm flutter test` green. *(2026-12-09: all 1584 pass after the Windows fix `d6c78e0`, docs/DESKTOP.md §8.12. 2026-12-12: all 1718 on `cb8e1b1`, all 1735 with the fixes)*
+- [x] W-1 `fvm flutter test` green. *(2026-12-09: all 1584 pass after the Windows fix `d6c78e0`, docs/DESKTOP.md §8.12. 2026-12-12: all 1718 on `cb8e1b1`, all 1735 with the fixes)* *(2026-12-13, with patch AL: all 1883)*
 - [x] W-2 `integration_test/downloads_test.dart -d windows`, 4 ranges and 1. *(2026-12-12: passed in both, before and after the fixes)*
 - [x] W-3 `integration_test/downloads_recovery_test.dart -d windows`, 4 and 1. *(2026-12-12: passed in both)*
 - [x] W-4 `integration_test/downloads_ranges_test.dart -d windows` with the stand-in: all three cases. *(2026-12-12: the 3× rule not met, the line's share that evening; accepted by the owner. Everything else passed, twice)*
   - ❌ 2026-12-12, 21:22 (`cb8e1b1`): the stand-in's two cases pass. Live, Friends S1E1 1080p: 4.1 → 11.9 MB/s (2.9×, under the 3× rule), 5.0 → 17.9 (3.6×), 5.3 → 16.4 (3.1×). Every file verified.
   - ❌ 2026-12-12, 21:39 (with the fixes): the stand-in's two cases pass. Live, no pair counts, one connection ran above the usual rate in all three: 7.5 → 18.7 MB/s, 12.7 → 19.7, 10.4 → 22.8. Plain `curl` in 4 ranges got 25.9 MB/s just before and 24.6 just after. Every file verified.
   - The line here is 30 MB/s, shared with the house's other machines, and 15 to 29 MB/s is usual (the owner, 2026-12-12): a pair whose one connection gets over 10 MB/s can't reach 3×, and a change in speed alone isn't a fault.
-- [x] W-5 `integration_test/downloads_cdn_test.dart -d windows` with the stand-in and proxy. *(2026-12-12: all 10 cases, in 4 ranges and on one connection; the 503 file moved from cndw2 to cndw1; the silent connection continued after 63 and 66 s; 41 pauses as the last range ends, none left a whole file Paused)*
+- [x] W-5 `integration_test/downloads_cdn_test.dart -d windows` with the stand-in and proxy. *(2026-12-12: all 10 cases, in 4 ranges and on one connection; the 503 file moved from cndw2 to cndw1; the silent connection continued after 63 and 66 s; 41 pauses as the last range ends, none left a whole file Paused)* *(2026-12-13, with patch AL: all 12 in both. Test 10 missed once on one connection while another build loaded the PC: none of its pauses fell on one side of the end; alone it passed, 40 paused and 1 finished)*
 - [x] W-6 `integration_test/downloads_verify_test.dart -d windows` with the stand-in. *(2026-12-12, 4 ranges: all 5 cases; the check reads about 280 MB/s: 3.9 s for 1.08 GB)*
-- [x] W-7 The app killed: `tool/killed_download_test.sh` in Git Bash, 4 ranges and 1. *(2026-12-12, after making it run on Windows: it was Linux only. Killed with 15.5 of 33.6 MB saved in 4 ranges, 15.7 MB asked for after; on one connection 15.3 saved, 18.1 asked for; both verified; the same again with the fixes)*
+- [x] W-7 The app killed: `tool/killed_download_test.sh` in Git Bash, 4 ranges and 1. *(2026-12-12, after making it run on Windows: it was Linux only. Killed with 15.5 of 33.6 MB saved in 4 ranges, 15.7 MB asked for after; on one connection 15.3 saved, 18.1 asked for; both verified; the same again with the fixes)* *(2026-12-13, with patch AL: `4`, `4 resumed` and `1` pass)*
 
 **By hand, on a release build** (`fvm flutter build windows --release`):
 - [x] W-8 C-1 start and queue. *(2026-12-12: one short episode, then five queued: one at a time, each next by itself, all verified)*
@@ -185,6 +185,7 @@ W-3, W-5 and W-6 ran on the code before those fixes (`cb8e1b1`); W-2 and W-7, wh
   - ❌ **The slow copy taken for a dead connection:** while the ranges were copied to the stick no bytes came, so the quiet check (§13.23, fault 4) paused and resumed it after 100 s. The ranges were then copied again, and copies of the same range under two names were seen at once.
   - ❌ Small: "… free" under Downloads keeps the old drive's number after the download folder changes, until a download does; and while a film is checked, "Downloads use …" counts only the part checked so far (3.9 GB at 11% of a 14 GB film, with 2.2 GB of others).
   - Seen too: the partial files stay in the folder the app started with (here on `C:`), so Retry's "398 MB more needed" was short: the whole film still had to go to the stick.
+  - 2026-12-13, **fixed** (patch AL, DOWNLOADS.md §13.56): ✅ `downloads_full_disk_test -d windows` on a virtual drive of 400 MB, 4 ranges and 1: full as the bytes come, as parts come from another drive, and at the join. "Not enough space" within 2 s each time (4.3 s for the copy on one connection), a Retry on the full disk loses nothing, and one with room asks only for what's missing: 20 of 32 MB, 0 and 0; all verified. Both small ones ("… free", "Downloads use …") and the partial files' folder are fixed, with unit tests. To do: once by hand on a release build, then tick.
 - [x] W-17 C-11 the screens in English and Arabic.
   - 2026-12-12: ✅ in both languages: Downloading, Paused, Downloaded, File removed, the cancel and delete questions, "Not deleted…", Waiting for connection; in English also Waiting and Details. To do: Waiting in Arabic, Checking, and the rows that stopped with a reason.
   - 2026-12-13: ✅ in both languages: Waiting, Checking, "Not available for download right now" and "The download stopped", from real downloads; no connection, link expired, server error, interrupted, not enough space, couldn't save, and damaged, from rows written into the library by hand (how they look, not what brings them about).

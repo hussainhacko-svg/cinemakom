@@ -81,7 +81,7 @@ The Odyssey (2026, `3156005`) at 4K really is 28,611,233,360 bytes. The WorkMana
 
 ### 3.7 A failed finishing copy starts the whole file over *(2026-11-26, not fixed)*
 
-On desktop, on one connection, the engine copies the temp file into place (`download_isolate.dart`, `copySync`). If that throws, the task fails **with resume data for a temp file that is already complete**; the retry asks past the end, is refused, and starts from 0, up to 10 times. It looks like `running -> queued` at 99%, and the error is only in the library's own log. A user could hit it when the destination stops being writable or the disk fills up near the end: rare, since the temp file sits in the destination's `.partial` folder. A fix would finish such a task from its temp file, or fail it as *can't write*.
+On desktop, on one connection, the engine copies the temp file into place (`download_isolate.dart`, `copySync`). If that throws, the task fails **with resume data for a temp file that is already complete**; the retry asks past the end, is refused, and starts from 0, up to 10 times. It looks like `running -> queued` at 99%, and the error is only in the library's own log. A user could hit it when the destination stops being writable or the disk fills up near the end: rare, since the temp file sits in the destination's `.partial` folder. **Fixed in §13.56.**
 
 ## 4. The rules (what must always be true)
 
@@ -290,7 +290,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AK are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AL are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -828,3 +828,19 @@ Now (desktop only):
 3. **A pause that reaches a range still starting is kept**; before, it was lost, and the range ran on without its parent.
 
 `downloads_cdn_test` 11 (every connection silent, then Pause and Resume) took 59 s before and under 1 s now; 12 does it with answers that never come (the stand-in's `/_mute`). The stall guard stays.
+
+### 13.56 A disk that fills up lost the download (patch AL) *(2026-12-13)*
+
+Found by hand on Windows (W-16), on a USB stick that filled up during a 1.8 GB film. Linux runs the same code. The app never said "Not enough space": the engine tried again, its ranges were whole already, so they asked past their end (416), and the download started over from 0, or stopped as "The download stopped".
+
+Most of it came from one step: a finished range was **copied** from `.partial` to beside the video, though both are on one drive. That took room for the ranges twice, and on a slow disk minutes without a byte, which the 90 s stall guard (§13.23) took for a dead connection.
+
+Now (desktop):
+1. **A finished file is renamed into place** (`moveIntoPlace`), and copied only between two drives. The partial files follow the download folder when it's changed (`usePartialDir`), not from the next start on, so both are on one drive.
+2. **A full disk isn't tried again** (`diskIsFull`, by the error's number: Windows says it in its own language). The download stops at once with "Not enough space on this device".
+3. **Nothing saved is lost:** a partial file counts as long as it is, not as many bytes as came; one that couldn't be moved gives back its last byte, so a Retry has something to ask for; a join that fails deletes no range, and the next one goes on from where it stopped. A range whose file is gone is downloaded again, alone.
+4. **The space check counts the join**, which holds one range twice (`downloadJoinBytes`): a quarter of the film in 4 ranges. Without it a film could pass the check and stop at its last step.
+
+Also fixed: "… free" is read again when the download folder changes, and "Downloads use …" counts a film being checked whole, not only as far as the check has read.
+
+`downloads_full_disk_test` fills a small spare drive as the bytes come, as parts come from another drive, and as the ranges are joined. Each stops as `noSpace` within seconds, twice, and finishes after the disk has room, with no byte that was saved fetched again.

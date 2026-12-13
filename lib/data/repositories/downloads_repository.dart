@@ -731,6 +731,9 @@ class DownloadsRepository {
   // ---------------------------------------------------------------------------
   // Start & reconcile
 
+  /// The download folder the engine's partial files go with (desktop).
+  String? _partialRoot;
+
   /// Starts the engine and catches up with what happened while the app was
   /// closed. Called once, at startup.
   Future<void> start(DownloadNotices notices) async {
@@ -745,6 +748,7 @@ class DownloadsRepository {
       final root = await _root();
       final partial = await platformPartialDir(root);
       await _downloader.start(partialDir: partial);
+      _partialRoot = root.directory;
       await _downloader.setNotices(notices);
       await _keepHidden();
       // Migrate Phase 6 downloads from app-private Downloads into public
@@ -1574,6 +1578,11 @@ class DownloadsRepository {
     }
 
     final root = await _root();
+    if (isDesktop && root.directory != _partialRoot) {
+      final partial = await platformPartialDir(root);
+      if (partial != null) await _downloader.usePartialDir(partial);
+      _partialRoot = root.directory;
+    }
     final folder = p.join(
       root.directory,
       titleFolderName(item, fallback: item.seriesId),
