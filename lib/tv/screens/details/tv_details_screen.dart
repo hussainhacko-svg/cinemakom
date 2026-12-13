@@ -9,6 +9,7 @@ import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/bulb_loader.dart';
 import '../../../app/widgets/error_view.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../core/network/reachability_providers.dart';
 import '../../../data/models/media_details.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_models.dart';
@@ -83,11 +84,12 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
           child: details.isLoading
               ? BulbLoader(semanticLabel: l10n.loading)
               : _Problem(
-                  message: details.hasError
-                      ? errorMessage(l10n, details.error!)
-                      : l10n.titleUnavailable,
+                  error: details.error,
                   onRetry: details.hasError
-                      ? () => ref.invalidate(detailsProvider(widget.id))
+                      ? () => tryAgain(
+                          ref,
+                          () => ref.invalidate(detailsProvider(widget.id)),
+                        )
                       : null,
                 ),
         ),
@@ -139,8 +141,8 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
                   TvSpace.safeH,
                   0,
                 ),
-                child: Text(
-                  errorMessage(l10n, details.error!),
+                child: ErrorText(
+                  details.error!,
                   style: text.body.copyWith(color: MarqueeColors.dust),
                 ),
               ),
@@ -559,9 +561,10 @@ class _MoreLikeThis extends ConsumerWidget {
 
 /// A page that couldn't load: why, and Try again (or Back).
 class _Problem extends StatelessWidget {
-  const _Problem({required this.message, this.onRetry});
+  const _Problem({required this.error, this.onRetry});
 
-  final String message;
+  /// `null`: the server has no such title.
+  final Object? error;
   final VoidCallback? onRetry;
 
   @override
@@ -573,7 +576,14 @@ class _Problem extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(message, textAlign: TextAlign.center, style: text.body),
+          if (error case final error?)
+            ErrorText(error, textAlign: TextAlign.center, style: text.body)
+          else
+            Text(
+              l10n.titleUnavailable,
+              textAlign: TextAlign.center,
+              style: text.body,
+            ),
           const SizedBox(height: 24),
           TvZone.row(
             order: 0,

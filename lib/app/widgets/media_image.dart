@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../core/storage/image_cache.dart';
 import '../theme/marquee_colors.dart';
 import 'bulb_loader.dart';
@@ -59,8 +60,11 @@ class MediaImage extends ConsumerWidget {
     if (url == null || !ref.watch(networkImagesProvider)) {
       return SizedBox.expand(child: placeholder);
     }
+    // One that failed for lack of a connection loads once Cinemana is back
+    final key = ValueKey(ref.watch(reachProvider.select((r) => r.returns)));
     if (fullSize) {
       return CachedNetworkImage(
+        key: key,
         imageUrl: url,
         httpHeaders: ApiClient.defaultHeaders,
         cacheManager: appImageCache,
@@ -85,6 +89,7 @@ class MediaImage extends ConsumerWidget {
         final width = box.hasBoundedWidth ? box.maxWidth + 2 * trim : null;
         final height = box.hasBoundedHeight ? box.maxHeight + 2 * trim : null;
         Widget image = CachedNetworkImage(
+          key: key,
           imageUrl: url,
           httpHeaders: ApiClient.defaultHeaders,
           cacheManager: appImageCache,

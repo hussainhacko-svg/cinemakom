@@ -14,10 +14,29 @@ enum ApiErrorKind {
 
   /// The request was cancelled by the caller.
   cancelled,
+
+  /// Not sent, or cut short: the device has no network (`Reachability`).
+  offline,
+
+  /// Not sent, or cut short: Cinemana can't be reached on this network.
+  unreachable;
+
+  /// No answer came from Cinemana: trying again later can help by itself.
+  bool get isConnection =>
+      this == network ||
+      this == timeout ||
+      this == offline ||
+      this == unreachable;
 }
 
 class ApiException implements Exception {
-  const ApiException(this.kind, {this.statusCode, this.message, this.path});
+  const ApiException(
+    this.kind, {
+    this.statusCode,
+    this.message,
+    this.path,
+    this.connecting = false,
+  });
 
   final ApiErrorKind kind;
   final int? statusCode;
@@ -27,6 +46,11 @@ class ApiException implements Exception {
 
   /// The endpoint path, for logs.
   final String? path;
+
+  /// A [ApiErrorKind.timeout] before the server was even connected to.
+  final bool connecting;
+
+  bool get isConnection => kind.isConnection;
 
   @override
   String toString() {

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/network/reachability_providers.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../data/models/watch_progress.dart';
@@ -56,13 +57,16 @@ final continueEntriesProvider =
 
 /// Refreshes the stored titles and posters of favorites and history from
 /// `getVideosByIds`, once per session (PLAN.md §4.2 Library refresh). It
-/// runs in the background: a failure keeps what is stored.
+/// runs in the background: a failure keeps what is stored, and an offline
+/// one tries again when Cinemana is back.
 final libraryRefreshProvider = FutureProvider<void>((ref) async {
   final library = ref.read(libraryRepositoryProvider);
   try {
     final ids = await library.titleIds();
     if (ids.isEmpty) return;
-    final fresh = await ref.read(mediaRepositoryProvider).byIds(ids);
+    final fresh = await ref.orWhenBack(
+      () => ref.read(mediaRepositoryProvider).byIds(ids),
+    );
     if (fresh.isNotEmpty) await library.updateTitles(fresh);
   } on Object {
     // Offline or the API failed: the stored metadata stays.

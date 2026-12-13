@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../data/models/service_status.dart';
 import '../../data/repositories/status_repository.dart';
 import '../l10n/app_localizations.dart';
@@ -10,27 +11,79 @@ import '../theme/marquee_text.dart';
 
 /// Cinemana's health, asked once when an API call has failed (the public
 /// status page is the only third-party call allowed, AGENTS.md). Kept while
-/// any error view shows it, so several failing rows ask only once.
-final cinemanaHealthProvider = FutureProvider.autoDispose<ServiceHealth>(
-  (ref) => ref.read(statusRepositoryProvider).cinemanaHealth(),
-);
+/// any error view shows it, so several failing rows ask only once. Asked
+/// again on another network; not at all without one.
+final cinemanaHealthProvider = FutureProvider.autoDispose<ServiceHealth>((
+  ref,
+) async {
+  final (state, _) = ref.watch(
+    reachProvider.select((r) => (r.state, r.network)),
+  );
+  if (state == ReachState.noNetwork) return ServiceHealth.unknown;
+  return ref.read(statusRepositoryProvider).cinemanaHealth();
+});
 
-/// The user-facing message for [error]. When the status page says Cinemana
-/// is down, that is said instead of blaming the connection.
+/// The user-facing message for [error] (docs/OFFLINE.md §4.4). When the
+/// status page says Cinemana is down, that is said instead of blaming the
+/// connection; when it can't be read either, there's no internet at all.
+///
+/// [reach] is what's known about the connection now: a request that failed
+/// before the app found out says the same as the rest. While the status page
+/// hasn't answered ([health] is `null`), it names Earthlink: that is true
+/// whatever the page says, and the page can take seconds on mobile data.
 String errorMessage(
   AppLocalizations l10n,
   Object error, {
   ServiceHealth? health,
+  ReachState reach = ReachState.unknown,
 }) {
   if (health?.isDown ?? false) return l10n.errorCinemanaDown;
   if (error is ApiException) {
-    return switch (error.kind) {
+    final kind = !error.isConnection
+        ? error.kind
+        : switch (reach) {
+            ReachState.noNetwork => ApiErrorKind.offline,
+            ReachState.unreachable => ApiErrorKind.unreachable,
+            _ => error.kind,
+          };
+    return switch (kind) {
+      ApiErrorKind.offline => l10n.errorOffline,
+      ApiErrorKind.unreachable when health == ServiceHealth.unknown =>
+        l10n.errorNoInternet,
+      ApiErrorKind.unreachable => l10n.errorWrongNetwork,
       ApiErrorKind.network => l10n.errorNetwork,
       ApiErrorKind.timeout => l10n.errorTimeout,
       _ => l10n.errorServer,
     };
   }
   return l10n.errorServer;
+}
+
+/// [errorMessage] for [error], kept up to date with the connection and the
+/// status page. Phones, desktop and TV.
+class ErrorText extends ConsumerWidget {
+  const ErrorText(this.error, {super.key, this.style, this.textAlign});
+
+  final Object error;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final health = error is ApiException
+        ? ref.watch(cinemanaHealthProvider)
+        : null;
+    return Text(
+      errorMessage(
+        AppLocalizations.of(context),
+        error,
+        health: health?.value,
+        reach: ref.watch(reachProvider.select((r) => r.state)),
+      ),
+      textAlign: textAlign,
+      style: style,
+    );
+  }
 }
 
 /// F5 and Ctrl+R on desktop: try again (docs/DESKTOP.md §5.4).
@@ -92,20 +145,16 @@ class _ErrorViewState extends ConsumerState<ErrorView> {
 
   void _retry() {
     ref.invalidate(cinemanaHealthProvider);
-    widget.onRetry();
+    tryAgain(ref, widget.onRetry);
   }
 
   @override
   Widget build(BuildContext context) {
-    final error = widget.error;
     final compact = widget.compact;
     final l10n = AppLocalizations.of(context);
     final text = MarqueeText.of(context);
-    final health = error is ApiException
-        ? ref.watch(cinemanaHealthProvider).value
-        : null;
-    final message = Text(
-      errorMessage(l10n, error, health: health),
+    final message = ErrorText(
+      widget.error,
       textAlign: compact ? TextAlign.start : TextAlign.center,
       style: text.body.copyWith(color: MarqueeColors.creamSoft),
     );

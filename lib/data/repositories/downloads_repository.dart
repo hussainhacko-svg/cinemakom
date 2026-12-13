@@ -3026,8 +3026,9 @@ final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
   final repo = DownloadsRepository(
     store: ref.watch(downloadStoreProvider),
     downloader: ref.watch(downloaderProvider),
-    media: ref.watch(mediaRepositoryProvider),
-    api: ref.watch(apiClientProvider),
+    // Not gated by `Reachability` (docs/OFFLINE.md O7)
+    media: MediaRepository(ref.watch(apiClientProvider).ungated),
+    api: ref.watch(apiClientProvider).ungated,
     root: ref.watch(downloadRootProvider),
     connectivity: ref.watch(connectivityMonitorProvider),
     // docs/DOWNLOADS.md §13.23, fault 4 and §13.37: the ranges retry unseen.

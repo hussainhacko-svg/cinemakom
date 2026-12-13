@@ -19,6 +19,7 @@ import 'package:cinemakom/app/shell/floating_tab_bar.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_providers.dart';
+import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/player/player_controller.dart';
@@ -35,6 +36,7 @@ import 'fake_downloader.dart';
 import 'fake_poster_files.dart';
 import 'fake_file_check.dart';
 import 'fake_no_media_folder.dart';
+import 'fake_reachability.dart';
 
 typedef Route = (bool Function(ApiRequest), Object? Function(ApiRequest));
 
@@ -109,6 +111,9 @@ Future<void> pumpApp(
   WidgetTester tester, {
   MemoryPreferenceStore? store,
   FakeApiClient? api,
+
+  /// Whether Cinemana can be reached; by default it can.
+  FakeReachability? reach,
   FakeEngine? engine,
   MemoryLibraryRepository? library,
   MemoryDownloadStore? downloads,
@@ -146,6 +151,11 @@ Future<void> pumpApp(
               store ?? MemoryPreferenceStore({PreferenceKeys.language: 'en'}),
         ),
         apiClientProvider.overrideWithValue(api ?? fixtureApi()),
+        reachabilityProvider.overrideWith((ref) {
+          final r = reach ?? FakeReachability();
+          ref.onDispose(r.dispose);
+          return r;
+        }),
         networkImagesProvider.overrideWithValue(false),
         playerEngineFactoryProvider.overrideWithValue(
           () => engine ?? FakeEngine(),

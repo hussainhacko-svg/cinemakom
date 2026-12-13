@@ -8,6 +8,7 @@ import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/error_view.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../core/network/reachability_providers.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
 import '../../../data/repositories/library_repository.dart';
@@ -120,8 +121,8 @@ class _TvHomeHeroState extends ConsumerState<TvHomeHero> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          errorMessage(AppLocalizations.of(context), error),
+                        ErrorText(
+                          error,
                           style: MarqueeTvText.of(context).body
                               .copyWith(color: MarqueeColors.creamSoft),
                         ),
@@ -134,7 +135,10 @@ class _TvHomeHeroState extends ConsumerState<TvHomeHero> {
                             index: 0,
                             primary: true,
                             label: AppLocalizations.of(context).retry,
-                            onSelect: () => ref.invalidate(bannersProvider),
+                            onSelect: () => tryAgain(
+                              ref,
+                              () => ref.invalidate(bannersProvider),
+                            ),
                           ),
                         ),
                       ],

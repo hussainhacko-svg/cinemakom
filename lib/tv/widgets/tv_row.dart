@@ -83,8 +83,8 @@ class TvPosterRow extends StatelessWidget {
         child: Row(
           children: [
             Flexible(
-              child: Text(
-                errorMessage(l10n, error!),
+              child: ErrorText(
+                error!,
                 style: text.body.copyWith(color: MarqueeColors.dust),
               ),
             ),

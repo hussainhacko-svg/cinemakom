@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cinemakom/core/network/reachability.dart' show SystemNetwork;
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/downloads/connectivity_monitor.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
@@ -58,6 +59,9 @@ class FakeConnectivity implements ConnectivityMonitor {
 
   @override
   Stream<bool> get onChanged => _controller.stream;
+
+  @override
+  Stream<SystemNetwork> get networks => const Stream.empty();
 }
 
 class Env {

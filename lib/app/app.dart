@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/network/reachability_providers.dart';
 import '../core/platform/orientation.dart';
 import '../core/storage/preferences.dart';
 import '../data/models/download.dart';
@@ -36,6 +37,7 @@ class CinemakomApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(connectionWatchProvider);
     final startup = ref.watch(appStartupProvider);
     if (!startup.hasValue) {
       // Before the settings load, the language is unknown: follow the device.

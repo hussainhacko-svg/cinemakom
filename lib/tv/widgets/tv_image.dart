@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/media_image.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../core/storage/image_cache.dart';
 import '../focus/tv_reveal.dart';
 import '../theme/tv_space.dart';
@@ -169,6 +170,8 @@ class _TvImageState extends ConsumerState<TvImage> {
       return SizedBox.expand(child: placeholder);
     }
     final ratio = MediaQuery.devicePixelRatioOf(context);
+    // One that failed for lack of a connection loads once Cinemana is back
+    final back = ref.watch(reachProvider.select((r) => r.returns));
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.hasBoundedWidth
@@ -179,6 +182,7 @@ class _TvImageState extends ConsumerState<TvImage> {
             : null;
         Widget image(String url, Widget Function() waiting) =>
             CachedNetworkImage(
+              key: ValueKey(back),
               imageUrl: url,
               httpHeaders: ApiClient.defaultHeaders,
               cacheManager: appImageCache,

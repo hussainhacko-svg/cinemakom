@@ -6,6 +6,7 @@ import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_exception.dart';
 import 'package:cinemakom/core/network/api_providers.dart';
 import 'package:cinemakom/core/network/cdn.dart';
+import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
@@ -24,6 +25,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../fixture.dart';
 import '../../helpers/fake_downloader.dart';
+import '../../helpers/fake_reachability.dart';
 import '../../repositories/fake_api_client.dart';
 import 'fake_engine.dart';
 
@@ -82,6 +84,7 @@ Env start(
   MemoryLibraryRepository? library,
   MemoryDownloadStore? downloads,
   FakeApiClient Function(List<Route> routes) api = F.new,
+  FakeReachability? reach,
 }) {
   final engine = fake ?? FakeEngine();
   final client = api([
@@ -100,6 +103,7 @@ Env start(
             MemoryPreferenceStore({PreferenceKeys.language: 'en', ...prefs}),
       ),
       apiClientProvider.overrideWithValue(client),
+      if (reach != null) reachabilityProvider.overrideWithValue(reach),
       playerEngineFactoryProvider.overrideWithValue(() => engine),
       libraryRepositoryProvider.overrideWithValue(
         library ?? MemoryLibraryRepository(),
@@ -124,6 +128,55 @@ List<String> playerLog() => [
 ];
 
 void main() {
+  group('without Cinemana (docs/OFFLINE.md §4.7)', () {
+    test('a stream that lost it goes on from the same second', () {
+      fakeAsync((async) {
+        final reach = FakeReachability()..start();
+        async.flushMicrotasks();
+        final env = start(
+          async,
+          reach: reach,
+          api: (routes) => gated(FakeApiClient(routes), reach),
+        );
+        env.engine.emitReady(at: const Duration(minutes: 10));
+        env.flush();
+        expect(env.state.phase, PlayerPhase.ready);
+        reach.lose();
+        env.engine.emitError('cut');
+        env.flush(const Duration(minutes: 2));
+        expect(env.state.phase, PlayerPhase.failed);
+        final opened = env.engine.opened.length;
+
+        reach.comeBack();
+        env.flush(const Duration(seconds: 1));
+        expect(env.engine.opened, hasLength(opened + 1));
+        expect(env.engine.opened.last.start, const Duration(minutes: 10));
+        expect(env.engine.opened.last.play, isTrue);
+        reach.dispose();
+      });
+    });
+
+    test('a title with no stream stays that way', () {
+      fakeAsync((async) {
+        final reach = FakeReachability()..start();
+        async.flushMicrotasks();
+        final env = start(
+          async,
+          reach: reach,
+          routes: [F.path('transcoddedFiles/', const [])],
+        );
+        expect(env.state.phase, PlayerPhase.failed);
+        final asked = env.api.requests.length;
+        reach
+          ..lose()
+          ..comeBack();
+        env.flush(const Duration(seconds: 10));
+        expect(env.api.requests, hasLength(asked));
+        reach.dispose();
+      });
+    });
+  });
+
   group('the flight recorder', () {
     test('a session: what changed, what was asked, at which position', () {
       fakeAsync((async) {

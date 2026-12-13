@@ -1168,11 +1168,9 @@ class _Failure extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final error = this.error;
     final unavailable = error == PlayerFailure.unavailable;
-    final message = error is ApiException
-        ? errorMessage(l10n, error)
-        : unavailable
-        ? l10n.playerUnavailable
-        : l10n.playerFailed;
+    final style = MarqueeTvText.of(context).body
+        .copyWith(color: MarqueeColors.creamSoft);
+    final message = unavailable ? l10n.playerUnavailable : l10n.playerFailed;
     return ColoredBox(
       color: MarqueeColors.night.withValues(alpha: 0.72),
       child: Center(
@@ -1181,12 +1179,10 @@ class _Failure extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: MarqueeTvText.of(context).body
-                    .copyWith(color: MarqueeColors.creamSoft),
-              ),
+              if (error is ApiException)
+                ErrorText(error, textAlign: TextAlign.center, style: style)
+              else
+                Text(message, textAlign: TextAlign.center, style: style),
               const SizedBox(height: 24),
               TvZone.row(
                 order: 20,

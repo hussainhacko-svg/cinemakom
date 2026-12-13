@@ -6,6 +6,7 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/navigation_args.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/reachability_providers.dart';
 import '../../../data/models/catalog_models.dart';
 import '../../../data/paging/media_sources.dart';
 import '../../../data/paging/paged_media.dart';
@@ -45,7 +46,8 @@ class TvHomeScreen extends ConsumerWidget {
           items: const [],
           onOpen: (_) {},
           error: groups.error,
-          onRetry: () => ref.invalidate(videoGroupsProvider),
+          onRetry: () =>
+              tryAgain(ref, () => ref.invalidate(videoGroupsProvider)),
         ),
       if (groups.isLoading && !groups.hasValue)
         (order) => TvPosterRow(
@@ -151,7 +153,8 @@ class _SourceRow extends ConsumerWidget {
       items: paged.items,
       loading: paged.isFirstLoad,
       error: paged.failedFirstPage ? paged.error : null,
-      onRetry: () => ref.read(pagedMediaProvider(source).notifier).retry(),
+      onRetry: () =>
+          tryAgain(ref, ref.read(pagedMediaProvider(source).notifier).retry),
       onOpen: (item) => tvOpenTitle(context, item),
       onSeeAll:
           onSeeAll ??

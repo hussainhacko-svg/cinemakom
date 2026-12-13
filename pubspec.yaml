@@ -69,6 +69,8 @@ dependencies:
   file: ^7.0.1
   path_provider_windows: ^2.3.0
   flutter_cache_manager: ^3.5.0
+  # The posters' HTTP client, for its connection timeout (docs/OFFLINE.md).
+  http: ^1.2.0
 
 dev_dependencies:
   flutter_test:

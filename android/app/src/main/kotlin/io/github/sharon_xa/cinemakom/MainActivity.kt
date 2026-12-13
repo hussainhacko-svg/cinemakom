@@ -371,9 +371,10 @@ open class MainActivity : FlutterActivity() {
 }
 
 /**
- * Emits `true` when the default network offers internet, `false` when there
- * is none (docs/DOWNLOADS.md §5.5: pause downloads while offline so their
- * resume data is kept, and resume when the network returns).
+ * Emits `online`: whether the default network offers internet (docs/DOWNLOADS.md
+ * §5.5: pause downloads while offline so their resume data is kept, and resume
+ * when the network returns), and `network`: its handle, so going from Wi-Fi to
+ * mobile data shows though both are online (docs/OFFLINE.md §4.3).
  *
  * Internet, not *validated* internet: validation is Google's connectivity
  * probe, which fails on networks that reach the Cinemana CDN fine (local ISP
@@ -391,6 +392,7 @@ private class ConnectivityStreamHandler(
     private var callback: ConnectivityManager.NetworkCallback? = null
     private var sink: EventChannel.EventSink? = null
     private var lastOnline: Boolean? = null
+    private var lastNetwork: Long? = null
     private val check = Runnable { checkNow() }
 
     /**
@@ -409,15 +411,22 @@ private class ConnectivityStreamHandler(
         val events = sink ?: return
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return
+        val current = try {
+            if (heard) defaultNetwork else cm.activeNetwork
+        } catch (_: Exception) {
+            null
+        }
         val online = try {
-            val caps = if (heard) defaultCaps else cm.getNetworkCapabilities(cm.activeNetwork)
+            val caps = if (heard) defaultCaps else cm.getNetworkCapabilities(current)
             caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         } catch (_: Exception) {
             true
         }
-        if (online == lastOnline) return
+        val handle = if (online) current?.networkHandle else null
+        if (online == lastOnline && handle == lastNetwork) return
         lastOnline = online
-        events.success(online)
+        lastNetwork = handle
+        events.success(mapOf("online" to online, "network" to handle))
     }
 
     /** Checks again once things settle (main thread, debounced). */
@@ -471,6 +480,7 @@ private class ConnectivityStreamHandler(
         mainHandler.removeCallbacks(check)
         sink = null
         lastOnline = null
+        lastNetwork = null
         heard = false
         defaultNetwork = null
         defaultCaps = null

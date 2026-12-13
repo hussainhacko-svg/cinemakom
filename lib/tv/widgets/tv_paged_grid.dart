@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/error_view.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../data/models/media_item.dart';
 import '../../data/paging/media_sources.dart';
 import '../../data/paging/paged_media.dart';
@@ -77,8 +78,8 @@ class TvPagedGrid extends ConsumerWidget {
       child: Row(
         children: [
           Flexible(
-            child: Text(
-              errorMessage(l10n, paged.error!),
+            child: ErrorText(
+              paged.error!,
               style: text.body.copyWith(color: MarqueeColors.dust),
             ),
           ),
@@ -90,7 +91,7 @@ class TvPagedGrid extends ConsumerWidget {
             child: TvButton(
               index: 0,
               label: l10n.retry,
-              onSelect: notifier.retry,
+              onSelect: () => tryAgain(ref, notifier.retry),
             ),
           ),
         ],

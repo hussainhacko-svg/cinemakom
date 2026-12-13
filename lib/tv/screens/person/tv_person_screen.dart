@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/network/reachability_providers.dart';
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/navigation_args.dart';
 import '../../../app/theme/marquee_colors.dart';
@@ -76,9 +77,8 @@ class TvPersonScreen extends ConsumerWidget {
         ),
       );
     } else {
-      final message = staff.hasError
-          ? errorMessage(l10n, staff.error!)
-          : page == null && !staff.isLoading
+      final error = staff.error;
+      final message = page == null && !staff.isLoading
           ? l10n.personUnavailable
           : page != null
           ? l10n.listEmpty
@@ -86,15 +86,22 @@ class TvPersonScreen extends ConsumerWidget {
       body = SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.all(TvSpace.safeH),
-          child: message == null
+          child: message == null && error == null
               ? Center(child: BulbLoader(semanticLabel: l10n.loading))
               : Column(
                   children: [
-                    Text(
-                      message,
-                      textAlign: TextAlign.center,
-                      style: text.body.copyWith(color: MarqueeColors.dust),
-                    ),
+                    if (error != null)
+                      ErrorText(
+                        error,
+                        textAlign: TextAlign.center,
+                        style: text.body.copyWith(color: MarqueeColors.dust),
+                      )
+                    else
+                      Text(
+                        message!,
+                        textAlign: TextAlign.center,
+                        style: text.body.copyWith(color: MarqueeColors.dust),
+                      ),
                     if (staff.hasError) ...[
                       const SizedBox(height: 20),
                       TvZone.row(
@@ -104,7 +111,10 @@ class TvPersonScreen extends ConsumerWidget {
                         child: TvButton(
                           index: 0,
                           label: l10n.retry,
-                          onSelect: () => ref.invalidate(staffProvider(id)),
+                          onSelect: () => tryAgain(
+                            ref,
+                            () => ref.invalidate(staffProvider(id)),
+                          ),
                         ),
                       ),
                     ],

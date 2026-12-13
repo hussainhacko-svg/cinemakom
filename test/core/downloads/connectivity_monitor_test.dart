@@ -27,20 +27,38 @@ void main() {
       '00000000000000000000000000000000 00 00000000000000000000000000000000 00 '
       'fe800000000000000000000000000001 00000400 00000001 00000000 00450003 wlp0s20f3\n';
 
-  group('hasDefaultRoute', () {
+  group('defaultRoute', () {
     test('Wi-Fi or a cable with a gateway is online', () {
-      expect(hasDefaultRoute(wifi, v6Unreachable), isTrue);
-      expect(hasDefaultRoute(cableAndDocker, v6Unreachable), isTrue);
+      expect(defaultRoute(wifi, v6Unreachable), isNotNull);
+      expect(defaultRoute(cableAndDocker, v6Unreachable), isNotNull);
     });
 
     test('Wi-Fi off: only the header (or a local bridge) is offline', () {
-      expect(hasDefaultRoute(header, v6Unreachable), isFalse);
-      expect(hasDefaultRoute(dockerOnly, v6Unreachable), isFalse);
-      expect(hasDefaultRoute('', ''), isFalse);
+      expect(defaultRoute(header, v6Unreachable), isNull);
+      expect(defaultRoute(dockerOnly, v6Unreachable), isNull);
+      expect(defaultRoute('', ''), isNull);
     });
 
     test('an IPv6 default route on a real interface is online', () {
-      expect(hasDefaultRoute(header, v6Unreachable + v6Default), isTrue);
+      expect(defaultRoute(header, v6Unreachable + v6Default), isNotNull);
+    });
+  });
+
+  group('which network it is', () {
+    const otherWifi =
+        '${header}wlp0s20f3\t00000000\t012BA8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n';
+
+    test('another gateway is another network', () {
+      expect(defaultRoute(wifi, ''), 'wlp0s20f3 0100A8C0');
+      expect(defaultRoute(otherWifi, ''), isNot(defaultRoute(wifi, '')));
+    });
+
+    test('the lowest metric wins, whatever the order', () {
+      final both =
+          header +
+          wifi.substring(header.length) +
+          cableAndDocker.substring(header.length);
+      expect(defaultRoute(both, ''), 'enp8s0 0100A8C0');
     });
   });
 
@@ -52,7 +70,9 @@ void main() {
       fakeAsync((async) {
         var route = true;
         final seen = <bool>[];
-        final monitor = PlatformConnectivityMonitor(hasRoute: () => route);
+        final monitor = PlatformConnectivityMonitor(
+          route: () => route ? 'wlan0' : null,
+        );
         final sub = monitor.onChanged.listen(seen.add);
         async.flushMicrotasks();
         expect(seen, [true]);
@@ -72,11 +92,37 @@ void main() {
       });
     });
 
+    test('two listeners share one watch, and both hear each network', () {
+      fakeAsync((async) {
+        var route = 'wifi';
+        final monitor = PlatformConnectivityMonitor(route: () => route);
+        final online = <bool>[];
+        final networks = <Object?>[];
+        final a = monitor.onChanged.listen(online.add);
+        async.elapse(const Duration(seconds: 5));
+        // Later, and still told at once
+        final b = monitor.networks.listen((n) => networks.add(n.id));
+        async.flushMicrotasks();
+        expect(networks, ['wifi']);
+        expect(async.periodicTimerCount, 1);
+        // Both online: nothing for the downloads, a change for the rest
+        route = 'hotspot';
+        async.elapse(const Duration(seconds: 2));
+        expect(online, [true]);
+        expect(networks, ['wifi', 'hotspot']);
+        unawaited(a.cancel());
+        expect(async.periodicTimerCount, 1);
+        unawaited(b.cancel());
+        async.flushMicrotasks();
+        expect(async.periodicTimerCount, 0);
+      });
+    });
+
     test('a table it cannot read never stops downloads', () {
       fakeAsync((async) {
         final seen = <bool>[];
         PlatformConnectivityMonitor(
-          hasRoute: () => throw const FormatException('no'),
+          route: () => throw const FormatException('no'),
         ).onChanged.listen(seen.add);
         async.elapse(const Duration(seconds: 5));
         expect(seen, [true]);

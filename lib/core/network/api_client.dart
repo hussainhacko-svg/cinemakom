@@ -9,6 +9,7 @@ import '../diagnostics/event_log.dart';
 import 'api_endpoints.dart';
 import 'api_exception.dart';
 import 'cdn.dart';
+import 'reachability.dart';
 
 /// The single HTTP client for the Cinemana API.
 ///
@@ -20,12 +21,24 @@ class ApiClient {
     int maxConcurrent = 6,
     this.retryDelay = const Duration(milliseconds: 500),
     this.nodes = cdnNodes,
+    this._reach,
   }) : _dio = dio ?? createDio(log: log),
        _slots = _Slots(maxConcurrent);
+
+  ApiClient._ungated(ApiClient gated)
+    : _dio = gated._dio,
+      _slots = gated._slots,
+      retryDelay = gated.retryDelay,
+      nodes = gated.nodes,
+      _reach = null;
 
   static const String baseUrl = 'https://cinemana.shabakaty.com/api/android/';
 
   static const Duration timeout = Duration(seconds: 30);
+
+  /// Connecting takes about 20 ms on Earthlink. On any other network it
+  /// never happens (docs/OFFLINE.md §1.1).
+  static const Duration connectTimeout = Duration(seconds: 10);
 
   /// Sent with **every** request to Cinemana: API calls, images, video streams
   /// and downloads. Reuse this map, never copy it. As of 2026-11-19 the
@@ -42,7 +55,7 @@ class ApiClient {
     final dio = Dio(
       BaseOptions(
         baseUrl: baseUrl,
-        connectTimeout: timeout,
+        connectTimeout: connectTimeout,
         sendTimeout: timeout,
         receiveTimeout: timeout,
         headers: defaultHeaders,
@@ -55,6 +68,18 @@ class ApiClient {
   }
 
   final Dio _dio;
+
+  /// Knows whether Cinemana can be reached. While it can't, [fetch] fails at
+  /// once instead of after a minute; it hears from here what answered and
+  /// what didn't (docs/OFFLINE.md §4.2).
+  final Reachability? _reach;
+
+  /// This client without that gate: for the downloads, which have their own
+  /// rules for a lost network (docs/OFFLINE.md O7), and the status page,
+  /// which isn't Cinemana's.
+  late final ApiClient ungated = _reach == null
+      ? this
+      : ApiClient._ungated(this);
 
   /// The server slows down badly under many parallel requests (20 at once
   /// took ~20 s), so at most this many run at a time; the rest wait.
@@ -71,11 +96,13 @@ class ApiClient {
   /// `null` for an empty body). Throws [ApiException] on any failure.
   ///
   /// A GET that fails with a network error, a timeout or a 5xx is retried
-  /// once. 4xx answers and POSTs are never retried.
+  /// once. 4xx answers, POSTs and servers that couldn't be connected to in
+  /// [connectTimeout] are never retried.
   Future<Object?> fetch(ApiRequest request, {CancelToken? cancelToken}) =>
       _logged(
         '${request.method.name.toUpperCase()} ${logPlace(request.path)}',
         (retried) async {
+          await _gate(request);
           await _slots.acquire();
           try {
             try {
@@ -115,7 +142,10 @@ class ApiClient {
       }
       return result;
     } on ApiException catch (e) {
-      if (e.kind != ApiErrorKind.cancelled) {
+      // One that wasn't sent isn't news: `Reachability` said why
+      if (e.kind != ApiErrorKind.cancelled &&
+          e.kind != ApiErrorKind.offline &&
+          e.kind != ApiErrorKind.unreachable) {
         logEvent(
           'net',
           '$what failed after ${watch.elapsedMilliseconds} ms: '
@@ -369,16 +399,82 @@ class ApiClient {
   static bool _isRetryable(ApiRequest request, ApiException e) =>
       request.method == HttpMethod.get &&
       (e.kind == ApiErrorKind.network ||
-          e.kind == ApiErrorKind.timeout ||
+          (e.kind == ApiErrorKind.timeout && !e.connecting) ||
           (e.kind == ApiErrorKind.http && (e.statusCode ?? 0) >= 500));
 
+  /// Waits for the check going on while Cinemana can't be reached (Try again
+  /// starts one), then throws if it still can't.
+  Future<void> _gate(ApiRequest request) async {
+    final reach = _reach;
+    if (reach == null) return;
+    if (reach.value.isAway) await reach.checking;
+    if (reach.value.isAway) throw _awayError(reach, request);
+  }
+
+  static ApiException _awayError(Reachability reach, ApiRequest request) =>
+      ApiException(
+        reach.value.state == ReachState.noNetwork
+            ? ApiErrorKind.offline
+            : ApiErrorKind.unreachable,
+        path: request.path,
+      );
+
   Future<Object?> _send(ApiRequest request, CancelToken? cancelToken) async {
+    final reach = _reach;
+    if (reach == null) return _exchange(request, cancelToken);
+    // It may have gone while this waited its turn
+    if (reach.value.isAway) throw _awayError(reach, request);
+    // recommend.shabakaty.com answering says nothing about the API
+    final toApi = !request.path.startsWith('http');
+    final token = CancelToken();
+    if (cancelToken != null) {
+      unawaited(cancelToken.whenCancel.then((_) => token.cancel()));
+    }
+    var cut = false;
+    // Cut short when Cinemana turns out unreachable, unless it's answering
+    final stop = reach.onAway(() {
+      cut = true;
+      token.cancel();
+    });
+    var told = false;
+    void heard() {
+      if (told) return;
+      told = true;
+      stop();
+      if (toApi) reach.answered();
+    }
+
+    try {
+      final result = await _exchange(request, token, onHeard: heard);
+      heard();
+      return result;
+    } on ApiException catch (e) {
+      if (cut) throw _awayError(reach, request);
+      if (e.kind == ApiErrorKind.http ||
+          e.kind == ApiErrorKind.invalidResponse) {
+        heard();
+      } else if (e.isConnection) {
+        reach.suspect();
+      }
+      rethrow;
+    } finally {
+      stop();
+    }
+  }
+
+  Future<Object?> _exchange(
+    ApiRequest request,
+    CancelToken? cancelToken, {
+    void Function()? onHeard,
+  }) async {
+    final onBytes = onHeard == null ? null : (int _, int _) => onHeard();
     try {
       final Response<String> response = switch (request.method) {
         HttpMethod.get => await _dio.get<String>(
           request.path,
           queryParameters: request.query,
           cancelToken: cancelToken,
+          onReceiveProgress: onBytes,
         ),
         HttpMethod.post => await _dio.post<String>(
           request.path,
@@ -390,6 +486,7 @@ class ApiClient {
                 : Headers.formUrlEncodedContentType,
           ),
           cancelToken: cancelToken,
+          onReceiveProgress: onBytes,
         ),
       };
       return await decodeBodyAsync(response.data, path: request.path);
@@ -427,6 +524,7 @@ class ApiClient {
   static ApiException _mapDioError(DioException e, String path) {
     switch (e.type) {
       case DioExceptionType.connectionTimeout:
+        return ApiException(ApiErrorKind.timeout, path: path, connecting: true);
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.transformTimeout:

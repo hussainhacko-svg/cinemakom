@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_endpoints.dart' show VideoKind;
 import '../../core/network/api_providers.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/network/cdn.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/player/exo_player_engine.dart';
 import '../../core/player/media_kit_engine.dart';
@@ -225,6 +227,11 @@ class PlayerController extends Notifier<PlayerState> {
     listenSelf((before, after) {
       final change = describePlayerChange(before, after);
       if (change != null) _log(change);
+    });
+    ref.listen(reachProvider.select((r) => r.returns), (_, _) {
+      if (state.phase != PlayerPhase.failed || !_lostConnection) return;
+      _log('Cinemana is back, going on');
+      unawaited(retry());
     });
     Future.microtask(
       () => _load(
@@ -458,8 +465,17 @@ class PlayerController extends Notifier<PlayerState> {
     }
   }
 
+  /// Failed because Cinemana couldn't be reached: it goes on from the same
+  /// second when it can (docs/OFFLINE.md §4.7).
+  bool _lostConnection = false;
+
   void _fail(Object error) {
     _recovering = false;
+    _lostConnection =
+        (error is ApiException && error.isConnection) ||
+        (error == PlayerFailure.playback &&
+            !_local &&
+            ref.read(reachProvider).isAway);
     _switching = false;
     _landing = false;
     state = state.copyWith(phase: PlayerPhase.failed, error: error);

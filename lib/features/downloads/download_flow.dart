@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/l10n/app_localizations.dart';
+import '../../core/network/api_exception.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../core/downloads/downloader.dart';
 import '../../core/platform/storage_space.dart';
 import '../../core/storage/preferences.dart';
@@ -406,6 +408,16 @@ class DownloadOffer {
 /// For a season, pass its first episode: the others are about the same size.
 Future<DownloadOffer?> downloadOffer(WidgetRef ref, String videoId) async {
   final height = ref.read(settingsProvider).defaultQuality.height;
+  // The downloads' own requests aren't gated (docs/OFFLINE.md O7), but a
+  // person is waiting for this one.
+  final reach = ref.read(reachProvider).state;
+  if (reach.isAway) {
+    throw ApiException(
+      reach == ReachState.noNetwork
+          ? ApiErrorKind.offline
+          : ApiErrorKind.unreachable,
+    );
+  }
   final choices = await ref.read(downloadsRepositoryProvider).choices(videoId);
   if (choices.isEmpty) return null;
   final preferred = pickQuality([for (final c in choices) c.source], height);

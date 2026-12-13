@@ -3,6 +3,7 @@ import 'dart:io' as io;
 import 'package:file/file.dart' show File;
 import 'package:file/local.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:http/io_client.dart';
 import 'package:path/path.dart' as p;
 
 import '../platform/app_dirs.dart';
@@ -32,6 +33,11 @@ const imageFetches = 20;
 int? debugImageCacheFiles;
 int? debugImageFetches;
 
+/// Says whether Cinemana can't be reached now, so an image that isn't on the
+/// disk fails at once instead of holding one of the [imageFetches] (set by
+/// `connectionWatchProvider`, docs/OFFLINE.md §4.2).
+bool Function()? imagesAway;
+
 /// The images fetched from the network since the app started (the memory
 /// test's count of downloads).
 int get imageDownloads => _downloads;
@@ -47,8 +53,14 @@ Future<void> debugResetImageCache() async {
 BaseCacheManager _create() {
   final dirs = AppDirs.current;
   final files = debugImageCacheFiles ?? imageCacheFiles;
-  final fetches = _CountingFileService(HttpFileService())
-    ..concurrentFetches = debugImageFetches ?? imageFetches;
+  final fetches = _CountingFileService(
+    HttpFileService(
+      // On the wrong network a host never answers: the default waits minutes
+      httpClient: IOClient(
+        io.HttpClient()..connectionTimeout = const Duration(seconds: 10),
+      ),
+    ),
+  )..concurrentFetches = debugImageFetches ?? imageFetches;
   // Android: the package's own key, folder and index, so the posters already
   // cached stay.
   if (dirs == null) {
@@ -80,7 +92,13 @@ class _CountingFileService extends FileService {
   final FileService _inner;
 
   @override
-  Future<FileServiceResponse> get(String url, {Map<String, String>? headers}) {
+  Future<FileServiceResponse> get(
+    String url, {
+    Map<String, String>? headers,
+  }) async {
+    if (imagesAway?.call() ?? false) {
+      throw const io.SocketException("Cinemana can't be reached");
+    }
     _downloads++;
     return _inner.get(url, headers: headers);
   }

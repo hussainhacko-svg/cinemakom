@@ -252,6 +252,18 @@
   "@errorNetwork": {
     "description": "Network error"
   },
+  "errorOffline": "You're offline.",
+  "@errorOffline": {
+    "description": "The device has no network"
+  },
+  "errorWrongNetwork": "Cinemana can't be reached from this network. It only works on Earthlink. If you use a VPN, turn it off.",
+  "@errorWrongNetwork": {
+    "description": "The internet works but Cinemana doesn't answer: mobile data, or an internet provider other than Earthlink"
+  },
+  "errorNoInternet": "No internet. You're connected, but nothing is getting through.",
+  "@errorNoInternet": {
+    "description": "The network is up (Wi-Fi) but there's no internet behind it"
+  },
   "errorTimeout": "Cinemana is taking too long to answer.",
   "@errorTimeout": {
     "description": "Request timed out"
