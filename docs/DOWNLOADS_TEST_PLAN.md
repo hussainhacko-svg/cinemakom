@@ -225,7 +225,7 @@ Left:
 - [ ] P-30 **The TV's fixes of 2026-12-12 haven't run on the phone** (DOWNLOADS.md §13.37, §13.38; what was ticked above ran before them). On the new release APK: (a) a download with the screen off for 10 min and with the app in the background for 10 min: opening the app doesn't interrupt it (no `no bytes for` in the log while bytes came in); (b) airplane mode for 2 min, the app in front and behind: it continues by itself; (c) Pause and Resume in the app and from the notification, and Pause stays paused after leaving and opening the app; (d) the bytes shown match the files; (e) it verifies; (f) the speed is what it was before the ranges synced to the disk (§13.39). `downloads_cdn_test` too, with 4 ranges and 1.
   - *(2026-12-13)* `downloads_cdn_test` ✅ 10 of 10 with 4 ranges, and with 1.
   - *(2026-12-13)* (a) ✅ screen off 10 min, **Bigger**, 15 MB/s, no pause; opened, not interrupted. In the background 8.5 min, the same; later 27 min without a pause (P-25). (c) ✅. (d) ✅ 12.82 GiB in the markers, "13 GB" shown. (e) ✅ **Big** and **Bigger**: a full read of each file gives the server's ETag. (f) ✅ **Film**: 26.2, 25.5, 26.3 MB/s, and without the sync 27.1, 24.3, 24.6.
-  - (b) In front ✅, by itself 4 s after the network. ❌ **Behind: not until the app is opened** (twice): ColorOS freezes the app (DOWNLOADS.md §12). Opened, it continues from its bytes.
+  - (b) In front ✅, by itself 4 s after the network. ❌ **Behind: not until the app is opened** (twice): ColorOS freezes the app (DOWNLOADS.md §12). Opened, it continues from its bytes. ✅ With "Allow background activity" on for the app (left on, the owner's choice): by itself 6 s after the network, twice.
 - [ ] P-26 **Sign-off** (the owner).
 
 ---
