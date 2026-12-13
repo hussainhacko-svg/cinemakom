@@ -324,21 +324,15 @@ class _ActiveRow extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: MarqueeSpace.xs),
+        // These wrap: cut, a failed row didn't say why, and large text lost
+        // the sizes
         Text(
           status,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: d.status == DownloadStatus.failed
               ? text.caption.copyWith(color: MarqueeColors.ember)
               : text.caption,
         ),
-        if (pace.isNotEmpty)
-          Text(
-            pace,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: text.caption,
-          ),
+        if (pace.isNotEmpty) Text(pace, style: text.caption),
       ],
     );
   }

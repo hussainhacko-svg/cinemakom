@@ -16,6 +16,7 @@ import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:cinemakom/features/downloads/downloads_screen.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -654,6 +655,51 @@ void main() {
     expect(find.textContaining('وصل الملف تالفًا'), findsOneWidget);
     expect(find.byTooltip('التنزيل مجددًا'), findsOneWidget);
   });
+
+  // The phone, 2026-12-13: "Not available for downlo…" at normal text size,
+  // "Paused · 2…" at 2×.
+  for (final (language, scale) in [('en', 1.0), ('en', 2.0), ('ar', 2.0)]) {
+    testWidgets("an unfinished row's state is never cut ($language, $scale×)", (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(
+        tester,
+        width: 360,
+        height: 1600,
+        store: MemoryPreferenceStore({PreferenceKeys.language: language}),
+        downloads: MemoryDownloadStore([
+          _row(
+            'm1',
+            titleId: 'm1',
+            status: DownloadStatus.failed,
+            problem: DownloadProblem.unavailable,
+            downloadedBytes: 200 * 1024 * 1024,
+          ),
+          _row(
+            'm2',
+            titleId: 'm2',
+            status: DownloadStatus.paused,
+            pausedByUser: true,
+            downloadedBytes: 200 * 1024 * 1024,
+          ),
+        ]),
+        downloader: FakeDownloader(),
+      );
+      await tester.tap(findTab(language == 'ar' ? 'التنزيلات' : 'Downloads'));
+      await tester.pumpAndSettle();
+      for (final state
+          in language == 'ar'
+              ? ['غير متاح للتنزيل', 'متوقف']
+              : ['Not available for download', 'Paused']) {
+        final line = tester.renderObject<RenderParagraph>(
+          find.textContaining(state).first,
+        );
+        expect(line.didExceedMaxLines, isFalse, reason: '$state is cut');
+      }
+    });
+  }
 
   testWidgets(
     'storage line shows used and free space when free space is known',
