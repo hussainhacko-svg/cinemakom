@@ -395,7 +395,7 @@ class _Cast extends StatelessWidget {
         children: [
           TvSectionTitle(l10n.castAndCrew),
           SizedBox(
-            height: 22 + 96 + 10 + 44,
+            height: 22 + 96 + 10 + 48,
             child: TvZone.row(
               order: order,
               child: ListView.builder(
