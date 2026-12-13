@@ -524,7 +524,6 @@ void main() {
       'Play',
       'Open',
       'Mark as watched',
-      'Clear progress',
       'Download',
       'Remove from Continue watching',
     ]);

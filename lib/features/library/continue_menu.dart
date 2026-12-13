@@ -12,7 +12,7 @@ import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
-import 'clear_progress.dart';
+import 'clear_progress.dart' show sayWithUndo;
 import 'library_providers.dart';
 
 /// Plays [entry]: the next episode when it offers one, otherwise the movie
@@ -21,9 +21,11 @@ void playContinue(BuildContext context, ContinueEntry entry) =>
     openPlayer(context, continueRequest(entry));
 
 /// What can be done with a Continue card (DESIGN.md §5): play it, open its
-/// title's page ([openLabel]), mark it as watched, clear its progress,
-/// download it (or what its download is doing) and take it off the list. Up next has nothing to mark:
-/// that episode hasn't been started. [context] and [ref] are the card's.
+/// title's page ([openLabel]), mark it as watched, download it (or what its
+/// download is doing) and take it off the list. Up next has nothing to mark:
+/// that episode hasn't been started. Clear progress isn't here: it looked the
+/// same as Remove. It's on the title's page. [context] and [ref] are the
+/// card's.
 List<ContextMenuItem> continueMenu(
   BuildContext context,
   WidgetRef ref,
@@ -40,14 +42,10 @@ List<ContextMenuItem> continueMenu(
     ContextMenuItem(openLabel, () {
       if (context.mounted) openTitle(context, p.item);
     }),
-    if (entry.upNext == null) ...[
+    if (entry.upNext == null)
       ContextMenuItem(l10n.markWatched, () {
         if (context.mounted) _markWatched(context, ref, p);
       }),
-      ContextMenuItem(l10n.clearProgress, () {
-        if (context.mounted) clearProgress(context, ref, p);
-      }),
-    ],
     ContextMenuItem(
       downloadStateLabel(
         context,

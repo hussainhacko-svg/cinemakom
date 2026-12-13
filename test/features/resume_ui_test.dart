@@ -35,6 +35,37 @@ void main() {
     expect(find.text('Play'), findsNothing);
   });
 
+  testWidgets("a watched movie's page clears its progress, with Undo", (
+    tester,
+  ) async {
+    final library = watchedMovie();
+    await pumpApp(tester, library: library);
+    ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
+        .read(routerProvider)
+        .push('/home/title/3119279');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear progress'));
+    await tester.pumpAndSettle();
+    expect(library.rows, isEmpty);
+    expect(find.text('Play'), findsOneWidget);
+    expect(find.text('Clear progress'), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(library.rows['3119279']!.position, const Duration(minutes: 86));
+    expect(find.text('Resume · 14 min left'), findsOneWidget);
+    expect(find.text('Clear progress'), findsOneWidget);
+  });
+
+  testWidgets('a movie never watched has no Clear progress', (tester) async {
+    await pumpApp(tester);
+    ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
+        .read(routerProvider)
+        .push('/home/title/3119279');
+    await tester.pumpAndSettle();
+    expect(find.text('Play'), findsOneWidget);
+    expect(find.text('Clear progress'), findsNothing);
+  });
+
   testWidgets('Home shows Continue watching, and a card plays it', (
     tester,
   ) async {

@@ -131,7 +131,7 @@ New constants in `MarqueeSpace`: `measure` (~70 characters of `body`) and `readi
 - Posters and the hero: `titleMenu` (`lib/features/details/title_menu.dart`). Open does what the card's click does (a search result also remembers the search). Download (movies) reads like Details' pill ("Downloaded", "Downloading 40%"), and for a started one opens its download dialog, as the pill does.
 - A series' Play (decision 10, `playTitle`) loads the episode list and the series' progress, then plays what Details' Play would (`playTarget`). The load takes a moment with nothing on screen; a failure shows the error in a snack bar.
 - Episode rows (Details only, not the player's episode panel): Play, Download (or what the download is doing) and, once the episode was watched, even partly, Clear progress (2026-12-13).
-- Continue cards: Play, Open, Mark as watched, Clear progress, Download and Remove from Continue watching (`continueMenu`, `lib/features/library/continue_menu.dart`; Mark as watched and Download added 2026-12-12). Remove, Mark as watched and Clear progress act at once, with Undo in the message.
+- Continue cards: Play, Open, Mark as watched, Download and Remove from Continue watching (`continueMenu`, `lib/features/library/continue_menu.dart`; Mark as watched and Download added 2026-12-12). Remove and Mark as watched act at once, with Undo in the message. Clear progress was here for a day; a movie's is now on its page (DESIGN.md §5).
 - Download rows: the same choices as their dialog (`downloadContextMenu`, sharing `_downloadChoices` with `showDownloadMenu`); a series row offers Delete all episodes, which still asks.
 
 ## 6. Tests

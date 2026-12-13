@@ -24,6 +24,7 @@ import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../data/repositories/library_repository.dart';
 import '../downloads/download_actions.dart';
+import '../library/clear_progress.dart';
 import '../library/widgets/favorite_button.dart';
 import 'details_providers.dart';
 import 'play_target.dart';
@@ -209,6 +210,11 @@ class _Header extends ConsumerWidget {
     ].join(', ');
     final external = details?.imdbUrl;
     final trailer = details?.trailerUrl;
+    // A movie that was watched, even partly. An episode has Clear progress
+    // in its row's menu.
+    final watched = item.isSeries
+        ? null
+        : ref.watch(watchProgressProvider(item.id)).value;
 
     // [cinema]: the wide header's larger sizes, with audio in the About
     // panel instead.
@@ -255,6 +261,13 @@ class _Header extends ConsumerWidget {
             onPressed: () => _open(trailer),
             icon: const Icon(Icons.smart_display_outlined, size: 18),
             label: Text(l10n.trailer),
+          ),
+        // Last, so it moves none of the others when it comes and goes.
+        if (watched != null)
+          OutlinedButton.icon(
+            onPressed: () => clearProgress(context, ref, watched),
+            icon: const Icon(Icons.restart_alt_rounded, size: 18),
+            label: Text(l10n.clearProgress),
           ),
       ],
     );
