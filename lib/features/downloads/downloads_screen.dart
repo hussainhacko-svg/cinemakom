@@ -646,6 +646,13 @@ class _SavedSeriesScreenState extends ConsumerState<SavedSeriesScreen> {
                                 download: byId[e.id]!,
                                 progress: watched[e.id],
                                 numeralWidth: numeralWidth,
+                                // Stay on this season: it follows the episode
+                                // watched last, which Clear progress may be
+                                // on.
+                                onOpenMenu: () => setState(() {
+                                  _season = view.season;
+                                  _block = view.block;
+                                }),
                               ),
                           ],
                         );
@@ -754,19 +761,25 @@ class _EpisodeFile extends ConsumerWidget {
     required this.download,
     required this.progress,
     required this.numeralWidth,
+    required this.onOpenMenu,
   });
 
   final Episode episode;
   final Download download;
   final WatchProgress? progress;
   final double numeralWidth;
+  final VoidCallback onOpenMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final d = download;
     final missing = ref.watch(isDownloadMissingProvider(d.videoId));
-    void menu() => showDownloadMenu(context, ref, d, titleLink: false);
+    void menu() {
+      onOpenMenu();
+      showDownloadMenu(context, ref, d, titleLink: false);
+    }
+
     return EpisodeRow(
       episode: episode,
       numeralWidth: numeralWidth,
@@ -778,7 +791,10 @@ class _EpisodeFile extends ConsumerWidget {
       problem: missing ? l10n.downloadFileRemoved : null,
       onTap: missing ? menu : () => openPlayer(context, d.request),
       onMenu: menu,
-      menu: () => downloadContextMenu(context, ref, d, titleLink: false),
+      menu: () {
+        onOpenMenu();
+        return downloadContextMenu(context, ref, d, titleLink: false);
+      },
       trailing: IconButton(
         tooltip: l10n.playerMore,
         onPressed: menu,

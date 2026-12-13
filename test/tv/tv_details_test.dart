@@ -7,6 +7,9 @@ import 'package:cinemakom/tv/tv_app.dart';
 import 'package:cinemakom/tv/tv_router.dart';
 
 import 'package:cinemakom/core/network/api_endpoints.dart';
+import 'package:cinemakom/data/models/localized_text.dart';
+import 'package:cinemakom/data/models/watch_progress.dart';
+import 'package:cinemakom/data/repositories/library_repository.dart';
 
 import '../fixture.dart';
 import '../helpers/app_harness.dart';
@@ -54,12 +57,27 @@ final _downloadRoutes = [
   FakeApiClient.path('https://cnth2', '1\n00:00:01,000 --> 00:00:02,000\nHi\n'),
 ];
 
+/// [_episodes]' episode [n] of season [season], 10 of its 22 minutes left;
+/// the later in the season, the later it was watched.
+WatchProgress _watched(int season, int n) => WatchProgress(
+  videoId: '${season * 1000 + n}',
+  seriesId: '4328',
+  season: season,
+  episode: n,
+  position: const Duration(minutes: 12),
+  duration: const Duration(minutes: 22),
+  updatedAt: DateTime(2026, 12, season, n),
+  title: const LocalizedText(en: 'Friends'),
+  kind: VideoKind.series,
+);
+
 Future<TvDriver> _pumpDetails(
   WidgetTester tester, {
   String id = '4328',
   List<Object?>? episodes,
   FakeDownloader? downloader,
   int? freeSpace,
+  MemoryLibraryRepository? library,
 }) async {
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform,
@@ -75,6 +93,7 @@ Future<TvDriver> _pumpDetails(
     tv: true,
     downloader: downloader,
     freeSpace: freeSpace,
+    library: library,
     api: fixtureApi([
       ..._downloadRoutes,
       if (episodes != null) FakeApiClient.path('videoSeason/', episodes),
@@ -98,7 +117,7 @@ void main() {
     expect(tv.focused, 'Season 2');
     await tv.right();
     // Row 0 is Download season; the episodes start at row 1.
-    expect(tv.focusPath, '1/1/1:2');
+    expect(tv.focusPath, '1/1/1:3');
     expect(tv.focused, startsWith('Episode 1'));
     await tv.up();
     expect(tv.focused, 'Download season 2');
@@ -168,6 +187,85 @@ void main() {
     expect(downloader.canceled, ['2003']);
     expect(tv.focusPath, button);
     expect(tv.focused, 'Download episode, Episode 3');
+  });
+
+  testWidgets('Clear progress, beside the episodes that were watched, asks '
+      'first and stays on the season', (tester) async {
+    final library = MemoryLibraryRepository([_watched(1, 2), _watched(3, 2)]);
+    final tv = await _pumpDetails(
+      tester,
+      episodes: _episodes(3, 4),
+      library: library,
+    );
+    // It opens on the season watched last.
+    await tv.down();
+    expect(tv.focused, 'Season 3');
+    await tv.right();
+    expect(tv.focused, startsWith('Episode 2'));
+    await tv.right();
+    expect(tv.focused, 'Clear progress, Episode 2');
+    // A row without the cell: the episode, and the download column still
+    // runs straight down.
+    await tv.down();
+    expect(tv.focused, startsWith('Episode 3'));
+    await tv.up();
+    await tv.right();
+    await tv.right();
+    expect(tv.focused, 'Download episode, Episode 2');
+    await tv.down();
+    expect(tv.focused, 'Download episode, Episode 3');
+    await tv.up();
+    await tv.left();
+    expect(tv.focused, 'Clear progress, Episode 2');
+
+    // A quick OK twice keeps it.
+    await tv.ok();
+    expect(tv.focused, 'Keep it');
+    expect(find.textContaining('Episode 2 · 10 min left'), findsOneWidget);
+    await tv.ok();
+    expect(library.rows.keys, ['1002', '3002']);
+    expect(tv.focused, 'Clear progress, Episode 2');
+
+    await tv.ok();
+    await tv.down();
+    expect(tv.focused, 'Clear progress');
+    await tv.ok();
+    expect(library.rows.keys, ['1002']);
+    // Its button is gone: focus is on the one beside it (R7), on the same
+    // season, though season 1 is now the one watched last.
+    expect(tv.focused, 'Download episode, Episode 2');
+    expect(find.text('Download season 3'), findsOneWidget);
+    expect(find.textContaining('min left'), findsNWidgets(1)); // Resume S1 E2
+  });
+
+  testWidgets("a movie's Clear progress, only once it was watched", (
+    tester,
+  ) async {
+    var tv = await _pumpDetails(tester, id: '3119279');
+    expect(find.text('Clear progress'), findsNothing);
+    final library = MemoryLibraryRepository([
+      WatchProgress(
+        videoId: '3119279',
+        position: const Duration(minutes: 86),
+        duration: const Duration(minutes: 100),
+        updatedAt: DateTime(2026, 12, 13),
+        title: const LocalizedText(en: 'Eve of Destruction'),
+        kind: VideoKind.movies,
+      ),
+    ]);
+    tv = await _pumpDetails(tester, id: '3119279', library: library);
+    expect(tv.focused, startsWith('Resume'));
+    await tv.right();
+    await tv.right();
+    await tv.right();
+    expect(tv.focused, 'Clear progress');
+    await tv.ok();
+    await tv.down();
+    await tv.ok();
+    expect(library.rows, isEmpty);
+    expect(find.text('Clear progress'), findsNothing);
+    expect(find.text('Play'), findsOneWidget);
+    expect(tv.focused, anyOf('Favorite', 'Trailer'));
   });
 
   testWidgets('Download season, above the episodes, queues the season picked', (
@@ -268,6 +366,24 @@ void main() {
     );
     expect(reached, containsAll(['Play', 'Season 2']));
     expect(reached.where((l) => l.startsWith('Download season ')), isNotEmpty);
+  });
+
+  testWidgets('No traps with episodes that were watched', (tester) async {
+    final reached = await expectNoTraps(
+      tester,
+      pumpScreen: () => _pumpDetails(
+        tester,
+        // One season: moving onto another takes the watched rows away.
+        episodes: _episodes(1, 4),
+        library: MemoryLibraryRepository([_watched(1, 1), _watched(1, 3)]),
+      ),
+      leftScreen: () => _exits.isNotEmpty,
+      backChecks: 10,
+    );
+    expect(
+      reached,
+      containsAll(['Clear progress, Episode 1', 'Clear progress, Episode 3']),
+    );
   });
 
   testWidgets('No traps on a movie page', (tester) async {

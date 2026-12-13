@@ -129,6 +129,14 @@ Future<void> _pump(
               title: const LocalizedText(en: 'Friends'),
               kind: VideoKind.series,
             ),
+            WatchProgress(
+              videoId: '3119279',
+              position: _min * 60,
+              duration: _min * 100,
+              updatedAt: DateTime(2026, 11, 19),
+              title: const LocalizedText(en: 'Eve of Destruction'),
+              kind: VideoKind.movies,
+            ),
           ]),
         ),
         ...overrides,
@@ -165,6 +173,16 @@ void main() {
       await _shot(tester, '$l-03-details-series', wait: 5000);
       await _key(tester, _down);
       await _shot(tester, '$l-04-details-episodes', wait: 2000);
+      // Clear progress, beside the episode that was watched, and its question.
+      await _key(tester, along, times: 2);
+      await _shot(tester, '$l-04b-clear-progress', wait: 500);
+      await _key(tester, _ok);
+      await _shot(tester, '$l-04c-clear-progress-panel', wait: 1000);
+      await _key(tester, _back, times: 2);
+      _push(tester, '/home/title/3119279'); // a movie, partly watched
+      await _wait(tester, 5000);
+      await _key(tester, along, times: 3);
+      await _shot(tester, '$l-04d-details-movie', wait: 500);
       await _key(tester, _back);
 
       // The tabs, by remote.

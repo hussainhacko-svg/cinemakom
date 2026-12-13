@@ -16,6 +16,7 @@ import '../../theme/tv_space.dart';
 import '../../theme/tv_text.dart';
 import '../../tv_navigation.dart';
 import '../../widgets/tv_button.dart';
+import '../../widgets/tv_clear_progress.dart';
 import '../../widgets/tv_downloads.dart';
 import '../../widgets/tv_focus_look.dart';
 import '../../widgets/tv_row.dart';
@@ -34,9 +35,10 @@ typedef _Entry = ({int season, int? block});
 ///   One Piece lists only the blocks.
 /// - Right enters the episodes where they were left (else the one playing or
 ///   watched last); Left from an episode goes back to the selected season.
-/// - Each episode row is two cells, the episode (OK plays it) and its
+/// - Each episode row is a row of cells, the episode (OK plays it) and its
 ///   download button, so Up and Down keep the cell: a whole season can be
-///   downloaded one by one going down the button column.
+///   downloaded one by one going down the button column. One that was
+///   watched, even partly, has Clear progress between the two.
 /// - Above the episodes, "Download season 3" downloads the season picked:
 ///   one Up from the first episode. (In the actions row it could only be
 ///   reached by going up through the seasons, which picked Season 1.)
@@ -54,6 +56,7 @@ class TvEpisodes extends StatelessWidget {
     required this.watched,
     required this.onSelect,
     this.onPlay,
+    this.onClear,
     this.currentId,
     this.downloads = true,
     this.initial = false,
@@ -72,6 +75,10 @@ class TvEpisodes extends StatelessWidget {
 
   /// OK on an episode; by default it opens the player.
   final ValueChanged<Episode>? onPlay;
+
+  /// Clear progress on an episode that was watched; `null`: not offered (the
+  /// player's panel). Needs [downloads], whose rows have the cells.
+  final void Function(Episode episode, WatchProgress progress)? onClear;
 
   /// The episode playing now, marked in the list.
   final String? currentId;
@@ -180,12 +187,12 @@ class TvEpisodes extends StatelessWidget {
               // A new season or block starts on its anchor episode.
               key: ValueKey((view.season, view.block)),
               order: 1,
-              columns: downloads ? 2 : 1,
+              columns: downloads ? 3 : 1,
               initial: initial,
               // With downloads, row 0 is Download season and episode i
-              // is row i + 1, its play cell then its button.
+              // is row i + 1: its play cell, Clear progress, its download.
               initialIndex: downloads
-                  ? (anchorAt < 0 ? 0 : anchorAt) * 2 + 2
+                  ? (anchorAt < 0 ? 0 : anchorAt) * 3 + 3
                   : (anchorAt < 0 ? 0 : anchorAt),
               pageWhole: true,
               keyline: 0,
@@ -221,21 +228,30 @@ class TvEpisodes extends StatelessWidget {
                     );
                   }
                   final i = row - 1;
+                  final progress = watched[shown[i].id];
                   return Row(
                     children: [
                       Expanded(
                         child: _EpisodeCell(
-                          index: row * 2,
+                          index: row * 3,
                           episode: shown[i],
-                          progress: watched[shown[i].id],
+                          progress: progress,
                           numeralWidth: 18.0 * digits + 16,
                           playing: shown[i].id == currentId,
                           onSelect: () => play(shown[i]),
                         ),
                       ),
+                      if (onClear != null && progress != null) ...[
+                        const SizedBox(width: 16),
+                        TvEpisodeClearButton(
+                          index: row * 3 + 1,
+                          what: episodeLabel(l10n, shown[i].numbering),
+                          onSelect: () => onClear!(shown[i], progress),
+                        ),
+                      ],
                       const SizedBox(width: 16),
                       TvEpisodeDownloadButton(
-                        index: row * 2 + 1,
+                        index: row * 3 + 2,
                         series: series,
                         episode: shown[i],
                       ),

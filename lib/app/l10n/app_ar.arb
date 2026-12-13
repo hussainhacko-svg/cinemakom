@@ -97,6 +97,7 @@
   "markWatched": "تحديد كمُشاهَد",
   "markedWatched": "حُدّد كمُشاهَد",
   "clearProgress": "مسح تقدّم المشاهدة",
+  "tvClearProgressQuestion": "مسح ما شاهدته منه؟",
   "progressCleared": "مُسح تقدّم المشاهدة",
   "removedFromContinue": "أُزيل من تابع المشاهدة",
   "undo": "تراجع",

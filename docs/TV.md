@@ -231,7 +231,7 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
  EPISODES
   Season 1        03  Episode 3 · watched           [ ✓ ]
  ▸Season 2        04  Episode 4 · watched           [ ⇩ ]
-  Season 3        05  Episode 5 · 14 min left ▬▬──  [42%]
+  Season 3        05  Episode 5 · 14 min left ▬▬── [↺][42%]
   Season 4        06  Episode 6                     [ ⇩ ]  ← focused
   Season 5        07  Episode 7                     [ ⇩ ]
  Cast and crew   [◯][◯][◯][◯] →
@@ -242,12 +242,13 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
 - **Long seasons** (more than 50 episodes): the blocks of 50 are entries in the seasons column, under their season ("Season 1", then "1–50", "51–100", …). A one-season show like One Piece lists only the blocks. The column scrolls on its own.
 - Genres are part of the meta line, not focusable (one less zone). The IMDb link isn't shown: TVs have no browser.
 - Movies: Download in the actions row. Series: **Download season 3** is the first row of the episodes pane (TV-3, after the TCL check); each episode has its own button.
+- **Clear progress** (2026-12-13, the owner): an episode that was watched, even partly, has a round ↺ button between its play cell and its download button, and a movie has **Clear progress** after Favorite. OK asks first, opened on "Keep it": the TV has no message with Undo, as the phone does. The page stays on the season, and focus goes to the download button beside it. Only on Details: the Library's rows have Details one press away, and the player's Episodes panel has no second cell. (`lib/tv/widgets/tv_clear_progress.dart`.)
 - Trailer opens the YouTube app on the TV (`url_launcher` with the YouTube TV intent). If no app can take it, the button isn't shown.
 - Initial focus: Play/Resume. Opening from Continue watching opens on that episode's season and block.
 - *Built (TV-3):* `lib/tv/screens/details`. The episode selection (season, blocks of 50, the anchor episode) is `episode_view.dart` and the Play/Resume target `play_target.dart`, both shared with the phone. The two panes are 360 dp tall and scroll by themselves; their zones align the whole split under the EPISODES heading (`TvZone(pageWhole: true)`). A series downloads a season from its episodes pane: "Download season 3" is the pane's first row, one Up from the first episode (in the actions row it could only be reached by going up through the seasons, which picked Season 1; found on the TCL). The panes leave 8 dp beside their lists for the focus ring, which the lists clip. Cast photos are 96 dp circles that grow on focus; a person opens `lib/tv/screens/person` (photo, name, role · count, a 6-column grid).
 
 ### 7.4 Episodes and downloads (the trap that broke before)
-- **Each episode row is a row of two cells** (inside the episodes column of the split): the episode itself (OK plays it) and its download button. Up and Down keep the cell: on the download button of episode 3, Down goes to the download button of episode 4 (R2's column memory). So a whole season can be downloaded one by one going down a single column.
+- **Each episode row is a row of cells** (inside the episodes column of the split): the episode itself (OK plays it) and its download button, with Clear progress between them once it was watched (§7.3). Up and Down keep the cell: on the download button of episode 3, Down goes to the download button of episode 4 (R2's column memory). So a whole season can be downloaded one by one going down a single column.
 - The download button shows the state: ⇩ (not downloaded), a progress ring with the percentage, ✓ (done), or an error mark.
 - OK on ⇩ opens a `TvChoicePanel` "Download in…" with each quality and its size (as on the phone, asked each time). OK starts it; the panel closes and focus is back on the same button, now showing progress.
 - OK on a download in progress opens a panel: Pause or Resume, Cancel (asks first), Go to Downloads. OK on ✓: Play, Delete (asks first).

@@ -77,6 +77,36 @@ void main() {
     );
   });
 
+  testWidgets('clearing the episode watched last stays on its block', (
+    tester,
+  ) async {
+    WatchProgress at(int n) => WatchProgress(
+      videoId: '${900000 + n}',
+      seriesId: '4328',
+      season: 1,
+      episode: n,
+      position: const Duration(minutes: 12),
+      duration: const Duration(minutes: 22),
+      updatedAt: DateTime(2026, 11, 1).add(Duration(hours: n)),
+      title: const LocalizedText(en: 'Friends'),
+    );
+    final library = MemoryLibraryRepository([at(1), at(52)]);
+    await openSeries(tester, library: library);
+    final row = find.text('Episode 52');
+    await tester.scrollUntilVisible(
+      row,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear progress'));
+    await tester.pumpAndSettle();
+    expect(library.rows.keys, ['900001']);
+    expect(row, findsOneWidget);
+  });
+
   testWidgets('a long press clears an episode\'s progress, with Undo', (
     tester,
   ) async {

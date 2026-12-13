@@ -24,6 +24,7 @@ import '../../theme/tv_space.dart';
 import '../../theme/tv_text.dart';
 import '../../tv_navigation.dart';
 import '../../widgets/tv_button.dart';
+import '../../widgets/tv_clear_progress.dart';
 import '../../widgets/tv_downloads.dart';
 import '../../widgets/tv_focus_look.dart';
 import '../../widgets/tv_image.dart';
@@ -151,6 +152,20 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
                 all: all,
                 view: view,
                 watched: watched,
+                onClear: (episode, progress) {
+                  // Stay on this season: the page follows the episode
+                  // watched last, which this may be.
+                  setState(() {
+                    _season = view.season;
+                    _block = view.block;
+                  });
+                  tvClearProgress(
+                    context,
+                    ref,
+                    progress,
+                    what: episodeLabel(l10n, episode.numbering),
+                  );
+                },
                 onSelect: (season, block) {
                   if (season == view.season && block == view.block) return;
                   setState(() {
@@ -256,7 +271,8 @@ class _Header extends StatelessWidget {
 }
 
 /// Play or Resume (primary), Download (a movie; a series downloads from its
-/// episodes pane), Favorite, and Trailer when this TV can open it.
+/// episodes pane), Favorite, Clear progress (a movie that was watched, even
+/// partly), and Trailer when this TV can open it.
 class _Actions extends ConsumerWidget {
   const _Actions({required this.item, required this.details});
 
@@ -266,6 +282,10 @@ class _Actions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    // A movie's; a series clears an episode's in the episodes pane.
+    final watched = item.isSeries
+        ? null
+        : ref.watch(watchProgressProvider(item.id)).value;
     final target = item.isSeries
         ? playTarget(
             item,
@@ -276,10 +296,7 @@ class _Actions extends ConsumerWidget {
                 ref.watch(episodesProvider(item.seriesId)).value ??
                 const <Episode>[],
           )
-        : playTarget(
-            item,
-            saved: ref.watch(watchProgressProvider(item.id)).value,
-          );
+        : playTarget(item, saved: watched);
     final episode = target.episode;
     final playLabel = context.joinMeta([
       if (target.resume) l10n.resume else l10n.play,
@@ -320,9 +337,21 @@ class _Actions extends ConsumerWidget {
                   : library.addFavorite(item);
             },
           ),
-          if (canTrailer)
+          if (watched != null)
             TvButton(
               index: 3,
+              icon: tvClearProgressIcon,
+              label: l10n.clearProgress,
+              onSelect: () => tvClearProgress(
+                context,
+                ref,
+                watched,
+                what: context.titleOf(item),
+              ),
+            ),
+          if (canTrailer)
+            TvButton(
+              index: 4,
               icon: Icons.smart_display_outlined,
               label: l10n.trailer,
               onSelect: () => launchUrl(

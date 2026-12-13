@@ -86,6 +86,13 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
   /// The picked block of the season; `null` follows the anchor episode.
   int? _block;
 
+  /// Keeps the season and block on screen once an episode's menu is open:
+  /// they follow the episode watched last, and Clear progress may be on it.
+  void _stay(EpisodeView view) => setState(() {
+    _season = view.season;
+    _block = view.block;
+  });
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -167,11 +174,17 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
               numeralWidth: numeralWidth,
               onTap: () => widget.onPlay(e),
               menu: switch (widget.menu) {
-                final menu? => () => menu(e),
+                final menu? => () {
+                  _stay(view);
+                  return menu(e);
+                },
                 null => null,
               },
               onMenu: switch (widget.onMenu) {
-                final onMenu? => () => onMenu(e),
+                final onMenu? => () {
+                  _stay(view);
+                  onMenu(e);
+                },
                 null => null,
               },
               trailing: widget.trailing?.call(e),

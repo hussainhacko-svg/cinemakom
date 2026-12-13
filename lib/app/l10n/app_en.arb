@@ -441,6 +441,10 @@
   "@clearProgress": {
     "description": "Menu of a partly or fully watched movie or episode: forgets how far it was watched"
   },
+  "tvClearProgressQuestion": "Forget how far this was watched?",
+  "@tvClearProgressQuestion": {
+    "description": "TV: asked before Clear progress, which has no Undo there"
+  },
   "progressCleared": "Progress cleared",
   "@progressCleared": {
     "description": "Message after Clear progress, beside Undo"
