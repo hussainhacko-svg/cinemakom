@@ -18,6 +18,11 @@ void tvPlayOrSay(BuildContext context, WidgetRef ref, PlaybackRequest request) {
   if (!ref.read(needsConnectionProvider(request.videoId))) {
     return tvOpenPlayer(context, request);
   }
+  tvSayAway(context, ref);
+}
+
+/// A panel saying why Cinemana can't be reached; it looks whether it's back.
+void tvSayAway(BuildContext context, WidgetRef ref) {
   unawaited(ref.read(reachabilityProvider).checkNow());
   final l10n = AppLocalizations.of(context);
   final why = awayMessage(

@@ -7,6 +7,7 @@ import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/bulb_loader.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../data/models/download.dart';
 import '../../data/models/media_item.dart';
 import '../../data/models/playback_models.dart';
@@ -20,6 +21,7 @@ import '../tv_navigation.dart';
 import 'tv_button.dart';
 import 'tv_choice_panel.dart';
 import 'tv_focus_look.dart';
+import 'tv_play_or_say.dart';
 
 // Downloads on TV (docs/TV.md §7.4, the TV download panel design). The
 // quality is asked each time, with sizes; a quality that wouldn't fit in the
@@ -355,11 +357,17 @@ Future<void> tvResumeDownload(
   if (!await _tvFits(context, ref, d)) return;
   final outcome = await repo.resume(d.videoId);
   if (!context.mounted) return;
-  if (outcome case ResumeQualityGone(:final previousQuality, :final fallback)) {
-    if (await _tvConfirmSwitch(context, ref, d, previousQuality, fallback) &&
-        context.mounted) {
-      await repo.resume(d.videoId, switchTo: fallback);
-    }
+  switch (outcome) {
+    case ResumeQualityGone(:final previousQuality, :final fallback):
+      if (await _tvConfirmSwitch(context, ref, d, previousQuality, fallback) &&
+          context.mounted) {
+        await repo.resume(d.videoId, switchTo: fallback);
+      }
+    // It waits, and goes on by itself when Cinemana is back
+    case ResumeFailed() when ref.read(reachProvider).isAway:
+      tvSayAway(context, ref);
+    case ResumeStarted() || ResumeFailed():
+      break;
   }
 }
 
@@ -381,6 +389,8 @@ Future<void> tvRedownload(
           context.mounted) {
         await repo.redownload(d.videoId, switchTo: fallback);
       }
+    case ResumeFailed() when ref.read(reachProvider).isAway:
+      tvSayAway(context, ref);
     case ResumeFailed(:final problem?):
       await _say(context, l10n.downloadAgain, problemText(l10n, problem));
     case ResumeStarted() || ResumeFailed():

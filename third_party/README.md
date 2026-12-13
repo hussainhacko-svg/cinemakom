@@ -129,6 +129,17 @@ after its check (H). Everything else is upstream's:
      Kotlin and in Dart), so its waits start at 2 s again. They counted for
      the whole file. JVM test `RetriesAfterProgressTest`, Dart test
      `test/core/downloads/engine_retries_test.dart`.
+  AF. (Android, 2026-12-13, docs/DOWNLOADS.md §13.48) A range's status and
+     progress stored while the app was closed go to its download
+     (`passChunkStatus`, `passChunkProgress`, from
+     `retrieveLocallyStoredData`), as they do when it's open. The general
+     retries took them, and ran each range on its own beside the resumed
+     download's copy of it. Dart test
+     `test/core/downloads/stored_range_status_test.dart`.
+  AG. (Android 14+, 2026-12-13, docs/DOWNLOADS.md §13.48) A job shows its
+     notification before it asks for a fresh URL (`TaskRunner.run`). Android
+     gives it 10 s; where Cinemana never answers the request took them all,
+     and Android killed the app ("required notification not provided").
   Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.
 
 - **No retries for an answer a retry can't change** (2026-12-08,

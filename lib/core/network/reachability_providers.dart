@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../downloads/connectivity_monitor.dart';
 import '../storage/image_cache.dart';
+import '../storage/saved_posters.dart';
 import 'api_client.dart';
 import 'api_exception.dart';
 import 'reachability.dart';
@@ -50,9 +51,12 @@ final connectionWatchProvider = Provider<void>((ref) {
   );
   bool away() => reachability.value.isAway;
   imagesAway = away;
+  final saved = ref.watch(savedPostersProvider).find;
+  savedImage = saved;
   ref.onDispose(() {
     lifecycle.dispose();
     if (imagesAway == away) imagesAway = null;
+    if (savedImage == saved) savedImage = null;
   });
   reachability.start();
 });

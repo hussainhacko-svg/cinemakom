@@ -38,6 +38,10 @@ int? debugImageFetches;
 /// `connectionWatchProvider`, docs/OFFLINE.md §4.2).
 bool Function()? imagesAway;
 
+/// A poster kept with its download, looked for before the network (set by
+/// `connectionWatchProvider`, docs/OFFLINE.md §4.8).
+Future<io.File?> Function(String url)? savedImage;
+
 /// The images fetched from the network since the app started (the memory
 /// test's count of downloads).
 int get imageDownloads => _downloads;
@@ -96,12 +100,49 @@ class _CountingFileService extends FileService {
     String url, {
     Map<String, String>? headers,
   }) async {
+    final saved = await _saved(url);
+    if (saved != null) return saved;
     if (imagesAway?.call() ?? false) {
       throw const io.SocketException("Cinemana can't be reached");
     }
     _downloads++;
     return _inner.get(url, headers: headers);
   }
+
+  static Future<FileServiceResponse?> _saved(String url) async {
+    try {
+      final file = await savedImage?.call(url);
+      return file == null ? null : _SavedImage(file, await file.length());
+    } on Object {
+      // As if there were none
+      return null;
+    }
+  }
+}
+
+/// A file on this device, as the cache takes what the network gives.
+class _SavedImage implements FileServiceResponse {
+  _SavedImage(this._file, this.contentLength);
+
+  final io.File _file;
+
+  @override
+  final int contentLength;
+
+  @override
+  Stream<List<int>> get content => _file.openRead();
+
+  @override
+  int get statusCode => 200;
+
+  @override
+  DateTime get validTill => DateTime.now().add(const Duration(days: 30));
+
+  @override
+  String? get eTag => null;
+
+  @override
+  String get fileExtension => '';
 }
 
 /// Cache files in [path], created when needed.

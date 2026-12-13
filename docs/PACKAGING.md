@@ -55,7 +55,7 @@ folders on desktop, once, before `runApp`. On Android and in tests
 
 | Folder | Linux | Windows | Android |
 |---|---|---|---|
-| data (library database) | `$XDG_DATA_HOME/<id>` (`~/.local/share/…`) | `%LOCALAPPDATA%\io.github.sharon_xa\Cinemakom` | unchanged |
+| data (library database, `posters/` of the downloads) | `$XDG_DATA_HOME/<id>` (`~/.local/share/…`) | `%LOCALAPPDATA%\io.github.sharon_xa\Cinemakom` | unchanged |
 | cache (posters, subtitle font) | `$XDG_CACHE_HOME/<id>` (`~/.cache/…`) | `…\Cinemakom\cache` (Local) | unchanged |
 | state (`logs/`) | `$XDG_STATE_HOME/<id>` (`~/.local/state/…`) | `…\Cinemakom\logs` (Local) | unchanged (external folder, for `adb pull`) |
 | default downloads | `XDG_VIDEOS_DIR/Cinemakom` | Videos known folder `\Cinemakom` | unchanged |
@@ -82,7 +82,9 @@ What changed:
   files and is logged. A start that stops halfway finishes on the next.
 - **Posters:** one cache, `appImageCache` (`lib/core/storage/image_cache.dart`),
   for `MediaImage`, `TvImage` and the seek preview, files and index in
-  `<cache>/images`.
+  `<cache>/images`. The downloads' own posters are kept apart, in
+  `<data>/posters` (app support on Android), and go with the download
+  (docs/DOWNLOADS.md §13.47).
 - **Logs:** `logDirectory()` uses `<state>/logs`; the old log moves there
   before the log opens its file, so the last session's survives.
 - **Subtitle font:** `<cache>/subtitle-fonts`.

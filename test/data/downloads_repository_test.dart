@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:cinemakom/core/network/reachability.dart' show SystemNetwork;
+import 'package:cinemakom/core/network/api_exception.dart';
+import 'package:cinemakom/core/network/reachability.dart'
+    show Reachability, SystemNetwork;
 import 'package:cinemakom/core/diagnostics/event_log.dart';
 import 'package:cinemakom/core/downloads/connectivity_monitor.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
@@ -10,6 +12,7 @@ import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/cdn.dart';
 import 'package:cinemakom/main.dart';
 import 'package:cinemakom/core/storage/database.dart';
+import 'package:cinemakom/core/storage/saved_posters.dart';
 import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
@@ -29,6 +32,7 @@ import '../helpers/app_harness.dart' show fixtureApi;
 import '../helpers/fake_downloader.dart';
 import '../helpers/fake_file_check.dart';
 import '../helpers/fake_no_media_folder.dart';
+import '../helpers/fake_reachability.dart';
 import '../repositories/fake_api_client.dart';
 
 const movie = MediaItem(
@@ -83,6 +87,8 @@ class Env {
     List<Duration>? slowRetryDelays,
     bool hideFromGallery = false,
     int? Function()? ranges,
+    Reachability? reach,
+    bool posters = false,
   }) : dir = Directory.systemTemp.createTempSync('dl-test') {
     api = fixtureApi([
       ...routes,
@@ -116,6 +122,8 @@ class Env {
       hideFromGallery: hideFromGallery,
       noMedia: noMedia,
       ranges: ranges,
+      reach: reach,
+      posters: posters ? this.posters : null,
       fileCheck: checks.start,
     );
   }
@@ -124,6 +132,9 @@ class Env {
   final checks = FakeFileChecks();
 
   final noMedia = FakeNoMediaFolder();
+
+  late final posterDir = Directory(p.join(dir.path, 'posters'));
+  late final posters = SavedPosters(() async => posterDir.path);
   List<(String, bool)> get noMediaCalls => noMedia.calls;
 
   File get noMediaFile => File(p.join(dir.path, '.nomedia'));
@@ -2736,6 +2747,316 @@ void main() {
   // Engine events and the user's controls wait their turn in one queue. A
   // slow network or a permission dialog must never be what they wait on:
   // on a weak connection Pause and Delete would hang for minutes.
+  // docs/OFFLINE.md §4.8
+  group('Cinemana out of reach', () {
+    const v720 = VideoSource(url: 'https://x/v.mp4', resolution: '720p');
+    const failure = DownloaderStatus(
+      '3119279',
+      DownloaderState.failed,
+      connectionError: true,
+    );
+
+    /// A movie half downloaded, on a network the test controls.
+    void away(
+      void Function(
+        FakeAsync async,
+        Env e,
+        FakeReachability reach,
+        Download Function() row,
+      )
+      body, {
+      bool Function()? inFront,
+      Duration? quietLimit,
+    }) => fakeAsync((async) {
+      final reach = FakeReachability();
+      final e = Env(
+        routes: [
+          FakeApiClient.path('translationFiles/', const <String, Object?>{}),
+          (
+            (r) => !reach.world,
+            (_) => const ApiException(ApiErrorKind.timeout, connecting: true),
+          ),
+        ],
+        clock: () => async.getClock(DateTime(2026, 12, 13, 12)).now(),
+        elapsed: () => async.elapsed,
+        reach: reach,
+        inFront: inFront,
+        quietLimit: quietLimit,
+      );
+      reach.start();
+      e.start();
+      async.flushMicrotasks();
+      e.repo.download(movie, source: v720, bytes: 10000);
+      async.flushMicrotasks();
+      e.downloader.send(
+        const DownloaderProgress(
+          '3119279',
+          fraction: 0.5,
+          expectedBytes: 10000,
+        ),
+      );
+      async.flushMicrotasks();
+      body(async, e, reach, () {
+        late Download row;
+        e.store.get(movie.id).then((d) => row = d!);
+        async.flushMicrotasks();
+        return row;
+      });
+      e.repo.dispose();
+      reach.dispose();
+      e.dir.deleteSync(recursive: true);
+    });
+
+    test('a running download is left alone; its failure waits, however long, '
+        'and Cinemana\'s return resumes it', () {
+      away((async, e, reach, row) {
+        reach.lose();
+        async.elapse(const Duration(seconds: 10));
+        expect(reach.value.isAway, isTrue);
+        expect(row().status, DownloadStatus.running);
+        expect(e.downloader.paused, isEmpty);
+
+        e.downloader.send(failure);
+        async.flushMicrotasks();
+        expect(row().isWaitingForConnection, isTrue);
+        expect(row().downloadedBytes, 5000);
+
+        // Far past the 12 tries a failure has
+        async.elapse(const Duration(hours: 12));
+        expect(row().isWaitingForConnection, isTrue);
+        expect(e.downloader.resumed, isEmpty);
+
+        reach.comeBack();
+        async.elapse(const Duration(seconds: 1));
+        expect(e.downloader.resumed.map((r) => r.$1), [movie.id]);
+        expect(row().status, DownloadStatus.queued);
+      });
+    });
+
+    test('a failure just before it is known waits too', () {
+      away((async, e, reach, row) {
+        // Nothing said the network changed: the failure makes it look
+        reach.answers = false;
+        e.downloader.send(failure);
+        async.flushMicrotasks();
+        expect(row().status, DownloadStatus.failed);
+        async.elapse(const Duration(seconds: 5));
+        expect(reach.value.isAway, isTrue);
+        expect(row().isWaitingForConnection, isTrue);
+      });
+    });
+
+    test('gone silent with nothing else asking: the quiet watch finds out, '
+        'and its return is heard', () {
+      away((async, e, reach, row) {
+        reach.answers = false;
+        async.elapse(const Duration(seconds: 80));
+        expect(reach.value.isAway, isFalse);
+        async.elapse(const Duration(minutes: 2));
+        expect(reach.value.isAway, isTrue);
+        expect(row().isWaitingForConnection, isTrue);
+
+        final tries = e.downloader.resumed.length;
+        reach.answers = true;
+        async.elapse(const Duration(seconds: 61));
+        expect(e.downloader.resumed, hasLength(tries + 1));
+        expect(row().status, DownloadStatus.queued);
+      }, quietLimit: const Duration(seconds: 90));
+    });
+
+    // Seen on the TV: the system killed the run, the engine's record still
+    // said running, and the row said so too instead of waiting.
+    test("the engine's old record doesn't turn waiting back into "
+        'running', () {
+      away((async, e, reach, row) {
+        reach.lose();
+        async.elapse(const Duration(seconds: 5));
+        e.downloader.send(failure);
+        async.flushMicrotasks();
+        e.downloader.knownStates[movie.id] = DownloaderState.running;
+        e.downloader.recordsOnly.add(movie.id);
+        e.repo.reconcile(force: true);
+        async.elapse(const Duration(seconds: 1));
+        expect(row().isWaitingForConnection, isTrue);
+
+        // One it does run is running
+        e.downloader.recordsOnly.clear();
+        e.repo.reconcile(force: true);
+        async.elapse(const Duration(seconds: 1));
+        expect(row().status, DownloadStatus.running);
+      });
+    });
+
+    test('only this download failed: a failure, as before', () {
+      away((async, e, reach, row) {
+        e.downloader.send(failure);
+        async.elapse(const Duration(seconds: 10));
+        expect(reach.value.isAway, isFalse);
+        expect(row().status, DownloadStatus.failed);
+        async.elapse(const Duration(minutes: 2));
+        expect(row().status, DownloadStatus.queued);
+      });
+    });
+
+    test('its return continues what failed before, and leaves the user\'s '
+        'own pause', () {
+      away((async, e, reach, row) {
+        e.repo.download(
+          series,
+          episode: ep('e1', 1, 1),
+          source: v720,
+          bytes: 10000,
+        );
+        async.flushMicrotasks();
+        e.repo.pause('e1');
+        e.downloader.send(
+          const DownloaderStatus(
+            '3119279',
+            DownloaderState.failed,
+            httpCode: 401,
+          ),
+        );
+        async.flushMicrotasks();
+        reach.lose();
+        async.elapse(const Duration(seconds: 10));
+        reach.comeBack();
+        async.elapse(const Duration(seconds: 1));
+        expect(row().status, DownloadStatus.queued);
+        Download? e1;
+        e.store.get('e1').then((d) => e1 = d);
+        async.flushMicrotasks();
+        expect(e1!.pausedByUser, isTrue);
+      });
+    });
+
+    test('another network continues what failed, once Cinemana answers', () {
+      away((async, e, reach, row) {
+        e.downloader.send(failure);
+        async.elapse(const Duration(seconds: 5));
+        expect(row().status, DownloadStatus.failed);
+        reach.system(online: true, id: 'another');
+        async.elapse(const Duration(seconds: 1));
+        expect(row().status, DownloadStatus.queued);
+      });
+    });
+
+    test('Resume waits at once, and looks all the same', () {
+      away((async, e, reach, row) {
+        e.repo.pause(movie.id);
+        async.flushMicrotasks();
+        expect(row().pausedByUser, isTrue);
+        reach.lose();
+        async.elapse(const Duration(seconds: 5));
+        ResumeOutcome? outcome;
+        e.repo.resume(movie.id).then((o) => outcome = o);
+        async.flushMicrotasks();
+        expect(outcome, isA<ResumeFailed>());
+        expect(row().isWaitingForConnection, isTrue);
+
+        // It answers after all, before the app has noticed
+        reach.answers = true;
+        async.elapse(const Duration(minutes: 3));
+        expect(row().status, DownloadStatus.queued);
+      });
+    });
+
+    // docs/DOWNLOADS.md §13.28: behind, Android gives the app no network
+    // while the engine's runs have it.
+    test('behind, what the app last knew does not count', () {
+      var inFront = true;
+      away(inFront: () => inFront, (async, e, reach, row) {
+        reach.lose();
+        async.elapse(const Duration(seconds: 5));
+        inFront = false;
+        e.downloader.send(failure);
+        async.flushMicrotasks();
+        expect(row().status, DownloadStatus.failed);
+        // The engine continues with the link it has
+        async.elapse(const Duration(minutes: 2, seconds: 1));
+        expect(e.downloader.resumed.map((r) => r.$2), [null]);
+      });
+    });
+  });
+
+  // docs/OFFLINE.md §4.8
+  group('posters', () {
+    late FakeReachability reach;
+    late Env e;
+    List<String> saved() => [
+      if (e.posterDir.existsSync())
+        for (final f in e.posterDir.listSync()) p.basename(f.path),
+    ];
+    Env make({Object? poster = 'picture'}) {
+      reach = FakeReachability();
+      return e = Env(
+        routes: [FakeApiClient.path('https://img/', poster)],
+        reach: reach,
+        posters: true,
+      );
+    }
+
+    tearDown(() {
+      e.repo.dispose();
+      e.connectivity.close();
+      reach.dispose();
+      e.dir.deleteSync(recursive: true);
+    });
+
+    test('saved with the download, outside its folder, and gone with '
+        'it', () async {
+      make();
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      await e.settle();
+      final file = (await e.posters.find('https://img/p.jpg'))!;
+      expect(file.readAsStringSync(), 'picture');
+      expect(p.dirname(file.path), e.posterDir.path);
+      expect(saved(), hasLength(1));
+
+      await e.repo.delete(movie.id);
+      expect(saved(), isEmpty);
+    });
+
+    test('a download from before gets its own once Cinemana answers', () async {
+      make();
+      await e.store.put(
+        Download(
+          videoId: 'old',
+          titleId: 'old',
+          title: const LocalizedText(en: 'Old'),
+          posterUrl: 'https://img/old.jpg',
+          quality: '720p',
+          baseDirectory: 'root',
+          directory: e.dir.path,
+          fileName: 'old.mp4',
+          status: DownloadStatus.complete,
+          addedAt: DateTime(2026),
+        ),
+      );
+      await e.start();
+      await e.settle();
+      expect(saved(), isEmpty);
+      reach.start();
+      await e.settle();
+      expect(await e.posters.find('https://img/old.jpg'), isNotNull);
+    });
+
+    test('one that is not there is asked for once, and leaves '
+        'nothing', () async {
+      make(poster: const ApiException(ApiErrorKind.http, statusCode: 404));
+      await e.start();
+      await e.repo.download(movie, source: await e.source('720p'));
+      await e.settle();
+      await e.repo.savePosters();
+      expect(
+        e.api.requests.where((r) => r.path.startsWith('https://img/')),
+        hasLength(1),
+      );
+      expect(saved(), isEmpty);
+      expect((await e.store.get(movie.id))!.status, DownloadStatus.queued);
+    });
+  });
+
   group('the network never holds up the queue', () {
     late Completer<void> net;
     var hang = false;

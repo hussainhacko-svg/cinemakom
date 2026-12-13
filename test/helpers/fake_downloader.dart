@@ -43,6 +43,9 @@ class FakeDownloader implements Downloader {
   /// Per-task override for [pause].
   final pauseable = <String, bool>{};
 
+  /// Tasks the engine has a record of but runs no more.
+  final recordsOnly = <String>{};
+
   /// What [resume] and [canResume] answer (whether a partial file exists).
   bool resumeAllowed = true;
 
@@ -187,6 +190,7 @@ class FakeDownloader implements Downloader {
         expectedBytes: knownProgress[e.key]?.$2,
         failure: knownFailures[e.key],
         waitsToRetry: waitingToRetry.contains(e.key),
+        live: !recordsOnly.contains(e.key),
       ),
   };
 

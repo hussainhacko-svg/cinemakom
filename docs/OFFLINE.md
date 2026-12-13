@@ -1,6 +1,6 @@
 # Offline, and the wrong network: plan
 
-*(2026-12-13. N1–N5 are built: the app knows Cinemana can't be reached, says why, shows the Offline Home on phones, tablets, desktop and the TV, plays what's downloaded from every page, and loads by itself when it's back. Left: N6 and N7, with trying it on Windows (N7). Read this before touching what the app does when Cinemana can't be reached.)*
+*(2026-12-13. N1–N6 are built: the app knows Cinemana can't be reached, says why, shows the Offline Home on phones, tablets, desktop and the TV, plays what's downloaded from every page, loads by itself when it's back, and its downloads wait and go on. Left: N7, the proof on every device, Windows included. Read this before touching what the app does when Cinemana can't be reached.)*
 
 **Goal:** opening Cinemakom without Cinemana is a normal way to use it. Within 5 seconds the app says what's wrong in one sentence, puts what still works (the downloads) in front, and goes back to normal by itself when Cinemana is back. On Android phones and tablets, Android TV, Linux and Windows.
 
@@ -69,7 +69,7 @@ One notifier both UIs watch: `unknown` (treated as reachable), `reachable`, `noN
 
 **When it runs:**
 - at launch, beside the first requests;
-- when a request fails with `network` or `timeout`;
+- when a request fails with `network` or `timeout`, or a download gets no answer (N6);
 - when the system's network changes, the app comes to the front, or Try again / F5;
 - while it can't be reached and the app is in front: after 5, 10, 20, 40, then every 60 s. Never in the background.
 
@@ -153,6 +153,8 @@ How it's built (N5):
 - A running download is left to the engine and its 90 s watch, as now.
 - **The poster is saved with the download,** in the app's own data folder (`AppDirs.data` on desktop, app support on Android), never in the user's video folder. `DownloadsJanitor` removes it with the download. Those already downloaded get theirs the next time Cinemana is reachable.
 
+How it's built (N6), the details in `docs/DOWNLOADS.md` §13.47: `DownloadsRepository` takes `reach` and listens to it; `SavedPosters` (`lib/core/storage/saved_posters.dart`) keeps the posters, and the image cache looks there before the network (`savedImage`), so no widget knows about it. Resume and Retry while Cinemana is away say why (`sayAway`, `tvSayAway`).
+
 ### 4.9 Logging
 
 Tag `net`: each change of state with why ("unreachable: no TLS answer in 4 s, network 157"), and each return with how long it was away. Not each check. No network or ISP names.
@@ -167,7 +169,7 @@ Each one can be released alone. N1 and N2 already fix the minute of empty boxes 
 - [x] **N3 Offline Home** *(2026-12-13; Windows not tried yet, that's N7)*: phones, tablets, Linux, Windows. *Checked:* Linux (no network and a silent Cinemana, English and Arabic): a downloaded movie plays 0.35 s after the tap. The phone (Wi-Fi off): a downloaded movie plays with its subtitles, from where it was left; Home back by itself with the row kept. Tests: `test/features/home/offline_home_test.dart`.
 - [x] **N4 Offline Home on the TV** *(2026-12-13)*, with its reachability tests in both languages (`test/tv/tv_offline_home_test.dart`). *Checked on the TCL, its Wi-Fi off (a profile build; the release build is N7's), English and Arabic:* the message and the first download focused within 5 s of opening, the download plays with its subtitles listed, Home back 6–8 s after `svc wifi enable` with the focus kept on its card, and from Try again on Play. The wrong network on the TV is only tested automatically: the phone's hotspot is N7's.
 - [x] **N5 The pages and the player** *(2026-12-13; the phone and Windows are N7's)*: Details, Continue watching, Search, the player, Up next. *Checked on the TCL, its Wi-Fi off (a profile build, Arabic), with episodes 4, 5 and 7 of a season downloaded:* the series' page with one message and those three; 5 started by itself after 4; 7 was offered after 5 and still waiting 40 s after the end, and OK played it; a film that isn't here said why; a recent search said why with Try again; the Wi-Fi back with the focus on episode 7, which stayed there while the page filled in. *Linux, Cinemana's addresses silent (§6.2), phone, desktop and TV sizes:* the same, the file ready 0.6 s after Play. Fixed from the TV: the focus jump above, and the focus leaving Play now for the replay button when an episode ended during the countdown. Tests: `test/features/offline_pages_test.dart`, `test/tv/tv_offline_pages_test.dart`, `player_controller_test.dart`.
-- [ ] **N6 Downloads:** waiting on the wrong network, back with Cinemana, saved posters. *Read `docs/DOWNLOADS.md` first.*
+- [x] **N6 Downloads** *(2026-12-13; the phone and Windows are N7's)*: waiting on the wrong network, back with Cinemana, saved posters. *Checked on Linux with the live CDN, Cinemana's addresses made silent at 20% of a 283 MB episode (`integration_test/downloads_away_test.dart`):* no bytes for 99 s, then "Waiting for connection" with 58 MB kept, and 4 s later the app knew Cinemana was away; once it was known to be back, the download ran again within 0.4 s from those 58 MB, and its file verified. Opened again without Cinemana and with the image cache emptied, its poster was there. Found by that run: with the app idle nothing asked Cinemana, so a silent download now makes it look. *Checked on the TCL (a profile build), its Wi-Fi off and on the phone's hotspot:* downloads wait and continue by themselves, the earlier ones got their posters at the next start, a fresh start on the hotspot says why in 4 s, a downloaded film plays there with its subtitles, one that isn't here says why, and Home is back with its focus kept. Woken from sleep with the Wi-Fi 4 s late: Home stayed as it was. The release build, installed over the owner's: started without Wi-Fi it shows the Offline Home and its downloads with their posters, a series' episodes open, and Home comes back by itself (playing a download wasn't tried on that build). It found three faults in the engine and the reconcile, the worst one Android killing the app on the wrong network (`docs/DOWNLOADS.md` §13.48), all fixed. Seen and left: after a film played from a row that puts the last watched first, Back keeps the focus on the place, now another title (R2 of `docs/TV.md` remembers places). Tests: `downloads_repository_test.dart` (*Cinemana out of reach*, *posters*), `saved_image_test.dart`.
 - [ ] **N7 Proof on every device:** §6.2, then the owner's sign-off.
 
 ## 6. Tests
@@ -189,7 +191,7 @@ Each one can be released alone. N1 and N2 already fix the minute of empty boxes 
 | Linux | Wi-Fi off | the phone's hotspot |
 | Windows | Wi-Fi off, cable out | the phone's hotspot |
 
-**Linux without touching the real network:** run the app inside `pasta --config-net -- <script>` (package `passt`), a network namespace that shares the display. In it, `ip route add 46.151.64.0/24 dev <a dummy interface>` makes Cinemana silent while everything else works, as on mobile data, and `ip route flush default` is no network. Isolate `XDG_*` first.
+**Linux without touching the real network:** `tool/no_cinemana.sh <bundle>/cinemakom` runs the app in a network namespace (`pasta`, package `passt`) that shares the display, with its own `XDG_*`. In it, Cinemana can be made silent while everything else works, as on mobile data, or the whole network taken away; the script's header says how. `integration_test/downloads_away_test.dart` runs a real download through it.
 
 On each: open it (seconds to the message), play a download with subtitles, open a downloaded series' page, tap a title that isn't downloaded, reconnect without touching anything (seconds to Home), and cut the network during a stream and during a download. The TV also: wake it from sleep, when its Wi-Fi comes a few seconds late (no flash of Offline Home over a loaded Home).
 

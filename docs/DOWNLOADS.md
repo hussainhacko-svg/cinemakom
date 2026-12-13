@@ -129,13 +129,13 @@ These are the contract, each with a test (§9). Rules 11–16 are in §13.2.
 | User taps Pause on a task the engine can't pause (holding queue, between retries) | `queued`, `running` | `Downloader.stop` keeps its resume data and cancels it: `paused`, `pausedByUser = true` (decision 15) |
 | The engine hasn't taken the app's Pause yet (`pauseUnconfirmed`) | `paused` | stays `paused`; the reconcile asks the engine again (§13.26) |
 | No network (§5.5) | `running` | engine pause, `paused`, `pausedByUser = false`, "Waiting for connection". `queued` rows are left to the engine |
-| Network back | `paused` with `pausedByUser = false` | resumed with a fresh URL |
+| Network back, or Cinemana back (§13.47) | `paused` with `pausedByUser = false` | resumed with a fresh URL |
 | Engine `complete` | any but `complete` | `checking`: the file is read on its own isolate, outside `_serial` |
 | The check: verified, or nothing to check against | `checking` | `complete`, `checked` = `verified` or `unverifiable` |
 | The check: damaged | `checking` | `failed` (`damaged`), the file deleted; nothing until the user's Download again, from 0 (decision 11) |
 | Any engine event, Pause or Resume | `checking`, `complete` | ignored: the engine is done with the file |
 | Reconcile (the app stopped mid-check) | `checking` | the check starts again |
-| Engine `failed` (final) | any active | `failed` with a reason (§5.5), or "Waiting for connection" when the network went (§13.21) |
+| Engine `failed` (final) | any active | `failed` with a reason (§5.5), or "Waiting for connection" when the network went (§13.21) or Cinemana can't be reached on it (§13.47) |
 | Engine `canceled`, within 30 s of the app's own cancel | | ignored |
 | Any other `canceled` (the notification's Cancel), when the engine no longer has the task | any active | removed like an in-app cancel |
 | User deletes | any | row and files removed, the engine's record dropped (§13.23 fault 5) |
@@ -161,7 +161,7 @@ At startup, on `AppLifecycleState.resumed` and when Downloads opens, through `_s
 
 | Engine says | Reason shown | Automatic action |
 |---|---|---|
-| `TaskConnectionException`, a socket error, a silent or cut connection | **No connection** | The library retries from its bytes. With no network: "Waiting for connection" |
+| `TaskConnectionException`, a socket error, a silent or cut connection | **No connection** | The library retries from its bytes. With no network, or one Cinemana doesn't answer on (§13.47): "Waiting for connection" |
 | "Task timed out" | **Interrupted** | Retries once |
 | Stopped by the system, the network up | **Stopped by Android** | Continues in 5 s (§13.21, §13.28) |
 | HTTP 401/403 | **Link expired** | A fresh URL and resume, once |
@@ -226,6 +226,8 @@ Runs after each reconcile, delete, cancel, final failure, quality change and bef
 3. **Subtitles** of a failed download whose video is gone, then its own folder if that left it empty.
 4. **Range files** (`.chunk`) that no unfinished download that can continue owns, and the folder that leaves empty.
 
+The posters saved with the downloads (§13.47) are cleaned in the same run (`SavedPosters.keepOnly`): only files in the app's own `posters` folder, and only those no row's poster names.
+
 **Nothing else in a download folder is ever touched.** The folders are the user's (on desktop it can be `~/Videos` or the home folder): a video no row claims (renamed, from an earlier install), a finished video of any size, an unlisted subtitle and an empty folder no row owns always stay. Only the app-private Phase 6 folder is swept whole.
 
 Each run logs what it removed. Deletes are asynchronous: removing a 28 GB file on the UI thread froze the app for 7 s.
@@ -279,12 +281,14 @@ lib/data/repositories/
   download_store.dart              # the rows §5.3
   download_paths.dart              # folders and names §5.6, moving Phase 6 downloads
   download_url_refresh.dart        # what refreshSignedUrl does §5.5 point 6
+lib/core/network/reachability.dart       # whether Cinemana answers §13.47, docs/OFFLINE.md
+lib/core/storage/saved_posters.dart      # the downloads' posters §13.47
 lib/core/platform/storage_space.dart     # free space, NoMediaFolder §5.6a
 lib/features/downloads/                  # phone and desktop screens; download_flow.dart is shared with the TV
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AD are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AG are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -750,3 +754,28 @@ A video with no subtitles, or an intent that fails, still goes through `openFile
 **Now** (patch AE, Android and desktop): a failure after progress gives every try back, so the wait starts at 2 s again. Without progress since the last failure, or after a start over, they count down as before, so a server that gives nothing still ends in **Stopped**. Once none is left none is given back: the run that failed has already told its last failure.
 
 **Checked on the phone:** the same film from 0 at 3 MB/s with 12 cuts of 8 s, one every 90 s: it continued 11 to 15 s after every cut, the twelfth like the second, always from the same byte. `downloads_cdn_test` 10 of 10 on Linux.
+
+### 13.47 Cinemana out of reach: wait, and go on when it's back *(2026-12-13, docs/OFFLINE.md N6)*
+
+Away from Earthlink the network is up but Cinemana's servers never answer. A download failed there, red, and used up its 12 slow retries. Now the repository also listens to `Reachability` (`reach`, optional: without it nothing changes).
+
+- **A network failure while Cinemana is away** becomes "Waiting for connection", its bytes kept (`_fail`, `_cinemanaAway`). One that failed up to 30 s before that was known (`_justFailed`) turns into waiting too, and a download that gets no answer makes the app look at once (`_suspectCinemana`: a network failure, no bytes for 90 s, a fresh link it can't have). Nothing else would: with the app idle, no request of its own fails.
+- **Cinemana back** resumes what waits and continues what failed for a reason that may pass (`_continueAll`, the path "network back" takes). So does another network, once Cinemana has answered on it. The user's own pause stays.
+- **A running download is never touched:** the engine's retries and the 90 s watch see to it.
+- **In case its return is never noticed** (the app minimised, only the website down), a waiting download also tries by itself after 2, 5, 10, 20, then every 30 minutes (`_tryAgainAway`). These don't count as tries.
+- **Only with the app in front.** Behind, Android may give the app no network while the engine's runs have it (§13.28), so what the app last knew doesn't count there.
+- The user's **Resume** or **Retry** while it's away says why, and the download waits.
+
+**The poster** is saved when a download starts (`savePosters`), in `posters` in the app's own data folder, named by the MD5 of its address; those from before get theirs when Cinemana is next reachable. The image cache looks there before the network (`savedImage`), so every screen shows it.
+
+### 13.48 On the wrong network, with the app left and opened again *(2026-12-13, the TV)*
+
+The TV moved to the phone's hotspot (mobile data: online, Cinemana silent) in the middle of a download, after Back had closed the app. Three faults, none of them N6's own:
+
+1. **The app was killed: "required notification not provided".** Android 14 gives a job 10 s to show its notification. The engine first asked for a fresh URL, which takes its whole 10 s where Cinemana never answers: the notification came after 10.5 s. Now it comes first (patch AG).
+2. **Every range ran twice.** What a range says while the app is closed is stored, and the next start gave it to the engine's general retries, not to its download: each range ran on its own 2 s later, beside the resumed download's copy of it. The markers went back and forth (84, 70, 80 MB); the file was never wrong, both write the same bytes in the same place. Now it goes to the download, which takes it, holds it or drops it as §13.40 and §13.41 say (patch AF).
+3. **A waiting download went back to "Downloading".** The system had killed the run, the engine's database still said running, and the reconcile believed it. Only a task the engine really has counts now (`KnownTask.live`).
+
+**Checked on the TV** (a profile build), 1080p films: the app left and the hotspot joined with 492 MB saved: "Waiting for connection" for 2½ minutes, home again, and it continued by itself within 1 s, the markers only growing. The app killed and opened on the hotspot: 10 s without a URL, no kill, 3.2 GB kept. That film (3.6 GB) verified at the end. Wi-Fi off for a minute: 147 MB kept, continued 1.4 s after it was back.
+
+**Open:** while such a download waits, the row shows the bytes from when the app was left (37 MB, with 492 MB saved). It's only the number: the resume starts from every byte, and the row is right once it runs.

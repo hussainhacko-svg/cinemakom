@@ -21,6 +21,7 @@ import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_providers.dart';
 import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
+import 'package:cinemakom/core/storage/saved_posters.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/player/player_controller.dart';
 import 'package:cinemakom/main.dart' show noRetry;
@@ -37,6 +38,7 @@ import 'fake_poster_files.dart';
 import 'fake_file_check.dart';
 import 'fake_no_media_folder.dart';
 import 'fake_reachability.dart';
+import 'fake_saved_posters.dart';
 
 typedef Route = (bool Function(ApiRequest), Object? Function(ApiRequest));
 
@@ -182,6 +184,7 @@ Future<void> pumpApp(
         bugReportInfoProvider.overrideWith(
           (ref) async => (version: '1.0.0 (1)', device: 'Test device'),
         ),
+        savedPostersProvider.overrideWithValue(FakeSavedPosters()),
         noMediaFolderProvider.overrideWithValue(noMedia ?? FakeNoMediaFolder()),
         backgroundActivityProvider.overrideWithValue(
           background ?? FakeBackgroundActivity(),

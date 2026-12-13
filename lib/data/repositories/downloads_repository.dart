@@ -11,11 +11,16 @@ import '../../core/downloads/connectivity_monitor.dart';
 import '../../core/downloads/downloader.dart';
 import '../../core/downloads/file_check.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/api_exception.dart';
 import '../../core/network/api_providers.dart';
 import '../../core/network/cdn.dart';
+import '../../core/network/reachability.dart';
+import '../../core/network/reachability_providers.dart'
+    show reachabilityProvider;
 import '../../core/platform/platform_info.dart';
 import '../../core/platform/storage_space.dart';
 import '../../core/storage/preferences.dart';
+import '../../core/storage/saved_posters.dart';
 import '../../features/player/quality.dart';
 import '../models/download.dart';
 import '../models/media_item.dart';
@@ -120,6 +125,8 @@ class DownloadsRepository {
     this._hideFromGallery = false,
     this._noMedia = const NoMediaFolder(),
     this._ranges,
+    this._reach,
+    this._posters,
     DateTime Function()? clock,
     Duration Function()? elapsed,
     this.progressSaveInterval = const Duration(seconds: 2),
@@ -177,6 +184,14 @@ class DownloadsRepository {
   /// [internalCancelWindow]); [_clock] dates the rows.
   final Duration Function() _elapsed;
   final ConnectivityMonitor _connectivity;
+
+  /// Whether Cinemana can be reached: one more reason to wait, and to go on
+  /// (docs/OFFLINE.md §4.8). `null`: only the network counts.
+  final Reachability? _reach;
+  Reach _reachSeen = const Reach(ReachState.unknown);
+
+  /// Where the posters are kept; `null`: nowhere.
+  final SavedPosters? _posters;
   final DownloadsJanitor _janitor;
 
   /// Minimum interval between persisting running progress to the database.
@@ -325,6 +340,21 @@ class DownloadsRepository {
   /// What the connectivity monitor said last (online until it says not).
   bool _online = true;
 
+  /// Cinemana can't be reached on this network, though there is one. Only
+  /// while the app is in front: behind, Android may give it no network while
+  /// the engine's runs have it (docs/DOWNLOADS.md §13.28), and nothing asks
+  /// Cinemana again.
+  bool get _cinemanaAway => _inFront() && (_reach?.value.isAway ?? false);
+
+  /// A download got no answer: only this one, or Cinemana? Nothing else may
+  /// ask while the app sits idle.
+  void _suspectCinemana() {
+    if (_online && _inFront()) _reach?.suspect();
+  }
+
+  /// Tries made while [_cinemanaAway], per download ([_tryAgainAway]).
+  final _awayTries = <String, int>{};
+
   /// The Phase 6 download folder (app-private, Android), swept as private.
   String? _legacyRoot;
 
@@ -341,6 +371,7 @@ class DownloadsRepository {
   Timer? _rescheduleTimer;
   StreamSubscription<DownloaderEvent>? _eventsSub;
   StreamSubscription<bool>? _connectivitySub;
+  StreamSubscription<Reach>? _reachSub;
 
   bool _started = false;
   bool _disposed = false;
@@ -423,6 +454,7 @@ class DownloadsRepository {
     _checks.clear();
     _eventsSub?.cancel();
     _connectivitySub?.cancel();
+    _reachSub?.cancel();
     _quietTimer?.cancel();
     _rescheduleTimer?.cancel();
     _rescheduleTimer = null;
@@ -584,6 +616,7 @@ class DownloadsRepository {
     _serverRetries.remove(id);
     _reconnectAttempts.remove(id);
     _slowRetries.remove(id);
+    _awayTries.remove(id);
   }
 
   /// Forgets what this session knew about [id] once its row is gone or done.
@@ -748,6 +781,10 @@ class DownloadsRepository {
       _connectivitySub = _connectivity.onChanged.listen(
         (online) => unawaited(_serial(() => _onConnectivity(online))),
       );
+      if (_reach case final reach?) {
+        _reachSub = reach.changes.listen(_onReach);
+        _onReach(reach.value);
+      }
       if (quietLimit case final limit?) {
         _quietTimer = Timer.periodic(limit ~/ 6, (_) {
           if (_inFront()) unawaited(_serial(() => _checkQuiet(limit)));
@@ -796,22 +833,65 @@ class DownloadsRepository {
       // constraint), often before the app hears the network is gone: that
       // arrived as a network failure. It waits for the connection too
       // (docs/DOWNLOADS.md §13.21).
-      for (final d in rows) {
-        if (d.status != DownloadStatus.failed ||
-            d.problem != DownloadProblem.network ||
-            _clock().difference(d.updatedAt ?? DateTime(0)) > _justFailed) {
-          continue;
-        }
-        await _waitForConnection(d, 'failed (network) just before');
-      }
+      await _waitInsteadOfFailed(rows);
     } else {
-      for (final d in rows) {
-        if (!d.isWaitingForConnection) continue;
-        _reconnectAttempts.remove(d.videoId);
-        _log('${d.videoId} network back -> auto-resuming');
-        _resumeLater(d.videoId, when: (d) => d.isWaitingForConnection);
+      await _continueAll('network back');
+    }
+  }
+
+  /// What failed for lack of a connection moments ago waits for it.
+  Future<void> _waitInsteadOfFailed(List<Download> rows) async {
+    for (final d in rows) {
+      if (d.status != DownloadStatus.failed ||
+          d.problem != DownloadProblem.network ||
+          _clock().difference(d.updatedAt ?? DateTime(0)) > _justFailed) {
+        continue;
       }
-      await _continueFailed('network back');
+      await _waitForConnection(d, 'failed (network) just before');
+    }
+  }
+
+  /// Resumes what waits for a connection and what failed for a reason that
+  /// may pass.
+  Future<void> _continueAll(String why) async {
+    if (_disposed) return;
+    for (final d in await _store.all()) {
+      if (!d.isWaitingForConnection) continue;
+      _reconnectAttempts.remove(d.videoId);
+      _awayTries.remove(d.videoId);
+      _log('${d.videoId} $why -> auto-resuming');
+      _resumeLater(d.videoId, when: (d) => d.isWaitingForConnection);
+    }
+    await _continueFailed(why);
+  }
+
+  /// Cinemana went or is back, or the device changed networks (docs/OFFLINE.md
+  /// §4.8). A running download is never touched: the engine and [_checkQuiet]
+  /// see to it.
+  void _onReach(Reach reach) {
+    final before = _reachSeen;
+    _reachSeen = reach;
+    if (_disposed) return;
+    if (reach.isAway && !before.isAway) {
+      unawaited(
+        _serial(() async {
+          if (_cinemanaAway) await _waitInsteadOfFailed(await _store.all());
+        }),
+      );
+    } else if (reach.returns != before.returns) {
+      unawaited(_serial(() => _continueAll('Cinemana is back')));
+    } else if (reach.network != before.network && !reach.isAway) {
+      // Once it's known whether Cinemana answers on this one
+      unawaited(
+        _reach!.checkNow().then((_) async {
+          if (_disposed || _reach.value.isAway) return;
+          await _serial(() => _continueAll('another network'));
+        }),
+      );
+    }
+    if (reach.state == ReachState.reachable &&
+        before.state != ReachState.reachable) {
+      unawaited(savePosters());
     }
   }
 
@@ -904,6 +984,7 @@ class DownloadsRepository {
       // Nothing to continue from: the engine's own try stands
       if (stop && !await _downloader.canResume(d.videoId)) continue;
       _bytesSeen.remove(d.videoId);
+      _suspectCinemana();
       final why = 'no bytes for ${(now - seen.$2).inSeconds} s';
       if (await _pauseToWait(d, why, stop: stop)) {
         _log('${d.videoId} $why -> resuming');
@@ -976,6 +1057,7 @@ class DownloadsRepository {
   /// rather than failing (PR #4 review, high 5).
   void _retryReconnect(String id) {
     if (_disposed) return;
+    if (_cinemanaAway) return _tryAgainAway(id);
     final attempt = (_reconnectAttempts[id] ?? 0) + 1;
     if (attempt > reconnectRetries) {
       _log('$id still no fresh URL after $reconnectRetries tries: waiting');
@@ -1000,6 +1082,65 @@ class DownloadsRepository {
     });
   }
 
+  /// [id] waits for Cinemana, whose return resumes it. In case that's never
+  /// noticed (the app behind, or only its website down), it also tries again
+  /// after [slowRetryDelays], the last one repeating.
+  void _tryAgainAway(String id) {
+    if (_disposed || slowRetryDelays.isEmpty) return;
+    final tries = _awayTries[id] ?? 0;
+    _awayTries[id] = tries + 1;
+    final delay = slowRetryDelays[tries.clamp(0, slowRetryDelays.length - 1)];
+    _retryTimers.remove(id)?.cancel();
+    _retryTimers[id] = Timer(delay, () {
+      _retryTimers.remove(id);
+      if (_disposed || !_online) return;
+      _resumeLater(id, when: (d) => d.isWaitingForConnection);
+    });
+  }
+
+  /// Saves the posters of the downloads that have none yet, one at a time
+  /// (docs/OFFLINE.md §4.8): after a download starts, and for those from
+  /// before, when Cinemana can be reached.
+  Future<void> savePosters() async {
+    final posters = _posters;
+    if (posters == null || _disposed) return;
+    if (_savingPosters) {
+      _morePosters = true;
+      return;
+    }
+    _savingPosters = true;
+    try {
+      do {
+        _morePosters = false;
+        final urls = {
+          for (final d in await _store.all())
+            if (d.posterUrl case final url? when !_noPoster.contains(url)) url,
+        };
+        for (final url in urls) {
+          if (_disposed) return;
+          if (await posters.find(url) != null) continue;
+          try {
+            await posters.save(url, _api.downloadFile);
+          } on ApiException catch (e) {
+            // Tried again when Cinemana is back, or at the next download
+            if (e.isConnection) return;
+            _noPoster.add(url);
+          }
+        }
+      } while (_morePosters);
+    } on Object catch (e) {
+      _log('posters not saved: ${e.runtimeType}');
+    } finally {
+      _savingPosters = false;
+    }
+  }
+
+  var _savingPosters = false;
+  var _morePosters = false;
+
+  /// Posters the server refused: not asked for again until the next start.
+  final _noPoster = <String>{};
+
   /// Runs [DownloadsJanitor] to remove stray temp files, half-written videos,
   /// orphan subtitles and empty folders (docs/DOWNLOADS.md §5.7).
   ///
@@ -1019,6 +1160,11 @@ class DownloadsRepository {
                 FileSpot(root.baseDirectory, root.directory, 'x'),
               ),
             );
+      try {
+        await _posters?.keepOnly([for (final d in rows) ?d.posterUrl]);
+      } on Object catch (e) {
+        _log('posters not swept: ${e.runtimeType}');
+      }
       final legacy = _legacyRoot;
       final protectedTemp = await _downloader.protectedTempFiles({
         for (final d in rows)
@@ -1171,6 +1317,14 @@ class DownloadsRepository {
         // Pause was refused. Ask again; the row stays paused.
         _log('${row.videoId} reconcile: the pause not taken yet, asking again');
         unawaited(_downloader.pause(row.videoId));
+        continue;
+      }
+      // Only its record says so (the system killed the run, §13.48): nothing
+      // downloads, and this row goes on when it's resumed
+      if (engineActive &&
+          !info!.live &&
+          (row.status == DownloadStatus.failed ||
+              row.status == DownloadStatus.paused)) {
         continue;
       }
       if (engineActive &&
@@ -1359,7 +1513,9 @@ class DownloadsRepository {
     );
     // Subtitles come after the video started: a download never waits on
     // them, and the queue never waits on the network.
-    if (queued != null) await _addSubtitles(queued);
+    if (queued == null) return;
+    unawaited(savePosters());
+    await _addSubtitles(queued);
   }
 
   /// Saves [d]'s subtitles outside the queue, then lists them in its row if
@@ -1824,6 +1980,21 @@ class DownloadsRepository {
     // the file as the server has it now (decision 11).
     if (first.problem == DownloadProblem.damaged) forceRestart = true;
 
+    // The user's Resume while Cinemana can't be reached: it waits at once,
+    // not after a request that can't be answered, then looks all the same
+    if (!automatic && switchTo == null && !forceRestart && _cinemanaAway) {
+      final waits = await _serial(() async {
+        final d = await _store.get(videoId);
+        return d != null &&
+            when(d) &&
+            await _waitForConnection(d, "Cinemana can't be reached");
+      });
+      if (waits) {
+        _resumeLater(videoId, when: (d) => d.isWaitingForConnection);
+        return const ResumeFailed(DownloadProblem.network);
+      }
+    }
+
     List<VideoSource>? sources;
     int? size;
     int? realSize;
@@ -1950,12 +2121,13 @@ class DownloadsRepository {
     }
 
     if (sources == null) {
+      _suspectCinemana();
       if (automatic && d.isWaitingForConnection) {
         // The network is back but the API isn't reachable yet.
         _retryReconnect(videoId);
         return const ResumeFailed(DownloadProblem.network);
       }
-      if (automatic && _online && await _resumeInEngine(d)) {
+      if (automatic && _online && !_cinemanaAway && await _resumeInEngine(d)) {
         return const ResumeStarted(startedOver: false);
       }
       await _fail(d, DownloadProblem.network);
@@ -2465,6 +2637,7 @@ class DownloadsRepository {
           _lastProgressSavedAt[d.videoId] = now;
           // Data flows again: the next failure starts the slow retries over.
           _slowRetries.remove(d.videoId);
+          _awayTries.remove(d.videoId);
           if (d.status != DownloadStatus.running) {
             _log(
               '${d.videoId} ${d.status.name} -> running (progress'
@@ -2882,6 +3055,7 @@ class DownloadsRepository {
         updatedAt: _clock(),
       ),
     );
+    if (_online) _tryAgainAway(d.videoId);
     return true;
   }
 
@@ -2890,11 +3064,18 @@ class DownloadsRepository {
     DownloadProblem problem, {
     String? detail,
   }) async {
-    // The network is gone: not a failure, a wait (docs/DOWNLOADS.md §13.21)
-    if (problem == DownloadProblem.network &&
-        !_online &&
-        await _waitForConnection(d, 'offline')) {
-      return;
+    // The network is gone, or it isn't Earthlink's: not a failure, a wait
+    // (docs/DOWNLOADS.md §13.21, docs/OFFLINE.md §4.8)
+    if (problem == DownloadProblem.network) {
+      if ((!_online || _cinemanaAway) &&
+          await _waitForConnection(
+            d,
+            _online ? "Cinemana can't be reached" : 'offline',
+          )) {
+        return;
+      }
+      // Only this one, or Cinemana? If it's away, [_onReach] hears it
+      _suspectCinemana();
     }
     _clearTimers(d.videoId);
     _lastProgressSavedAt.remove(d.videoId);
@@ -3033,6 +3214,8 @@ final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
     quietLimit: const Duration(seconds: 90),
     quietOnReturn: isAndroid ? const Duration(seconds: 20) : null,
     inFront: isAndroid ? _appInFront : null,
+    reach: ref.watch(reachabilityProvider),
+    posters: ref.watch(savedPostersProvider),
     styledSubtitles: !isAndroid,
     hideFromGallery:
         ref.read(settingsProvider).downloadsInGallery ==

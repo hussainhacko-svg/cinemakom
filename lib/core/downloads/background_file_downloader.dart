@@ -802,6 +802,7 @@ class BackgroundFileDownloader implements Downloader {
     List<Task> live,
   ) {
     final out = <String, KnownTask>{};
+    final liveIds = {for (final t in live) t.taskId};
     for (final r in records) {
       final state = _state(r.status);
       out[r.taskId] = KnownTask(
@@ -812,6 +813,7 @@ class BackgroundFileDownloader implements Downloader {
             ? statusFrom(r.taskId, r.status, r.exception)
             : null,
         waitsToRetry: r.status == TaskStatus.waitingToRetry,
+        live: liveIds.contains(r.taskId),
       );
     }
     // `allTasks` lists paused tasks too, so a paused (or finished) record

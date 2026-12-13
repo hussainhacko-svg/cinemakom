@@ -18,6 +18,11 @@ void playOrSay(BuildContext context, WidgetRef ref, PlaybackRequest request) {
   if (!ref.read(needsConnectionProvider(request.videoId))) {
     return openPlayer(context, request);
   }
+  sayAway(context, ref);
+}
+
+/// Says why Cinemana can't be reached, and looks whether it's back.
+void sayAway(BuildContext context, WidgetRef ref) {
   unawaited(ref.read(reachabilityProvider).checkNow());
   final message = errorMessage(
     AppLocalizations.of(context),

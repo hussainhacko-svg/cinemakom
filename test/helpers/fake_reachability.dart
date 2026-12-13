@@ -7,11 +7,20 @@ import '../repositories/fake_api_client.dart';
 
 /// The real [Reachability] on a network the test controls.
 class FakeReachability extends Reachability {
-  FakeReachability({bool answers = true, bool online = true})
-    : this._(_World(answers, online));
+  FakeReachability({
+    bool answers = true,
+    bool online = true,
+    Duration checkLimit = const Duration(seconds: 4),
+    Duration checkPause = const Duration(milliseconds: 500),
+  }) : this._(_World(answers, online), checkLimit, checkPause);
 
-  FakeReachability._(this._world)
-    : super(check: _world.check, networks: () => _world.networks.stream);
+  FakeReachability._(this._world, Duration checkLimit, Duration checkPause)
+    : super(
+        check: _world.check,
+        networks: () => _world.networks.stream,
+        checkLimit: checkLimit,
+        checkPause: checkPause,
+      );
 
   final _World _world;
 

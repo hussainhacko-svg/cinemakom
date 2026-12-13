@@ -13,6 +13,7 @@ import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
 import '../../core/diagnostics/event_log.dart';
+import '../../core/network/reachability_providers.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/models/download.dart';
@@ -24,6 +25,7 @@ import '../../data/repositories/library_repository.dart';
 import '../library/clear_progress.dart';
 import '../player/quality.dart';
 import 'download_flow.dart';
+import 'play_or_say.dart';
 
 void _say(BuildContext context, String message) {
   if (!context.mounted) return;
@@ -351,6 +353,9 @@ Future<void> resumeDownload(
       }
     case ResumeStarted(startedOver: true):
       _say(context, l10n.downloadStartedOver);
+    // It waits, and goes on by itself when Cinemana is back
+    case ResumeFailed() when ref.read(reachProvider).isAway:
+      sayAway(context, ref);
     case ResumeStarted() || ResumeFailed():
       break;
   }
@@ -375,6 +380,8 @@ Future<void> redownloadMissing(
           context.mounted) {
         await repo.redownload(d.videoId, switchTo: fallback);
       }
+    case ResumeFailed() when ref.read(reachProvider).isAway:
+      sayAway(context, ref);
     case ResumeFailed(:final problem?):
       _say(context, problemText(l10n, problem));
     case ResumeStarted() || ResumeFailed():
