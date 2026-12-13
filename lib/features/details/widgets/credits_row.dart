@@ -131,7 +131,16 @@ class _Person extends StatelessWidget {
               ),
             ),
             if (role.isNotEmpty)
-              Text(role, style: text.caption.copyWith(fontSize: 11)),
+              // One line, as [heightFor] counts: at 2× text "Director" is
+              // wider than the card, so it shrinks to fit.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  role,
+                  maxLines: 1,
+                  style: text.caption.copyWith(fontSize: 11),
+                ),
+              ),
           ],
         ),
       ),
