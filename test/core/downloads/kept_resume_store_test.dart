@@ -12,7 +12,12 @@ import '../../repositories/fake_api_client.dart';
 void main() {
   late Directory dir;
   late String storePath;
-  KeptResumeStore store() => KeptResumeStore(() async => storePath);
+  // Its own test's path: a write still pending when the test ends asks for it
+  // late, and would empty the next test's file.
+  KeptResumeStore store() {
+    final path = storePath;
+    return KeptResumeStore(() async => path);
+  }
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('kept');
