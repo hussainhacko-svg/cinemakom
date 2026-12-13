@@ -992,6 +992,17 @@ abstract base class BaseDownloader {
     // has retriesRemaining > 0: those are always sent here, and are
     // intercepted to hold the task and reschedule in the near future
     final task = update.task;
+    // Cinemakom (patch AE, docs/DOWNLOADS.md §13.46): every try again for a
+    // download that moved on since it last failed
+    if (update.status == TaskStatus.failed) {
+      final progress = _progressNow[task.taskId] ?? 0;
+      task.retriesRemaining = retriesAfterProgress(
+        task,
+        progress,
+        _progressAtFailure[task.taskId] ?? 0,
+      );
+      _progressAtFailure[task.taskId] = progress;
+    }
     // Cinemakom: no retries for an answer a retry can't change.
     if (update.status == TaskStatus.failed &&
         retryCantChange(update.exception)) {
@@ -1039,6 +1050,8 @@ abstract base class BaseDownloader {
         setPausedTask(task);
       }
       if (update.status.isFinalState) {
+        _progressNow.remove(task.taskId);
+        _progressAtFailure.remove(task.taskId);
         _clearPauseResumeInfo(task);
       }
       if (update.status.isFinalState || update.status == TaskStatus.paused) {
@@ -1048,8 +1061,16 @@ abstract base class BaseDownloader {
     }
   }
 
+  /// Cinemakom (patch AE): each running download's progress, and what it was
+  /// when it last failed, by taskId
+  final _progressNow = <String, double>{};
+  final _progressAtFailure = <String, double>{};
+
   /// Process progress update coming from Downloader to client listener
   void processProgressUpdate(TaskProgressUpdate update) {
+    if (update.progress > 0 && update.progress < 1) {
+      _progressNow[update.task.taskId] = update.progress;
+    }
     switch (update.progress) {
       case progressComplete:
       case progressFailed:

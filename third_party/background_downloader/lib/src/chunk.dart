@@ -19,6 +19,9 @@ class Chunk {
   late TaskStatus status;
   late double progress;
 
+  /// Cinemakom (patch AE): [progress] when it last failed, not saved
+  double progressAtFailure = 0;
+
   /// Define a chunk by its key parameters, in default state
   ///
   /// This also generates the [task] to download this chunk, and that

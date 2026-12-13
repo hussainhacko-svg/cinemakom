@@ -2050,3 +2050,14 @@ final class DataTask extends Task {
   @override
   String get taskType => 'DataTask';
 }
+
+/// Cinemakom (patch AE, docs/DOWNLOADS.md §13.46): the tries [task] has left
+/// after a failure at [progress]: all of them when it's past [atLastFailure],
+/// so the waits between them start short again. They used to count for the
+/// whole file: on a weak network each drop doubled the wait, and the tenth
+/// ended the download, however far it had come since. None stays none: the run
+/// that failed has told its last failure already.
+int retriesAfterProgress(Task task, double progress, double atLastFailure) =>
+    task.retriesRemaining > 0 && progress > atLastFailure
+    ? task.retries
+    : task.retriesRemaining;

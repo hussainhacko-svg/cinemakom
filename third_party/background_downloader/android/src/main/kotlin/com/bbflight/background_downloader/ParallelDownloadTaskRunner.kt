@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.InternalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -375,6 +376,17 @@ class ParallelDownloadTaskRunner(context: TaskJobContext) : TaskRunner(context) 
         // Cinemakom (§13.12): no retries for an answer a retry can't change
         // (F1's rule, as in TaskRunner, for chunks too: their retries are here)
         val code = taskException?.httpResponseCode ?: -1
+        // Cinemakom (patch AE, docs/DOWNLOADS.md §13.46): every try again for
+        // a chunk that moved on since it last failed
+        if (status == TaskStatus.failed) {
+            stateMutex.withLock {
+                chunkTask.retriesRemaining = retriesAfterProgress(
+                    chunkTask.retries, chunkTask.retriesRemaining,
+                    chunk.progress, chunk.progressAtFailure
+                )
+                chunk.progressAtFailure = chunk.progress
+            }
+        }
         if (status == TaskStatus.failed &&
             taskException?.type == ExceptionType.httpResponse &&
             ((code in 400..499 && code != 408 && code != 429) || code == 503)
@@ -1116,6 +1128,18 @@ internal fun progressBySize(chunks: List<Pair<Long, Double>>): Double {
     return chunks.sumOf { it.first * it.second } / total
 }
 
+/**
+ * Cinemakom (patch AE, docs/DOWNLOADS.md §13.46): the tries left after a
+ * failure at [progress]: all [retries] when it's past [atLastFailure], so the
+ * waits between them start short again. They used to count for the whole file:
+ * on a weak network each drop doubled the wait, and the tenth ended the
+ * download, however far it had come since. None stays none: the run that failed
+ * has told its last failure already.
+ */
+internal fun retriesAfterProgress(
+    retries: Int, remaining: Int, progress: Double, atLastFailure: Double
+): Int = if (remaining > 0 && progress > atLastFailure) retries else remaining
+
 @Suppress("unused")
 @OptIn(InternalSerializationApi::class)
 @Serializable
@@ -1129,6 +1153,10 @@ class Chunk private constructor(
     var status: TaskStatus = TaskStatus.enqueued,
     var progress: Double = 0.0
 ) {
+    /** Cinemakom (patch AE): [progress] when it last failed, not saved */
+    @Transient
+    var progressAtFailure: Double = 0.0
+
     companion object {
         /**
          * Returns [Updates] that is based on the [parentTask]

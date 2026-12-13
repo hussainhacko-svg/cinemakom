@@ -124,6 +124,11 @@ after its check (H). Everything else is upstream's:
      (`EarlyChunkUpdates`, `methodUpdateChunkStatus`). It was dropped, so a
      range that failed first was never retried. JVM test
      `EarlyChunkUpdatesTest`.
+  AE. (2026-12-13, docs/DOWNLOADS.md §13.46) A failure after progress gives a
+     download, or a range, all its retries back (`retriesAfterProgress`, in
+     Kotlin and in Dart), so its waits start at 2 s again. They counted for
+     the whole file. JVM test `RetriesAfterProgressTest`, Dart test
+     `test/core/downloads/engine_retries_test.dart`.
   Marked `Cinemakom`. Upstream's 9.7.1 has the same condition.
 
 - **No retries for an answer a retry can't change** (2026-12-08,

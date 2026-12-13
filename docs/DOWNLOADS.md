@@ -106,7 +106,7 @@ These are the contract, each with a test (§9). Rules 11–16 are in §13.2.
 | Manifest | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `androidx.work.impl.foreground.SystemForegroundService` with `foregroundServiceType="dataSync"`, and `UIDTJobService` |
 | `transferHints` | `userInitiated`, `largeFile` (allows pause) |
 | `Config.holdingQueue` | 1 in ranges (the ranges themselves hold no slot), 2 on one connection |
-| `retries` | 10, the maximum, 2 s to 512 s apart (about 17 minutes), each from the partial file; none for an answer a retry can't change (§13.7) |
+| `retries` | 10, the maximum, 2 s to 512 s apart (about 17 minutes), each from the partial file, all given back after progress (§13.46); none for an answer a retry can't change (§13.7) |
 | `useCacheDir` | `never` |
 | `Config.tempFilePath` | `.partial` on the destination's storage (§5.6) |
 | `checkAvailableSpace` | a 500 MB reserve, Android only; the app's own check runs on every platform (rule 10, §13.23 fault 2) |
@@ -740,3 +740,13 @@ So one intent carries a list with each subtitle as a link and as a file, and VLC
 The language chosen in Settings comes first and is the one switched on; off, or when that language isn't there, none is. The read grant covers the subtitles through the intent's clip, never through the extras.
 
 A video with no subtitles, or an intent that fails, still goes through `openFile`.
+
+### 13.46 The tries counted for the whole file, so a weak network ended a download *(2026-12-13, the phone)*
+
+**Seen (P-14):** with a cut of 8 s every 3 minutes, a 4K download continued 12, 12, 11, 16, 32, then 64 s after each cut, though it moved on by 160 to 470 MB between them.
+
+**Why:** a range's 10 tries (and a single download's) were only given back by a resume. Each cut used up at least one, the wait doubled with each (up to 512 s), and a failure with none left ends the download.
+
+**Now** (patch AE, Android and desktop): a failure after progress gives every try back, so the wait starts at 2 s again. Without progress since the last failure, or after a start over, they count down as before, so a server that gives nothing still ends in **Stopped**. Once none is left none is given back: the run that failed has already told its last failure.
+
+**Checked on the phone:** the same film from 0 at 3 MB/s with 12 cuts of 8 s, one every 90 s: it continued 11 to 15 s after every cut, the twelfth like the second, always from the same byte. `downloads_cdn_test` 10 of 10 on Linux.

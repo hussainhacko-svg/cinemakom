@@ -210,6 +210,19 @@ Future<void> chunkStatusUpdate(
   SendPort sendPort,
 ) async {
   final chunkTask = update.task;
+  // Cinemakom (patch AE, docs/DOWNLOADS.md §13.46): every try again for a
+  // chunk that moved on since it last failed
+  if (update.status == TaskStatus.failed) {
+    final chunk = chunks.firstWhereOrNull((c) => c.task == chunkTask);
+    if (chunk != null) {
+      chunkTask.retriesRemaining = retriesAfterProgress(
+        chunkTask,
+        chunk.progress,
+        chunk.progressAtFailure,
+      );
+      chunk.progressAtFailure = chunk.progress;
+    }
+  }
   // Cinemakom (docs/DOWNLOADS.md §13.12): no retries for an answer a retry
   // can't change (F1's rule, for chunks too: their retries are here).
   if (update.status == TaskStatus.failed && retryCantChange(update.exception)) {
