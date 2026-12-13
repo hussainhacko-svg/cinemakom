@@ -329,6 +329,11 @@ abstract final class PreferenceKeys {
   /// 1 shows the frame rate over every page ([AppSettings.showFrameRate]).
   static const showFrameRate = 'showFrameRate';
 
+  /// Android phones and tablets: `due` while Downloads suggests allowing
+  /// background activity, `dismissed` once the user said no
+  /// (docs/DOWNLOADS.md §13.44).
+  static const backgroundHint = 'backgroundHint';
+
   /// The tab bar's liquid glass (`liquidGlassProvider`, DESIGN.md §5):
   /// `on`, `off` (Settings) or `slow` (it made frames late here). Missing
   /// is off: the bar is solid until the user turns the glass on.
@@ -348,6 +353,7 @@ abstract final class PreferenceKeys {
     window,
     showFrameRate,
     liquidGlass,
+    backgroundHint,
   };
 }
 

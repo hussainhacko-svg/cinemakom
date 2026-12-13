@@ -289,6 +289,18 @@ class DownloadsRepository {
   final _missingChanges = StreamController<void>.broadcast();
   final _filesDeleted = StreamController<int>.broadcast();
   var _filesDeletedCount = 0;
+  final _waitedBehind = StreamController<void>.broadcast();
+
+  /// The network went while the app was behind, with a download unfinished,
+  /// and nothing has said since that it went on by itself.
+  var _cutBehind = false;
+
+  /// When the app last came to the front ([cameToFront]).
+  Duration? _frontAt;
+
+  /// The network heard back this soon after the app came to the front was
+  /// back before: the system had frozen the app, and the downloads with it.
+  static const _heardOnReturn = Duration(seconds: 10);
   final _lastProgressSavedAt = <String, DateTime>{};
   DownloadNotices? _notices;
 
@@ -425,6 +437,7 @@ class DownloadsRepository {
     _progressChanges.close();
     _missingChanges.close();
     _filesDeleted.close();
+    _waitedBehind.close();
   }
 
   Stream<List<Download>> watchAll() => _store.watchAll();
@@ -435,6 +448,20 @@ class DownloadsRepository {
   /// A new number each time a deleted download's files are gone. Its row goes
   /// first, and free space read then still counts the file.
   Stream<int> watchFilesDeleted() => _filesDeleted.stream;
+
+  /// An event each time a download cut off while the app was behind had to
+  /// wait for the app to be opened (docs/DOWNLOADS.md §13.44).
+  Stream<void> get waitedBehind => _waitedBehind.stream;
+
+  /// The app is on screen again after being behind. Called before
+  /// [reconcile].
+  void cameToFront() => _frontAt = _elapsed();
+
+  void _sayWaitedBehind() {
+    _cutBehind = false;
+    _log('a download cut off behind waited for the app to be opened');
+    _waitedBehind.add(null);
+  }
 
   /// Video IDs of `complete` rows whose finished file was removed or moved
   /// outside the app (docs/DOWNLOADS.md §5.8).
@@ -714,6 +741,24 @@ class DownloadsRepository {
     if (online != _online) _log('network ${online ? 'back' : 'gone'}');
     _online = online;
     final rows = await _store.all();
+    final unfinished = rows.any(
+      (d) =>
+          d.status == DownloadStatus.running ||
+          d.status == DownloadStatus.queued ||
+          d.isWaitingForConnection ||
+          (d.status == DownloadStatus.failed &&
+              d.problem == DownloadProblem.network),
+    );
+    if (!online && !_inFront()) _cutBehind = _cutBehind || unfinished;
+    if (online && _cutBehind && _inFront()) {
+      final frontAt = _frontAt;
+      if (unfinished &&
+          frontAt != null &&
+          _elapsed() - frontAt < _heardOnReturn) {
+        _sayWaitedBehind();
+      }
+      _cutBehind = false;
+    }
     if (!online) {
       for (final d in rows) {
         if (d.status != DownloadStatus.running) continue;
@@ -834,6 +879,7 @@ class DownloadsRepository {
       final why = 'no bytes for ${(now - seen.$2).inSeconds} s';
       if (await _pauseToWait(d, why, stop: stop)) {
         _log('${d.videoId} $why -> resuming');
+        if (_cutBehind) _sayWaitedBehind();
         _resumeLater(d.videoId, when: (d) => d.isWaitingForConnection);
       }
     }
@@ -994,6 +1040,9 @@ class DownloadsRepository {
       if (quietOnReturn case final limit?) {
         await _serial(() => _checkQuiet(limit));
       }
+      // In front with the network up and nothing found standing still: what
+      // was cut off behind went on by itself
+      if (_online && _inFront()) _cutBehind = false;
     } on Object catch (e) {
       _log('reconcile error: $e');
     }

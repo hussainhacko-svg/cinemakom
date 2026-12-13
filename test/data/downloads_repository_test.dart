@@ -1463,6 +1463,85 @@ void main() {
         expect((await tv.store.get('e1'))!.startedOver, isFalse);
       });
 
+      // The phone, 2026-12-13 (docs/DOWNLOADS.md §13.44)
+      group('cut off behind', () {
+        late int waited;
+        Future<void> cutBehind() async {
+          open(quietLimit: const Duration(seconds: 90));
+          await startOne();
+          waited = 0;
+          tv.repo.waitedBehind.listen((_) => waited++);
+          front = false;
+          tv.connectivity.setOnline(false);
+          await tv.settle();
+        }
+
+        Future<void> openApp() async {
+          front = true;
+          tv.repo.cameToFront();
+          await tv.repo.reconcile();
+          await tv.settle();
+        }
+
+        test('the network heard back only once the app is open: it '
+            'waited', () async {
+          await cutBehind();
+          elapsed = const Duration(minutes: 3);
+          await openApp();
+          expect(waited, 0, reason: 'still offline');
+          elapsed += const Duration(milliseconds: 1500);
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          expect(waited, 1);
+        });
+
+        test('the network back long after the app is open: the network was '
+            'gone, nothing waited for the app', () async {
+          await cutBehind();
+          elapsed = const Duration(minutes: 3);
+          await openApp();
+          elapsed += const Duration(minutes: 1);
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          expect(waited, 0);
+        });
+
+        test('it continued behind: nothing to say, now or later', () async {
+          await cutBehind();
+          elapsed = const Duration(minutes: 3);
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          await openApp();
+          expect(waited, 0);
+          tv.connectivity.setOnline(false);
+          await tv.settle();
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          expect(waited, 0);
+        });
+
+        test('the network back behind, but no bytes until the app is open: it '
+            'waited', () async {
+          open(quietLimit: const Duration(seconds: 90));
+          await startOne();
+          await tv.repo.reconcile();
+          waited = 0;
+          tv.repo.waitedBehind.listen((_) => waited++);
+          front = false;
+          // The engine held it, not pausable: left as it is
+          tv.downloader.pauseable['e1'] = false;
+          tv.connectivity.setOnline(false);
+          await tv.settle();
+          tv.connectivity.setOnline(true);
+          await tv.settle();
+          tv.downloader.pauseable.remove('e1');
+          elapsed = const Duration(minutes: 11);
+          await openApp();
+          expect(waited, 1);
+          expect(tv.downloader.resumed.map((r) => r.$1), ['e1']);
+        });
+      });
+
       test('a late progress event after the app paused it is no resume from '
           'outside: it still continues by itself', () async {
         open(quietLimit: const Duration(seconds: 90));

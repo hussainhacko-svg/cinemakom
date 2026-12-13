@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/platform/orientation.dart';
 import '../core/storage/preferences.dart';
 import '../data/repositories/downloads_repository.dart';
+import '../features/downloads/background_hint.dart';
 import '../features/downloads/download_flow.dart' show buildDownloadNotices;
 import 'l10n/app_localizations.dart';
 import 'router.dart';
@@ -103,6 +104,8 @@ class _DownloadsState extends ConsumerState<_Downloads>
     with WidgetsBindingObserver {
   Locale? _locale;
   StreamSubscription<String>? _tapsSub;
+  StreamSubscription<void>? _waitedSub;
+  var _behind = false;
 
   @override
   void initState() {
@@ -113,19 +116,30 @@ class _DownloadsState extends ConsumerState<_Downloads>
     ) {
       if (mounted) ref.read(routerProvider).go(AppRoutes.downloads);
     });
+    _waitedSub = ref.read(downloadsRepositoryProvider).waitedBehind.listen((_) {
+      if (mounted) unawaited(ref.read(backgroundHintProvider.notifier).due());
+    });
   }
 
   @override
   void dispose() {
     _tapsSub?.cancel();
+    _waitedSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Not the notification shade over the app, which is only `inactive`
+    if (state == AppLifecycleState.paused) _behind = true;
     if (state == AppLifecycleState.resumed) {
-      unawaited(ref.read(downloadsRepositoryProvider).reconcile());
+      final downloads = ref.read(downloadsRepositoryProvider);
+      if (_behind) downloads.cameToFront();
+      _behind = false;
+      unawaited(downloads.reconcile());
+      // Maybe back from App info
+      unawaited(ref.read(backgroundHintProvider.notifier).check());
     }
   }
 

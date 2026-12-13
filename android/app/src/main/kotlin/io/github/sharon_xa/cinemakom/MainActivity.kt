@@ -12,14 +12,17 @@ import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Debug
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.StatFs
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.view.Display
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -81,6 +84,33 @@ open class MainActivity : FlutterActivity() {
                         dir?.let { StatFs(it.path).availableBytes }
                     } catch (e: Exception) {
                         null
+                    },
+                )
+                // Whether the system lets the app work behind (ColorOS's "Allow
+                // background activity" puts it on this list), and the page
+                // where the user allows it (docs/DOWNLOADS.md §13.44).
+                "backgroundAllowed" -> result.success(
+                    (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                        .isIgnoringBatteryOptimizations(packageName),
+                )
+                "openAppInfo" -> result.success(
+                    try {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null),
+                                // Its own task: on top of ours, opening the
+                                // app again would show the settings page.
+                                // Cleared, or Android brings back a page left
+                                // open there, with old values.
+                            ).addFlags(
+                                Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_CLEAR_TASK,
+                            ),
+                        )
+                        true
+                    } catch (e: Exception) {
+                        false
                     },
                 )
                 "sdkInt" -> result.success(Build.VERSION.SDK_INT)

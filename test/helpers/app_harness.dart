@@ -9,6 +9,7 @@ import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/features/downloads/download_flow.dart';
 import 'package:cinemakom/tv/tv_app.dart';
+import 'package:cinemakom/core/platform/background_activity.dart';
 import 'package:cinemakom/core/platform/full_screen.dart';
 import 'package:cinemakom/core/platform/storage_space.dart';
 import 'package:cinemakom/app/app.dart';
@@ -124,6 +125,7 @@ Future<void> pumpApp(
   FakeLogActions? logActions,
   NoMediaFolder? noMedia,
   FakePosterFiles? posterFiles,
+  BackgroundActivity? background,
 }) async {
   // The TV UI draws at 960 × 540 dp, ratio 2 (docs/TV.md §6.1, the TCL).
   if (tv) {
@@ -171,6 +173,9 @@ Future<void> pumpApp(
           (ref) async => (version: '1.0.0 (1)', device: 'Test device'),
         ),
         noMediaFolderProvider.overrideWithValue(noMedia ?? FakeNoMediaFolder()),
+        backgroundActivityProvider.overrideWithValue(
+          background ?? FakeBackgroundActivity(),
+        ),
         posterFilesProvider.overrideWithValue(posterFiles ?? FakePosterFiles()),
         downloadRootProvider.overrideWithValue(
           () async => (
@@ -183,6 +188,20 @@ Future<void> pumpApp(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Android's background setting, allowed unless a test says.
+class FakeBackgroundActivity implements BackgroundActivity {
+  FakeBackgroundActivity({this.isAllowed = true});
+
+  bool isAllowed;
+  var opened = 0;
+
+  @override
+  Future<bool> allowed() async => isAllowed;
+
+  @override
+  Future<void> openAppInfo() async => opened++;
 }
 
 /// The desktop window's full screen, without a window.

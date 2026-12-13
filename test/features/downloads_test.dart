@@ -14,6 +14,7 @@ import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/details/details_screen.dart';
+import 'package:cinemakom/features/downloads/background_hint.dart';
 import 'package:cinemakom/features/downloads/downloads_screen.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:flutter/rendering.dart';
@@ -700,6 +701,117 @@ void main() {
       }
     });
   }
+
+  // docs/DOWNLOADS.md §13.44
+  group('the background activity hint', () {
+    final hint = find.textContaining('allow background activity');
+    MemoryPreferenceStore due() => MemoryPreferenceStore({
+      PreferenceKeys.language: 'en',
+      PreferenceKeys.backgroundHint: 'due',
+    });
+    MemoryDownloadStore one() => MemoryDownloadStore([
+      _row(
+        'm1',
+        titleId: 'm1',
+        status: DownloadStatus.paused,
+        pausedByUser: true,
+        downloadedBytes: 1024,
+      ),
+    ]);
+
+    testWidgets('shows after a download waited for the app, opens App info, '
+        'and is gone once allowed', (tester) async {
+      final background = FakeBackgroundActivity(isAllowed: false);
+      final store = due();
+      await pumpApp(
+        tester,
+        store: store,
+        downloads: one(),
+        background: background,
+      );
+      await _openDownloads(tester);
+      expect(hint, findsOneWidget);
+      await tester.tap(find.text('Open App info'));
+      await tester.pumpAndSettle();
+      expect(background.opened, 1);
+      expect(hint, findsOneWidget);
+
+      background.isAllowed = true;
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(hint, findsNothing);
+      expect(store.values[PreferenceKeys.backgroundHint], isNot('due'));
+    });
+
+    testWidgets('never shows when nothing waited, or where it is allowed', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        downloads: one(),
+        background: FakeBackgroundActivity(isAllowed: false),
+      );
+      await _openDownloads(tester);
+      expect(hint, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(tester, store: due(), downloads: one());
+      await _openDownloads(tester);
+      expect(hint, findsNothing);
+    });
+
+    testWidgets('No thanks hides it for good', (tester) async {
+      final store = due();
+      await pumpApp(
+        tester,
+        store: store,
+        downloads: one(),
+        background: FakeBackgroundActivity(isAllowed: false),
+      );
+      await _openDownloads(tester);
+      await tester.tap(find.text('No thanks'));
+      await tester.pumpAndSettle();
+      expect(hint, findsNothing);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(CinemakomApp)),
+      );
+      await container.read(backgroundHintProvider.notifier).due();
+      await tester.pumpAndSettle();
+      expect(hint, findsNothing);
+    });
+
+    for (final language in ['en', 'ar']) {
+      testWidgets('lays out at 2× text ($language)', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpApp(
+          tester,
+          width: 360,
+          store: MemoryPreferenceStore({
+            PreferenceKeys.language: language,
+            PreferenceKeys.backgroundHint: 'due',
+          }),
+          downloads: one(),
+          background: FakeBackgroundActivity(isAllowed: false),
+        );
+        await tester.tap(findTab(language == 'ar' ? 'التنزيلات' : 'Downloads'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(language == 'ar' ? 'فتح معلومات التطبيق' : 'Open App info'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
 
   testWidgets(
     'storage line shows used and free space when free space is known',

@@ -27,6 +27,7 @@ import '../../data/repositories/downloads_repository.dart';
 import '../../data/repositories/library_repository.dart';
 import '../details/episode_view.dart';
 import '../details/widgets/episode_list.dart';
+import 'background_hint.dart';
 import 'download_actions.dart';
 import 'download_flow.dart';
 import '../../app/widgets/page_end.dart';
@@ -112,6 +113,7 @@ class _Lists extends ConsumerWidget {
         padding: insets.copyWith(bottom: pageEndSpace(context)),
         children: [
           if (storageLine != null) Text(storageLine, style: text.caption),
+          if (ref.watch(backgroundHintProvider)) const _BackgroundHint(),
           if (active.isNotEmpty) ...[
             const SizedBox(height: MarqueeSpace.l),
             SectionHeader(title: l10n.downloadsDownloading),
@@ -125,6 +127,53 @@ class _Lists extends ConsumerWidget {
             for (final group in titles.values) _TitleRow(downloads: group),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Why a download waited for the app to be opened, and what allows it to go
+/// on by itself (docs/DOWNLOADS.md §13.44).
+class _BackgroundHint extends ConsumerWidget {
+  const _BackgroundHint();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final hint = ref.read(backgroundHintProvider.notifier);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: MarqueeSpace.m),
+      child: Material(
+        color: MarqueeColors.booth,
+        borderRadius: const BorderRadius.all(MarqueeRadius.card),
+        child: Padding(
+          padding: const EdgeInsets.all(MarqueeSpace.m),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.backgroundHintText,
+                style: MarqueeText.of(context).body,
+              ),
+              const SizedBox(height: MarqueeSpace.m),
+              // Wraps at large text sizes
+              Wrap(
+                spacing: MarqueeSpace.s,
+                runSpacing: MarqueeSpace.s,
+                children: [
+                  FilledButton(
+                    onPressed: () => unawaited(hint.openAppInfo()),
+                    child: Text(l10n.backgroundHintOpen),
+                  ),
+                  TextButton(
+                    onPressed: () => unawaited(hint.dismiss()),
+                    child: Text(l10n.backgroundHintDismiss),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
