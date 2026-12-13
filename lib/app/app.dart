@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/platform/orientation.dart';
 import '../core/storage/preferences.dart';
+import '../data/models/download.dart';
 import '../data/repositories/downloads_repository.dart';
 import '../features/downloads/background_hint.dart';
 import '../features/downloads/download_flow.dart' show buildDownloadNotices;
@@ -111,14 +112,28 @@ class _DownloadsState extends ConsumerState<_Downloads>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _tapsSub = ref.read(downloadsRepositoryProvider).notificationTaps.listen((
-      _,
-    ) {
-      if (mounted) ref.read(routerProvider).go(AppRoutes.downloads);
-    });
+    _tapsSub = ref
+        .read(downloadsRepositoryProvider)
+        .notificationTaps
+        .listen((videoId) => unawaited(_openTapped(videoId)));
     _waitedSub = ref.read(downloadsRepositoryProvider).waitedBehind.listen((_) {
       if (mounted) unawaited(ref.read(backgroundHintProvider.notifier).due());
     });
+  }
+
+  /// A finished episode (its own notification or its series' card, which
+  /// carries an episode's) opens the series' downloads, over Downloads; the
+  /// rest open Downloads, where their row is.
+  Future<void> _openTapped(String videoId) async {
+    final d = await ref.read(downloadsRepositoryProvider).get(videoId);
+    if (!mounted) return;
+    ref
+        .read(routerProvider)
+        .go(
+          d != null && d.isEpisode && d.status == DownloadStatus.complete
+              ? AppRoutes.savedSeries(d.titleId)
+              : AppRoutes.downloads,
+        );
   }
 
   @override

@@ -856,6 +856,50 @@ void main() {
     expect(find.text('DOWNLOADS'), findsOneWidget);
   });
 
+  // The owner, 2026-12-13: the Friends card opened Downloads, not Friends
+  testWidgets("a finished episode's notification, or its series' card, opens "
+      'the series, and Back goes to Downloads; a running one and a movie '
+      'open Downloads', (tester) async {
+    final downloader = FakeDownloader();
+    await pumpApp(
+      tester,
+      downloader: downloader,
+      downloads: MemoryDownloadStore([
+        _row('e1', titleId: '4328', season: 1, episode: 1),
+        _row(
+          'e2',
+          titleId: '4328',
+          season: 1,
+          episode: 2,
+          status: DownloadStatus.paused,
+          pausedByUser: true,
+        ),
+        _row('3119279'),
+      ]),
+    );
+    downloader.tapNotification('3119279');
+    await tester.pumpAndSettle();
+    expect(find.byType(SavedSeriesScreen), findsNothing);
+    expect(find.text('DOWNLOADS'), findsOneWidget);
+
+    downloader.tapNotification('e1');
+    await tester.pumpAndSettle();
+    expect(find.byType(SavedSeriesScreen), findsOneWidget);
+
+    // Again, while it's open: still one page over Downloads
+    downloader.tapNotification('e1');
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SavedSeriesScreen), findsNothing);
+    expect(find.text('DOWNLOADS'), findsOneWidget);
+
+    downloader.tapNotification('e2');
+    await tester.pumpAndSettle();
+    expect(find.byType(SavedSeriesScreen), findsNothing);
+    expect(find.text('DOWNLOADS'), findsOneWidget);
+  });
+
   testWidgets('a season that would not fit says how much more it needs', (
     tester,
   ) async {

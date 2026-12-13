@@ -31,6 +31,9 @@ abstract final class AppRoutes {
   static const search = '/search';
   static const library = '/library';
   static const downloads = '/downloads';
+
+  /// One series' downloaded episodes.
+  static String savedSeries(String titleId) => '$downloads/saved/$titleId';
   static const settings = '/settings';
   static const debug = '/settings/debug';
   static const activityLog = '/settings/log';
