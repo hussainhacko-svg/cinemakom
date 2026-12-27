@@ -41,7 +41,8 @@ const request = PlaybackRequest(
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
-  MediaKit.ensureInitialized();
+  // The Android APK has no mpv: it plays with ExoPlayer.
+  if (!Platform.isAndroid) MediaKit.ensureInitialized();
 
   Future<void> wait(int ms) => binding.delayed(Duration(milliseconds: ms));
 

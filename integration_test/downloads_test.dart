@@ -49,7 +49,8 @@ final pilot = Episode(id: '4328', season: 1, episode: 1);
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
-  MediaKit.ensureInitialized();
+  // The Android APK has no mpv: it plays with ExoPlayer.
+  if (!Platform.isAndroid) MediaKit.ensureInitialized();
 
   /// Re-reads the download row (set by the test).
   Future<void> Function()? refresh;

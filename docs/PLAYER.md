@@ -41,7 +41,7 @@ These are the targets. Every milestone below is checked against them.
 | Default quality and subtitles | `settingsProvider` (`PreferredQuality.height` = `VideoSource.height`) | |
 | Shared headers | `ApiClient.defaultHeaders` | Passed to `Media(httpHeaders:)`. Never copied |
 | Status page | `StatusRepository.cinemanaHealth()`, `ErrorView` / `errorMessage` | |
-| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_video (desktop), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness, volume_controller, window_manager 0.7.2 | `MediaKit.ensureInitialized()` already runs in `main.dart` |
+| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_linux and media_kit_libs_windows_video (never `media_kit_libs_video`: it puts mpv in the Android APK too), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness, volume_controller, window_manager 0.7.2 | `MediaKit.ensureInitialized()` already runs in `main.dart`, on desktop only |
 | Where Play plugs in | `details_screen.dart`, `home_hero.dart`, `episode_list.dart` | Wired in M2 through `openPlayer` |
 
 **media_kit facts this plan relies on** (read from the package source):
@@ -370,7 +370,7 @@ Measured with the `mpv` 0.42 command line (the same libmpv media_kit uses on Lin
 
 **Android emulator:** video never renders, with `vo=gpu` (mpv: "Could not create EGL context for GLES 2.x") or `vo=mediacodec_embed`, with Impeller on or off, even though decoding and the clock run. On the same `Player`, every `open()` after the first also failed to bring the video output back, while a new `Player` per file played. The emulator can't be used for video.
 
-**Real phone with mpv (answered 2026-11-19, then replaced by decision 7):** video rendered, but 4K stuttered (§5 `framedrop`). `MediaKitEngine` still creates a new `Player` per file on Android (`recreatePerFile`), which only matters if Android ever goes back to mpv.
+**Real phone with mpv (answered 2026-11-19, then replaced by decision 7):** video rendered, but 4K stuttered (§5 `framedrop`). Since 2026-12-27 the Android APK has no mpv at all: it was loaded at every start and never played (CRASHES.md §8). `recreatePerFile`, a new `Player` per file, was for Android; only the tests ask for it now.
 
 **Real-phone checks for ExoPlayer** (owner's device, release APK). Done: 4K is smooth and the controls draw over the video. The list below is from M2–M7:
 1. Airplane mode for a few seconds mid-play: ExoPlayer resumes by itself, or the player shows "Reconnecting…" and comes back at the same position.

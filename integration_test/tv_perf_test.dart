@@ -68,7 +68,8 @@ void main() {
   // none when paused. So the player numbers here are a worst case: judge 4K
   // smoothness with tool/tv_cadence.sh on the real app (docs/TV.md §9).
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
-  MediaKit.ensureInitialized();
+  // The Android APK has no mpv: it plays with ExoPlayer.
+  if (!Platform.isAndroid) MediaKit.ensureInitialized();
 
   Future<void> wait(int ms) => binding.delayed(Duration(milliseconds: ms));
 

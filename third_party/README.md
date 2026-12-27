@@ -7,10 +7,12 @@ it is and what we changed, so it can be compared and updated.
 ## media_kit_video 2.0.1
 
 From pub.dev ([media-kit/media-kit](https://github.com/media-kit/media-kit),
-MIT, `LICENSE`), without its example app and its iOS and macOS code (Apple
-platforms aren't supported, AGENTS.md).
+MIT, `LICENSE`), without its example app, its iOS and macOS code (Apple
+platforms aren't supported, AGENTS.md) and its Android plugin (2026-12-27:
+the `android/` folder and `android:` in `pubspec.yaml`. Android plays with
+ExoPlayer and its APK has no mpv, which that plugin needs).
 
-**Changed: Linux only** (`linux/`). Windows, Android and the Dart code are
+**Changed: Linux only** (`linux/`). Windows and the Dart code are
 upstream's. Nothing else changed:
 
 - **The render waits for a frame's display time only while the video is

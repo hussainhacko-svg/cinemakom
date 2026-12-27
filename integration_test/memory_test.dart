@@ -187,7 +187,7 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
   // As the app starts it: an AppImage-style bundle uses its own libmpv.
-  initMediaKit();
+  if (!Platform.isAndroid) initMediaKit();
 
   Future<void> wait(Duration d) => binding.delayed(d);
 

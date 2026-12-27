@@ -99,18 +99,22 @@ class Device:
         self.adb("wait-for-device")
         if self.root:
             self.sh("settings put global hide_error_dialogs 1")
+        self.sh("input keyevent KEYCODE_WAKEUP")
+        assert "isKeyguardShowing=true" not in self.sh("dumpsys window"), "it's locked"
         self.api = self.sh("getprop ro.build.version.sdk")
         self.out.append(f"{self.serial}, Android API {self.api}"
                         f"{'' if self.root else ', no root'}")
-        done = self.adb("install", "-r", "-g", apk, timeout=300)
+        # Not `pm clear`: OnePlus refuses it.
+        self.adb("uninstall", PKG)
+        done = self.adb("install", "-g", apk, timeout=300)
         assert "Success" in done, done
-        self.sh(f"pm clear {PKG}")
         self.start()
         # The first start asks for the language (English is already picked);
-        # Home comes after it.
+        # Home comes after it. Over it, Android's notice that this is a
+        # 32-bit app, on a 64-bit phone: OK.
         def answered():
             dumped = self.sh("uiautomator dump /sdcard/ui.xml")
-            node = re.search(r'(?:text|content-desc)="Continue"[^>]*'
+            node = re.search(r'(?:text|content-desc)="(?:Continue|OK)"[^>]*'
                              r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
                              screen := self.sh("cat /sdcard/ui.xml; rm -f /sdcard/ui.xml"))
             self.screen = f"{dumped} {re.findall(r'content-desc="([^"]+)"', screen)[:8]}"
@@ -118,7 +122,7 @@ class Device:
                 # Without root: the picker was there and has gone.
                 return "step home" in self.newest()[1] or (
                     not self.root and self.picked)
-            self.picked = True
+            self.picked = self.picked or "Continue" in screen
             a, b, c, d = map(int, node.groups())
             self.sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
             return self.wait(lambda: "step home" in self.newest()[1],

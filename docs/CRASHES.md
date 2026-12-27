@@ -27,7 +27,7 @@ Why: a user's app closed 2–3 seconds after opening and we never learned the ca
 - `main.dart` starts it after `initMediaKit()`, `initPlatformInfo()`, `initAppDirs()` and `moveDesktopLogs()`. If `initMediaKit()` throws, `runApp` never runs: the app stays on its launch screen and nothing is recorded.
 - There is no Kotlin/Java exception handler, no `ApplicationExitInfo`, no native crash capture, and no `Application` class of ours.
 - **70% of the Android downloads of 3.1.1 are the 32-bit APK** (815 of 1,166 on 2026-12-24), probably mostly TVs. Many of those run Android versions older than 12, where the system gives no native trace. So we need a crash catcher inside the app, not only Android's records.
-- Our Dart code isn't obfuscated. R8's `mapping.txt` and `native-debug-symbols.zip` are built, but the release workflow throws them away. The zip has no symbols for `libmpv.so` or `libmediakitandroidhelper.so`: crashes there would show the library and an address, not function names.
+- Our Dart code isn't obfuscated. R8's `mapping.txt` and `native-debug-symbols.zip` are built, but the release workflow throws them away.
 
 ### What Android can tell us
 
@@ -127,7 +127,7 @@ So reports use a **separate list of events with fixed words**, never lines copie
 **Low-memory kills** are sent only when the app was on screen. In the background they're normal.
 
 ### 5.4 Readable traces
-Each release keeps `mapping.txt`, the native symbols, and the Linux and Windows symbols. The release workflow uploads them to Sentry with a token from GitHub's secrets, and keeps a copy with the workflow run. **The release fails if they're missing.** For mpv on Android, C7 looks for symbols from its makers.
+Each release keeps `mapping.txt`, the native symbols, and the Linux and Windows symbols. The release workflow uploads them to Sentry with a token from GitHub's secrets, and keeps a copy with the workflow run. **The release fails if they're missing.**
 
 ### 5.5 Alerts
 Sentry emails the owner when a **new** crash appears or a fixed one comes back, not for each report.
@@ -190,6 +190,7 @@ Not covered: a real TV, 32-bit ARM, crashes on ARM, Android 12 and 13, Linux and
 |---|---|---|---|---|
 | ✅ | ✅ | ✅ | ✅ | ✅ from the log only: no root |
 
+- Also right on a phone with Android 15, with the 32-bit APK (after mpv was taken out, §8).
 - Every step was read back right, with the exception's real class. No message got into a record.
 - An error in `platform` or `dirs` is recorded and the app still starts.
 - An error that ends `main()` is recorded, but the launch screen stays up until C5's recovery screen.
@@ -222,7 +223,7 @@ Run on emulators with Android 7, 9, 11, 12 and 14 and on the owner's phone, then
 4. **The downloads engine**, which starts just after the first screen. Dart errors there are caught; a native or Kotlin one isn't.
 5. **Restored data.** Android's automatic backup is on, so a reinstall brings back old settings and download records whose files are gone.
 
-Not a crash, but found on the way: on Android the app loaded mpv at every start without using it, and a failure there left the launch screen up forever. C2 took out Dart's half. **The other half is still there:** the plugin `media_kit_libs_android_video` loads `libmpv.so` itself while the plugins register. A library that's missing is caught, one that crashes as it loads isn't. Leaving mpv out of the Android APK would end that and make the APK about 12 MB smaller. Not decided.
+Not a crash, but found on the way: on Android the app loaded mpv at every start without using it, and a failure there left the launch screen up forever. **Out since 2026-12-27 (the owner):** Dart no longer starts it (C2), and the APK no longer has it, so its plugin can't load it before Dart either. The APKs went from 41.4 to 28.6 MB (64-bit) and from 38.4 to 26.4 MB (32-bit). A film's frames were as even as before on a tablet (64-bit, Android 16) and a phone (the 32-bit APK, Android 15).
 
 ## 9. Not proved yet
 

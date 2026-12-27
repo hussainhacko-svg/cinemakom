@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
@@ -84,12 +83,11 @@ void _checkOneLibmpv() {
 }
 
 /// [PlayerEngine] on media_kit (libmpv). The only file that imports
-/// media_kit. Options and their reasons: docs/PLAYER.md §5 and §13.
+/// media_kit. Linux and Windows only: the Android APK has no mpv. Options and
+/// their reasons: docs/PLAYER.md §5 and §13.
 class MediaKitEngine implements PlayerEngine {
-  MediaKitEngine({bool? recreatePerFile})
-    : recreatePerFile =
-          recreatePerFile ?? defaultTargetPlatform == TargetPlatform.android,
-      _asksForLayer = _layerWanted() {
+  MediaKitEngine({this.recreatePerFile = false})
+    : _asksForLayer = _layerWanted() {
     FreedMemory.engineOpened();
   }
 
@@ -107,10 +105,8 @@ class MediaKitEngine implements PlayerEngine {
         env['GDK_BACKEND'] != 'x11';
   }
 
-  /// Create a new native player for every [open]. On the Android emulator a
-  /// second `open()` on the same player never brought the picture back,
-  /// while a new player per file worked (PLAYER.md §13). Until a real phone
-  /// shows the same player can be reused, Android recreates it.
+  /// Create a new native player for every [open]. Only the tests ask for it:
+  /// it was for Android, before ExoPlayer (PLAYER.md §13).
   final bool recreatePerFile;
 
   /// Asked for the layer when this engine was made ([_layerWanted]). If
@@ -299,8 +295,6 @@ class MediaKitEngine implements PlayerEngine {
       configuration: PlayerConfiguration(
         bufferSize: _bufferBytes,
         libass: true,
-        libassAndroidFont: isAndroid ? libassFontAsset : null,
-        libassAndroidFontName: isAndroid ? libassFontFamily : null,
       ),
     );
     _livePlayers++;
@@ -321,12 +315,10 @@ class MediaKitEngine implements PlayerEngine {
       } else {
         await native.setProperty('cache-on-disk', 'no');
       }
-      if (!isAndroid) {
-        final fonts = await libassFontsDir();
-        if (fonts != null) {
-          await native.setProperty('sub-fonts-dir', fonts);
-          await native.setProperty('sub-font', libassFontFamily);
-        }
+      final fonts = await libassFontsDir();
+      if (fonts != null) {
+        await native.setProperty('sub-fonts-dir', fonts);
+        await native.setProperty('sub-font', libassFontFamily);
       }
       // Settings the user picked survive a new native player.
       await player.setRate(_rate);
