@@ -451,6 +451,7 @@ public final class ParallelDownloader {
         }) else { return }
         _Concurrency.Task {
             await self.stopTransfers()
+            guard self.lock.withLock({ self.phase == .stopping }) else { return } // canceled meanwhile
             self.finishFailed(exception)
         }
     }
@@ -511,7 +512,8 @@ public final class ParallelDownloader {
         }
         if let stop = stop { return stop }
         await stopTransfers()
-        if lock.withLock({ phase == .stopping && chunks.allSatisfy { $0.isComplete } }) {
+        guard lock.withLock({ phase == .stopping }) else { return false } // canceled meanwhile
+        if lock.withLock({ chunks.allSatisfy { $0.isComplete } }) {
             lock.withLock { phase = .running }
             joinIfComplete()
             return true
@@ -542,7 +544,10 @@ public final class ParallelDownloader {
                 queue.addOperation { continuation.resume() }
             }
         }
-        lock.withLock { liveBytes.removeAll() }
+        lock.withLock {
+            liveBytes.removeAll()
+            save()
+        }
     }
 
     private func cancelTransfers(of chunkId: String? = nil) {
@@ -609,7 +614,6 @@ public final class ParallelDownloader {
 
     private func end(_ status: TaskStatus?, _ exception: TaskException? = nil) {
         lock.withLock { phase = .finished }
-        RangeStore.remove(taskId)
         Self.removeDownload(self)
         let task = parentTask
         Self.posts.async { [self] in
@@ -625,6 +629,11 @@ public final class ParallelDownloader {
                 if status != .failed || task.retriesRemaining == 0 {
                     notify(notificationTypeForTaskStatus(status: status))
                 }
+            }
+            // Only now that Dart has the ranges: a kill in between loses
+            // nothing. Not when the same download has started again
+            Self.registryLock.withLock {
+                if Self.downloads[taskId] == nil { RangeStore.remove(taskId) }
             }
             // not for a discard: its successor has the slot
             if status != nil {
