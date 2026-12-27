@@ -5,6 +5,7 @@ import '../../../app/catalog_providers.dart';
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/navigation_args.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../core/diagnostics/start_record.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/reachability_providers.dart';
 import '../../../data/models/catalog_models.dart';
@@ -45,6 +46,12 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
   /// in the same order, until Home is left, so they don't go from under the
   /// focus.
   bool _wasOffline = false;
+
+  @override
+  void initState() {
+    super.initState();
+    StartRecord.instance.step(StartStep.home);
+  }
 
   @override
   void didChangeDependencies() {

@@ -1,6 +1,6 @@
 # Crash reports
 
-**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, with two checks left for real devices (§6.1). Nothing is built in the app, no account exists, nothing is sent.**
+**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). The start record (C2) is in the app since 2026-12-27. No account exists, nothing is sent.**
 
 Why: a user's app closed 2–3 seconds after opening and we never learned the cause. We had no device, no Android version and no log. The people who use the app can't help us look, so the app has to tell us itself, with at most one tap from them.
 
@@ -71,12 +71,19 @@ The app contains only a public address and a meaningless key. The real key is a 
 ## 5. How it works
 
 ### 5.1 The start, in order (Android)
-1. **`CinemakomApplication.attachBaseContext`** (new; runs before every plugin and content provider): opens the start record and sets a small Kotlin/Java exception handler.
+1. **`CinemakomApplication.attachBaseContext`** (runs before every plugin and content provider): opens the start record and sets a small Kotlin/Java exception handler.
 2. **`Application.onCreate`:** `SentryAndroid.init`, by hand. Reports waiting from last time start leaving here, in the background, before Flutter exists.
 3. `MainActivity`, the Flutter engine, the plugins, then Dart's `main()`. Dart gets the record's path as an entry-point argument, so it can write steps before any plugin works.
-4. `main()` catches errors from its first line. A failing `initMediaKit()` no longer stops the app on Android, which plays with ExoPlayer.
+4. `main()` catches errors from its first line. A part that fails is recorded and the start goes on without it (`_attempt`); if `main()` itself fails, the record says so. Android no longer runs `initMediaKit()`: it plays with ExoPlayer.
 
-**Steps** are one line each: `process`, `providers`, `sentry`, `activity`, `engine`, `plugins`, `dart`, `platform`, `dirs`, `run`, `first-frame`, `settings`, `database`, `downloads`, `home`, `healthy`. They're written without forcing the disk, so they survive the app dying (not a power cut) and cost next to nothing.
+**Steps** are one line each: `process`, `providers`, `ready`, `activity`, `engine`, `plugins`, `dart`, `platform`, `dirs`, `run`, `first-frame`, `settings`, `database`, `downloads`, `home`, `healthy` (30 s after the first frame); C3 adds `sentry` before `ready`. A step is written when it **begins**, so the last one is what was running when the app died. After `run` the order varies: some devices draw the first frame before the settings are read. They're written without forcing the disk, so they survive the app dying (not a power cut) and cost next to nothing.
+
+**The record** (`StartRecord.kt`, `start_record.dart`) is one small file per start, in `no_backup/starts`, the last 6 kept:
+- **Not backed up:** restored on a new phone, it would look like that phone's crash.
+- **Numbered, not dated:** a TV's clock can start in 1970.
+- **`ready`** means the process is up. A start that ends there was a download's work with nobody looking, and is dropped, so it can't hide the start before it. A native crash exactly there looks the same; C3's system record tells them apart on Android 11+.
+- **A Java exception** is written with its cause's class and its trace, never its message.
+- **Read at the next start,** and shown in the activity log: `last start: 3.1.1+5011, last step plugins, crash java.lang.UnsatisfiedLinkError main`.
 
 **A normal start may get at most 50 ms slower**, measured on the phone and the TV. Only after a crash within 2 s of Sentry's own start does Sentry hold the next one, up to 5 s, to send the report. A crash 2–3 s in usually misses that wait, so the report has to leave in the background; in the trial it did, within about half a second.
 
@@ -130,8 +137,8 @@ Sentry emails the owner when a **new** crash appears or a fixed one comes back, 
 Each step has its own tests and commit. Nothing is pushed or released without the owner.
 
 - [ ] **C0 Decisions** (§2, made 2026-12-24), and the Sentry account (the owner; not made yet).
-- [ ] **C1 Trial, thrown away afterwards.** *Passed on emulators 2026-12-24 (§6.1); left: start-up time and playback on a real phone and TV.* Sentry in a test build. Go on only if: native crashes are caught on Android 7, 9, 11 and 14; the app's own filter also applies to native crashes; crash handling doesn't disturb Dart, ExoPlayer or mpv; the size and start-up time fit (**at most +2.5 MB, +50 ms**). *If it fails, we return to decision 1.*
-- [ ] **C2 The start record.** `CinemakomApplication`, the steps, the first Java handler, Dart's `main()` guarded from its first line. *Test:* throw at each step; the next start reads the right one.
+- [ ] **C1 Trial, thrown away afterwards.** *Passed on emulators 2026-12-24 and on an ARM tablet 2026-12-27 (§6.1); left: start-up time and playback on a real TV.* Sentry in a test build. Go on only if: native crashes are caught on Android 7, 9, 11 and 14; the app's own filter also applies to native crashes; crash handling doesn't disturb Dart, ExoPlayer or mpv; the size and start-up time fit (**at most +2.5 MB, +50 ms**). *If it fails, we return to decision 1.*
+- [x] **C2 The start record** (2026-12-27, §6.2). `CinemakomApplication`, the steps, the first Java handler, Dart's `main()` guarded from its first line. *Test:* throw at each step; the next start reads the right one.
 - [ ] **C3 Catching.** Sentry started natively and joined by Dart; `ApplicationExitInfo`, older records included. *Test:* a crash in an old build, then an update over it: is the record still readable?
 - [ ] **C4 Privacy and limits.** The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
 - [ ] **C5 Recovery on Android**, phone and TV, both languages, remote keys, 2× text size.
@@ -169,7 +176,24 @@ What the later steps must do because of it:
 4. **C6:** the same Kotlin crash can arrive twice, with one `event_id`. The relay drops the second.
 5. **C3:** ANRs before Android 11 are seen only while the system shows its "isn't responding" dialog.
 
-Not covered: ARM, a real TV, playback (emulators draw no video), Android 12 and 13, Linux and Windows.
+**On a real tablet (2026-12-27):** the same two builds, with and without Sentry, on an HONOR HEY3-W00 (Android 16, 64-bit ARM).
+- **Start:** +16 ms (352 → 368 ms, median of 14 each, taken in turns).
+- **Playback:** the same film in both, 2 × 6 s each at 60 Hz: 2 late frames with Sentry, 2 without.
+
+Not covered: a real TV, 32-bit ARM, crashes on ARM, Android 12 and 13, Linux and Windows.
+
+### 6.2 What the start record showed (C2, 2026-12-27)
+
+`tool/start_record_test.py` ended a release build (`CRASH_TEST`) at each of the 15 steps, by a native signal and by an exception, and checked what the next start read.
+
+| Android 7 | 9 | 11 | 14 | 16 (the tablet, ARM) |
+|---|---|---|---|---|
+| ✅ | ✅ | ✅ | ✅ | ✅ from the log only: no root |
+
+- Every step was read back right, with the exception's real class. No message got into a record.
+- An error in `platform` or `dirs` is recorded and the app still starts.
+- An error that ends `main()` is recorded, but the launch screen stays up until C5's recovery screen.
+- **Up to Android 8,** a crashed app stays until someone closes "has stopped". The record is written before that.
 
 ## 7. The proof
 
@@ -198,12 +222,12 @@ Run on emulators with Android 7, 9, 11, 12 and 14 and on the owner's phone, then
 4. **The downloads engine**, which starts just after the first screen. Dart errors there are caught; a native or Kotlin one isn't.
 5. **Restored data.** Android's automatic backup is on, so a reinstall brings back old settings and download records whose files are gone.
 
-Not a crash, but found on the way: on Android the app loads mpv at every start without using it, and a failure there leaves the launch screen up forever. C2 fixes that.
+Not a crash, but found on the way: on Android the app loaded mpv at every start without using it, and a failure there left the launch screen up forever. C2 took out Dart's half. **The other half is still there:** the plugin `media_kit_libs_android_video` loads `libmpv.so` itself while the plugins register. A library that's missing is caught, one that crashes as it loads isn't. Leaving mpv out of the Android APK would end that and make the APK about 12 MB smaller. Not decided.
 
 ## 9. Not proved yet
 
 - Real Sentry reports from Earthlink (we only checked that the servers answer), and from mobile networks.
-- The start-up cost on a phone and a TV, and that playback isn't disturbed (§6.1).
+- The start-up cost on a TV, and that playback isn't disturbed there (§6.1: both fine on a tablet).
 - Whether Cloudflare's built-in rate limiter works on the free plan: its docs don't say. If not, the relay counts in its database.
 
 ## 10. Sources (read 2026-12-24)

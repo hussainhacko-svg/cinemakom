@@ -56,7 +56,8 @@ build_android() {
     cp "$apk" "$out/cinemakom-${label}-android-${abi}.apk"
     built+=("cinemakom-${label}-android-${abi}.apk")
   done
-  tool/check_version_codes.sh "$out/cinemakom-${label}-android-"*.apk
+  tool/check_version_codes.sh "$out/cinemakom-${label}-android-"*.apk &&
+    tool/check_no_crash_test.sh "$out/cinemakom-${label}-android-"*.apk
 }
 
 build_linux() {

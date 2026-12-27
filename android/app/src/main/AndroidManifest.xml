@@ -34,7 +34,7 @@
         android:required="false"/>
     <application
         android:label="${appLabel}"
-        android:name="${applicationName}"
+        android:name=".CinemakomApplication"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/tv_banner"
         android:requestLegacyExternalStorage="true">

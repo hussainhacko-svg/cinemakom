@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/diagnostics/start_record.dart';
 import '../../core/network/api_endpoints.dart' show VideoKind;
 import '../../core/storage/database.dart';
 import '../models/localized_text.dart';
@@ -316,6 +317,7 @@ class DriftLibraryRepository implements LibraryRepository {
 /// The database, opened once. Tests replace [libraryRepositoryProvider]
 /// instead.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
+  StartRecord.instance.step(StartStep.database);
   final db = AppDatabase();
   ref.onDispose(db.close);
   return db;

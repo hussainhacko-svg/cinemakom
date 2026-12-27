@@ -9,6 +9,7 @@ import '../../app/shell/app_shell.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/media_row.dart';
 import '../../app/widgets/media_text.dart';
+import '../../core/diagnostics/start_record.dart';
 import '../../core/network/api_endpoints.dart';
 import '../../data/models/catalog_models.dart';
 import '../../data/paging/media_sources.dart';
@@ -46,6 +47,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// in the same order, until Home is left, so they don't go from under a
   /// finger.
   bool _wasOffline = false;
+
+  @override
+  void initState() {
+    super.initState();
+    StartRecord.instance.step(StartStep.home);
+  }
 
   @override
   void didChangeDependencies() {

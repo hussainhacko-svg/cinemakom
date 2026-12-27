@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -5,6 +6,11 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// `flutter build apk --dart-define=CRASH_TEST=true`: the app can crash itself
+// at a chosen step (docs/CRASHES.md §7). Flutter passes its defines as base64.
+val crashTest = (findProperty("dart-defines") as String?).orEmpty().split(",")
+    .any { String(Base64.getDecoder().decode(it)) == "CRASH_TEST=true" }
 
 android {
     namespace = "io.github.sharon_xa.cinemakom"
@@ -15,6 +21,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // The version, for the start record.
+    buildFeatures { buildConfig = true }
+
+    sourceSets.getByName("main").kotlin.srcDir(
+        if (crashTest) "src/crashTest/kotlin" else "src/noCrashTest/kotlin",
+    )
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
@@ -77,6 +90,11 @@ android {
         }
         release {
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
+            // Beside the real app, never over it.
+            if (crashTest) {
+                applicationIdSuffix = ".crashtest"
+                manifestPlaceholders["appLabel"] = "Cinemakom Crash Test"
+            }
         }
     }
 }
@@ -89,4 +107,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }

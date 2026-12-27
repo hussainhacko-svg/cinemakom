@@ -11,6 +11,7 @@ import 'app/app.dart';
 import 'app/widgets/broken_part.dart';
 import 'core/diagnostics/diagnostics.dart';
 import 'core/diagnostics/event_log.dart';
+import 'core/diagnostics/start_record.dart';
 import 'core/platform/app_dirs.dart';
 import 'core/platform/full_screen.dart';
 import 'core/platform/image_memory.dart';
@@ -21,15 +22,49 @@ import 'core/storage/legacy_files.dart';
 import 'core/storage/preferences.dart';
 import 'tv/tv_app.dart';
 
-Future<void> main() async {
+/// Android passes the start record's path in [args]
+/// (docs/CRASHES.md §5.1).
+Future<void> main([List<String> args = const []]) async {
+  final record = StartRecord.instance = StartRecord.fromArgs(args);
+  installErrorCapture();
+  try {
+    record.step(StartStep.dart);
+    await _start(record);
+  } on Object catch (e, stack) {
+    // The app will never draw: the next start must know.
+    record.failed(e, stack);
+    rethrow;
+  }
+}
+
+/// Runs one part of the start the app can do without: when it fails, that's
+/// recorded and the start goes on.
+Future<void> _attempt(String part, FutureOr<void> Function() work) async {
+  try {
+    await work();
+  } on Object catch (e, stack) {
+    StartRecord.instance.problem(part, e);
+    logEvent('error', 'start: $part failed: $e\n$stack', urgent: true);
+  }
+}
+
+Future<void> _start(StartRecord record) async {
   WidgetsFlutterBinding.ensureInitialized();
-  initMediaKit();
-  await initPlatformInfo();
-  sizeImageCache();
+  // Not on Android, which plays with ExoPlayer: mpv was loaded there for
+  // nothing, and a failure kept the app on its launch screen.
+  if (isDesktop) await _attempt('mpv', initMediaKit);
+  await _attempt('platform', () {
+    record.step(StartStep.platform);
+    return initPlatformInfo();
+  });
+  await _attempt('images', sizeImageCache);
   // Desktop: the XDG folders on Linux, Local AppData on Windows
   // (docs/PACKAGING.md §2). The old log moves before the log opens it.
-  await initAppDirs();
-  await moveDesktopLogs();
+  await _attempt('dirs', () async {
+    record.step(StartStep.dirs);
+    await initAppDirs();
+    await moveDesktopLogs();
+  });
   // The flight recorder (lib/core/diagnostics): errors, freezes and what
   // happened before them, kept on the device for Settings → Help.
   await startDiagnostics(
@@ -39,14 +74,17 @@ Future<void> main() async {
         ? 'desktop'
         : 'phone',
   );
+  if (record.lastStart case final last?) logEvent('app', 'last start: $last');
   BrokenPart.install();
   registerFontLicenses();
 
   // cached_network_image stores its cache index in sqflite, which has no
   // native plugin on Linux/Windows. Route it through the FFI implementation.
   if (isDesktop) {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+    await _attempt('image index', () {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+    });
   }
 
   // No automatic provider retries: ApiClient already retries a failed GET
@@ -57,19 +95,31 @@ Future<void> main() async {
   if (useTvUi && isDesktop) setWindowContentSize(const Size(960, 540));
   // The desktop window comes back as it was (docs/DESKTOP.md §5.6) before
   // the first frame shows it, so the settings open here, once.
-  final store = isDesktop && !useTvUi
-      ? await SharedPreferencesStore.open()
-      : null;
-  if (store != null) rememberWindow(store);
+  PreferenceStore? store;
+  if (isDesktop && !useTvUi) {
+    // If they can't open, the app tries again and its splash says so.
+    await _attempt('settings', () async {
+      store = await SharedPreferencesStore.open();
+    });
+  }
+  if (store case final store?) rememberWindow(store);
   unawaited(tidyLegacyFiles());
+  record.step(StartStep.run);
   runApp(
     ProviderScope(
       retry: noRetry,
       overrides: [
-        if (store != null) preferenceStoreProvider.overrideWith((ref) => store),
+        if (store case final store?)
+          preferenceStoreProvider.overrideWith((ref) => store),
       ],
       child: useTvUi ? const TvApp() : const CinemakomApp(),
     ),
+  );
+  unawaited(
+    WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+      record.step(StartStep.firstFrame);
+      Timer(StartRecord.healthyAfter, () => record.step(StartStep.healthy));
+    }),
   );
 }
 

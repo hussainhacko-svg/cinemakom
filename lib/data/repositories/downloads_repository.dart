@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/diagnostics/event_log.dart';
+import '../../core/diagnostics/start_record.dart';
 import '../../core/downloads/background_file_downloader.dart';
 import '../../core/downloads/connectivity_monitor.dart';
 import '../../core/downloads/downloader.dart';
@@ -745,6 +746,7 @@ class DownloadsRepository {
     );
     _notices = notices;
     try {
+      StartRecord.instance.step(StartStep.downloads);
       final root = await _root();
       final partial = await platformPartialDir(root);
       await _downloader.start(partialDir: partial);

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart' show Locale;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../diagnostics/event_log.dart';
+import '../diagnostics/start_record.dart';
 
 /// The two UI languages. English is the default.
 enum AppLanguage {
@@ -449,9 +450,10 @@ AppSettings readSettings(PreferenceStore store) {
 
 /// The settings store, opened once at startup ([appStartupProvider] waits
 /// for it). Tests override it with a [MemoryPreferenceStore].
-final preferenceStoreProvider = FutureProvider<PreferenceStore>(
-  (ref) => SharedPreferencesStore.open(),
-);
+final preferenceStoreProvider = FutureProvider<PreferenceStore>((ref) {
+  StartRecord.instance.step(StartStep.settings);
+  return SharedPreferencesStore.open();
+});
 
 /// Everything the app needs before it can show its first real screen.
 /// While it loads, the app shows the splash screen.

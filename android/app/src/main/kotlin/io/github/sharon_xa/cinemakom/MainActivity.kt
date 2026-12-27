@@ -42,6 +42,7 @@ open class MainActivity : FlutterActivity() {
     private val isTv: Boolean by lazy { isTvDevice() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CinemakomApplication.startStep(Start.ACTIVITY)
         // A TV that opens this entry anyway (`flutter run`, a launcher that
         // lists LAUNCHER apps) gets landscape. Phones keep the manifest's
         // portrait.
@@ -62,7 +63,19 @@ open class MainActivity : FlutterActivity() {
             if (isTv) add(FlutterShellArgs.ARG_DISABLE_IMPELLER)
         }
 
+    /** Called just before Flutter makes its engine; `null` lets it. */
+    override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        CinemakomApplication.startStep("engine")
+        return super.provideFlutterEngine(context)
+    }
+
+    /** Never the intent's: any app could send some. */
+    override fun getDartEntrypointArgs(): List<String> =
+        CinemakomApplication.dartArgs()
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        // Every plugin is made and attached in here.
+        CinemakomApplication.startStep("plugins")
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

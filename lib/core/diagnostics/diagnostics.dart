@@ -33,11 +33,11 @@ Future<Directory> logDirectory() async {
 }
 
 /// Starts the recorder, once, before `runApp`: the files with a header
-/// saying what app and device this is, every uncaught error, and freezes.
+/// saying what app and device this is, and freezes. (`main` calls
+/// [installErrorCapture] before this, on its first line.)
 /// [ui] names the UI (`phone`, `tv`, `desktop`). Never throws, and never
 /// holds up the start for long.
 Future<void> startDiagnostics({required String ui}) async {
-  installErrorCapture();
   FreezeWatch.instance.start();
   _LifecycleLog.start();
   MemoryLog.start();
