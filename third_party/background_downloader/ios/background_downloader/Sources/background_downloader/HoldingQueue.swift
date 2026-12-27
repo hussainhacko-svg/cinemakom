@@ -62,6 +62,8 @@ actor HoldingQueue {
      * Adjusts the state variables and advances the queue
      */
     func taskFinished(_ task: Task) async {
+        // Cinemakom (patch AM): a range holds no slot, its download does
+        if task.group == chunkGroup { return }
         let host = getHost(task)
         concurrent = max(0, concurrent - 1)
         if let hostCount = concurrentByHost[host] {
@@ -188,12 +190,13 @@ actor HoldingQueue {
      * This is expensive, so is only done initially and when the [advanceQueueInFuture] timer
      * fires
      */
-    private func calculateState() async {
+    func calculateState() async {
         UrlSessionDelegate.createUrlSession()
         guard let urlSessionTasks = await UrlSessionDelegate.urlSession?.allTasks else {
             return
         }
         let tasks: [Task] = urlSessionTasks.filter { $0.state != .completed }.compactMap { getTaskFrom(urlSessionTask: $0) }
+            .filter { $0.group != chunkGroup } + ParallelDownloader.allTasks() // Cinemakom (patch AM)
         concurrent = tasks.count
         concurrentByHost.removeAll()
         concurrentByGroup.removeAll()

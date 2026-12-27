@@ -11,7 +11,7 @@ The goal: **a download the user starts always finishes**, whether the app is ope
 **How a download runs, in short:**
 1. The app gets a fresh signed URL and asks the CDN for one byte (`ApiClient.probeStream`): the node that serves the file, its size and its ETag (§13.7).
 2. background_downloader, our patched copy, fetches it in 4 ranges (2 or 6 if the user picks), one download at a time (§13.10, §13.31). Every request carries `If-Match`.
-3. On Android the ranges write into one file at their own offsets and hash the parts as they go (§13.24, §13.25); on desktop each range has its own file and they are joined by appending (§13.10).
+3. On Android the ranges write into one file at their own offsets and hash the parts as they go (§13.24, §13.25); on desktop and iOS each range has its own file and they are joined by appending (§13.10, §13.58).
 4. The finished file is checked against the server's checksum (`checking`), and only then is it `complete` (§13.9).
 
 ## 1. What the owner saw (2026-11-21, OnePlus CPH2423, Android 15, release APK)
@@ -197,7 +197,7 @@ How saved bytes survive trouble:
 | Android 10 | same | same, with `requestLegacyExternalStorage` |
 | Android 7–9 | same | same, after asking for `WRITE_EXTERNAL_STORAGE` (`Downloader.askForStorage`); refused: the app folder. Untested on a device |
 | Linux, Windows, macOS | `<folder>/.partial` | `~/Videos/Cinemakom` (XDG / Movies on macOS) or the chosen folder |
-| iOS | library default | `Documents/Downloads`, with `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` (visible in the Files app) |
+| iOS | URLSession's own; a stopped range's bytes beside the destination (§13.58) | `Documents/Downloads`, with `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` (visible in the Files app) |
 
 - **Android 11+ refuses any file in `Movies/` whose extension isn't a video's** (EPERM), so a range file ends in the video's own extension (§13.16) and `.nomedia` needs a grant (§5.6a).
 - `UriDownloadTask` (straight into MediaStore) isn't an option: Android can't resume it. The fallback if an OEM refuses writing by path is a MediaStore copy (`moveToSharedStorage`); never needed so far.
@@ -291,7 +291,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AL are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AM are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -323,6 +323,7 @@ The URL refresh runs in the engine's isolate (desktop) or a background isolate (
 | `downloads_verify_test` | One file of each ETag kind verifies; a damaged copy shows "Damaged" and Download again fetches it whole |
 | `downloads_ranges_test` | One connection against 4 ranges, three pairs; ranges start together with `If-Match`; the second download waits |
 | `tool/killed_download_test.sh [4\|1] [resumed]` | `SIGKILL` at 40% (`resumed`: after a pause and a resume, §13.53), then continued from each range's bytes |
+| `tool/ios_ranges_test.sh` | iOS, in a simulator: every case of §13.58, the app killed, and (`speed`) the live CDN |
 | `tool/api_contract_check.dart` | The CDN's download contract still holds (§13.13) |
 
 The speed test asks for 3× only in pairs whose one connection ran at the usual rate (7 MB/s or less), and 0.8× otherwise: the CDN sometimes gives one connection a burst of 8–13 MB/s.
@@ -350,7 +351,7 @@ The rule was never to fork it; where the engine itself loses bytes (§5.5 point 
 - **ColorOS: the network gone while the app is in the background, the download waits until the app is opened** (2026-12-13, the phone, airplane mode for 2 minutes, twice). It freezes the app 5 s after its network goes. The network back, the jobs are ready but not started for a frozen app; thawed for 3 s after 10 minutes, the ranges failed with "Unable to resolve host" (a background app has no network, and Android refuses the foreground service). No byte is lost, and opened, it continues in under a second (§13.41). Meanwhile its notification stands still on the last speed. With the app in front it continues by itself, 4 s after the network. **With ColorOS's "Allow background activity" on for the app** (App info → Battery usage, off by default; it also puts the app on Android's battery whitelist) it continued by itself, the app still behind: twice out of twice, 6 s after the network came back, both files verified. ColorOS still freezes the app, but thaws it when the network returns. Off, Downloads suggests it after the first download that had to wait for the app (the owner's choice, §13.44).
 - **An Android TV asleep stops downloads**, at once or within 3 minutes (Low Power Standby, §13.37): they continue when the TV is on and the app open again. A long film needs the TV on; its screen saver doesn't matter.
 - **After the process is gone** (a kill, an update) a download in ranges waits for the app to be opened. A restart of the phone goes the same way (P-16, 2026-12-13).
-- **iOS** background limits (URLSession) are still untested on a device (PLAN.md Phase 6).
+- **iOS** background limits (URLSession) are still untested on a device (PLAN.md Phase 6). What to check: the end of §13.58.
 - **`useExternalStorage` can't be switched back** once used. Never toggle it.
 - **A deleted big film's space comes back minutes later** when the system's media indexing has the file open (the owner: left as it is).
 
@@ -854,3 +855,22 @@ Also fixed: "… free" is read again when the download folder changes, and "Down
 `downloads_full_disk_test` (§13.56), run on Linux for the first time, fetched 6 MB again that had been saved. When one range fails, the engine tells the others to stop, and each reports its saved bytes as it ends. The cleanup runs at the failure: with one range's resume data in, it took the download's other partial files for strays (§5.7) and deleted them. In a long film that could be several ranges of it. It was there since §13.12; a stop at the first refused write (§13.56) made it show.
 
 Now a download that stopped in the last 2 minutes and can continue keeps its recent partial files, as a running one does. One that can't continue still gives its space back at once. Tests in `downloads_janitor_test`; `downloads_full_disk_test` on a 300 MB tmpfs, in 4 ranges (3 of 3) and in 1.
+
+### 13.58 iPhone and iPad: 4 ranges, run by Swift (patch AM) *(2026-12-28)*
+
+iOS still downloaded on one connection: it had the library's Swift unchanged, whose ranges can't work on our CDN (`HEAD`, `Accept-Ranges`, ranges holding the queue's slots: §13.6 point 4). A port of the Kotlin patches wasn't enough either. The transfers run in iOS's own process (`nsurlsessiond`) and outlive the app, while the library kept the list of ranges in memory and sent every message about them through Dart: suspended, nothing moved, and killed, the download was lost.
+
+`ParallelDownloader.swift` is rewritten:
+- **Swift runs the ranges**: start, retry, pause, resume, join. To Dart it's one download, whose resume data is the list of ranges (`native_downloader.dart` doesn't resume them itself on iOS).
+- **The list is on disk while it runs** (`Application Support/background_downloader_ranges`), so an app iOS killed, and starts in the background when the transfers end, goes on and joins them.
+- **A stopped range's bytes move to its own file** beside the video (`.<name>.<n>.chunk.mp4`), and the rest is a new request with a fresh URL. URLSession's resume data holds the old signed URL; it's used only when its partial file can't be found.
+- **The join** appends to the first range and gives the file its name last. Cut short, it goes on where it stopped.
+- The rules are the others': one byte asked for the size, `If-Match`, F1's answers that aren't retried, the retries back after progress (AE), one download at a time.
+
+**Speed**, Friends S1E1 1080p, the engine in the iOS simulator on the Mac, MB/s: one connection 4.4 and 3.1, 4 ranges 14.2 and 12.4, 6 ranges 19.5. The CDN speaks HTTP/1.1, so each range has its own connection. **Not yet measured on an iPhone or iPad.**
+
+**Tests:** `tool/ios_ranges_test.sh` (`integration_test/ios_ranges_test.dart`, a simulator of its own): ranges at once, pause and resume from another node, a pause before the first answer, one at a time, a cut, a node down, a changed file, a cancel; the app killed at 40% (no byte asked for twice) and in the middle of the join.
+
+**Known:** iOS retries a cut transfer by itself. When that retry gets a `503` or an expired URL's `403`, iOS drops what that range had, and it starts over; the other ranges keep theirs. One connection lost the whole file there.
+
+**To see on a device:** the speed on Wi-Fi, the screen locked for a long film, the app swiped away (iOS cancels the transfers then; they should continue when it's opened), a full disk.

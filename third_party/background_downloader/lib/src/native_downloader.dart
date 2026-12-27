@@ -506,7 +506,11 @@ abstract base class NativeDownloader extends BaseDownloader {
               taskResumeData.eTag,
             ]) ??
             false;
-        if (enqueueSuccess && task is ParallelDownloadTask && !rangesWait) {
+        // Cinemakom (patch AM): on iOS Swift resumes the ranges itself
+        if (enqueueSuccess &&
+            task is ParallelDownloadTask &&
+            !Platform.isIOS &&
+            !rangesWait) {
           return resumeChunkTasks(task, taskResumeData);
         }
         return enqueueSuccess;

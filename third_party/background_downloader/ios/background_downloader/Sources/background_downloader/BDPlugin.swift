@@ -127,6 +127,7 @@ public class BDPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate
     
     /// Handler for Flutter plugin method channel calls
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        ParallelDownloader.restore() // Cinemakom (patch AM), once
         _Concurrency.Task { @MainActor () -> Void in
             // to allow async/await
             switch call.method {
@@ -158,11 +159,6 @@ public class BDPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate
                 methodRequireWiFi(call: call, result: result)
             case "getRequireWiFiSetting":
                 methodGetRequireWiFiSetting(result: result)
-                /// ParallelDownloadTask child updates
-            case "chunkStatusUpdate":
-                methodUpdateChunkStatus(call: call, result: result)
-            case "chunkProgressUpdate":
-                methodUpdateChunkProgress(call: call, result: result)
                 /// internal use
             case "popResumeData":
                 methodPopResumeData(result: result)
@@ -356,8 +352,7 @@ public class BDPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate
         }
         if isParallelDownloadTask(task: task) {
             // ParallelDownloadTask itself is not part of a urlSession, so handled separately
-            baseRequest.httpMethod = "HEAD" // override
-            return await scheduleParallelDownload(task: task, taskDescription: taskDescription, baseRequest: baseRequest, resumeData: resumeDataAsBase64String)
+            return await scheduleParallelDownload(task: task, notificationConfigJsonString: notificationConfigJsonString, resumeData: resumeDataAsBase64String)
         } else if isDownloadTask(task: task) || isDataTask(task: task)
         {
             return await scheduleDownload(task: task, taskDescription: taskDescription, baseRequest: baseRequest, resumeData: resumeData, notificationConfigJsonString: notificationConfigJsonString)
@@ -931,46 +926,6 @@ public class BDPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate
         result(defaults.integer(forKey: BDPlugin.keyRequireWiFi))
     }
     
-    /// Update the status of one chunk (part of a ParallelDownloadTask), and returns
-    /// the status of the parent task based on the 'sum' of its children, or null
-    /// if unchanged
-    ///
-    /// Arguments are the parent TaskId, chunk taskId, taskStatusOrdinal, exceptionJsonString, responseBody
-    private func methodUpdateChunkStatus(call: FlutterMethodCall, result: @escaping FlutterResult) {
-        let args = call.arguments as! [Any]
-        guard
-            let taskId = args[0] as? String,
-            let chunkTaskId = args[1] as? String,
-            let statusRawvalue = args[2] as? Int,
-            let status = TaskStatus(rawValue: statusRawvalue),
-            let parallelDownloadTask = ParallelDownloader.getDownload(for: taskId)
-        else {
-            os_log("Could not process chunkStatusUpdate", log: log, type: .info)
-            result(nil)
-            return
-        }
-        let exceptionJson = args[3] as? String
-        let exception = exceptionJson != nil ? taskException(jsonString: exceptionJson!) : nil
-        let responseBody = args[4] as? String
-        parallelDownloadTask.chunkStatusUpdate(chunkTaskId: chunkTaskId, status: status, taskException: exception, responseBody: responseBody)
-        result(nil)
-    }
-    
-    private func methodUpdateChunkProgress(call: FlutterMethodCall, result: @escaping FlutterResult) {
-        let args = call.arguments as! [Any]
-        guard
-            let taskId = args[0] as? String,
-            let chunkTaskId = args[1] as? String,
-            let progress = args[2] as? Double,
-            let parallelDownloadTask = ParallelDownloader.getDownload(for: taskId)
-        else {
-            result(nil)
-            return
-        }
-        parallelDownloadTask.chunkProgressUpdate(chunkTaskId: chunkTaskId, progress: progress)
-        result(nil)
-    }
-    
     /// Return the authorization status of a permission, passed as the rawValue of the
     /// [Permissionequest] enum
     private func methodPermissionStatus(call: FlutterMethodCall, result: @escaping FlutterResult) async {
@@ -1020,6 +975,7 @@ public class BDPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate
                 maxConcurrentByHost: args[1] as! Int,
                 maxConcurrentByGroup: args[2] as! Int
             )
+            await hq.calculateState() // Cinemakom (patch AM): what still runs from the last launch
         }
         result(nil)
     }
@@ -1056,6 +1012,7 @@ public class BDPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate
         if (identifier == UrlSessionDelegate.sessionIdentifier) {
             os_log("Application asked to handleEventsForBackgroundURLSession", log: log, type: .info)
             UrlSessionDelegate.backgroundCompletionHandler = completionHandler
+            ParallelDownloader.restore() // Cinemakom (patch AM)
             UrlSessionDelegate.createUrlSession()
             return true
         }

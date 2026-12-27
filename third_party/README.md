@@ -89,8 +89,8 @@ docs/PLAYER.md §14.
 
 From pub.dev ([781flyingdutchman/background_downloader](https://github.com/781flyingdutchman/background_downloader),
 BSD-3-Clause, `LICENSE`), without its example app, tests, test server,
-`doc/`, and upstream's agent and test notes (`ios/` kept, unchanged, on the
-`apple` branch; `main` leaves it out).
+`doc/`, and upstream's agent and test notes (`ios/` kept on the `apple` branch,
+changed by patch AM; `main` leaves it out).
 
 **Not updated to 9.8.0 (2026-12-12):** since 9.7.0 Android keeps its queue,
 retries and resume data in a new native SQLite store, the code many of our
@@ -400,4 +400,15 @@ after its check (H). Everything else is upstream's:
      data goes by its file's length (`_resumableBytes`); a join that fails
      deletes no range and goes on where it stopped (`_joined`,
      `_recheckRanges`). `join_busy_test`, `downloads_full_disk_test`.
+  AM. (iOS, 2026-12-28, docs/DOWNLOADS.md §13.58) Downloads in ranges, run by
+     Swift: `ParallelDownloader.swift` is rewritten (replace upstream's
+     whole). Around it: a range's session events go to it
+     (`UrlSessionDelegate.swift`, three `chunkGroup` branches), 6 connections
+     a host, and the background completion handler waits for a join; a range
+     holds no slot, and `calculateState` counts downloads in ranges
+     (`HoldingQueue.swift`); `restore()` on the first call and the background
+     launch, the queue counted when it's configured, and no `chunkStatusUpdate`
+     / `chunkProgressUpdate` (`BDPlugin.swift`); `processResumeData` takes a
+     string (`TaskFunctions.swift`); Dart doesn't resume the ranges on iOS
+     (`native_downloader.dart`). `tool/ios_ranges_test.sh`.
   Marked `Cinemakom`.

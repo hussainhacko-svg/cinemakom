@@ -680,7 +680,12 @@ func processCanResume(task: Task, taskCanResume: Bool) {
 /// Returns true if successful.
 /// Sends the data via the background channel to Dart
 func processResumeData(task: Task, resumeData: Data) -> Bool {
-    let resumeDataAsBase64String = resumeData.base64EncodedString()
+    return processResumeData(task: task, resumeDataString: resumeData.base64EncodedString())
+}
+
+/// Cinemakom (patch AM): the same for data that is a string already (a
+/// download's list of ranges)
+func processResumeData(task: Task, resumeDataString resumeDataAsBase64String: String) -> Bool {
     BDPlugin.propertyLock.withLock {
         BDPlugin.localResumeData[task.taskId] = resumeDataAsBase64String
     }

@@ -3225,16 +3225,12 @@ final noMediaFolderProvider = Provider<NoMediaFolder>(
   (ref) => const NoMediaFolder(),
 );
 
-/// Ranges per download (docs/DOWNLOADS.md §13.10, §13.12): 4 on every
-/// patched platform (Android, desktop), one download at a time (the owner,
-/// 2026-12-09, §2 decision 16), unless the user picked another number (§13.31,
-/// decision 19); 1 on iOS until `third_party/background_downloader/ios` has
-/// the holding-queue and parallel-download patches (otherwise `HoldingQueue`
-/// with `maxConcurrent = 1` deadlocks on chunk tasks).
+/// Ranges per download (docs/DOWNLOADS.md §13.10, §13.12; iOS §13.58): 4,
+/// one download at a time (the owner, 2026-12-09, §2 decision 16), unless the
+/// user picked another number (§13.31, decision 19).
 /// `--dart-define=CINEMAKOM_DOWNLOAD_RANGES=N` sets it for a test, over the
 /// setting (1: one connection, two downloads at a time).
-int get downloadRanges =>
-    _testRanges ?? (isIos ? 1 : DownloadConnections.standard.count);
+int get downloadRanges => _testRanges ?? DownloadConnections.standard.count;
 
 final int? _testRanges = switch (const int.fromEnvironment(
   'CINEMAKOM_DOWNLOAD_RANGES',
@@ -3282,8 +3278,7 @@ final downloadsRepositoryProvider = Provider<DownloadsRepository>((ref) {
     noMedia: ref.watch(noMediaFolderProvider),
     // Read for each download as it starts.
     ranges: () =>
-        _testRanges ??
-        (isIos ? 1 : ref.read(settingsProvider).downloadConnections.count),
+        _testRanges ?? ref.read(settingsProvider).downloadConnections.count,
     fileCheck: ref.watch(fileCheckProvider),
   );
   ref.onDispose(repo.dispose);

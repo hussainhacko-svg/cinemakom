@@ -258,6 +258,12 @@ class SettingsScreen extends ConsumerWidget {
               ),
               speedNote,
             ],
+            // iPhone and iPad: downloads always go to the app's folder.
+            if (isIos && isTouchMobile) ...[
+              const SizedBox(height: MarqueeSpace.xxl),
+              SettingsGroup(title: l10n.settingsDownloads, rows: [speedRow]),
+              speedNote,
+            ],
             // Android phones and tablets: downloads go to Movies/Cinemakom,
             // which the gallery lists (docs/DOWNLOADS.md §5.6a).
             if (isAndroid && isTouchMobile) ...[
