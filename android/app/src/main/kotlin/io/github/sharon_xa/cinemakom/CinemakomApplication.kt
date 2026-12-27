@@ -19,7 +19,7 @@ class CinemakomApplication : Application() {
             // phone's own crash.
             val (opened, last) = StartRecord.open(
                 File(base.noBackupFilesDir, "starts"),
-                "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}",
+                CrashReports.VERSION,
             )
             record = opened
             lastStart = last
@@ -42,6 +42,16 @@ class CinemakomApplication : Application() {
         super.onCreate()
         startStep(Start.SENTRY)
         CrashReports.start(this, record, lastStart)
+        try {
+            val opened = record
+            val last = lastStart
+            if (opened != null && last != null) {
+                recover = CrashTest.recovery && Recovery.look(this, opened, last)
+                last.file?.let { lastStart = Start.read(it) }
+            }
+        } catch (e: Throwable) {
+            Log.w("cinemakom", "can't tell how the last start ended", e)
+        }
         startStep(Start.READY)
     }
 
@@ -50,6 +60,10 @@ class CinemakomApplication : Application() {
             private set
         var lastStart: Start? = null
             private set
+
+        /** The next activity is the recovery screen (`Recovery.kt`), until
+         * the person presses Try again. */
+        var recover = false
 
         fun startStep(name: String) {
             record?.write("step", name)
@@ -60,7 +74,7 @@ class CinemakomApplication : Application() {
         fun dartArgs(): List<String> = listOfNotNull(
             record?.let { "--start-record=${it.file.path}" },
             lastStart?.let { "--last-start=$it" },
-            if (CrashReports.started) "--crash-reports" else null,
+            CrashReports.state?.let { "--crash-reports=$it" },
         )
     }
 }

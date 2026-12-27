@@ -5,4 +5,14 @@
     <string name="bg_downloader_resume">Resume</string>
     <string name="bg_downloader_notification_channel_name">Downloads</string>
     <string name="bg_downloader_notification_channel_description">Download progress and status</string>
+    <!-- The recovery screen, after two crashes at the start (RecoveryScreen.kt). -->
+    <string name="recovery_title">Cinemakom closed unexpectedly</string>
+    <string name="recovery_safe">Your library and downloads are safe.</string>
+    <string name="recovery_send">Send report</string>
+    <string name="recovery_try_again">Try again</string>
+    <string name="recovery_sending">Sending…</string>
+    <string name="recovery_sent">Sent. Thank you.</string>
+    <string name="recovery_later">No connection. It will be sent later.</string>
+    <string name="recovery_not_sent">No connection. Try again when you’re online.</string>
+    <string name="recovery_newest">The newest version is at cinemakom.com</string>
 </resources>

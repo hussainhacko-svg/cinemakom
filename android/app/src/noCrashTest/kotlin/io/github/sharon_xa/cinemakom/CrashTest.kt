@@ -4,4 +4,7 @@ package io.github.sharon_xa.cinemakom
 object CrashTest {
     @Suppress("UNUSED_PARAMETER")
     fun at(step: String) = Unit
+
+    const val unlimited = false
+    const val recovery = true
 }

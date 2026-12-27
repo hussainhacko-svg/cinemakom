@@ -13,10 +13,16 @@ import android.os.Process
  * steps are in `lib/core/diagnostics/crash_test.dart`.
  */
 object CrashTest {
-    private val wanted: String by lazy {
-        Runtime.getRuntime().exec(arrayOf("getprop", "debug.cinemakom.crash"))
-            .inputStream.bufferedReader().readText().trim()
-    }
+    private val wanted: String by lazy { property("debug.cinemakom.crash") }
+
+    /** The same crash can be reported again and again: the test repeats them. */
+    val unlimited: Boolean by lazy { property("debug.cinemakom.crash.unlimited") == "1" }
+
+    /** Off for the tests that crash many starts in a row. */
+    val recovery: Boolean by lazy { property("debug.cinemakom.crash.recovery") != "0" }
+
+    private fun property(name: String) = Runtime.getRuntime().exec(arrayOf("getprop", name))
+        .inputStream.bufferedReader().readText().trim()
 
     fun at(step: String) {
         if (wanted.substringBefore(':') != step) return

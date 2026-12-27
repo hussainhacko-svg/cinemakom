@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:qr_flutter/qr_flutter.dart';
 
+import 'package:cinemakom/core/diagnostics/crash_reports.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
@@ -685,6 +686,20 @@ void main() {
         expect(tv.focused, startsWith('Language'));
       },
     );
+
+    testWidgets('Send crash reports turns off and on in place', (tester) async {
+      CrashReports.instance = CrashReports(on: true);
+      addTearDown(() => CrashReports.instance = CrashReports(on: false));
+      final tv = await _openTab(tester, 4);
+      await tv.focusLabel('Send crash reports, On');
+      await tv.ok();
+      expect(tv.focused, 'Send crash reports, Off');
+      expect(CrashReports.instance.on, isFalse);
+      await tv.ok();
+      expect(tv.focused, 'Send crash reports, On');
+      await tv.down();
+      expect(tv.focused, 'Report a bug');
+    });
 
     testWidgets('About and licenses lists the packages; Back returns', (
       tester,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../diagnostics/crash_reports.dart';
 import '../diagnostics/event_log.dart';
 
 /// Whether Cinemana can be reached (docs/OFFLINE.md §4.1).
@@ -263,6 +264,7 @@ class Reachability {
       network: _value.network,
       returns: _value.returns + (back ? 1 : 0),
     );
+    CrashReports.note(ReportNote.network, what: state);
     switch (state) {
       case ReachState.noNetwork:
         logEvent('net', "Cinemana can't be reached: no network");

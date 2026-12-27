@@ -52,7 +52,17 @@ class StartRecord(val file: File) {
         )
     }
 
+    /** The starts before this one that a person saw, oldest first. */
+    fun earlier(): List<Start> = numbered(file.parentFile)
+        .filter { it.second != file }
+        .mapNotNull { (_, f) -> Start.read(f) }
+        .filterNot { it.isNotAStart }
+
     companion object {
+        private fun numbered(dir: File?) = dir?.listFiles().orEmpty()
+            .mapNotNull { f -> f.nameWithoutExtension.toIntOrNull()?.let { it to f } }
+            .sortedBy { it.first }
+
         /** Files kept, this start's included. */
         const val KEPT = 6
         private const val FRAMES = 100
@@ -61,17 +71,15 @@ class StartRecord(val file: File) {
         /**
          * This start's record in [dir], and the last start's, if any. Files
          * are numbered: a TV's clock can start in 1970, so a time can't order
-         * them. Starts that were only work behind the app (a download) are
-         * dropped, or they'd push out the ones a person saw.
+         * them. Starts that were only work behind the app (a download) or
+         * the recovery screen are dropped, or they'd push out the others.
          */
         fun open(dir: File, version: String): Pair<StartRecord, Start?> {
             dir.mkdirs()
-            val files = dir.listFiles().orEmpty()
-                .mapNotNull { f -> f.nameWithoutExtension.toIntOrNull()?.let { it to f } }
-                .sortedBy { it.first }
+            val files = numbered(dir)
             val next = (files.lastOrNull()?.first ?: 0) + 1
             val starts = files.map { (_, f) -> f to Start.read(f) }
-            val (seen, behind) = starts.partition { (_, s) -> s != null && !s.onlyBehind }
+            val (seen, behind) = starts.partition { (_, s) -> s != null && !s.isNotAStart }
             (behind + seen.dropLast(KEPT - 1)).forEach { (f, _) -> f.delete() }
             val record = StartRecord(File(dir, "$next.txt"))
             record.write("version", version)
@@ -108,6 +116,12 @@ class Start(
     val startedAt: Long? = null,
     val endedAt: Long? = null,
     val file: File? = null,
+    /** What happened in the app, in fixed words, and when (`ReportNote` in
+     * crash_reports.dart). */
+    val notes: List<Pair<Long, String>> = emptyList(),
+    /** What the next start found out: [NATIVE], [ANR] or [JAVA]
+     * (`Recovery.kt`). */
+    val died: String? = null,
 ) {
     val lastStep: String? get() = steps.lastOrNull()
 
@@ -120,18 +134,44 @@ class Start(
     val onlyBehind: Boolean
         get() = lastStep == READY && crash == null && failed == null
 
+    /** Nothing was started: work behind the app, or the recovery screen,
+     * left as it was. The starts before it still count (§5.2). */
+    val isNotAStart: Boolean
+        get() = onlyBehind || (lastStep == RECOVERY && crash == null)
+
+    /** Ended without running well for 30 s, and nothing here says why. */
+    val mayHaveDied: Boolean
+        get() = crash == null && failed == null && died == null &&
+            HEALTHY !in steps && !isNotAStart
+
+    /**
+     * A crash, an ANR or a failed `main()` before the app had run well for
+     * 30 s (§5.2). Not one in a download's work behind the app, and not one
+     * of the recovery screen's own: it would come back for ever.
+     */
+    val wentBadly: Boolean
+        get() = (crash != null || failed != null || died != null) &&
+            HEALTHY !in steps && lastStep != READY && lastStep != RECOVERY
+
     /** For the activity log: `3.1.1+5031, last step plugins, crash …`. */
     override fun toString() = listOfNotNull(
         version ?: "unknown version",
         "last step ${lastStep ?: "none"}",
         crash?.let { "crash $it" },
         failed?.let { "failed $it" },
+        died?.let { "died $it" },
     ).joinToString(", ")
 
     companion object {
         const val SENTRY = "sentry"
         const val READY = "ready"
         const val ACTIVITY = "activity"
+        const val RECOVERY = "recovery"
+        const val HEALTHY = "healthy"
+
+        const val NATIVE = "native"
+        const val ANR = "anr"
+        const val JAVA = "java"
 
         /** `null` when the file can't be read. Lines cut short by the app's
          * death are skipped. */
@@ -147,7 +187,9 @@ class Start(
             var failed: String? = null
             val steps = mutableListOf<String>()
             val trace = mutableListOf<String>()
+            val notes = mutableListOf<Pair<Long, String>>()
             var reported = false
+            var died: String? = null
             var processAt: Long? = null
             var startedAt: Long? = null
             var endedAt: Long? = null
@@ -163,7 +205,7 @@ class Start(
                 processAt = processAt ?: time
                 startedAt = startedAt ?: time
                 // Written by the start after it.
-                if (parts[1] != "reported") endedAt = time
+                if (parts[1] != "reported" && parts[1] != "died") endedAt = time
                 when (parts[1]) {
                     "version" -> version = about
                     "crash" -> {
@@ -175,6 +217,8 @@ class Start(
                         trace.clear()
                     }
                     "reported" -> reported = true
+                    "died" -> died = about
+                    "note" -> notes += time to about
                     "step" -> {
                         // Closed with Back and opened again in the same
                         // process: Dart starts over.
@@ -191,7 +235,7 @@ class Start(
             }
             return Start(
                 version, steps, crash, failed, trace, reported,
-                processAt, startedAt, endedAt, file,
+                processAt, startedAt, endedAt, file, notes, died,
             )
         }
     }

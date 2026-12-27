@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Locale;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../diagnostics/crash_reports.dart';
 import '../diagnostics/event_log.dart';
 import '../diagnostics/start_record.dart';
 
@@ -105,6 +106,7 @@ class AppSettings {
     this.downloadConnections = DownloadConnections.standard,
     this.showFrameRate = false,
     this.checkForUpdates = true,
+    this.crashReports = true,
     this.tvKeyboard = TvKeyboardChoice.cinemakom,
   });
 
@@ -134,6 +136,10 @@ class AppSettings {
   /// (`appUpdateProvider`).
   final bool checkForUpdates;
 
+  /// Sends a report when the app crashes (docs/CRASHES.md §5). Shown only
+  /// where the build can (`CrashReports.available`).
+  final bool crashReports;
+
   /// TV only: which keyboard Search opens.
   final TvKeyboardChoice tvKeyboard;
 
@@ -153,6 +159,7 @@ class AppSettings {
     DownloadConnections? downloadConnections,
     bool? showFrameRate,
     bool? checkForUpdates,
+    bool? crashReports,
     TvKeyboardChoice? tvKeyboard,
   }) => AppSettings(
     language: language ?? this.language,
@@ -165,6 +172,7 @@ class AppSettings {
     downloadConnections: downloadConnections ?? this.downloadConnections,
     showFrameRate: showFrameRate ?? this.showFrameRate,
     checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+    crashReports: crashReports ?? this.crashReports,
     tvKeyboard: tvKeyboard ?? this.tvKeyboard,
   );
 
@@ -181,6 +189,7 @@ class AppSettings {
       other.downloadConnections == downloadConnections &&
       other.showFrameRate == showFrameRate &&
       other.checkForUpdates == checkForUpdates &&
+      other.crashReports == crashReports &&
       other.tvKeyboard == tvKeyboard;
 
   @override
@@ -195,6 +204,7 @@ class AppSettings {
     downloadConnections,
     showFrameRate,
     checkForUpdates,
+    crashReports,
     tvKeyboard,
   );
 }
@@ -366,6 +376,9 @@ abstract final class PreferenceKeys {
   /// ([AppSettings.checkForUpdates]).
   static const checkForUpdates = 'checkForUpdates';
 
+  /// 0 turns the crash reports off ([AppSettings.crashReports]).
+  static const crashReports = 'crashReports';
+
   /// TV: `cinemakom` or `system` ([TvKeyboardChoice]).
   static const tvKeyboard = 'tvKeyboard';
 
@@ -392,6 +405,7 @@ abstract final class PreferenceKeys {
     liquidGlass,
     backgroundHint,
     checkForUpdates,
+    crashReports,
     latestVersion,
     versionCheckedAt,
     hiddenVersion,
@@ -440,6 +454,7 @@ AppSettings readSettings(PreferenceStore store) {
         defaults.downloadConnections,
     showFrameRate: store.getInt(PreferenceKeys.showFrameRate) == 1,
     checkForUpdates: store.getInt(PreferenceKeys.checkForUpdates) != 0,
+    crashReports: store.getInt(PreferenceKeys.crashReports) != 0,
     tvKeyboard:
         TvKeyboardChoice.values.asNameMap()[store.getString(
           PreferenceKeys.tvKeyboard,
@@ -469,11 +484,21 @@ class SettingsNotifier extends Notifier<AppSettings> {
   PreferenceStore get _store => ref.read(preferenceStoreProvider).requireValue;
 
   @override
-  AppSettings build() =>
-      readSettings(ref.watch(preferenceStoreProvider).requireValue);
+  AppSettings build() {
+    final settings = readSettings(
+      ref.watch(preferenceStoreProvider).requireValue,
+    );
+    // Android has its own copy of these two, for before Flutter: a restored
+    // backup brings the settings without it.
+    CrashReports.instance
+      ..turn(on: settings.crashReports)
+      ..language(settings.effectiveLanguage.code);
+    return settings;
+  }
 
   Future<void> setLanguage(AppLanguage language) async {
     state = state.copyWith(language: language);
+    CrashReports.instance.language(language.code);
     await _store.setString(PreferenceKeys.language, language.code);
   }
 
@@ -485,6 +510,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setCheckForUpdates(bool check) async {
     state = state.copyWith(checkForUpdates: check);
     await _store.setInt(PreferenceKeys.checkForUpdates, check ? 1 : 0);
+  }
+
+  Future<void> setCrashReports(bool on) async {
+    state = state.copyWith(crashReports: on);
+    CrashReports.instance.turn(on: on);
+    await _store.setInt(PreferenceKeys.crashReports, on ? 1 : 0);
   }
 
   Future<void> setTvKeyboard(TvKeyboardChoice keyboard) async {

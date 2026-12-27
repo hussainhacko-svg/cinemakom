@@ -4,6 +4,7 @@ import 'dart:io' show File;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/diagnostics/crash_reports.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_endpoints.dart' show VideoKind;
 import '../../core/network/api_providers.dart';
@@ -219,10 +220,18 @@ class PlayerController extends Notifier<PlayerState> {
           '${request.start == null ? '' : ' at ${formatClock(request.start!)}'}'
           ' (${engine.runtimeType})',
     );
+    CrashReports.note(ReportNote.player, what: ReportWord.open);
     MemoryLog.playerOpened();
     listenSelf((before, after) {
       final change = describePlayerChange(before, after);
       if (change != null) _log(change);
+      if (before == null) return;
+      if (after.phase != before.phase) {
+        CrashReports.note(ReportNote.phase, what: after.phase);
+      }
+      if (after.quality case final q? when q != before.quality) {
+        CrashReports.note(ReportNote.quality, number: q.height);
+      }
     });
     ref
       ..listen(reachProvider.select((r) => r.returns), (_, _) {
@@ -252,6 +261,7 @@ class PlayerController extends Notifier<PlayerState> {
 
   void _dispose() {
     _log('close');
+    CrashReports.note(ReportNote.player, what: ReportWord.close);
     _session++;
     _watchdog?.cancel();
     _countdown?.cancel();
@@ -603,6 +613,7 @@ class PlayerController extends Notifier<PlayerState> {
   void _onError(String error) {
     // mpv's errors name the URL, signature included: never log a query.
     _log('engine error: ${ApiClient.scrubForLog(error)}');
+    CrashReports.note(ReportNote.engine, what: ReportWord.error);
     if (state.phase != PlayerPhase.failed &&
         engine.isDecoderError(error) &&
         _lowerQuality()) {
@@ -799,6 +810,7 @@ class PlayerController extends Notifier<PlayerState> {
   Future<void> _recover(String why) async {
     if (_recovering || !ref.mounted) return;
     _log('recover ($why), attempt ${_attempt + 1}');
+    CrashReports.note(ReportNote.recover, number: _attempt + 1);
     if (state.phase == PlayerPhase.failed || state.phase == PlayerPhase.ended) {
       return;
     }

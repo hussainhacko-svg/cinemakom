@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Every kind of crash on Android, and the report that arrives for it
-(docs/CRASHES.md C3).
+(docs/CRASHES.md C3, C4).
 
     fvm flutter build apk --release --split-per-abi --dart-define=CRASH_TEST=true \\
         --dart-define=CRASH_REPORTS=http://key@127.0.0.1:8900/1
@@ -13,8 +13,10 @@ afterwards. On a real device nothing else is touched; on an emulator (root) a
 kill on screen is tried too.
 """
 import argparse
+import atexit
 import gzip
 import json
+import os
 import re
 import subprocess
 import sys
@@ -25,6 +27,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.dont_write_bytecode = True  # no tool/__pycache__
 from start_record_test import PKG, Device  # noqa: E402
+
+
+# Every field a report may have (docs/CRASHES.md §5.3).
+FIELDS = {"event_id", "timestamp", "platform", "level", "release", "dist", "environment",
+          "sdk", "tags", "contexts", "exception", "threads", "debug_meta", "breadcrumbs",
+          "fingerprint"}
+TAGS = {"step", "seconds", "memory_mb", "ui", "apk", "language", "commit",
+        "low_ram"}
 
 
 def stand_in(reports):
@@ -67,13 +77,26 @@ def exception(event):
     return values[-1], [v.get("type") for v in values]
 
 
+def relay(port):
+    """Our relay (relay/worker.js, C6) in front of the stand-in."""
+    script = os.path.join(os.path.dirname(__file__), "..", "relay", "local.js")
+    run = subprocess.Popen(["node", script, "0", f"http://real@127.0.0.1:{port}/2"],
+                           stdout=subprocess.PIPE, text=True)
+    atexit.register(run.terminate)
+    return int(run.stdout.readline())
+
+
 class Reports(Device):
-    def __init__(self, serial, dump, only):
+    def __init__(self, serial, dump, only, through_relay=False):
         super().__init__(serial)
         self.items = []
         self.port = stand_in(self.items)
+        if through_relay:
+            self.port = relay(self.port)
+        self.relayed = through_relay
         self.dump = dump
         self.only = only
+        self.limited = False
 
     def online(self, on=True):
         self.adb("reverse", *(["tcp:8900", f"tcp:{self.port}"] if on
@@ -84,6 +107,41 @@ class Reports(Device):
         relay drops the second (C6)."""
         events = [json.loads(b) for t, b in list(self.items) if t == "event"]
         return list({e["event_id"]: e for e in events}.values())
+
+    def press(self, label, seconds=20, scroll=False):
+        """Presses what TalkBack would call [label]; False if it never came."""
+        end = time.time() + seconds
+        while time.time() < end:
+            self.sh("uiautomator dump /sdcard/ui.xml")
+            screen = self.sh("cat /sdcard/ui.xml; rm -f /sdcard/ui.xml")
+            found = re.search(rf'(?:text|content-desc)="{label}[^"]*"[^>]*'
+                              r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen)
+            if found:
+                a, b, c, d = map(int, found.groups())
+                w, h = map(int, re.findall(r"(\d+)x(\d+)", self.sh("wm size"))[-1])
+                # Not under the tab bar.
+                if not scroll or (b + d) / 2 < h * 0.8:
+                    self.sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
+                    return True
+            if scroll:
+                self.sh("input swipe 300 900 300 500 300")
+                time.sleep(0.6)
+        return False
+
+    def switch(self, now, then):
+        """Settings → Help → Send crash reports, by hand."""
+        self.close_notice()
+        self.start()
+        time.sleep(3)
+        self.close_notice()
+        gap = r"(?:&#10;|, |\s)*"
+        done = (self.press("Settings") and
+                self.press(f"Send crash reports{gap}{now}", 60, scroll=True))
+        time.sleep(2)
+        self.sh("uiautomator dump /sdcard/ui.xml")
+        done = done and bool(re.search(f"Send crash reports{gap}{then}",
+                                       self.sh("cat /sdcard/ui.xml; rm -f /sdcard/ui.xml")))
+        return done
 
     def alive(self):
         return bool(self.sh(f"pidof {PKG}"))
@@ -186,7 +244,49 @@ class Reports(Device):
                    all(sum(t in k for k in kinds) == 1
                        for t in ("IllegalStateException", "SIGSEGV")),
                    f"arrived {kinds}")
+        self.off_and_on()
+        self.limits()
         self.privacy()
+
+    def off_and_on(self):
+        """Off in Settings: nothing is sent, not even what was waiting or
+        what happened meanwhile, also once it's on again."""
+        self.online(False)
+        self.crash("home:signal")
+        self.start()
+        time.sleep(3)
+        seen = len(self.events())
+        off = self.switch("On", "Off")
+        self.online()
+        self.crash("home:throw", dies=False)
+        self.crash("home:signal")
+        self.start()
+        time.sleep(4)
+        while_off = len(self.events()) - seen
+        on = self.switch("Off", "On")
+        time.sleep(2)
+        self.start()
+        time.sleep(5)
+        old = len(self.events()) - seen
+        self.crash("home:throw", dies=False)
+        self.wait(lambda: len(self.events()) > seen + old, 10)
+        self.check("off in Settings, then on", off and on and not while_off and not old
+                   and len(self.events()) == seen + 1,
+                   f"pressed {off} {on}; {while_off} while off, {old} old ones after, "
+                   f"{len(self.events()) - seen - old} new")
+
+    def limits(self):
+        """As for everyone: the same crash once a day."""
+        self.limited = True
+        seen = len(self.events())
+        for case, dies in [("home:throw", False), ("home:signal", True)] * 2:
+            self.crash(case, dies)
+        self.start()
+        time.sleep(5)
+        kinds = Counter(exception(e)[0].get("type") for e in self.events()[seen:])
+        self.check("the same crash once a day", kinds == {"StateError": 1, "SIGSEGV": 1},
+                   f"two of each: {dict(kinds)} arrived")
+        self.limited = False
 
     def judge(self, case, got, kind, step, where, when):
         if len(got) != 1:
@@ -212,14 +312,28 @@ class Reports(Device):
     def privacy(self):
         raw = b"\n".join(b for _, b in self.items)
         self.check("no message in any report", b"SECRET" not in raw, "SECRET-TITLE")
-        bad = [k for e in self.events() for k in ("user", "breadcrumbs", "message",
-               "request", "server_name", "extra") if e.get(k)]
+        bad = [k for e in self.events() for k in e if k not in FIELDS and e[k]]
+        for e in self.events():
+            crumbs = e.get("breadcrumbs") or []
+            crumbs = crumbs.get("values") if isinstance(crumbs, dict) else crumbs
+            bad += [c["message"] for c in crumbs
+                    if not re.fullmatch(r"[a-z]+( [A-Za-z]+)?( \d{1,6})?", c["message"])
+                    or [k for k in c if c[k] and k not in
+                        ("timestamp", "message", "category", "level", "type")]]
+            bad += [k for k in e.get("contexts") or {} if k not in ("device", "os", "app", "trace")]
+            bad += [k for k in e.get("tags") or {} if k not in TAGS]
+        for path in (b"/data/", b"/storage/", b"~~", b"registers"):
+            bad += [path.decode()] * raw.count(path)
+        noted = sum(bool(e.get("breadcrumbs")) for e in self.events())
         ids = [e for e in self.events()
                if ((e.get("contexts") or {}).get("device") or {}).get("id")]
-        self.check("no user, ID or breadcrumbs", not bad and not ids, f"{Counter(bad)}")
+        self.check("only what's allowed", not bad and not ids and noted,
+                   f"{dict(Counter(bad))}, {noted} of {len(self.events())} have notes, the "
+                   f"largest is {max(len(b) for _, b in self.items) // 1024} KB")
         kinds = Counter(t for t, _ in self.items)
         twice = kinds["event"] - len(self.events())
-        self.check("only events were sent", set(kinds) == {"event"},
+        self.check("only events were sent", set(kinds) == {"event"} and
+                   not (self.relayed and twice),
                    f"{dict(kinds)}, {twice} sent twice with the same ID")
         if self.dump:
             with open(f"{self.dump}/{self.serial.replace(':', '_')}.json", "w") as f:
@@ -233,9 +347,11 @@ class Reports(Device):
         if self.root:
             self.sh("settings put global hide_error_dialogs 1; "
                     "setprop persist.sys.lmk.reportkills true")
+        self.sh("setprop debug.cinemakom.crash.unlimited ''")
 
     def start(self, crash=""):
         self.online() if not self.starts else None
+        self.sh(f"setprop debug.cinemakom.crash.unlimited {int(not self.limited)}")
         return super().start(crash)
 
 
@@ -245,12 +361,14 @@ def main():
     p.add_argument("--dump", help="a folder for the reports each device sent")
     p.add_argument("--only", action="append", metavar="CASE",
                    help="home:freeze, for one (repeatable)")
+    p.add_argument("--relay", action="store_true",
+                   help="through relay/worker.js, on this PC too (needs Node 22.13+)")
     args = p.parse_args()
     began = time.time()
     devices, threads = [], []
     for pair in args.s:
         serial, apk = pair.split("=", 1)
-        devices.append(Reports(serial, args.dump, args.only))
+        devices.append(Reports(serial, args.dump, args.only, args.relay))
         threads.append(threading.Thread(target=devices[-1].run, args=(apk,)))
     for t in threads:
         t.start()

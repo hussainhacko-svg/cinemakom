@@ -111,11 +111,28 @@ object CrashEvents {
         else of("StartEnded", emptyList(), "start", false, SentryLevel.FATAL, at)
     }
 
+    /** What the record knows of [last], for a person who pressed Send report
+     * with automatic reports off: Sentry wasn't there to catch it. */
+    fun asked(last: Start): SentryEvent = of(
+        last.failed ?: last.crash?.substringBefore(' ') ?: when (last.died) {
+            Start.NATIVE -> "NativeCrash"
+            Start.ANR -> "ApplicationNotResponding"
+            Start.JAVA -> "JavaCrash"
+            else -> "StartEnded"
+        },
+        last.trace,
+        "asked",
+        false,
+        SentryLevel.FATAL,
+        Date(last.endedAt ?: last.startedAt ?: 0),
+    )
+
     /** `android.app.ApplicationExitInfo`'s reasons. */
     const val SIGNALED = 2
     const val LOW_MEMORY = 3
     const val JAVA_CRASH = 4
     const val NATIVE_CRASH = 5
+    const val ANR = 6
     const val NOT_INITIALIZED = 7
     const val ON_SCREEN = 100
     private const val SIGKILL = 9

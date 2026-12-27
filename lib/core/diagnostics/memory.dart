@@ -9,6 +9,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 
 import '../platform/platform_info.dart';
+import 'crash_reports.dart';
 import 'event_log.dart';
 
 /// The app's memory, as far as each platform lets an app see it
@@ -266,7 +267,9 @@ abstract final class MemoryLog {
   /// Never throws: a reading that fails is left out of the log.
   static void note(String when) {
     try {
-      logEvent('memory', '$when: ${readMemoryNow().describe()}');
+      final now = readMemoryNow();
+      logEvent('memory', '$when: ${now.describe()}');
+      CrashReports.note(ReportNote.memory, number: now.rss ~/ (1024 * 1024));
     } on Object {
       return;
     }

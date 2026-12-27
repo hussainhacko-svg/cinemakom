@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../core/diagnostics/crash_reports.dart';
 import '../../core/network/api_endpoints.dart' show VideoKind;
 import '../../core/storage/database.dart';
 import '../models/download.dart';
@@ -100,7 +101,12 @@ class DriftDownloadStore implements DownloadStore {
   }
 
   @override
-  Future<void> put(Download d) => _db
+  Future<void> put(Download d) {
+    CrashReports.note(ReportNote.download, what: d.status);
+    return _put(d);
+  }
+
+  Future<void> _put(Download d) => _db
       .into(_db.downloads)
       .insertOnConflictUpdate(
         DownloadsCompanion.insert(

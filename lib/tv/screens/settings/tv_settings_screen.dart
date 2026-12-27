@@ -9,6 +9,7 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/bulb_loader.dart';
+import '../../../core/diagnostics/crash_reports.dart';
 import '../../../core/storage/preferences.dart';
 import '../../../features/settings/report_flow.dart';
 import '../../../features/settings/settings_labels.dart';
@@ -200,6 +201,14 @@ class TvSettingsScreen extends ConsumerWidget {
                         !settings.checkForUpdates,
                       ),
                     ),
+                    if (CrashReports.instance.available)
+                      settingsRow(
+                        l10n.settingsCrashReports,
+                        settings.crashReports
+                            ? l10n.settingsCrashReportsOn
+                            : l10n.settingsCrashReportsOff,
+                        () => notifier.setCrashReports(!settings.crashReports),
+                      ),
                     settingsRow(l10n.settingsReportBug, null, () async {
                       final info = await ref.read(bugReportInfoProvider.future);
                       if (!context.mounted) return;

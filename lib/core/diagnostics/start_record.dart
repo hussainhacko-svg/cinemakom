@@ -74,6 +74,39 @@ class StartRecord {
   void failed(Object error, StackTrace stack) =>
       _write('failed', '${error.runtimeType}', '$stack'.trim().split('\n'));
 
+  static const _mostNotes = 50;
+  final _notes = <String>[];
+  var _written = 0;
+
+  /// What happened in the app, in fixed words: only
+  /// `CrashReports.note` calls this. The last [_mostNotes] matter, so now
+  /// and then the older ones leave the file.
+  void note(String words) {
+    final path = this.path;
+    if (path == null) return;
+    final line = '${DateTime.now().millisecondsSinceEpoch} note $words';
+    if (_notes.length == _mostNotes) _notes.removeAt(0);
+    _notes.add(line);
+    try {
+      final file = File(path);
+      if (++_written < _mostNotes * 4) {
+        file.writeAsStringSync('$line\n', mode: FileMode.append);
+        return;
+      }
+      _written = _notes.length;
+      final rest = file
+          .readAsLinesSync()
+          .where((l) => !l.contains(RegExp(r'^\d+ note ')))
+          .toList();
+      // Beside it, then in its place: a crash never finds half a file.
+      File('$path.new')
+        ..writeAsStringSync('${[...rest, ..._notes].join('\n')}\n')
+        ..renameSync(path);
+    } on Object {
+      // As in [_write].
+    }
+  }
+
   void _write(String kind, String about, [List<String> trace = const []]) {
     final path = this.path;
     if (path == null) return;

@@ -1,6 +1,6 @@
 # Crash reports
 
-**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). The start record (C2) and catching (C3) are in the app since 2026-12-27; catching is off in every normal build until C6. No account exists, nothing is sent.**
+**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). In the app since 2026-12-27: the start record (C2), catching (C3), privacy and limits (C4) and the recovery screen (C5). The relay (C6) is written and tested on this PC, not online. Reports are off in every normal build until it is. No account exists, nothing is sent.**
 
 Why: a user's app closed 2–3 seconds after opening and we never learned the cause. We had no device, no Android version and no log. The people who use the app can't help us look, so the app has to tell us itself, with at most one tap from them.
 
@@ -106,7 +106,10 @@ The app contains only a public address and a meaningless key. The real key is a 
 - **Send report** says Sending, then Sent, or *No connection. It will be sent later.* It works with automatic reports turned off too, because the person asked.
 - **Try again** starts normally. If that start fails, recovery comes back straight away.
 - It never deletes or resets anything.
-- **How it opens:** on Android 9+ an `AppComponentFactory` swaps the activity before Flutter loads, so home-screen icons keep working. Android 7–8 has no such hook. C5 tries a small starter activity there; if that breaks icons or notification taps, those versions get the same screen made in Flutter, which can't help when Flutter itself is the problem.
+- **How it opens** (C5, `Recovery.kt`, `RecoveryScreen.kt`): in the same activity, on every Android version. Flutter asks `MainActivity` for its engine after Android's own part of `onCreate` and before it loads any native code; `MainActivity` refuses, and shows the plain views. Icons and notification taps aren't touched, so the plan's `AppComponentFactory` and starter activity weren't needed. It relies on `FlutterActivity` ignoring every later call while it isn't attached: after a Flutter upgrade run `tool/recovery_test.py`.
+- **What counts is read from the start records**, and from the system for what the app can't write down itself: `ApplicationExitInfo` on Android 11+ (native crash, ANR), Sentry's crash marker on 7–10. So on Android 7–10 a **native** crash counts only when reports are on, and an ANR never does.
+- **Without an address** (every release until C6) the screen has only Try again.
+- **Send report** with reports on sends what waits. With reports off it sends that one crash, past the daily limit, then everything goes back to off.
 - **Linux and Windows:** the same screen in Flutter, opened before mpv, the database and Home.
 
 ### 5.3 What a report holds
@@ -133,6 +136,10 @@ So reports use a **separate list of events with fixed words**, never lines copie
 
 **Limits:** the same crash once a day per device, 5 reports a day per device, 200 KB each, 10 waiting at most, waiting ones deleted after 30 days. The relay adds a limit per address (used in memory, never stored) and a daily total that keeps the month under Sentry's 5,000.
 
+**How it's done** (C4): `ReportFilter.kt` makes a new report of the allowed fields; anything else, also what a later Sentry adds, isn't copied. The events are `CrashReports.note(ReportNote…)`, an enum's name and a number at most, kept in the start record so they outlive any crash. `relay/worker.js` has the same list again, and tests compare the words of all three places. Requests that fail because Cinemana can't be reached aren't reported: away from its network that's every request.
+
+**Turned off, then on:** what happened while off is never sent, though Android remembers it. What Android remembers of earlier crashes is noted in `no_backup/crash-reports-sent`, not only in Sentry's cache: Android empties caches on a full device, and the old crashes would be sent again.
+
 **Can't be sent?** It stays on the device and is tried at the next start and when the network returns. Turning reports off deletes the waiting ones.
 
 **Low-memory kills** are sent only when the app was on screen. In the background they're normal.
@@ -151,9 +158,9 @@ Each step has its own tests and commit. Nothing is pushed or released without th
 - [ ] **C1 Trial, thrown away afterwards.** *Passed on emulators 2026-12-24 and on an ARM tablet 2026-12-27 (§6.1); left: start-up time and playback on a real TV.* Sentry in a test build. Go on only if: native crashes are caught on Android 7, 9, 11 and 14; the app's own filter also applies to native crashes; crash handling doesn't disturb Dart, ExoPlayer or mpv; the size and start-up time fit (**at most +2.5 MB, +50 ms**). *If it fails, we return to decision 1.*
 - [x] **C2 The start record** (2026-12-27, §6.2). `CinemakomApplication`, the steps, the first Java handler, Dart's `main()` guarded from its first line. *Test:* throw at each step; the next start reads the right one.
 - [x] **C3 Catching** (2026-12-27, §6.3). Sentry started natively, Dart's errors handed to it; `ApplicationExitInfo`, older records included. *Test:* a crash in an old build, then an update over it: is the record still readable?
-- [ ] **C4 Privacy and limits.** The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
-- [ ] **C5 Recovery on Android**, phone and TV, both languages, remote keys, 2× text size.
-- [ ] **C6 The relay.** Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
+- [x] **C4 Privacy and limits** (2026-12-27, §6.4). The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
+- [x] **C5 Recovery on Android** (2026-12-27, §6.5; a real TV's remote in C11), phone and TV, both languages, remote keys, 2× text size.
+- [ ] **C6 The relay.** *Written and tested on this PC 2026-12-27 (§6.6); left: the Sentry account, then putting it online.* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
 - [ ] **C7 Symbols** in the release workflow, with the check that fails without them.
 - [ ] **C8 The proof** (§7), over Earthlink.
 - [ ] **C9 Texts.** AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
@@ -231,6 +238,41 @@ The phone and tablet ran the build before two small fixes, to a trace and to the
 - **Kotlin names are R8's** (`a0`, file `r8-map-id-…`) until C7 uploads the symbols. Dart's are readable already.
 - **C4 must take out** what Sentry adds by itself: time zone, boot time, battery, screen size, permissions, activity names, memory registers, and library paths, which hold a random name made at each install.
 
+### 6.4 What privacy and limits showed (C4, 2026-12-27)
+
+- **Every field filled with fake private text** (a title, a search, a path with a name, a signed link): none of it is in the report, in the app (`ReportFilterTest.kt`) or the relay (`worker.test.js`). In the real app on emulators the reports held only the allowed fields.
+- **Size:** 42–144 KB of JSON before zipping, the largest a native crash with every thread. Over 200 KB the other threads go first.
+- **The switch**, pressed in the real Settings: a waiting report was deleted, crashes while off weren't sent, nor were they after turning it on; the next one was.
+- **The same crash twice** in a day arrived once.
+
+### 6.5 What the recovery screen showed (C5, 2026-12-27)
+
+`tool/recovery_test.py`, release builds on emulators:
+
+| | Android 7 | 9 | 11 | 14 |
+|---|---|---|---|---|
+| Two Kotlin crashes before Dart, then recovery; both reports left without a tap | ✅ | ✅ | ✅ | ✅ |
+| Two native crashes; `main()` failing twice | ✅ | ✅ | ✅ | ✅ |
+| An ANR, then a native crash | – | – | ✅ | ✅ |
+| Killed twice, nobody knows why: no recovery | ✅ | ✅ | ✅ | ✅ |
+| Back, and it's there next time; Try again while broken comes straight back; Try again once it works opens Home | ✅ | ✅ | ✅ | ✅ |
+| 30 s of running well begins the count anew | ✅ | ✅ | ✅ | ✅ |
+| Reports off: Send report sends that one crash, and says so without a network | ✅ | ✅ | ✅ | ✅ |
+| Arabic, 2× text, sideways, with arrow keys | ✅ | ✅ | ✅ | ✅ |
+
+- **Found and fixed:** after a touch, with the buttons below a small screen, Android 9 sent the remote's keys nowhere.
+- Before Android 9 the system's own "keeps stopping" notice can lie over the screen; it closes with a tap.
+
+### 6.6 The relay so far (C6, 2026-12-27)
+
+`relay/worker.js` is one file without dependencies. `node --test relay/` has 12 tests, and `tool/crash_reports_test.py --relay` sent every kind of crash from the emulators through it: all arrived intact, and a Java crash sent twice arrived once.
+
+- **It answers 200 before Sentry has the report**, then tries three times over 10 s. The app's SDK deletes a report on any HTTP error and keeps it only when the connection fails. If Sentry is down for longer, that report is lost.
+- **Limits:** 60 an address in ten minutes (many homes can share one behind a provider; in memory only), 40 of one kind a day, 150 a day in all, 300 KB zipped and 1 MB unzipped.
+- **What it stores:** a day's counts and report IDs, deleted after two days. No addresses, no logs.
+- **Not tested on Cloudflare:** D1, its 10 ms of CPU against our largest report, and the address header.
+- **To put it online** (each needs the owner's yes): the Sentry account in the EU region; `wrangler d1 create`, `schema.sql`, the secret and the key (`relay/wrangler.toml`); then `CRASH_REPORTS` in the release workflow, together with C7 and C9.
+
 ## 7. The proof
 
 A build made with a special flag has a crash menu and can crash by itself at a chosen moment. It uses the **release** build type, with R8, under another package name. `tool/check_no_crash_test.sh` looks inside every published APK and fails the release if any of the test code is there.
@@ -252,7 +294,12 @@ Run on emulators with Android 7, 9, 11, 12 and 14 and on the owner's phone, then
 
 Checks that need a real device, collected while the owner is away. Tick each with its date and what it showed. Everything here uses "Cinemakom Crash Test", a package of its own, removed afterwards.
 
-- [ ] **C3 again, with the last build** (both, ~3 min): `tool/crash_reports_test.py -s <phone>=<32-bit APK> -s <tablet>=<64-bit APK>`. All of it passed or was explained on 2026-12-27 (§6.3), but with the build before the trace fix.
+The build for all of them: `fvm flutter build apk --release --split-per-abi --dart-define=CRASH_TEST=true --dart-define=CRASH_REPORTS=http://key@127.0.0.1:8900/1`. The phone takes the 32-bit APK, the tablet the 64-bit one. Leave both unlocked and don't touch them meanwhile.
+
+- [ ] **Every crash and its report, through the relay** (both side by side, ~5 min; C3, C4 and C6): `tool/crash_reports_test.py --relay -s <phone>=<APK> -s <tablet>=<APK>`. An older build passed on both on 2026-12-27 (§6.3), before the trace fix, the allowed list, the limits and the switch. The tablet's ANR may need Close pressed by hand.
+- [ ] **The recovery screen** (both, ~5 min; C5): `tool/recovery_test.py -s <phone>=<APK> -s <tablet>=<APK> --shots build/recovery`. Never run on a real device yet. The parts that need root are skipped (killed twice, reports off, Arabic at 2× text).
+- [ ] **The recovery screen, by eye** (phone, 2 min; the owner): how it looks, in English and Arabic, and whether the words are right.
+- [ ] **Start-up time again** (both, ~3 min; C4 and C5 added work to the start): the medians of 14 starts against the same build without the address. Last: phone 293 ms, tablet 375 ms (§6.3).
 
 ## 8. The original crash: guesses
 

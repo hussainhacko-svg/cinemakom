@@ -222,6 +222,7 @@ abstract final class _LifecycleLog {
             state == AppLifecycleState.hidden ||
             state == AppLifecycleState.detached;
         logEvent('app', state.name, urgent: away);
+        CrashReports.note(ReportNote.app, what: state);
       },
     );
   }

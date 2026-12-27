@@ -32,6 +32,10 @@ DART = ["dart", "platform", "dirs", "run", "first-frame", "settings",
 
 
 class Device:
+    # Crashes in a row bring the recovery screen, which tool/recovery_test.py
+    # tests.
+    recovery = False
+
     def __init__(self, serial):
         self.serial = serial
         self.out = []
@@ -70,7 +74,8 @@ class Device:
 
     def start(self, crash=""):
         """Starts the app to crash at [crash]; what it read of the last one."""
-        self.sh(f"am force-stop {PKG}; setprop debug.cinemakom.crash '{crash}'")
+        self.sh(f"am force-stop {PKG}; setprop debug.cinemakom.crash '{crash}'; "
+                f"setprop debug.cinemakom.crash.recovery {int(self.recovery)}")
         self.before, _ = self.newest()
         # `logcat -c` doesn't always clear: only what's after this mark counts.
         self.starts += 1
@@ -100,15 +105,21 @@ class Device:
         if self.root:
             self.sh("settings put global hide_error_dialogs 1")
         # Only a lock screen without a PIN goes away.
-        self.sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
-        time.sleep(1.5)
-        assert "isKeyguardShowing=true" not in self.sh("dumpsys window"), "it's locked"
+        def unlocked():
+            self.sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+            time.sleep(1.5)
+            return "isKeyguardShowing=true" not in self.sh("dumpsys window")
+        assert self.wait(unlocked, 30), "it's locked"
         self.api = self.sh("getprop ro.build.version.sdk")
         self.out.append(f"{self.serial}, Android API {self.api}"
                         f"{'' if self.root else ', no root'}")
         # Not `pm clear`: OnePlus refuses it.
         self.adb("uninstall", PKG)
-        done = self.adb("install", "-g", apk, timeout=300)
+        try:
+            done = self.adb("install", "-g", apk, timeout=60)
+        except subprocess.TimeoutExpired:
+            # An emulator that has just started can hang on its first.
+            done = self.adb("install", "-r", "-g", apk, timeout=120)
         assert "Success" in done, done
         self.start()
         # The first start asks for the language (English is already picked);
@@ -144,7 +155,8 @@ class Device:
             self.failed += 1
             self.out.append(f"  FAIL stopped: {type(e).__name__}: {e}")
         finally:
-            self.sh(f"am force-stop {PKG}; setprop debug.cinemakom.crash ''")
+            self.sh(f"am force-stop {PKG}; setprop debug.cinemakom.crash ''; "
+                    "setprop debug.cinemakom.crash.recovery ''")
 
     def cases(self):
         # A normal start, to its end: `healthy` after 30 s.

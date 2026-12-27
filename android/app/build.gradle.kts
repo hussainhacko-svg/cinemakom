@@ -13,6 +13,14 @@ val dartDefines = (findProperty("dart-defines") as String?).orEmpty().split(",")
     .map { String(Base64.getDecoder().decode(it)) }
 val crashTest = "CRASH_TEST=true" in dartDefines
 
+// For a crash report: which code a build that isn't a release was made from.
+val commit = runCatching {
+    providers.exec {
+        commandLine("git", "rev-parse", "--short", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrDefault("")
+
 // Where crash reports go: `--dart-define=CRASH_REPORTS=http://key@127.0.0.1:8900/1`
 // (docs/CRASHES.md C3). Without it the app catches and sends nothing.
 val crashReports = dartDefines.firstOrNull { it.startsWith("CRASH_REPORTS=") }
@@ -57,6 +65,7 @@ android {
         versionName = flutter.versionName
         manifestPlaceholders["appLabel"] = "Cinemakom"
         buildConfigField("String", "CRASH_REPORTS", "\"$crashReports\"")
+        buildConfigField("String", "COMMIT", "\"$commit\"")
     }
 
     // Release builds are signed with the permanent release key, so every

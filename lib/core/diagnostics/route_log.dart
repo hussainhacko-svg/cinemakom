@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import 'crash_reports.dart';
 import 'event_log.dart';
 
 /// Every screen [router] shows, in the flight recorder: pushes, Back and
@@ -11,6 +12,7 @@ void logRoutes(GoRouter router) {
     if (where.isEmpty || where == last) return;
     last = where;
     logEvent('route', where);
+    CrashReports.note(ReportNote.page, what: ReportPage.of(where));
   }
 
   router.routerDelegate.addListener(report);

@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.annotation.RequiresApi
 import io.sentry.Sentry
@@ -12,8 +14,11 @@ import io.sentry.SentryLevel
 import io.sentry.SentryOptions
 import io.sentry.android.core.SentryAndroid
 import java.io.File
+import java.io.StringWriter
 import java.util.Date
-import kotlin.concurrent.thread
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Catches crashes with Sentry's SDK (docs/CRASHES.md §5). Every report, Dart's
@@ -23,8 +28,21 @@ import kotlin.concurrent.thread
  * release has one until the relay is up (C6).
  */
 object CrashReports {
+    @Volatile
     var started = false
         private set
+    private val worker = Executors.newSingleThreadExecutor { work ->
+        Thread(work, "crash-reports").apply { isDaemon = true }
+    }
+
+    /** There when the person turned reports off (Settings → Help). */
+    private val off by lazy { File(app.noBackupFilesDir, "crash-reports-off") }
+
+    /** When they were turned on again: what happened while they were off is
+     * never sent, though Android remembers it. */
+    private val since by lazy { File(app.noBackupFilesDir, "crash-reports-since") }
+    private val waiting by lazy { File(app.cacheDir, "sentry") }
+    private val limits by lazy { ReportLimits(File(app.noBackupFilesDir, "crash-reports-sent")) }
     private lateinit var app: Application
     private var record: StartRecord? = null
     private val processStart = System.currentTimeMillis()
@@ -34,11 +52,16 @@ object CrashReports {
 
     /** Before Flutter and every plugin. Never throws. */
     fun start(app: Application, record: StartRecord?, last: Start?) {
-        if (BuildConfig.CRASH_REPORTS.isEmpty()) return
+        // The recovery screen asks for the language, address or not.
         this.app = app
+        if (BuildConfig.CRASH_REPORTS.isEmpty()) return
         this.record = record
         try {
+            if (off.exists()) return
             val from = System.nanoTime()
+            ReportLimits.forgetOld(waiting)
+            // The start sends what waits. After a crash within 2 s of the
+            // last one it holds the app for it, 5 s at most.
             SentryAndroid.init(app, ::configure)
             started = Sentry.isEnabled()
             Log.i("cinemakom", "crash reports: ${(System.nanoTime() - from) / 1_000_000} ms")
@@ -46,7 +69,7 @@ object CrashReports {
             Log.w("cinemakom", "no crash reports", e)
         }
         if (!started) return
-        thread(name = "last-exits", isDaemon = true) {
+        worker.execute {
             try {
                 last?.let(::reportStart)
                 if (Build.VERSION.SDK_INT >= 30) reportExits()
@@ -54,6 +77,108 @@ object CrashReports {
                 Log.w("cinemakom", "can't read the last exits", e)
             }
         }
+    }
+
+    /** For Dart's arguments: `null` when this build has nowhere to send. */
+    val state: String?
+        get() = when {
+            BuildConfig.CRASH_REPORTS.isEmpty() -> null
+            started -> "on"
+            else -> "off"
+        }
+
+    /** Settings → Help. Off also deletes what was waiting to be sent. */
+    fun turn(on: Boolean) {
+        if (state == null) return
+        worker.execute {
+            try {
+                if (on) {
+                    if (off.exists()) since.writeText("${System.currentTimeMillis()}")
+                    off.delete()
+                    if (!started) start(app, record, null)
+                } else {
+                    off.writeText("")
+                    started = false
+                    Sentry.close()
+                    waiting.deleteRecursively()
+                }
+            } catch (e: Throwable) {
+                Log.w("cinemakom", "can't turn crash reports ${if (on) "on" else "off"}", e)
+            }
+        }
+    }
+
+    /** The recovery screen has a report to offer. */
+    val canSend: Boolean get() = state != null
+
+    /** While a person's own request is being sent: the time from which. */
+    @Volatile
+    private var asked: Long? = null
+    private val passed = AtomicInteger()
+
+    /**
+     * The recovery screen's Send report: what waits is sent now. With
+     * automatic reports off, the crash that led here is, and nothing else is
+     * caught or kept. [done] says whether it left, on the main thread.
+     */
+    fun sendNow(last: Start?, online: Boolean, done: (Boolean) -> Unit) {
+        worker.execute {
+            val sent = try {
+                if (off.exists()) sendAsked(last, online) else sendWaiting(online)
+            } catch (e: Throwable) {
+                Log.w("cinemakom", "the report wasn't sent", e)
+                false
+            }
+            Log.i("cinemakom", "send report: ${if (sent) "sent" else "not sent"}")
+            Handler(Looper.getMainLooper()).post { done(sent) }
+        }
+    }
+
+    private fun sendWaiting(online: Boolean): Boolean {
+        Sentry.flush(3000)
+        if (nothingWaits()) return true
+        if (!online) return false
+        // Starting again is what makes it look at them.
+        Sentry.close()
+        SentryAndroid.init(app, ::configure)
+        started = Sentry.isEnabled()
+        return leaves()
+    }
+
+    private fun sendAsked(last: Start?, online: Boolean): Boolean {
+        if (last == null || !online) return false
+        try {
+            asked = last.processAt ?: return false
+            passed.set(0)
+            SentryAndroid.init(app, ::configure)
+            // Android 12+ kept a native crash's trace, or an ANR's, and
+            // Sentry reads it: better than what the record has.
+            if (Build.VERSION.SDK_INT >= 31 && last.died in listOf(Start.NATIVE, Start.ANR)) {
+                waitFor(6000) { passed.get() > 0 }
+            }
+            if (passed.get() == 0) Sentry.captureEvent(CrashEvents.asked(last))
+            return passed.get() > 0 && leaves()
+        } finally {
+            asked = null
+            Sentry.close()
+            waiting.deleteRecursively()
+        }
+    }
+
+    private fun leaves(): Boolean {
+        Sentry.flush(5000)
+        return waitFor(12_000, ::nothingWaits)
+    }
+
+    private fun nothingWaits() = waiting.walk().none { it.extension == "envelope" }
+
+    private fun waitFor(ms: Long, done: () -> Boolean): Boolean {
+        val end = System.nanoTime() + ms * 1_000_000
+        while (!done()) {
+            if (System.nanoTime() > end) return false
+            Thread.sleep(100)
+        }
+        return true
     }
 
     private fun configure(o: io.sentry.android.core.SentryAndroidOptions) {
@@ -81,45 +206,92 @@ object CrashReports {
     }
 
     /**
-     * The last thing before a report is saved to be sent. Takes out what can
-     * hold a title, a path or who it is (C4 replaces this with the list of
-     * what may stay), and says how far that run of the app had got.
+     * The last thing before a report is saved to be sent: says how far that
+     * run of the app had got, keeps only what a report may hold, and drops
+     * it when this crash, or enough others, was reported today.
      */
-    private fun prepare(event: SentryEvent): SentryEvent {
-        event.user = null
-        event.request = null
-        event.serverName = null
-        event.message = null
-        event.breadcrumbs = null
-        event.setExtras(null)
-        event.contexts.device?.apply {
-            id = null
-            name = null
-        }
-        event.exceptions?.let { all ->
-            all.forEach { it.value = null }
-            event.exceptions = CrashEvents.causeLast(all)
-        }
-
-        val at = event.timestamp?.time ?: return event
+    private fun prepare(event: SentryEvent): SentryEvent? {
+        val now = System.currentTimeMillis()
+        val at = event.timestamp?.time ?: now
+        // Off: one that was on its way as the person turned them off.
+        val since = asked
+        if (if (since != null) at < since else off.exists() || at < turnedOnAt(now)) return null
         val start = startAt(at)
+        describe(event, at, start)
+        ReportFilter.only(event, start)
+        val ended = at.takeIf { it < processStart }
+        if (since == null && !CrashTest.unlimited && !limits.allow(ReportLimits.keyOf(event), ended)) return null
+        ReportFilter.fit(event) { sizeOf(it) }
+        passed.incrementAndGet()
+        return event
+    }
+
+    /** 0 when they never were off, or the clock was ahead then. */
+    private fun turnedOnAt(now: Long): Long = try {
+        since.readText().trim().toLong().takeIf { it <= now } ?: 0
+    } catch (_: Exception) {
+        0
+    }
+
+    private fun describe(event: SentryEvent, at: Long, start: Start?) {
         start?.lastStep?.let { event.setTag("step", it) }
         start?.startedAt?.let { event.setTag("seconds", "${(at - it) / 1000}") }
+        event.setTag("ui", ui)
+        event.setTag("apk", File(app.applicationInfo.nativeLibraryDir).name)
+        event.setTag("language", language)
+        if (lowRam) event.setTag("low_ram", "yes")
         if (start?.version != null) {
             event.release = "${app.packageName}@${start.version}"
             event.dist = start.version.substringAfter('+')
+            if (start.version == VERSION) event.setTag("commit", BuildConfig.COMMIT)
         } else if (at < updatedAt) {
             // An older version's, and nothing says which.
             event.release = null
             event.dist = null
         } else {
-            return event
+            return
         }
         event.contexts.app?.apply {
             appVersion = start?.version?.substringBefore('+')
             appBuild = start?.version?.substringAfter('+')
         }
-        return event
+    }
+
+    private fun sizeOf(event: SentryEvent): Int = StringWriter().use {
+        Sentry.getCurrentScopes().options.serializer.serialize(event, it)
+        it.buffer.length
+    }
+
+    /** An Android Go class device: about 2 GB or less. */
+    private val lowRam by lazy {
+        (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice
+    }
+
+    private val ui: String by lazy {
+        when {
+            app.isTvDevice() -> "tv"
+            app.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
+            else -> "phone"
+        }
+    }
+
+    /** The app's language, else the device's. Kept for before Flutter. */
+    val language: String
+        get() = try {
+            languageFile.readText().trim().takeIf { it in setOf("ar", "en") }
+        } catch (_: Exception) {
+            null
+        } ?: if (Locale.getDefault().language == "ar") "ar" else "en"
+
+    private val languageFile by lazy { File(app.noBackupFilesDir, "app-language") }
+
+    fun setLanguage(code: String) {
+        worker.execute {
+            try {
+                if (language != code || !languageFile.exists()) languageFile.writeText(code)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     /** The record of the run that was going at [time]. */
@@ -198,4 +370,5 @@ object CrashReports {
     }
 
     private const val MOST_EXITS = 5
+    const val VERSION = "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
 }

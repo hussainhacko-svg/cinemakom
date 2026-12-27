@@ -24,6 +24,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.util.Log
 import android.view.Display
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -49,8 +50,33 @@ open class MainActivity : FlutterActivity() {
         if (isTv) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
-        super.onCreate(savedInstanceState)
+        // Two bad starts: Flutter stays out (docs/CRASHES.md §5.2). It asks
+        // for its engine once Android's own part of onCreate is done and
+        // before it loads any native code; without one it isn't attached, and
+        // every later call skips it. The saved state is Flutter's.
+        recovering = CinemakomApplication.recover
+        try {
+            super.onCreate(if (recovering) null else savedInstanceState)
+        } catch (e: NoEngine) {
+            CinemakomApplication.startStep(Start.RECOVERY)
+            Log.i("cinemakom", "recovery screen")
+            RecoveryScreen(this) {
+                CinemakomApplication.recover = false
+                recreate()
+            }.show()
+            return
+        }
         requestHighestRefreshRate()
+    }
+
+    private var recovering = false
+
+    private class NoEngine : RuntimeException()
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // Flutter takes Back only while it's attached.
+        if (recovering) finish() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     // TVs draw with Skia, not Impeller: on the TCL (MediaTek MT5896) Impeller
@@ -65,6 +91,7 @@ open class MainActivity : FlutterActivity() {
 
     /** Called just before Flutter makes its engine; `null` lets it. */
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        if (recovering) throw NoEngine()
         CinemakomApplication.startStep("engine")
         return super.provideFlutterEngine(context)
     }
@@ -83,6 +110,14 @@ open class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "isTv" -> result.success(isTv)
+                "crashReportsOn" -> {
+                    CrashReports.turn(on = call.argument<Boolean>("on") == true)
+                    result.success(null)
+                }
+                "appLanguage" -> {
+                    CrashReports.setLanguage(call.argument<String>("code")!!)
+                    result.success(null)
+                }
                 "crashReport" -> {
                     CrashReports.dartError(
                         call.argument<String>("type")!!,
@@ -339,14 +374,6 @@ open class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun isTvDevice(): Boolean {
-        val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-        if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
-            return true
-        }
-        return packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-    }
-
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // The resolution can change without a restart (configChanges), and
@@ -521,4 +548,12 @@ private class ConnectivityStreamHandler(
     companion object {
         private const val DEBOUNCE_MS = 1500L
     }
+}
+
+fun Context.isTvDevice(): Boolean {
+    val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
+        return true
+    }
+    return packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 }

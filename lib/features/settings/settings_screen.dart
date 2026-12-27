@@ -16,6 +16,7 @@ import '../../app/widgets/liquid_glass.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/reading_width.dart';
 import '../../app/widgets/tab_page.dart';
+import '../../core/diagnostics/crash_reports.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/repositories/downloads_repository.dart'
@@ -304,6 +305,15 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () =>
                       notifier.setCheckForUpdates(!settings.checkForUpdates),
                 ),
+                if (CrashReports.instance.available)
+                  SettingsRow(
+                    label: l10n.settingsCrashReports,
+                    value: settings.crashReports
+                        ? l10n.settingsCrashReportsOn
+                        : l10n.settingsCrashReportsOff,
+                    onTap: () =>
+                        notifier.setCrashReports(!settings.crashReports),
+                  ),
                 SettingsRow(
                   label: l10n.settingsReportBug,
                   onTap: () => _reportBug(context, ref),
@@ -339,6 +349,14 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            if (CrashReports.instance.available)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  top: MarqueeSpace.s,
+                  start: MarqueeSpace.xs,
+                ),
+                child: Text(l10n.settingsCrashReportsNote, style: text.caption),
+              ),
             if (kDebugMode) ...[
               const SizedBox(height: MarqueeSpace.xxl),
               // Developer tools: debug builds only, so not localized.
