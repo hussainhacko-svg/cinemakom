@@ -15,6 +15,7 @@ import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:cinemakom/features/search/search_screen.dart';
 import 'package:cinemakom/features/settings/widgets/settings_group.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,7 +29,10 @@ import '../repositories/fake_api_client.dart';
 final _desktop = TargetPlatformVariant({
   TargetPlatform.linux,
   TargetPlatform.windows,
+  TargetPlatform.macOS,
 });
+
+bool get _isMac => defaultTargetPlatform == TargetPlatform.macOS;
 
 Future<void> _app(
   WidgetTester tester, {
@@ -61,11 +65,15 @@ Future<void> _push(WidgetTester tester, String location) async {
   await tester.pumpAndSettle();
 }
 
-/// Sends [key] with Ctrl held; whether something took it.
+/// Sends [key] with the platform's primary modifier (⌘ on macOS, Ctrl on
+/// Linux and Windows); whether something took it.
 Future<bool> _ctrl(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  final modifier = _isMac
+      ? LogicalKeyboardKey.metaLeft
+      : LogicalKeyboardKey.controlLeft;
+  await tester.sendKeyDownEvent(modifier);
   final handled = await tester.sendKeyEvent(key);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyUpEvent(modifier);
   await tester.pumpAndSettle();
   return handled;
 }
@@ -85,10 +93,14 @@ Future<bool> _slash(WidgetTester tester) async {
   return handled;
 }
 
+/// Sends the platform's back-arrow shortcut (⌘← on macOS, Alt+← elsewhere).
 Future<void> _altLeft(WidgetTester tester) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+  final modifier = _isMac
+      ? LogicalKeyboardKey.metaLeft
+      : LogicalKeyboardKey.altLeft;
+  await tester.sendKeyDownEvent(modifier);
   await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+  await tester.sendKeyUpEvent(modifier);
   await tester.pumpAndSettle();
 }
 
@@ -318,6 +330,88 @@ void main() {
       expect(asked(), greaterThan(before));
       expect(_inSearchField(), isTrue);
     }, variant: _desktop);
+
+    testWidgets('macOS: ⌘[ goes back, ⌘, opens Settings, ⌘← edits text while '
+        'typing, and ⌘ shortcuts work on an Arabic layout', (tester) async {
+      await _app(tester);
+      await _push(tester, '/home/title/3119279');
+      await _push(tester, '/home/title/4328');
+
+      // ⌘[ goes back.
+      expect(await _ctrl(tester, LogicalKeyboardKey.bracketLeft), isTrue);
+      expect(_location(tester), '/home/title/3119279');
+
+      // ⌘, opens Settings, and pressing it again returns to Settings' root.
+      expect(await _ctrl(tester, LogicalKeyboardKey.comma), isTrue);
+      expect(_location(tester), '/settings');
+      await _push(tester, '/settings/log');
+      expect(_location(tester), '/settings/log');
+      expect(await _ctrl(tester, LogicalKeyboardKey.comma), isTrue);
+      expect(_location(tester), '/settings');
+
+      // While typing in the search field, ⌘← moves the caret to the start of
+      // the text instead of navigating back.
+      await _ctrl(tester, LogicalKeyboardKey.keyF);
+      await tester.enterText(find.byType(TextField), 'tenet');
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.selection.baseOffset, 5);
+      await _altLeft(tester);
+      expect(_location(tester), '/search');
+      expect(_inSearchField(), isTrue);
+      expect(field.controller!.selection.baseOffset, 0);
+
+      // Non-Latin (Arabic) layout with ⌘ held falls back to the physical key.
+      Future<void> pressMetaArabic(
+        PhysicalKeyboardKey physical,
+        int codePoint,
+      ) async {
+        final logical = LogicalKeyboardKey(codePoint);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+        final down = KeyDownEvent(
+          physicalKey: physical,
+          logicalKey: logical,
+          character: String.fromCharCode(codePoint),
+          timeStamp: Duration.zero,
+        );
+        final up = KeyUpEvent(
+          physicalKey: physical,
+          logicalKey: logical,
+          timeStamp: const Duration(milliseconds: 10),
+        );
+        HardwareKeyboard.instance.handleKeyEvent(down);
+        // ignore: deprecated_member_use
+        ServicesBinding.instance.keyEventManager.keyMessageHandler?.call(
+          // ignore: deprecated_member_use
+          KeyMessage([down], null),
+        );
+        HardwareKeyboard.instance.handleKeyEvent(up);
+        // ignore: deprecated_member_use
+        ServicesBinding.instance.keyEventManager.keyMessageHandler?.call(
+          // ignore: deprecated_member_use
+          KeyMessage([up], null),
+        );
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+        await tester.pumpAndSettle();
+      }
+
+      // ⌘+١ (digit1) -> Home (its saved page, then its first page).
+      await pressMetaArabic(PhysicalKeyboardKey.digit1, 0x0661);
+      expect(_location(tester), '/home/title/3119279');
+      await pressMetaArabic(PhysicalKeyboardKey.digit1, 0x0661);
+      expect(_location(tester), '/home');
+      // ⌘+ب (keyF) -> Search.
+      await pressMetaArabic(PhysicalKeyboardKey.keyF, 0x0628);
+      expect(_location(tester), '/search');
+      expect(_inSearchField(), isTrue);
+      // ⌘+و (comma) -> Settings.
+      await pressMetaArabic(PhysicalKeyboardKey.comma, 0x0648);
+      expect(_location(tester), '/settings');
+      // ⌘+ج (bracketLeft) -> Back.
+      await _push(tester, '/settings/log');
+      await pressMetaArabic(PhysicalKeyboardKey.bracketLeft, 0x062C);
+      expect(_location(tester), '/settings');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('phones have none of them', (tester) async {
       await _app(tester);

@@ -96,6 +96,8 @@ bool get isLinux => defaultTargetPlatform == TargetPlatform.linux && !kIsWeb;
 bool get isWindows =>
     defaultTargetPlatform == TargetPlatform.windows && !kIsWeb;
 
+bool get isMacOs => defaultTargetPlatform == TargetPlatform.macOS && !kIsWeb;
+
 bool get isMobile =>
     switch (defaultTargetPlatform) {
       TargetPlatform.android || TargetPlatform.iOS => true,

@@ -8,7 +8,8 @@ import '../../core/platform/platform_info.dart';
 import '../layout_key.dart';
 import '../widgets/error_view.dart';
 
-/// Esc and Alt+←: back, as the back pill and the mouse's back button.
+/// Esc, Alt+← (Linux/Windows) and ⌘← / ⌘[ (macOS): back, as the back pill
+/// and the mouse's back button.
 class GoBackIntent extends Intent {
   const GoBackIntent({this.escape = false});
 
@@ -16,7 +17,7 @@ class GoBackIntent extends Intent {
   final bool escape;
 }
 
-/// Ctrl+F and `/`: the Search tab, with its field focused.
+/// Ctrl+F / ⌘F and `/`: the Search tab, with its field focused.
 class OpenSearchIntent extends Intent {
   const OpenSearchIntent({this.slash = false});
 
@@ -34,7 +35,7 @@ class _TabIntent extends Intent {
   final bool forward;
 }
 
-/// Ctrl+1 to Ctrl+5: a tab, as tapping it.
+/// Ctrl+1–5 (Linux/Windows), ⌘1–5 and ⌘, (macOS): a tab, as tapping it.
 class OpenTabIntent extends Intent {
   const OpenTabIntent(this.index);
 
@@ -42,8 +43,8 @@ class OpenTabIntent extends Intent {
 }
 
 /// The standard desktop keys around the five tabs (docs/DESKTOP.md §5.4,
-/// decision 5), on Linux and Windows. They work wherever the focus is in
-/// the tabs. Dialogs, menus and the player sit above the tabs, so their
+/// decision 5), on Linux, Windows and macOS. They work wherever the focus is
+/// in the tabs. Dialogs, menus and the player sit above the tabs, so their
 /// own keys (Esc closes a dialog, the player's keys) come first and these
 /// never reach them.
 ///
@@ -65,10 +66,23 @@ class DesktopKeys extends StatefulWidget {
   final ValueChanged<int> onTab;
   final Widget child;
 
-  static const shortcuts = <ShortcutActivator, Intent>{
+  static Map<ShortcutActivator, Intent> get shortcuts =>
+      isMacOs ? _macShortcuts : _shortcuts;
+
+  static const _commonShortcuts = <ShortcutActivator, Intent>{
+    CharacterActivator('/'): OpenSearchIntent(slash: true),
+    SingleActivator(LogicalKeyboardKey.escape): GoBackIntent(escape: true),
+    SingleActivator(LogicalKeyboardKey.tab): _TabIntent(forward: true),
+    SingleActivator(LogicalKeyboardKey.tab, shift: true): _TabIntent(
+      forward: false,
+    ),
+    SingleActivator(LogicalKeyboardKey.f5): RetryIntent(),
+  };
+
+  static const _shortcuts = <ShortcutActivator, Intent>{
+    ..._commonShortcuts,
     LayoutKey(LogicalKeyboardKey.keyF, PhysicalKeyboardKey.keyF, control: true):
         OpenSearchIntent(),
-    CharacterActivator('/'): OpenSearchIntent(slash: true),
     LayoutKey(
       LogicalKeyboardKey.digit1,
       PhysicalKeyboardKey.digit1,
@@ -104,15 +118,61 @@ class DesktopKeys extends StatefulWidget {
     ): OpenTabIntent(
       4,
     ),
-    SingleActivator(LogicalKeyboardKey.escape): GoBackIntent(escape: true),
     // Back in both directions: browsers keep Alt+← in Arabic too.
     SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): GoBackIntent(),
-    SingleActivator(LogicalKeyboardKey.tab): _TabIntent(forward: true),
-    SingleActivator(LogicalKeyboardKey.tab, shift: true): _TabIntent(
-      forward: false,
-    ),
-    SingleActivator(LogicalKeyboardKey.f5): RetryIntent(),
     LayoutKey(LogicalKeyboardKey.keyR, PhysicalKeyboardKey.keyR, control: true):
+        _TypingRetryIntent(),
+  };
+
+  static const _macShortcuts = <ShortcutActivator, Intent>{
+    ..._commonShortcuts,
+    LayoutKey(LogicalKeyboardKey.keyF, PhysicalKeyboardKey.keyF, meta: true):
+        OpenSearchIntent(),
+    LayoutKey(
+      LogicalKeyboardKey.digit1,
+      PhysicalKeyboardKey.digit1,
+      meta: true,
+    ): OpenTabIntent(
+      0,
+    ),
+    LayoutKey(
+      LogicalKeyboardKey.digit2,
+      PhysicalKeyboardKey.digit2,
+      meta: true,
+    ): OpenTabIntent(
+      1,
+    ),
+    LayoutKey(
+      LogicalKeyboardKey.digit3,
+      PhysicalKeyboardKey.digit3,
+      meta: true,
+    ): OpenTabIntent(
+      2,
+    ),
+    LayoutKey(
+      LogicalKeyboardKey.digit4,
+      PhysicalKeyboardKey.digit4,
+      meta: true,
+    ): OpenTabIntent(
+      3,
+    ),
+    LayoutKey(
+      LogicalKeyboardKey.digit5,
+      PhysicalKeyboardKey.digit5,
+      meta: true,
+    ): OpenTabIntent(
+      4,
+    ),
+    LayoutKey(LogicalKeyboardKey.comma, PhysicalKeyboardKey.comma, meta: true):
+        OpenTabIntent(4),
+    // Back in both directions: browsers keep ⌘← and ⌘[ in Arabic too.
+    SingleActivator(LogicalKeyboardKey.arrowLeft, meta: true): GoBackIntent(),
+    LayoutKey(
+      LogicalKeyboardKey.bracketLeft,
+      PhysicalKeyboardKey.bracketLeft,
+      meta: true,
+    ): GoBackIntent(),
+    LayoutKey(LogicalKeyboardKey.keyR, PhysicalKeyboardKey.keyR, meta: true):
         _TypingRetryIntent(),
   };
 
@@ -283,13 +343,18 @@ class _DesktopKeysState extends State<DesktopKeys> {
       shortcuts: DesktopKeys.shortcuts,
       child: Actions(
         actions: {
-          GoBackIntent: _Action<GoBackIntent>((intent) {
-            if (intent.escape && typing) {
-              FocusManager.instance.primaryFocus?.unfocus();
-            } else {
-              onBack();
-            }
-          }),
+          GoBackIntent: _Action<GoBackIntent>(
+            (intent) {
+              if (intent.escape && typing) {
+                FocusManager.instance.primaryFocus?.unfocus();
+              } else {
+                onBack();
+              }
+            },
+            // Leave ⌘← / Alt+← to text editing (line start / word left) while
+            // typing.
+            enabled: (intent) => intent.escape || !typing,
+          ),
           OpenSearchIntent: _Action<OpenSearchIntent>(
             (_) => onSearch(),
             enabled: (intent) => !(intent.slash && typing),
@@ -324,8 +389,8 @@ class _DesktopKeysState extends State<DesktopKeys> {
   }
 }
 
-/// Ctrl+R: as F5, but never while typing (Ctrl+R is no text command, but a
-/// reflex there must not reload the page under the text).
+/// Ctrl+R / ⌘R: as F5, but never while typing (a reflex there must not
+/// reload the page under the text).
 class _TypingRetryIntent extends Intent {
   const _TypingRetryIntent();
 }
