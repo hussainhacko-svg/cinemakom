@@ -91,7 +91,8 @@ class Device:
             return read
         # HONOR's cleaner stops an app that has crashed a lot, once, as it
         # starts: nothing of ours had run. A person would press it again.
-        if not self.wait(said_it, 3) and not self.sh(f"pidof {PKG}") \
+        # Not on an emulator, where a slow start would be counted twice.
+        if not self.root and not self.wait(said_it, 3) and not self.sh(f"pidof {PKG}") \
                 and "cinemakom" not in self.sh("logcat -d -s cinemakom:I").partition(mark)[2]:
             self.sh(f"am start -n {ACTIVITY}")
         self.wait(said_it, 10)
@@ -217,6 +218,8 @@ class Device:
             time.sleep(0.7)
         self.sh(f"am force-stop {PKG}")
         if not self.root:
+            if step == "first-frame":
+                return None  # a later part may have begun, and says more
             if how == "throw" and step in ANDROID:
                 return f"last step {step}, crash java.lang.IllegalStateException main"
             if step in ("dart", "run") and not dies:
@@ -225,6 +228,9 @@ class Device:
         number, lines = self.newest()
         steps = [l[5:] for l in lines if l.startswith("step ")]
         last = steps[-1] if steps else "none"
+        # As `Start.lastStep`: told late, it doesn't hide what had begun.
+        if last == "first-frame" and steps[-2] != "run":
+            last = steps[-2]
         text = "\n".join(lines)
         self.check(case, "SECRET" not in text and number == self.before + 1,
                    f"last step {last}, no message in it")
@@ -232,7 +238,8 @@ class Device:
             self.check(case, "\tat " in text, "has a trace")
             return f"last step {step}, crash java.lang.IllegalStateException main"
         if dies:
-            return f"last step {step}"
+            self.check(case, steps[-1] == step, f"ended at {steps[-1]}")
+            return f"last step {last}"
         if step in ("dart", "run"):
             self.check(case, "\t#0" in text, "has a trace")
             return f"last step {step}, failed StateError"

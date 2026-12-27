@@ -123,7 +123,12 @@ class Start(
      * (`Recovery.kt`). */
     val died: String? = null,
 ) {
-    val lastStep: String? get() = steps.lastOrNull()
+    /** Where it had got to. The first frame is only told once it's on
+     * screen: on a fast phone the parts after it have begun by then, and the
+     * last of those says more. */
+    val lastStep: String?
+        get() = steps.lastOrNull { it != FIRST_FRAME || steps.getOrNull(steps.indexOf(it) - 1) == RUN }
+            ?: steps.lastOrNull()
 
     /** It died before Sentry could catch anything (`CrashReports.kt`). */
     val beforeSentry: Boolean
@@ -168,6 +173,8 @@ class Start(
         const val ACTIVITY = "activity"
         const val RECOVERY = "recovery"
         const val HEALTHY = "healthy"
+        private const val RUN = "run"
+        private const val FIRST_FRAME = "first-frame"
 
         const val NATIVE = "native"
         const val ANR = "anr"

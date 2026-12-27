@@ -316,18 +316,25 @@ A build made with a special flag has a crash menu and can crash by itself at a c
 
 Run on emulators with Android 7, 9, 11, 12 and 14 and on the owner's phone, then on the TV. The owner sees the report that arrived for each. Emulators here are x86, so **only the real TV proves 32-bit ARM**.
 
-### 7.1 Waiting for the owner's phone
+### 7.1 On the owner's phone and tablet (2026-12-28)
 
-The tablet (HONOR HEY3-W00, Android 16, 64-bit) passed all of it on 2026-12-28, over wireless debugging, with the build that has C7. Left: the same on the phone, whose 32-bit APK is the one most people have. Everything uses "Cinemakom Crash Test", a package of its own, removed afterwards.
+"Cinemakom Crash Test" over wireless debugging, removed afterwards. The phone ran the 32-bit APK, the one most people have.
 
-The build: `fvm flutter build apk --release --split-per-abi --dart-define=CRASH_TEST=true --dart-define=CRASH_REPORTS=http://key@127.0.0.1:8900/1`. The phone takes the 32-bit APK. Leave it unlocked and don't touch it meanwhile.
+| | Phone (CPH2423, Android 15, 32-bit APK) | Tablet (HONOR HEY3-W00, Android 16, 64-bit) |
+|---|---|---|
+| `tool/crash_reports_test.py --relay` | 14 of 14 | 14 of 14 |
+| `tool/recovery_test.py` | 10 of 10 | 10 of 10 |
+| Its reports read with that build's symbols (§6.7) | ✅ | ✅ |
+| Start, median of 14, with reports and without | 314 and 354 ms | 395 and 396 ms |
+| Sentry's own part of it | 10 ms | 13 ms |
 
-- [ ] **Every crash and its report, through the relay** (~4 min; C3, C4, C6 and C7): `tool/crash_reports_test.py --relay -s <phone>=<APK>`. *Tablet: 14 of 14; its reports were then read with that build's symbols (§6.7).*
-- [ ] **The recovery screen** (~4 min; C5): `tool/recovery_test.py -s <phone>=<APK> --shots build/recovery`. The parts that need root are skipped (killed twice, reports off, Arabic at 2× text). *Tablet: 10 of 10.*
-- [ ] **The recovery screen, by eye** (2 min; the owner): how it looks, in English and Arabic, and whether the words are right. *Tablet: both look right to the agent.*
-- [ ] **Start-up time again** (~2 min): the medians of 14 starts against the same build without the address. Last: phone 293 ms (§6.3). *Tablet: 395 ms with reports, 396 ms without; Sentry's own part is 13 ms.*
+- [ ] **Left: the owner looks at the recovery screen**, in English and Arabic, and says whether the words are right (`build/recovery/`).
 
-**HONOR stops an app that has crashed many times**, once, as it's opened again (`iAware`, `CrashClean`): it closes before any of our code runs, and the next press opens it. The start record doesn't see it, so it counts neither as a good start nor a bad one. The tests press again.
+What needs root was tried only on emulators: killed twice, Send report with reports off, Arabic at 2× text.
+
+- **A crash in Home was reported as `first-frame`** on the phone: it's so fast that Home begins before the first frame is on screen, which is only told afterwards. `Start.lastStep` now skips it when a later part had begun. The recovery run on the phone and everything on the tablet were with the build before this.
+- **HONOR stops an app that has crashed many times**, once, as it's opened again (`iAware`, `CrashClean`): it closes before any of our code runs, and the next press opens it. The start record doesn't see it, so it counts neither as a good start nor a bad one. The tests press again.
+- **To compare start-up times**, build both APKs with `--split-per-abi`. Without it a 32-bit build also holds 64-bit libraries, the phone runs it as 64-bit without Flutter, and what's timed is the recovery screen.
 
 ## 8. The original crash: guesses
 

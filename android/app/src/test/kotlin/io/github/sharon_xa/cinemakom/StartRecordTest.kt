@@ -64,6 +64,17 @@ class StartRecordTest {
     }
 
     @Test
+    fun `a first frame told late doesn't hide the part that had begun`() {
+        fun last(vararg steps: String) = Start.parse(steps.mapIndexed { i, s -> "$i step $s" }).lastStep
+        assertEquals("home", last("dart", "run", "settings", "database", "home", "first-frame"))
+        assertEquals("first-frame", last("dart", "run", "first-frame"))
+        assertEquals("home", last("dart", "run", "first-frame", "settings", "home"))
+        assertEquals("healthy", last("run", "home", "first-frame", "healthy"))
+        assertEquals("first-frame", last("first-frame"))
+        assertNull(last())
+    }
+
+    @Test
     fun `only the last few files stay, and numbers go on past nine`() {
         repeat(12) { start("process", "ready", "activity", "s$it") }
         assertEquals(StartRecord.KEPT, dir.list()!!.size)
