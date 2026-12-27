@@ -135,8 +135,8 @@ object ReportFilter {
             Mechanism().apply {
                 type = short(m.type)
                 isHandled = m.isHandled
-                exceptionId = m.exceptionId
-                parentId = m.parentId
+                // Not which wraps which: Sentry would name the report after
+                // the outermost, a RuntimeException, not the cause.
                 // Which signal: SIGSEGV, 11, SEGV_MAPERR. Never its address.
                 (m.meta?.get("signal") as? Map<*, *>)?.let { signal ->
                     meta = mapOf(
@@ -200,9 +200,11 @@ object ReportFilter {
     }
 
     /** The library's own name, if it's named like code: its folder has a
-     * random part, made when the app was installed. */
+     * random part, made when the app was installed. An ANR's trace has
+     * `base.apk (offset 0x5c000)` or `base.apk!libapp.so (offset …)`. */
     fun base(path: String?): String? =
-        path?.substringAfterLast('/')?.take(120)?.takeIf(file::matches)
+        path?.substringBefore(" (offset ")?.substringAfterLast('/')?.substringAfterLast('!')
+            ?.take(120)?.takeIf(file::matches)
 
     private val file = Regex("[A-Za-z0-9_.+@:$\\[\\]-]+")
 

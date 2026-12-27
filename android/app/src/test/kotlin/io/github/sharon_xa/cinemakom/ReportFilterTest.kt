@@ -176,6 +176,17 @@ class ReportFilterTest {
     }
 
     @Test
+    fun `a frame keeps its library's name, however Android writes it`() {
+        for ((path, name) in listOf(
+            "/data/app/~~R4ND0M==/io.github-R4ND0M==/base.apk (offset 0x5c000)" to "base.apk",
+            "/data/app/~~R4ND0M==/io.github-R4ND0M==/base.apk!libapp.so (offset 0x5c000)" to "libapp.so",
+            "/data/app/~~R4ND0M==/io.github-R4ND0M==/lib/arm/libflutter.so" to "libflutter.so",
+            "/apex/com.android.runtime/lib64/bionic/libc.so" to "libc.so",
+            "/storage/emulated/0/Movies/Paper Tiger (2026)" to null,
+        )) assertEquals(path, name, ReportFilter.base(path))
+    }
+
+    @Test
     fun `an exception's type can't carry a message`() {
         val e = SentryEvent().apply {
             exceptions = listOf(SentryException().apply { type = "Error: could not open /home/x" })

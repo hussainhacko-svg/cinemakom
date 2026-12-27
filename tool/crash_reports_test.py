@@ -306,15 +306,25 @@ class Reports(Device):
         ok = (kind == last.get("type") and tags.get("step") == step and "seconds" in tags
               and (where is None or where in json.dumps(trace[-1:])) and (trace or kind == "Killed")
               and "@" in (e.get("release") or ""))
+        # Without its library's name Sentry can't read a native frame.
+        nameless = [f for f in trace if f.get("platform") == "native" and not f.get("package")]
+        ours = [f for f in trace if "base.apk" in str(f.get("package"))]
+        if kind == "ApplicationNotResponding" and int(self.api) >= 30:
+            ok = ok and ours and all((f.get("addr_mode") or "").startswith("rel:") for f in ours)
+        ok = ok and not nameless
         top = trace[-1] if trace else {}
-        self.check(case, bool(ok), f"{kinds} {tags}, {len(trace)} frames, top "
+        self.check(case, bool(ok), f"{kinds} {tags}, {len(trace)} frames, {len(nameless)} without a library, top "
                    f"{top.get('function')} {top.get('filename') or top.get('package')}"
                    f":{top.get('lineno')}, {e.get('release')}, {when}")
 
     def privacy(self):
         raw = b"\n".join(b for _, b in self.items)
         self.check("no message in any report", b"SECRET" not in raw, "SECRET-TITLE")
-        bad = [k for e in self.events() for k in e if k not in FIELDS and e[k]]
+        # The relay adds an address that's nowhere, or Sentry adds the city.
+        nowhere = {"ip_address": "0.0.0.0"} if self.relayed else None
+        bad = [k for e in self.events() for k in e if k not in FIELDS and e[k]
+               and (k, e[k]) != ("user", nowhere)]
+        bad += ["no address"] * sum(e.get("user") != nowhere for e in self.events())
         for e in self.events():
             crumbs = e.get("breadcrumbs") or []
             crumbs = crumbs.get("values") if isinstance(crumbs, dict) else crumbs

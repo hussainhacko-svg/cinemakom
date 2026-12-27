@@ -103,7 +103,8 @@ const stacktrace = only({
     image_addr: address,
     symbol_addr: address,
     instruction_addr: address,
-    addr_mode: text(20, /^(abs|rel(:\d+)?)$/),
+    // An ANR's: an address in the library with this debug ID.
+    addr_mode: text(50, /^(abs|rel(:[0-9a-f-]+)?)$/),
   }), { last: true }),
   snapshot: flag,
   instruction_addr_adjustment: word,
@@ -153,8 +154,8 @@ const cleanEvent = only({
     mechanism: only({
       type: word,
       handled: flag,
-      exception_id: number,
-      parent_id: number,
+      // Not how one wraps another (exception_id, parent_id): with them
+      // Sentry names the report after the outermost, a RuntimeException.
       meta: only({ signal: only({ number, code: number, name: word, code_name: word }) }),
     }),
     stacktrace,
@@ -191,7 +192,11 @@ const cleanEvent = only({
 /** The report as it may leave, or `undefined`: not a crash report of ours. */
 export function clean(event) {
   const kept = cleanEvent(event);
-  return kept?.event_id && kept.tags && (kept.exception || kept.threads) ? kept : undefined;
+  if (!kept?.event_id || !kept.tags || !(kept.exception || kept.threads)) return undefined;
+  // Without an address in it, Sentry looks up where the request came from and
+  // adds the city, whatever the project's privacy settings say. Ours comes
+  // from a Cloudflare server near the person. This one is nowhere.
+  return { ...kept, user: { ip_address: '0.0.0.0' } };
 }
 
 // --- Reading what the app sent ---

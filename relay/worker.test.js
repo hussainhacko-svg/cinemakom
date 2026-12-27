@@ -78,7 +78,9 @@ test('a report reaches Sentry with the real key, and nothing of who sent it', as
   for (const word of ['1.2.3.4', 'sentry.java.android', 'forwarded', 'cf-connecting']) {
     assert.ok(!all.includes(word), word);
   }
-  assert.deepEqual(events(new TextEncoder().encode(got[0].body)), [report()]);
+  assert.deepEqual(events(new TextEncoder().encode(got[0].body)), [
+    { ...report(), user: { ip_address: '0.0.0.0' } },
+  ]);
 });
 
 test('only events pass: no sessions, attachments, replays or client reports', async () => {
@@ -123,6 +125,26 @@ test('no field carries private text, wherever it was', () => {
   assert.equal(left.exception.values[0].type, 'StateError');
   assert.equal(left.tags.step, 'home');
   assert.ok(!JSON.stringify(left).includes('SECRET'), JSON.stringify(left));
+});
+
+test('Sentry can’t tell where it came from, and names it after the cause', () => {
+  const mechanism = { type: 'chained', handled: false, exception_id: 1, parent_id: 0 };
+  const { user, exception } = clean({
+    ...report(),
+    user: { ip_address: '{{auto}}', id: 'x', geo: { city: 'Baghdad' } },
+    exception: { values: [{ type: 'RuntimeException' }, { type: 'IllegalStateException', mechanism }] },
+  });
+  assert.deepEqual(user, { ip_address: '0.0.0.0' });
+  assert.deepEqual(exception.values[1].mechanism, { type: 'chained', handled: false });
+});
+
+test('a freeze’s frame keeps which library its address is in', () => {
+  const frame = {
+    platform: 'native', package: 'base.apk', instruction_addr: '0x976bea',
+    addr_mode: 'rel:08900200-dc6c-19df-3445-eb3e98063475',
+  };
+  const { exception } = clean({ ...report(), exception: { values: [{ type: 'ApplicationNotResponding', stacktrace: { frames: [frame] } }] } });
+  assert.deepEqual(exception.values[0].stacktrace.frames, [frame]);
 });
 
 test('paths lose their folders; what explains a crash stays', () => {

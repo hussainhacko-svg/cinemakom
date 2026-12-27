@@ -154,14 +154,14 @@ Sentry emails the owner when a **new** crash appears or a fixed one comes back, 
 
 Each step has its own tests and commit. Nothing is pushed or released without the owner.
 
-- [ ] **C0 Decisions** (§2, made 2026-12-24), and the Sentry account (the owner; not made yet).
+- [x] **C0 Decisions** (§2, made 2026-12-24), and the Sentry account (the owner, 2026-12-28; EU region, §6.9).
 - [ ] **C1 Trial, thrown away afterwards.** *Passed on emulators 2026-12-24 and on an ARM tablet 2026-12-27 (§6.1); left: start-up time and playback on a real TV.* Sentry in a test build. Go on only if: native crashes are caught on Android 7, 9, 11 and 14; the app's own filter also applies to native crashes; crash handling doesn't disturb Dart, ExoPlayer or mpv; the size and start-up time fit (**at most +2.5 MB, +50 ms**). *If it fails, we return to decision 1.*
 - [x] **C2 The start record** (2026-12-27, §6.2). `CinemakomApplication`, the steps, the first Java handler, Dart's `main()` guarded from its first line. *Test:* throw at each step; the next start reads the right one.
 - [x] **C3 Catching** (2026-12-27, §6.3). Sentry started natively, Dart's errors handed to it; `ApplicationExitInfo`, older records included. *Test:* a crash in an old build, then an update over it: is the record still readable?
 - [x] **C4 Privacy and limits** (2026-12-27, §6.4). The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
 - [x] **C5 Recovery on Android** (2026-12-27, §6.5; a real TV's remote in C11), phone and TV, both languages, remote keys, 2× text size.
-- [ ] **C6 The relay.** *Written and tested on this PC 2026-12-27 (§6.6); left: the Sentry account, then putting it online.* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
-- [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); left: the Sentry account, and one run on GitHub. Linux and Windows with C10.*
+- [ ] **C6 The relay.** *Written and tested on this PC 2026-12-27 (§6.6); left: putting it online.* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
+- [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); and with the real Sentry (§6.9); left: its token in GitHub's secrets, and one run there. Linux and Windows with C10.*
 - [ ] **C8 The proof** (§7), over Earthlink.
 - [ ] **C9 Texts** (drafts in §6.8). AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
 - [ ] **C10 Linux and Windows:** catching, the recovery screen, symbols, the same proof. *This doesn't hold up an Android release.*
@@ -265,13 +265,13 @@ The phone and tablet ran the build before two small fixes, to a trace and to the
 
 ### 6.6 The relay so far (C6, 2026-12-27)
 
-`relay/worker.js` is one file without dependencies. `node --test relay/` has 12 tests, and `tool/crash_reports_test.py --relay` sent every kind of crash from the emulators through it: all arrived intact, and a Java crash sent twice arrived once.
+`relay/worker.js` is one file without dependencies. `node --test relay/` has 14 tests, and `tool/crash_reports_test.py --relay` sent every kind of crash from the emulators through it: all arrived intact, and a Java crash sent twice arrived once.
 
 - **It answers 200 before Sentry has the report**, then tries three times over 10 s. The app's SDK deletes a report on any HTTP error and keeps it only when the connection fails. If Sentry is down for longer, that report is lost.
 - **Limits:** 60 an address in ten minutes (many homes can share one behind a provider; in memory only), 40 of one kind a day, 150 a day in all, 300 KB zipped and 1 MB unzipped.
 - **What it stores:** a day's counts and report IDs, deleted after two days. No addresses, no logs.
 - **Not tested on Cloudflare:** D1, its 10 ms of CPU against our largest report, and the address header.
-- **To put it online** (each needs the owner's yes): the Sentry account in the EU region; `wrangler d1 create`, `schema.sql`, the secret and the key (`relay/wrangler.toml`); then `CRASH_REPORTS` in the release workflow, together with C7 and C9.
+- **To put it online** (each needs the owner's yes): `wrangler d1 create`, `schema.sql`, the secret and the key (`relay/wrangler.toml`); then `CRASH_REPORTS` in the release workflow, together with C7 and C9.
 
 ### 6.7 Readable traces so far (C7, 2026-12-28)
 
@@ -280,8 +280,7 @@ The phone and tablet ran the build before two small fixes, to a trace and to the
 - **`tool/crash_symbols.py pack`** runs in the release workflow after the build and fails unless the mapping and symbols are exactly those APKs'. The zip (39 MB) stays with the workflow run for 90 days, the most GitHub allows.
 - **`tool/crash_symbols.py upload`** runs only once `CRASH_REPORTS` at the top of `release.yml` has the relay's address, and fails the release without the secret `SENTRY_AUTH_TOKEN` and the variables `SENTRY_ORG` and `SENTRY_PROJECT`. It uses one fixed sentry-cli, checked by SHA-256, whose `--uuid` is hidden in its help: check it at an update.
 - **Tested:** the tablet's real reports read with a packed zip: `ao.a0:81` became `CrashTest.at (CrashTest.kt:31)`, and all 34 native addresses in Flutter's and our library got a function name. Another build's APK was refused. The upload ran against a stand-in on this PC.
-- **Not tested:** Sentry itself, and the workflow on GitHub.
-- **In the Sentry project** (when it's made), a stack trace rule so that our code isn't shown as a library's: `stack.module:io.github.sharon_xa.** +app`.
+- **Not tested:** the workflow on GitHub.
 
 ### 6.8 The texts, drafts (C9)
 
@@ -298,6 +297,20 @@ They go out in the release that turns reports on, not before. Already changed, a
 **The website** (its own repo): the same sentence wherever it says "No tracking".
 
 **AGENTS.md:** "makes two calls and no others" becomes three, with the relay's address and what a report may hold; and `docs/CRASHES.md`'s line there.
+
+### 6.9 The real Sentry (2026-12-28)
+
+The organization is in the EU region (`de.sentry.io`), with one project, `cinemakom`. Set in it: IP addresses are never stored, and a stack trace rule so that our Kotlin isn't shown as a library's (`stack.module:io.github.sharon_xa.** +app`). `tool/crash_symbols.py upload` ran against it, and an Android 14 emulator's crashes went there through the relay on this PC.
+
+**All four kinds arrived and can be read:** Kotlin with file and line, Dart with file and line, a native crash and a freeze down to our Dart functions. Three things only the real one could show, all fixed:
+
+- **It added the city.** Sentry looks up the address a report comes from, also with IP storage off and nothing in the report. The relay puts `0.0.0.0` in each: no city since. On Cloudflare it would have been that of the server near the person.
+- **Wrapped exceptions were named after the wrapper** (`RuntimeException`). With `exception_id` and `parent_id` Sentry takes the outermost, so neither the app nor the relay sends them; it takes the last, the cause.
+- **A freeze had no names.** Android writes `base.apk (offset 0x5c000)`, which our filter took for a private path, and the relay dropped the frame's `rel:<debug ID>`. The device test now fails on a native frame without its library.
+
+**Reading a trace:** Dart keeps one copy of functions with the same code, so a name can be its twin's: a crash in the phone's Home says `_TvHomeScreenState.initState`. Trust the tag `ui`.
+
+**Sentry's CLI keeps answers for a while:** ask for another URL (`&per_page=5`) to see new events.
 
 ## 7. The proof
 
