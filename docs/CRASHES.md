@@ -161,9 +161,9 @@ Each step has its own tests and commit. Nothing is pushed or released without th
 - [x] **C4 Privacy and limits** (2026-12-27, §6.4). The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
 - [x] **C5 Recovery on Android** (2026-12-27, §6.5; a real TV's remote in C11), phone and TV, both languages, remote keys, 2× text size.
 - [ ] **C6 The relay.** *Written and tested on this PC 2026-12-27 (§6.6); left: the Sentry account, then putting it online.* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
-- [ ] **C7 Symbols** in the release workflow, with the check that fails without them.
+- [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); left: the Sentry account, and one run on GitHub. Linux and Windows with C10.*
 - [ ] **C8 The proof** (§7), over Earthlink.
-- [ ] **C9 Texts.** AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
+- [ ] **C9 Texts** (drafts in §6.8). AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
 - [ ] **C10 Linux and Windows:** catching, the recovery screen, symbols, the same proof. *This doesn't hold up an Android release.*
 - [ ] **C11 A real TV**, last: the 32-bit release APK on the TCL. Every crash in §7, recovery with the remote, start-up time, and `tool/tv_cadence.sh` for smooth 4K. Together with the TV keyboard checks already waiting.
 
@@ -273,6 +273,32 @@ The phone and tablet ran the build before two small fixes, to a trace and to the
 - **Not tested on Cloudflare:** D1, its 10 ms of CPU against our largest report, and the address header.
 - **To put it online** (each needs the owner's yes): the Sentry account in the EU region; `wrangler d1 create`, `schema.sql`, the secret and the key (`relay/wrangler.toml`); then `CRASH_REPORTS` in the release workflow, together with C7 and C9.
 
+### 6.7 Readable traces so far (C7, 2026-12-28)
+
+- **Kotlin:** a report couldn't say which `mapping.txt` it needs. Now `CrashEvents.nameMapping` puts an ID in it, made from the version that crashed, and the release's mapping is uploaded under the same ID. An old version's crash, reported after an update, gets the old version's. Sentry's Gradle plugin would do it with a random ID and more in the build; it isn't needed.
+- **Native and Dart** match by build ID by themselves. `libsqlite3.so`, `libcnativeapi.so` and `libdatastore_shared_counter.so` have none, so a crash inside those shows only who called it. Sentry's own two libraries come without symbols.
+- **`tool/crash_symbols.py pack`** runs in the release workflow after the build and fails unless the mapping and symbols are exactly those APKs'. The zip (39 MB) stays with the workflow run for 90 days, the most GitHub allows.
+- **`tool/crash_symbols.py upload`** runs only once `CRASH_REPORTS` at the top of `release.yml` has the relay's address, and fails the release without the secret `SENTRY_AUTH_TOKEN` and the variables `SENTRY_ORG` and `SENTRY_PROJECT`. It uses one fixed sentry-cli, checked by SHA-256, whose `--uuid` is hidden in its help: check it at an update.
+- **Tested:** the tablet's real reports read with a packed zip: `ao.a0:81` became `CrashTest.at (CrashTest.kt:31)`, and all 34 native addresses in Flutter's and our library got a function name. Another build's APK was refused. The upload ran against a stand-in on this PC.
+- **Not tested:** Sentry itself, and the workflow on GitHub.
+- **In the Sentry project** (when it's made), a stack trace rule so that our code isn't shown as a library's: `stack.module:io.github.sharon_xa.** +app`.
+
+### 6.8 The texts, drafts (C9)
+
+They go out in the release that turns reports on, not before. Already changed, as it's true either way: the Activity log's note says *this log* never leaves the device.
+
+**README, "No tracking"**, added at its end:
+> If the app crashes, it sends its developer a report: where it stopped, and on what device and version. Never what you watch, search for or download, and nothing that identifies you. You can turn that off in Settings → Help too.
+
+**Release notes:**
+> **Crash reports.** If Cinemakom crashes, it now tells me where it stopped, and on what device and version, so I can fix it. It never sends what you watch, search for or download, or anything that identifies you. To turn it off: **Settings → Help → Send crash reports**.
+
+> **تقارير الأعطال.** إذا تعطّل سينماكم، يخبرني الآن أين توقف وعلى أي جهاز وإصدار، لأتمكن من إصلاحه. لا يرسل أبداً ما تشاهده أو تبحث عنه أو تنزّله، ولا أي شيء يدل عليك. لإيقافه: **الإعدادات ← المساعدة ← إرسال تقارير الأعطال**.
+
+**The website** (its own repo): the same sentence wherever it says "No tracking".
+
+**AGENTS.md:** "makes two calls and no others" becomes three, with the relay's address and what a report may hold; and `docs/CRASHES.md`'s line there.
+
 ## 7. The proof
 
 A build made with a special flag has a crash menu and can crash by itself at a chosen moment. It uses the **release** build type, with R8, under another package name. `tool/check_no_crash_test.sh` looks inside every published APK and fails the release if any of the test code is there.
@@ -290,16 +316,18 @@ A build made with a special flag has a crash menu and can crash by itself at a c
 
 Run on emulators with Android 7, 9, 11, 12 and 14 and on the owner's phone, then on the TV. The owner sees the report that arrived for each. Emulators here are x86, so **only the real TV proves 32-bit ARM**.
 
-### 7.1 Waiting for the owner's phone and tablet
+### 7.1 Waiting for the owner's phone
 
-Checks that need a real device, collected while the owner is away. Tick each with its date and what it showed. Everything here uses "Cinemakom Crash Test", a package of its own, removed afterwards.
+The tablet (HONOR HEY3-W00, Android 16, 64-bit) passed all of it on 2026-12-28, over wireless debugging, with the build that has C7. Left: the same on the phone, whose 32-bit APK is the one most people have. Everything uses "Cinemakom Crash Test", a package of its own, removed afterwards.
 
-The build for all of them: `fvm flutter build apk --release --split-per-abi --dart-define=CRASH_TEST=true --dart-define=CRASH_REPORTS=http://key@127.0.0.1:8900/1`. The phone takes the 32-bit APK, the tablet the 64-bit one. Leave both unlocked and don't touch them meanwhile.
+The build: `fvm flutter build apk --release --split-per-abi --dart-define=CRASH_TEST=true --dart-define=CRASH_REPORTS=http://key@127.0.0.1:8900/1`. The phone takes the 32-bit APK. Leave it unlocked and don't touch it meanwhile.
 
-- [ ] **Every crash and its report, through the relay** (both side by side, ~5 min; C3, C4 and C6): `tool/crash_reports_test.py --relay -s <phone>=<APK> -s <tablet>=<APK>`. An older build passed on both on 2026-12-27 (§6.3), before the trace fix, the allowed list, the limits and the switch. The tablet's ANR may need Close pressed by hand.
-- [ ] **The recovery screen** (both, ~5 min; C5): `tool/recovery_test.py -s <phone>=<APK> -s <tablet>=<APK> --shots build/recovery`. Never run on a real device yet. The parts that need root are skipped (killed twice, reports off, Arabic at 2× text).
-- [ ] **The recovery screen, by eye** (phone, 2 min; the owner): how it looks, in English and Arabic, and whether the words are right.
-- [ ] **Start-up time again** (both, ~3 min; C4 and C5 added work to the start): the medians of 14 starts against the same build without the address. Last: phone 293 ms, tablet 375 ms (§6.3).
+- [ ] **Every crash and its report, through the relay** (~4 min; C3, C4, C6 and C7): `tool/crash_reports_test.py --relay -s <phone>=<APK>`. *Tablet: 14 of 14; its reports were then read with that build's symbols (§6.7).*
+- [ ] **The recovery screen** (~4 min; C5): `tool/recovery_test.py -s <phone>=<APK> --shots build/recovery`. The parts that need root are skipped (killed twice, reports off, Arabic at 2× text). *Tablet: 10 of 10.*
+- [ ] **The recovery screen, by eye** (2 min; the owner): how it looks, in English and Arabic, and whether the words are right. *Tablet: both look right to the agent.*
+- [ ] **Start-up time again** (~2 min): the medians of 14 starts against the same build without the address. Last: phone 293 ms (§6.3). *Tablet: 395 ms with reports, 396 ms without; Sentry's own part is 13 ms.*
+
+**HONOR stops an app that has crashed many times**, once, as it's opened again (`iAware`, `CrashClean`): it closes before any of our code runs, and the next press opens it. The start record doesn't see it, so it counts neither as a good start nor a bad one. The tests press again.
 
 ## 8. The original crash: guesses
 

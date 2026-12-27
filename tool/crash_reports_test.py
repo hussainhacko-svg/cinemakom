@@ -26,6 +26,7 @@ from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.dont_write_bytecode = True  # no tool/__pycache__
+from crash_symbols import mapping_id  # noqa: E402
 from start_record_test import PKG, Device  # noqa: E402
 
 
@@ -118,7 +119,8 @@ class Reports(Device):
                               r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen)
             if found:
                 a, b, c, d = map(int, found.groups())
-                w, h = map(int, re.findall(r"(\d+)x(\d+)", self.sh("wm size"))[-1])
+                # As it's held now: `wm size` tells a tablet's upright one.
+                h = max(int(y) for y in re.findall(r"\]\[\d+,(\d+)\]", screen))
                 # Not under the tab bar.
                 if not scroll or (b + d) / 2 < h * 0.8:
                     self.sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
@@ -194,7 +196,7 @@ class Reports(Device):
         old = int(self.api) < 30
         wanted = [
             # case, type, step, a file or function its trace must have, dies
-            # R8's name for our own files, until the symbols are uploaded (C7).
+            # R8's name for our own files: Sentry reads them with the mapping (C7).
             ("process:throw", "IllegalStateException", "process", "r8-map-id", True),
             ("plugins:throw", "IllegalStateException", "plugins", "r8-map-id", True),
             ("dart:throw", "StateError", "dart", "crash_test.dart", False),
@@ -330,6 +332,10 @@ class Reports(Device):
         self.check("only what's allowed", not bad and not ids and noted,
                    f"{dict(Counter(bad))}, {noted} of {len(self.events())} have notes, the "
                    f"largest is {max(len(b) for _, b in self.items) // 1024} KB")
+        unnamed = [exception(e)[0].get("type") for e in self.events() if [
+            i.get("uuid") for i in (e.get("debug_meta") or {}).get("images") or []
+            if i.get("type") == "proguard"] != [mapping_id(e.get("release") or "")]]
+        self.check("each names its version's mapping", not unnamed, f"{unnamed} don't")
         kinds = Counter(t for t, _ in self.items)
         twice = kinds["event"] - len(self.events())
         self.check("only events were sent", set(kinds) == {"event"} and

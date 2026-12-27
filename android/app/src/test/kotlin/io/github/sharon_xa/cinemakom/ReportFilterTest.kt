@@ -150,6 +150,32 @@ class ReportFilterTest {
     }
 
     @Test
+    fun `a report names the mapping of the version that crashed`() {
+        fun mappings(e: SentryEvent) = e.debugMeta?.images.orEmpty().filter { it.type == "proguard" }.map { it.uuid }
+        val event = SentryEvent().apply {
+            // An older version's crash, told by this one after an update.
+            release = "io.github.sharon_xa.cinemakom@3.2.0+5077"
+            debugMeta = DebugMeta().apply {
+                images = listOf(
+                    DebugImage().apply { type = "elf"; codeFile = "libapp.so" },
+                    DebugImage().apply { type = "proguard"; uuid = "this-version" },
+                )
+            }
+        }
+        CrashEvents.nameMapping(event)
+        ReportFilter.only(event, null)
+        // The same as tool/crash_symbols.py makes of it.
+        assertEquals(listOf("d9c6c024-ea58-3929-a8bc-80ffed5db3bd"), mappings(event))
+        assertEquals("libapp.so", event.debugMeta!!.images!!.first().codeFile)
+        event.release = null
+        CrashEvents.nameMapping(event)
+        assertEquals("nobody knows which version", emptyList<String>(), mappings(event))
+        val dart = SentryEvent().apply { release = "a@1+1" }
+        CrashEvents.nameMapping(dart)
+        assertEquals(1, mappings(dart).size)
+    }
+
+    @Test
     fun `an exception's type can't carry a message`() {
         val e = SentryEvent().apply {
             exceptions = listOf(SentryException().apply { type = "Error: could not open /home/x" })

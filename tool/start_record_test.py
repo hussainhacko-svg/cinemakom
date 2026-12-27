@@ -89,6 +89,11 @@ class Device:
             log = self.sh("logcat -d -s cinemakom:I").partition(mark)[2]
             read.extend(re.findall(r"last start: (.*)", log))
             return read
+        # HONOR's cleaner stops an app that has crashed a lot, once, as it
+        # starts: nothing of ours had run. A person would press it again.
+        if not self.wait(said_it, 3) and not self.sh(f"pidof {PKG}") \
+                and "cinemakom" not in self.sh("logcat -d -s cinemakom:I").partition(mark)[2]:
+            self.sh(f"am start -n {ACTIVITY}")
         self.wait(said_it, 10)
         if read:
             return read[0].strip()

@@ -226,7 +226,9 @@ def main():
     for t in threads:
         t.join()
     for d in devices:
-        print(*d.out, f"  {len(d.out) - 1} checks, {d.failed} failed", sep="\n")
+        # Without root each case installs it again, and says so again.
+        checks = sum(line.startswith("  ") for line in d.out)
+        print(*dict.fromkeys(d.out), f"  {checks} checks, {d.failed} failed", sep="\n")
     print(f"{time.time() - began:.0f} s")
     sys.exit(any(d.failed for d in devices))
 

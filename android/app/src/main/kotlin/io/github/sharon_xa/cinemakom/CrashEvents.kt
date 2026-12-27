@@ -2,11 +2,14 @@ package io.github.sharon_xa.cinemakom
 
 import io.sentry.SentryEvent
 import io.sentry.SentryLevel
+import io.sentry.protocol.DebugImage
+import io.sentry.protocol.DebugMeta
 import io.sentry.protocol.Mechanism
 import io.sentry.protocol.SentryException
 import io.sentry.protocol.SentryStackFrame
 import io.sentry.protocol.SentryStackTrace
 import java.util.Date
+import java.util.UUID
 
 /**
  * The reports Sentry doesn't make itself: Dart's errors, a start that died
@@ -63,6 +66,23 @@ object CrashEvents {
         return if (exceptions.size > 1 && last.type == "RuntimeException" &&
             thrownBy.startsWith("android.app.")
         ) exceptions.reversed() else exceptions
+    }
+
+    /**
+     * Which of R8's mappings turns `zn.b0` back into our Kotlin's names: the
+     * one of the version that crashed, perhaps not this one. The ID is made
+     * from the version, and tool/crash_symbols.py uploads the release's
+     * mapping under the same (C7).
+     */
+    fun nameMapping(event: SentryEvent) {
+        val others = event.debugMeta?.images.orEmpty().filter { it.type != DebugImage.PROGUARD }
+        val mapping = event.release?.let { release ->
+            DebugImage().apply {
+                type = DebugImage.PROGUARD
+                uuid = "${UUID.nameUUIDFromBytes(release.toByteArray())}"
+            }
+        }
+        event.debugMeta = DebugMeta().apply { images = others + listOfNotNull(mapping) }
     }
 
     fun frame(line: String): SentryStackFrame? {

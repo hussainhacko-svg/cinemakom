@@ -218,6 +218,7 @@ object CrashReports {
         if (if (since != null) at < since else off.exists() || at < turnedOnAt(now)) return null
         val start = startAt(at)
         describe(event, at, start)
+        CrashEvents.nameMapping(event)
         ReportFilter.only(event, start)
         val ended = at.takeIf { it < processStart }
         if (since == null && !CrashTest.unlimited && !limits.allow(ReportLimits.keyOf(event), ended)) return null

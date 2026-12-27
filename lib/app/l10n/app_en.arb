@@ -1416,7 +1416,7 @@
   "@tvScanWithPhone": {"description": "TV: under a panel title; the panel shows QR codes"},
   "settingsActivityLog": "Activity log",
   "@settingsActivityLog": {"description": "Settings → Help: opens what the app did recently (the on-device log), to help find a problem"},
-  "activityLogNote": "What the app did recently, and any errors, kept on this device to help find a problem that happened once. Nothing leaves the device unless you share it.",
+  "activityLogNote": "What the app did recently, and any errors, kept on this device to help find a problem that happened once. This log never leaves the device unless you share it.",
   "@activityLogNote": {"description": "Activity log: the text under the title"},
   "activityLogShare": "Share the log",
   "@activityLogShare": {"description": "Activity log (phones): share the log file, e.g. in a chat or an email"},

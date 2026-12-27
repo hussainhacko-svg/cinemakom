@@ -22,6 +22,9 @@ env:
   # Extract clean semver for --build-name (digits and dots only) and keep
   # the full tag for artifact names.
   TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version || 'v0.0.0-dev' }}
+  # Where crash reports go, our relay's address (docs/CRASHES.md C6). Empty:
+  # the apps catch and send nothing.
+  CRASH_REPORTS: ''
 
 jobs:
   verify:
@@ -92,10 +95,13 @@ jobs:
             echo "keyPassword=$KEYSTORE_PASSWORD"
           } > android/key.properties
       - run: flutter pub get
-      - run: >-
+      - name: Build APKs
+        shell: bash
+        run: >-
           flutter build apk --release --split-per-abi
           --build-name="${{ steps.ver.outputs.name }}"
           --build-number="${{ steps.ver.outputs.number }}"
+          ${CRASH_REPORTS:+"--dart-define=CRASH_REPORTS=$CRASH_REPORTS"}
       - name: Stage APKs
         shell: bash
         run: |
@@ -111,6 +117,25 @@ jobs:
       - name: Check no crash test is in them
         # docs/CRASHES.md §7: test builds can crash themselves on purpose.
         run: tool/check_no_crash_test.sh dist/*.apk
+      - name: Keep what makes crash reports readable
+        # docs/CRASHES.md C7. Fails unless it's exactly these APKs'.
+        run: tool/crash_symbols.py pack symbols/android-symbols.zip dist/*.apk
+      - uses: actions/upload-artifact@v4
+        # Not release-*, so never published
+        with:
+          name: android-symbols
+          path: symbols/android-symbols.zip
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+      - name: Upload it to Sentry
+        # A release that sends reports nobody can read must not go out.
+        if: env.CRASH_REPORTS != ''
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: tool/crash_symbols.py upload symbols/android-symbols.zip
       - name: Test the start record (Kotlin)
         run: cd android && ./gradlew -q :app:testDebugUnitTest
       - uses: actions/upload-artifact@v4
