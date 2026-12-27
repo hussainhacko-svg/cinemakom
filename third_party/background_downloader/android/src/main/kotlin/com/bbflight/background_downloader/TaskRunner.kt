@@ -596,6 +596,13 @@ open class TaskRunner(
             try {
                 // from here a cancel leaves this run its slot, released in the finally block
                 context.runId?.let { BDPlugin.startedRunIds.add(it) }
+                // Cinemakom (patch AG, docs/DOWNLOADS.md §13.48): a job's
+                // notification is due within 10 s of its start, or Android
+                // says the app doesn't respond and it's killed. The fresh
+                // URL below waited that long where Cinemana never answers
+                if (context is UIDTJobService.UIDTJobContext) {
+                    context.updateNotification(task, TaskStatus.running)
+                }
                 task = getModifiedTask(
                     context = context.appContext,
                     task = task

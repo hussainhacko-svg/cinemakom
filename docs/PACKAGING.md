@@ -55,7 +55,7 @@ folders on desktop, once, before `runApp`. On Android and in tests
 
 | Folder | Linux | Windows | Android |
 |---|---|---|---|
-| data (library database) | `$XDG_DATA_HOME/<id>` (`~/.local/share/…`) | `%LOCALAPPDATA%\io.github.sharon_xa\Cinemakom` | unchanged |
+| data (library database, `posters/` of the downloads) | `$XDG_DATA_HOME/<id>` (`~/.local/share/…`) | `%LOCALAPPDATA%\io.github.sharon_xa\Cinemakom` | unchanged |
 | cache (posters, subtitle font) | `$XDG_CACHE_HOME/<id>` (`~/.cache/…`) | `…\Cinemakom\cache` (Local) | unchanged |
 | state (`logs/`) | `$XDG_STATE_HOME/<id>` (`~/.local/state/…`) | `…\Cinemakom\logs` (Local) | unchanged (external folder, for `adb pull`) |
 | default downloads | `XDG_VIDEOS_DIR/Cinemakom` | Videos known folder `\Cinemakom` | unchanged |
@@ -82,7 +82,9 @@ What changed:
   files and is logged. A start that stops halfway finishes on the next.
 - **Posters:** one cache, `appImageCache` (`lib/core/storage/image_cache.dart`),
   for `MediaImage`, `TvImage` and the seek preview, files and index in
-  `<cache>/images`.
+  `<cache>/images`. The downloads' own posters are kept apart, in
+  `<data>/posters` (app support on Android), and go with the download
+  (docs/DOWNLOADS.md §13.47).
 - **Logs:** `logDirectory()` uses `<state>/logs`; the old log moves there
   before the log opens its file, so the last session's survives.
 - **Subtitle font:** `<cache>/subtitle-fonts`.
@@ -240,8 +242,57 @@ There is one Linux package (the owner's decision), so there's one thing to keep 
   - **Updates:** run the script again. It finds the latest release through
     GitHub's `/releases/latest` redirect (no API token), and swaps the
     folder only once the new one is complete.
+  - **A system too old for it is refused** (2026-12-14): before the swap it
+    compares the glibc the unpacked app needs with the system's, so an
+    update never replaces a version that works with one that doesn't start.
+    *Checked in containers:* Ubuntu 22.04 and Debian 12 refused, the old
+    version kept; Ubuntu 24.04 and Debian 13 installed. AppImage managers
+    don't check.
   - `--version`, `--file` and `--uninstall` are the other options.
     Uninstalling keeps the library and downloads, and says where they are.
+    It also clears a damaged or half-removed install (2026-12-14), and
+    leaves a `cinemakom` command or menu entry that isn't ours.
+  - **Also since 2026-12-14:**
+    - A dropped or stalled download continues from its bytes (5 tries).
+    - It refuses `sudo` (it would install for root), except to uninstall,
+      and refuses musl systems such as Alpine before downloading.
+    - Installing leaves a `~/.local/bin/cinemakom` that isn't ours, and says
+      how to start the app instead.
+    - The menu entry works when the home folder's name has spaces or other
+      special characters.
+    - Updating while Cinemakom is open says to reopen it.
+  - **Its look** (2026-12-14): a small marquee in the app's amber, a ✓ for
+    each step done, one progress bar that carries on after a dropped
+    connection, and errors that say what to do next. Only on a terminal:
+    plain lines in a pipe or a file, or with `NO_COLOR`, and ASCII symbols on
+    the text console. The bar runs in the background, the download doesn't,
+    so Ctrl+C stops it cleanly.
+  - **Proof of where a release was built** (2026-12-14): `SHA256SUMS.txt`
+    comes from the same release, so it catches a damaged download, not a
+    swapped file.
+    - The release workflow attests every file (`actions/attest`): a signed,
+      public record that this repository's workflow built it. To check one:
+      `gh attestation verify <file> --repo sharon-xa/cinemakom`.
+    - **No key of our own:** `install.sh` is in the release too, so whoever
+      swaps the AppImage can swap the script that would check it.
+    - It doesn't stop someone who can push to the repository or run its
+      workflows: they can build a release of their own.
+    - `install.sh` doesn't check it: that needs `gh`, signed in.
+    - The files go to a draft, published once all are there, because
+      **release immutability is on** (the repository's Settings → Releases,
+      2026-12-14): a published release's files and tag can never change,
+      prereleases included. A deleted release's tag can't be used again. A
+      mistake needs the next version, so a release is tried as `-rc.1` first.
+    - Checked on v3.0.1-rc.1 (2026-12-14): all 11 files attested, the release
+      locked (`gh release verify <tag>`), and the website and the install
+      command stayed on v3.0.0. v3.0.0 and older have no attestation.
+  - **Going back to an older version** (2026-12-14): the script installs it,
+    then warns and names the library's folder to copy first. The old app
+    marks the database with its own schema but leaves the newer columns, so
+    updating again failed on "duplicate column" and the library didn't open.
+    The migration now skips columns that exist (`database.dart`). **v3.0.0
+    was published without that fix**: 3.0.0 → 2.0.0 → 3.0.0 still breaks, and
+    3.0.1 repairs it.
 - **Or let an AppImage manager update it** (decision 2026-11-25): the
   AppImage carries update information,
   `gh-releases-zsync|sharon-xa|cinemakom|latest|cinemakom-*-linux-x64.AppImage.zsync`,

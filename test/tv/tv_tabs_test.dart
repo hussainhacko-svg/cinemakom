@@ -98,6 +98,7 @@ Future<TvDriver> _openTab(
   int? freeSpace,
   FakeDownloader? downloader,
   FakeFileChecks? fileChecks,
+  bool systemKeyboard = false,
 }) async {
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform,
@@ -118,6 +119,7 @@ Future<TvDriver> _openTab(
     freeSpace: freeSpace,
     store: MemoryPreferenceStore({
       PreferenceKeys.language: arabic ? 'ar' : 'en',
+      if (systemKeyboard) PreferenceKeys.tvKeyboard: 'system',
       if (history.isNotEmpty) PreferenceKeys.searchHistory: jsonEncode(history),
     }),
   );
@@ -153,10 +155,9 @@ void main() {
       expect(tv.focused, isNot(startsWith('not a TV item')));
     });
 
-    testWidgets('typing searches; a result opens and Back comes back to it', (
-      tester,
-    ) async {
-      final tv = await _openTab(tester, 1);
+    testWidgets('the TV keyboard: typing searches; a result opens and Back '
+        'comes back to it', (tester) async {
+      final tv = await _openTab(tester, 1, systemKeyboard: true);
       await tv.ok();
       await tester.enterText(find.byType(TextField), 'eve');
       await tester.pump(const Duration(milliseconds: 500));
@@ -616,10 +617,31 @@ void main() {
       );
     });
 
+    testWidgets('Search keyboard: ours by default, the choice is saved', (
+      tester,
+    ) async {
+      final tv = await _openTab(tester, 4);
+      await tv.down();
+      await tv.down();
+      expect(tv.focused, 'Search keyboard, Cinemakom');
+      await tv.ok();
+      expect(tv.focused, startsWith('Cinemakom'));
+      await tv.down();
+      expect(tv.focused, startsWith('TV keyboard'));
+      await tv.ok();
+      expect(tv.focused, 'Search keyboard, TV keyboard');
+      final store = ProviderScope.containerOf(
+        tester.element(find.byType(TvApp)),
+      ).read(preferenceStoreProvider).requireValue;
+      expect(store.getString(PreferenceKeys.tvKeyboard), 'system');
+    });
+
     testWidgets('a value panel opens on the current choice', (tester) async {
       final tv = await _openTab(tester, 4);
       await tv.down();
       expect(tv.focused, startsWith('Theme'));
+      await tv.down();
+      expect(tv.focused, startsWith('Search keyboard'));
       await tv.down();
       expect(tv.focused, startsWith('Default quality'));
       await tv.ok();
@@ -628,38 +650,46 @@ void main() {
       expect(tv.focused, startsWith('Default quality'));
     });
 
-    testWidgets('the end shows the name and mark; panels never move the page', (
-      tester,
-    ) async {
-      final tv = await _openTab(tester, 4);
-      await tv.focusLabel('About and licenses');
-      final mark = tester.getRect(find.text('Cinemakom').last);
-      expect(mark.bottom, lessThanOrEqualTo(540));
-      double offset() => tester
-          .stateList<ScrollableState>(find.byType(Scrollable))
-          .firstWhere((s) => s.position.axis == Axis.vertical)
-          .position
-          .pixels;
-      // Up past Activity log, GitHub and Report a bug.
-      for (var i = 0; i < 4; i++) {
+    testWidgets(
+      'the end shows the name, mark and credit; panels never move the page',
+      (tester) async {
+        final tv = await _openTab(tester, 4);
+        await tv.focusLabel('About and licenses');
+        final mark = tester.getRect(find.text('Cinemakom 1.0.0'));
+        expect(mark.bottom, lessThanOrEqualTo(540));
+        // The credit under the name is on screen too.
+        final credit = tester.getRect(
+          find.text('Films and series from Cinemana, by Earthlink.'),
+        );
+        expect(credit.bottom, lessThanOrEqualTo(540));
+        double offset() => tester
+            .stateList<ScrollableState>(find.byType(Scrollable))
+            .firstWhere((s) => s.position.axis == Axis.vertical)
+            .position
+            .pixels;
+        // Up past Activity log, GitHub, Report a bug, Check every day and
+        // Check for updates.
+        for (var i = 0; i < 6; i++) {
+          await tv.up();
+        }
+        expect(tv.focused, startsWith('Subtitle size'));
+        final before = offset();
+        final markBefore = tester.getRect(find.text('Cinemakom 1.0.0'));
+        await tv.ok();
+        await tv.back();
+        expect(tv.focused, startsWith('Subtitle size'));
+        expect(offset(), before);
+        expect(tester.getRect(find.text('Cinemakom 1.0.0')), markBefore);
+        // Back up from the end: every row shows as it's focused (the ring
+        // check in each press), up to the first.
         await tv.up();
-      }
-      expect(tv.focused, startsWith('Subtitle size'));
-      final before = offset();
-      final markBefore = tester.getRect(find.text('Cinemakom').last);
-      await tv.ok();
-      await tv.back();
-      expect(tv.focused, startsWith('Subtitle size'));
-      expect(offset(), before);
-      expect(tester.getRect(find.text('Cinemakom').last), markBefore);
-      // Back up from the end: every row shows as it's focused (the ring
-      // check in each press), up to the first.
-      await tv.up();
-      await tv.up();
-      await tv.up();
-      await tv.up();
-      expect(tv.focused, startsWith('Language'));
-    });
+        await tv.up();
+        await tv.up();
+        await tv.up();
+        await tv.up();
+        expect(tv.focused, startsWith('Language'));
+      },
+    );
 
     testWidgets('About and licenses lists the packages; Back returns', (
       tester,
@@ -680,7 +710,7 @@ void main() {
       await tv.ok();
       expect(find.text("Scan with your phone's camera"), findsOneWidget);
       expect(find.byType(QrImageView), findsNWidgets(2));
-      expect(find.text('me@sharon-xa.com'), findsOneWidget);
+      expect(find.text('support@cinemakom.com'), findsOneWidget);
       expect(tv.focused, 'OK');
       await tv.back();
       expect(tv.focused, 'Report a bug');

@@ -136,6 +136,7 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
     final all = episodes.list;
     // Why the page is empty goes in the header, once for all of it.
     final unloaded = record == null && details.hasError;
+    final gone = titleIsGone(details, item.isSeries ? episodes : null);
     final watched = item.isSeries
         ? ref.watch(seriesProgressProvider(item.seriesId)).value ?? const {}
         : const <String, WatchProgress>{};
@@ -174,11 +175,12 @@ class _TvDetailsScreenState extends ConsumerState<TvDetailsScreen> {
               item: item,
               details: record,
               problem: unloaded ? details.error : null,
+              gone: gone,
               // Not known from the downloaded ones.
               seasons: episodes.savedOnly ? null : view?.seasons.length,
               actions: _Actions(item: item, details: record),
             ),
-            if (!unloaded && episodes.error != null)
+            if (!unloaded && !gone && episodes.error != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   TvSpace.safeH,
@@ -250,6 +252,7 @@ class _Header extends StatelessWidget {
     required this.seasons,
     required this.actions,
     this.problem,
+    this.gone = false,
   });
 
   final MediaItem item;
@@ -257,6 +260,9 @@ class _Header extends StatelessWidget {
 
   /// Why nothing more could be loaded, where the synopsis goes.
   final Object? problem;
+
+  /// Cinemana has no record of it ([titleIsGone]): said in the same place.
+  final bool gone;
   final int? seasons;
   final Widget actions;
 
@@ -315,6 +321,15 @@ class _Header extends StatelessWidget {
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 600),
                     child: ErrorText(problem, style: text.body),
+                  ),
+                ] else if (gone) ...[
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: Text(
+                      item.isSeries ? l10n.seriesGone : l10n.titleGone,
+                      style: text.body,
+                    ),
                   ),
                 ] else if (synopsis.isNotEmpty) ...[
                   const SizedBox(height: 10),

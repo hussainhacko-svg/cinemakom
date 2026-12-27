@@ -12,6 +12,7 @@ import '../../../app/widgets/bulb_loader.dart';
 import '../../../core/storage/preferences.dart';
 import '../../../features/settings/report_flow.dart';
 import '../../../features/settings/settings_labels.dart';
+import '../../../features/updates/update_providers.dart';
 import '../../focus/tv_focusable.dart';
 import '../../focus/tv_panel.dart';
 import '../../focus/tv_screen.dart';
@@ -23,11 +24,13 @@ import '../../widgets/tv_focus_look.dart';
 import '../../widgets/tv_list_row.dart';
 import '../../widgets/tv_qr_panel.dart';
 import '../../widgets/tv_shelf.dart';
+import '../../widgets/tv_update.dart';
 
 /// Settings on TV (docs/TV.md §7.8, the TV Settings design): one column of
-/// rows in groups (App: Language; Playback: Default quality, Default
+/// rows in groups (App: Language, Search keyboard; Playback: Default quality, Default
 /// subtitles, Subtitle size; Help: Report a bug and GitHub, which show QR
-/// codes to scan with a phone, then Licenses), zone 0. OK opens a panel on
+/// codes to scan with a phone, then Licenses), zone 0, then the mark, the
+/// app's name and the credit to Earthlink. OK opens a panel on
 /// the current value. Changing the language turns the app RTL or LTR in
 /// place, focus staying on the Language row. Screen rotation isn't here:
 /// TVs don't rotate.
@@ -39,6 +42,9 @@ class TvSettingsScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
+    final update = ref.watch(appUpdateProvider);
+    final installed = ref.watch(installedVersionProvider);
+    final check = ref.watch(updateCheckProvider);
 
     Future<void> pick<T>(
       String title,
@@ -122,6 +128,27 @@ class TvSettingsScreen extends ConsumerWidget {
                         notifier.setTheme,
                       ),
                     ),
+                    settingsRow(
+                      l10n.settingsTvKeyboard,
+                      tvKeyboardLabel(l10n, settings.tvKeyboard),
+                      () => pick(
+                        l10n.settingsTvKeyboard,
+                        [
+                          TvChoice(
+                            TvKeyboardChoice.cinemakom,
+                            l10n.tvKeyboardOurs,
+                            detail: l10n.tvKeyboardOursDetail,
+                          ),
+                          TvChoice(
+                            TvKeyboardChoice.system,
+                            l10n.tvKeyboardSystem,
+                            detail: l10n.tvKeyboardSystemDetail,
+                          ),
+                        ],
+                        settings.tvKeyboard,
+                        notifier.setTvKeyboard,
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     _Heading(l10n.settingsPlayback),
                     settingsRow(
@@ -165,6 +192,27 @@ class TvSettingsScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     _Heading(l10n.settingsHelp),
+                    // One row, so the focus stays on it when a check finds
+                    // a version.
+                    settingsRow(
+                      update == null
+                          ? l10n.settingsCheckNow
+                          : l10n.settingsNewVersion,
+                      update?.version ??
+                          updateCheckLabel(l10n, check, installed),
+                      () => update == null
+                          ? ref.read(updateCheckProvider.notifier).run()
+                          : showTvUpdatePanel(context, update.version),
+                    ),
+                    settingsRow(
+                      l10n.settingsCheckUpdates,
+                      settings.checkForUpdates
+                          ? l10n.settingsCheckUpdatesOn
+                          : l10n.settingsCheckUpdatesOff,
+                      () => notifier.setCheckForUpdates(
+                        !settings.checkForUpdates,
+                      ),
+                    ),
                     settingsRow(l10n.settingsReportBug, null, () async {
                       final info = await ref.read(bugReportInfoProvider.future);
                       if (!context.mounted) return;
@@ -216,10 +264,17 @@ class TvSettingsScreen extends ConsumerWidget {
                         const CinemakomMark(size: 32, semanticLabel: null),
                         const SizedBox(width: 12),
                         Text(
-                          l10n.appTitle,
+                          appNameAndVersion(l10n, installed),
                           style: MarqueeTvText.of(context).caption,
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 8),
+                    // The credit: every title comes from Earthlink's
+                    // Cinemana.
+                    Text(
+                      l10n.settingsCredit,
+                      style: MarqueeTvText.of(context).caption,
                     ),
                   ],
                 ),

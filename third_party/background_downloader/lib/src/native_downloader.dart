@@ -432,6 +432,28 @@ abstract base class NativeDownloader extends BaseDownloader {
     return results?.cast<bool>() ?? tasksToPause.map((task) => false).toList();
   }
 
+  // Cinemakom (patch AF): the native side drops it when the download's run
+  // has ended (EarlyChunkUpdates): its resume starts the ranges again
+  @override
+  void passChunkStatus(TaskStatusUpdate update) => unawaited(
+    methodChannel.invokeMethod('chunkStatusUpdate', [
+      Chunk.getParentTaskId(update.task),
+      update.task.taskId,
+      update.status.index,
+      update.exception?.toJsonString(),
+      update.responseBody,
+    ]),
+  );
+
+  @override
+  void passChunkProgress(TaskProgressUpdate update) => unawaited(
+    methodChannel.invokeMethod('chunkProgressUpdate', [
+      Chunk.getParentTaskId(update.task),
+      update.task.taskId,
+      update.progress,
+    ]),
+  );
+
   /// Cinemakom (patch N): the temp folder the app configured, where the
   /// partial files are (named after their task since patch N)
   static String? partialDir;

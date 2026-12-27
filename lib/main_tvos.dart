@@ -140,6 +140,9 @@ class TvosNoopDownloader implements Downloader {
   Future<void> start({String? partialDir, int maxRunning = 2}) async {}
 
   @override
+  Future<void> usePartialDir(String dir) async {}
+
+  @override
   Future<void> setNotices(DownloadNotices notices) async {}
 
   @override

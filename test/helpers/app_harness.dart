@@ -1,10 +1,12 @@
 import 'package:cinemakom/features/details/widgets/poster_viewer.dart';
 import 'package:cinemakom/features/settings/activity_log_flow.dart';
 import 'package:cinemakom/features/settings/report_flow.dart';
+import 'package:cinemakom/features/updates/update_providers.dart';
 
 import 'dart:io';
 
 import 'package:cinemakom/core/downloads/connectivity_monitor.dart';
+import 'package:cinemakom/data/repositories/status_repository.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/features/downloads/download_flow.dart';
@@ -21,6 +23,7 @@ import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/network/api_providers.dart';
 import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
+import 'package:cinemakom/core/storage/saved_posters.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/player/player_controller.dart';
 import 'package:cinemakom/main.dart' show noRetry;
@@ -37,6 +40,7 @@ import 'fake_poster_files.dart';
 import 'fake_file_check.dart';
 import 'fake_no_media_folder.dart';
 import 'fake_reachability.dart';
+import 'fake_saved_posters.dart';
 
 typedef Route = (bool Function(ApiRequest), Object? Function(ApiRequest));
 
@@ -114,6 +118,10 @@ Future<void> pumpApp(
 
   /// Whether Cinemana can be reached; by default it can.
   FakeReachability? reach,
+
+  /// Whether a host's name is found; by default it isn't (a status page that
+  /// can't be read then means no internet).
+  HostLookup? hostLookup,
   FakeEngine? engine,
   MemoryLibraryRepository? library,
   MemoryDownloadStore? downloads,
@@ -131,6 +139,9 @@ Future<void> pumpApp(
   NoMediaFolder? noMedia,
   FakePosterFiles? posterFiles,
   BackgroundActivity? background,
+
+  /// The latest release's tag on the website; by default it can't be read.
+  Future<String?> Function()? latestTag,
 }) async {
   // The TV UI draws at 960 × 540 dp, ratio 2 (docs/TV.md §6.1, the TCL).
   if (tv) {
@@ -157,6 +168,7 @@ Future<void> pumpApp(
           return r;
         }),
         networkImagesProvider.overrideWithValue(false),
+        hostLookupProvider.overrideWithValue(hostLookup ?? (_) async => false),
         playerEngineFactoryProvider.overrideWithValue(
           () => engine ?? FakeEngine(),
         ),
@@ -182,6 +194,8 @@ Future<void> pumpApp(
         bugReportInfoProvider.overrideWith(
           (ref) async => (version: '1.0.0 (1)', device: 'Test device'),
         ),
+        latestTagProvider.overrideWithValue(latestTag ?? () async => null),
+        savedPostersProvider.overrideWithValue(FakeSavedPosters()),
         noMediaFolderProvider.overrideWithValue(noMedia ?? FakeNoMediaFolder()),
         backgroundActivityProvider.overrideWithValue(
           background ?? FakeBackgroundActivity(),

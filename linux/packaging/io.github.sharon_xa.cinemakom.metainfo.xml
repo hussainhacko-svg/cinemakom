@@ -38,7 +38,7 @@
 
   <launchable type="desktop-id">io.github.sharon_xa.cinemakom.desktop</launchable>
 
-  <url type="homepage">https://github.com/sharon-xa/cinemakom</url>
+  <url type="homepage">https://cinemakom.com</url>
   <url type="bugtracker">https://github.com/sharon-xa/cinemakom/issues</url>
   <url type="vcs-browser">https://github.com/sharon-xa/cinemakom</url>
 
@@ -83,6 +83,50 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="3.1.1" date="2026-12-20">
+      <description>
+        <p>Check for updates yourself: Settings, under Help, shows the version you have and checks when you press it.</p>
+      </description>
+    </release>
+    <release version="3.1.0" date="2026-12-20">
+      <description>
+        <p>Cinemakom tells you when a newer version is out.</p>
+        <ul>
+          <li>Home shows a line with Update, which opens cinemakom.com. Closing it hides it until the next version.</li>
+          <li>Settings, under Help, shows the new version too, and can turn the check off.</li>
+          <li>A series Cinemana no longer lists says so, instead of a vague error.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="3.0.2" date="2026-12-18">
+      <description>
+        <p>Cinemakom has its own address, cinemakom.com, and bug reports go to support@cinemakom.com.</p>
+        <ul>
+          <li>Settings says where the films and series come from: Cinemana, by Earthlink.</li>
+          <li>The links in the app and the install script go to cinemakom.com.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="3.0.1" date="2026-12-14">
+      <description>
+        <p>The library opens again after going back to an older version and updating, and the install script is easier to follow.</p>
+        <ul>
+          <li>Continue watching, favorites and downloads come back if they looked empty after that.</li>
+          <li>The install script shows its progress, continues a dropped download and cleans up a damaged install.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="3.0.0" date="2026-12-14">
+      <description>
+        <p>Faster downloads that don't lose what they saved, an app that still works without Cinemana, and a new look on the desktop. It needs a Linux system from 2024 or later, with Wayland.</p>
+        <ul>
+          <li>Downloads use several connections, continue where they stopped and are checked when they finish.</li>
+          <li>When Cinemana can't be reached, the app says why and puts your downloads first.</li>
+          <li>A top bar with search, smoother scrolling, right-click menus and keyboard control.</li>
+          <li>Smoother 4K playback.</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-11-25">
       <description>
         <p>Cinemakom for Linux is now an AppImage, with an install script.</p>

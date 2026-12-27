@@ -1,5 +1,6 @@
 import '../../app/l10n/app_localizations.dart';
 import '../../core/storage/preferences.dart';
+import '../updates/update_providers.dart';
 
 // The settings' value labels, shared by the phone and TV Settings (no
 // layout).
@@ -21,6 +22,12 @@ String subtitleSizeLabel(AppLocalizations l10n, SubtitleSize s) => switch (s) {
   SubtitleSize.medium => l10n.subtitleSizeMedium,
   SubtitleSize.large => l10n.subtitleSizeLarge,
 };
+
+String tvKeyboardLabel(AppLocalizations l10n, TvKeyboardChoice k) =>
+    switch (k) {
+      TvKeyboardChoice.cinemakom => l10n.tvKeyboardOurs,
+      TvKeyboardChoice.system => l10n.tvKeyboardSystem,
+    };
 
 String rotationLabel(AppLocalizations l10n, ScreenRotation r) => switch (r) {
   ScreenRotation.portrait => l10n.rotationPortrait,
@@ -52,3 +59,21 @@ String galleryLabel(AppLocalizations l10n, DownloadsInGallery g) => switch (g) {
   DownloadsInGallery.show => l10n.galleryShowDownloads,
   DownloadsInGallery.hide => l10n.galleryHideDownloads,
 };
+
+/// The value of Settings' Check for updates: the version installed, then how
+/// the check went.
+String? updateCheckLabel(
+  AppLocalizations l10n,
+  UpdateCheck check,
+  String? installed,
+) => switch (check) {
+  UpdateCheck.checking => l10n.settingsChecking,
+  UpdateCheck.failed => l10n.settingsCheckFailed,
+  UpdateCheck.latest => l10n.settingsIsLatest,
+  UpdateCheck.idle =>
+    installed == null ? null : l10n.settingsVersion(installed),
+};
+
+/// "Cinemakom 3.1.0", at the end of Settings.
+String appNameAndVersion(AppLocalizations l10n, String? installed) =>
+    installed == null ? l10n.appTitle : '${l10n.appTitle} $installed';

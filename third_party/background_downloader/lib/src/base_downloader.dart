@@ -288,18 +288,36 @@ abstract base class BaseDownloader {
         Undelivered.statusUpdates,
       );
       for (final jsonString in statusUpdateMap.values) {
-        processStatusUpdate(TaskStatusUpdate.fromJsonString(jsonString));
+        final update = TaskStatusUpdate.fromJsonString(jsonString);
+        // Cinemakom (patch AF, docs/DOWNLOADS.md §13.48): a range's goes to
+        // its download, as when the app is open. The retries here ran it on
+        // its own, beside the download's own copy of it
+        if (update.task.group == chunkGroup) {
+          passChunkStatus(update);
+        } else {
+          processStatusUpdate(update);
+        }
       }
       final progressUpdateMap = await popUndeliveredData(
         Undelivered.progressUpdates,
       );
       for (final jsonString in progressUpdateMap.values) {
-        processProgressUpdate(TaskProgressUpdate.fromJsonString(jsonString));
+        final update = TaskProgressUpdate.fromJsonString(jsonString);
+        if (update.task.group == chunkGroup) {
+          passChunkProgress(update);
+        } else {
+          processProgressUpdate(update);
+        }
       }
       await flushDatabaseUpdates();
       retrievedLocallyStoredData = true;
     }
   }
+
+  /// Cinemakom (patch AF): passes what a range said while the app was closed
+  /// to its download's run, if there is one
+  void passChunkStatus(TaskStatusUpdate update) {}
+  void passChunkProgress(TaskProgressUpdate update) {}
 
   /// Returns the [TaskNotificationConfig] for this [task] or null
   ///

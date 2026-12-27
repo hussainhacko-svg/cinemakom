@@ -80,6 +80,10 @@
   "@settingsAbout": {
     "description": "Settings row: opens the open-source licenses page"
   },
+  "settingsCredit": "Films and series from Cinemana, by Earthlink.",
+  "@settingsCredit": {
+    "description": "Settings: the credit under the app's name at the bottom of the page. Cinemana is Earthlink's service; every title in the app comes from it."
+  },
   "subtitleArabic": "Arabic",
   "@subtitleArabic": {
     "description": "Subtitle choice: Arabic subtitles"
@@ -312,7 +316,7 @@
   "@errorCinemanaDown": {
     "description": "The status page says Cinemana is down"
   },
-  "titleUnavailable": "This title isn't available.",
+  "titleUnavailable": "This title isn't available on Cinemana.",
   "@titleUnavailable": {
     "description": "Details could not be found"
   },
@@ -777,6 +781,11 @@
   "downloadDeleteFile": "Its file will be deleted too.",
   "@downloadDeleteFile": {
     "description": "Under downloadDeleteConfirm: the user's file goes too, not only the entry in the app"
+  },
+  "downloadDeleteBusy": "{count, plural, =1{Not deleted: the video is open in another program. Close it there, then delete it again.} other{{count} videos not deleted: they're open in another program. Close them there, then delete them again.}}",
+  "@downloadDeleteBusy": {
+    "description": "Windows: a delete failed because another program (a video player) has the file open; the download stays in the list",
+    "placeholders": {"count": {"type": "int"}}
   },
   "deleteAction": "Delete",
   "@deleteAction": {
@@ -1518,5 +1527,57 @@
   "posterFileName": "{title} poster",
   "@posterFileName": {"description": "The suggested file name of a saved poster (without .jpg)", "placeholders": {"title": {"type": "String"}}},
   "posterImageType": "Images",
-  "@posterImageType": {"description": "Poster viewer (computers): the file type in the save dialog"}
+  "@posterImageType": {"description": "Poster viewer (computers): the file type in the save dialog"},
+  "updateAvailable": "Cinemakom {version} is out",
+  "@updateAvailable": {"description": "Home's notice and the TV's panel title: a newer version can be downloaded", "placeholders": {"version": {"type": "String"}}},
+  "updateGet": "Update",
+  "@updateGet": {"description": "Button of updateAvailable: opens the website's download page (on a TV, how to get it)"},
+  "updateHide": "Hide until the next version",
+  "@updateHide": {"description": "Tooltip of the ✕ that closes updateAvailable"},
+  "updateNoBrowser": "Open {address} in your browser to update",
+  "@updateNoBrowser": {"description": "No browser could be opened; address is cinemakom.com", "placeholders": {"address": {"type": "String"}}},
+  "settingsNewVersion": "New version",
+  "@settingsNewVersion": {"description": "Settings → Help, only when there is one; its value is the version"},
+  "settingsCheckNow": "Check for updates",
+  "@settingsCheckNow": {"description": "Settings → Help: a button that asks cinemakom.com for the latest version now; its value is settingsVersion, then how the check went"},
+  "settingsVersion": "Version {version}",
+  "@settingsVersion": {"description": "Value of settingsCheckNow: the version installed", "placeholders": {"version": {"type": "String"}}},
+  "settingsChecking": "Checking…",
+  "@settingsChecking": {"description": "Value of settingsCheckNow while it asks"},
+  "settingsIsLatest": "Up to date",
+  "@settingsIsLatest": {"description": "Value of settingsCheckNow: nothing newer than the version installed. Short: it shares a phone's row with the label"},
+  "settingsCheckFailed": "Couldn't check",
+  "@settingsCheckFailed": {"description": "Value of settingsCheckNow: cinemakom.com didn't answer. Short, like settingsIsLatest"},
+  "settingsCheckUpdates": "Check every day",
+  "@settingsCheckUpdates": {"description": "Settings → Help: whether the app asks cinemakom.com once a day"},
+  "settingsCheckUpdatesOn": "On",
+  "@settingsCheckUpdatesOn": {"description": "Settings → Help → Check every day: on"},
+  "settingsCheckUpdatesOff": "Off",
+  "@settingsCheckUpdatesOff": {"description": "Settings → Help → Check every day: off"},
+  "tvUpdateHide": "Hide",
+  "@tvUpdateHide": {"description": "TV Home: closes updateAvailable until the next version"},
+  "tvUpdateHow": "On this TV, open the Downloader app or the browser and type this address:",
+  "@tvUpdateHow": {"description": "TV update panel, above cinemakom.com/tv. Downloader is an app's name"},
+  "tvUpdateKeeps": "Then install it over this version. Your favorites, history and downloads stay.",
+  "@tvUpdateKeeps": {"description": "TV update panel, under the address"},
+  "titleGone": "Cinemana no longer lists this title, so it may not play.",
+  "@titleGone": {"description": "Details of a movie that search still shows but whose record Cinemana removed. Play is still offered"},
+  "seriesGone": "Cinemana no longer lists this series, so its episodes can't be shown.",
+  "@seriesGone": {"description": "Details of a series that search still shows but whose record and episode list Cinemana removed. Play may still start its first episode"},
+  "settingsTvKeyboard": "Search keyboard",
+  "@settingsTvKeyboard": {"description": "TV Settings: which on-screen keyboard Search opens"},
+  "tvKeyboardOurs": "Cinemakom",
+  "@tvKeyboardOurs": {"description": "TV Settings, Search keyboard: the app's own on-screen keyboard"},
+  "tvKeyboardOursDetail": "Works with the remote",
+  "@tvKeyboardOursDetail": {"description": "Under the app's own keyboard in the panel"},
+  "tvKeyboardSystem": "TV keyboard",
+  "@tvKeyboardSystem": {"description": "The TV's own on-screen keyboard: in Settings, and a key on the app's keyboard that opens it"},
+  "tvKeyboardSystemDetail": "For voice typing",
+  "@tvKeyboardSystemDetail": {"description": "Under the TV's own keyboard in the panel"},
+  "tvKeySpace": "Space",
+  "@tvKeySpace": {"description": "TV on-screen keyboard: the space key"},
+  "tvKeyDelete": "Delete letter",
+  "@tvKeyDelete": {"description": "TV on-screen keyboard: the backspace key's accessible name (it shows an icon)"},
+  "tvKeyClear": "Clear",
+  "@tvKeyClear": {"description": "TV on-screen keyboard: empties the box"}
 }

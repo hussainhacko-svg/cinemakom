@@ -20,6 +20,8 @@ import '../../core/platform/platform_info.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/repositories/downloads_repository.dart'
     show defaultDesktopFolder;
+import '../updates/update_flow.dart';
+import '../updates/update_providers.dart';
 import 'gallery_flow.dart';
 import 'report_flow.dart';
 import 'settings_labels.dart';
@@ -28,7 +30,8 @@ import '../../app/widgets/page_end.dart';
 
 /// Settings: language, screen rotation (phones and tablets), default
 /// quality, subtitles and subtitle size, downloads (the folder on desktop,
-/// the gallery on Android phones and tablets), help (DESIGN.md §8).
+/// the gallery on Android phones and tablets), help, then the mark, the
+/// app's name and the credit to Earthlink (DESIGN.md §8).
 /// Changes apply at once and are saved.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -43,6 +46,9 @@ class SettingsScreen extends ConsumerWidget {
     final text = MarqueeText.of(context);
     final settings = ref.watch(settingsProvider);
     final glass = ref.watch(liquidGlassProvider);
+    final update = ref.watch(appUpdateProvider);
+    final installed = ref.watch(installedVersionProvider);
+    final check = ref.watch(updateCheckProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final gutter = MarqueeSpace.pageGutter(MediaQuery.sizeOf(context).width);
 
@@ -290,6 +296,27 @@ class SettingsScreen extends ConsumerWidget {
             SettingsGroup(
               title: l10n.settingsHelp,
               rows: [
+                // One row, so the keyboard's focus stays on it when a check
+                // finds a version.
+                SettingsRow(
+                  label: update == null
+                      ? l10n.settingsCheckNow
+                      : l10n.settingsNewVersion,
+                  value:
+                      update?.version ??
+                      updateCheckLabel(l10n, check, installed),
+                  onTap: () => update == null
+                      ? ref.read(updateCheckProvider.notifier).run()
+                      : openUpdatePage(context),
+                ),
+                SettingsRow(
+                  label: l10n.settingsCheckUpdates,
+                  value: settings.checkForUpdates
+                      ? l10n.settingsCheckUpdatesOn
+                      : l10n.settingsCheckUpdatesOff,
+                  onTap: () =>
+                      notifier.setCheckForUpdates(!settings.checkForUpdates),
+                ),
                 SettingsRow(
                   label: l10n.settingsReportBug,
                   onTap: () => _reportBug(context, ref),
@@ -316,6 +343,7 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () => showLicensePage(
                     context: context,
                     applicationName: l10n.appTitle,
+                    applicationVersion: installed,
                     applicationIcon: const Padding(
                       padding: EdgeInsets.all(MarqueeSpace.l),
                       child: CinemakomMark(size: 64),
@@ -342,7 +370,19 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 const CinemakomMark(size: 40, semanticLabel: null),
                 const SizedBox(height: MarqueeSpace.s),
-                Text(l10n.appTitle, style: text.caption),
+                Text(appNameAndVersion(l10n, installed), style: text.caption),
+                const SizedBox(height: MarqueeSpace.xs),
+                // The credit: every title comes from Earthlink's Cinemana.
+                ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: MarqueeSpace.measure,
+                  ),
+                  child: Text(
+                    l10n.settingsCredit,
+                    textAlign: TextAlign.center,
+                    style: text.caption,
+                  ),
+                ),
               ],
             ),
           ],

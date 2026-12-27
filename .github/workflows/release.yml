@@ -35,13 +35,22 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             clang cmake ninja-build pkg-config \
             libgtk-3-dev libx11-dev libxi-dev
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.24.0
         with:
           flutter-version-file: .fvmrc
           cache: true
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - name: The version and its notes are ready
+        # A tag's only: found here, not after the builds
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          name="${TAG_NAME#v}"; name="${name%%-*}"
+          grep -q "^version: $name+" pubspec.yaml ||
+            { echo "::error::pubspec.yaml's version isn't $name"; exit 1; }
+          test -s "docs/releases/v$name.md" ||
+            { echo "::error::docs/releases/v$name.md is missing"; exit 1; }
 
   android:
     name: Build Android (APKs)
@@ -52,7 +61,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.24.0
         with:
           flutter-version-file: .fvmrc
           cache: true
@@ -95,6 +104,10 @@ jobs:
             cp "build/app/outputs/flutter-apk/app-${abi}-release.apk" \
               "dist/cinemakom-${TAG_NAME}-android-${abi}.apk"
           done
+      - name: Check the version codes
+        # The same in every APK and above every older release's, or people
+        # can't update or change APK without uninstalling.
+        run: tool/check_version_codes.sh dist/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: release-android
@@ -158,7 +171,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2.24.0
         with:
           flutter-version-file: .fvmrc
           cache: true
@@ -218,6 +231,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "ISCC failed with exit code $LASTEXITCODE"
           }
+      - name: Update test, from the releases people have
+        # Before the smoke test: it wants a PC without Cinemakom. Bash stops
+        # at the first that fails, PowerShell wouldn't.
+        shell: bash
+        run: |
+          for from in v3.1.0 v3.0.2 v3.0.1 v3.0.0 v2.0.0; do
+            python tool/update_test.py --from "$from" \
+              --to "dist/cinemakom-$TAG_NAME-windows-x64-setup.exe" \
+              --expect "${{ steps.ver.outputs.name }}" --shots "update-test/$from"
+          done
+      - uses: actions/upload-artifact@v4
+        # Its screenshots and logs; not release-*, so never published
+        if: always()
+        with:
+          name: windows-update-test
+          path: update-test
+          if-no-files-found: ignore
       - name: Smoke test installer
         shell: pwsh
         run: |
@@ -346,7 +376,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write       # attest: proves to Sigstore it's this workflow
+      attestations: write   # attest: saves it in the repository
     steps:
+      - uses: actions/checkout@v4
+      - name: Release notes
+        # The website first: it picks the right file for a device. Then what's
+        # new, written by hand for this version: most work isn't in a pull
+        # request, so GitHub's generated list alone would miss it.
+        run: |
+          {
+            echo "**Download:** pick your device at https://cinemakom.com/en/ (بالعربية: https://cinemakom.com/). On a TV, type \`cinemakom.com/tv\`. iPhone, iPad and Mac: https://watch.cinemakom.com in the browser."
+            echo
+            cat "docs/releases/${TAG_NAME%%-*}.md"
+          } > "$RUNNER_TEMP/notes.md"
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
@@ -355,15 +398,29 @@ jobs:
       - name: Generate checksums
         working-directory: dist
         run: sha256sum * > SHA256SUMS.txt
-      - uses: softprops/action-gh-release@v2
+      - name: Attest where the files were built
+        # A signed, public record that this workflow built exactly these
+        # files, with no key of ours to keep (docs/PACKAGING.md §3).
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/*
+      - name: Upload to a draft
+        uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          # Published below, once every file is there: the only order GitHub's
+          # immutable releases allow, prereleases included.
+          draft: true
+          fail_on_unmatched_files: true
           generate_release_notes: true
-          # Put before GitHub's generated notes: most people want the website,
-          # which picks the right file for their device.
-          body: |
-            **Download:** pick your device at https://cinemakom.sharon-xa.com/en/ (بالعربية: https://cinemakom.sharon-xa.com/). On a TV, type `cinemakom.sharon-xa.com/tv`.
+          # Put before GitHub's generated list
+          body_path: ${{ runner.temp }}/notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ !contains(github.ref_name, '-') }}
+        run: gh release edit "$TAG_NAME" --draft=false --latest="$LATEST"
       - name: Update the website
         # The site shows the latest release's install steps, so it rebuilds
         # now rather than at its own check, up to 6 hours later. Same hook

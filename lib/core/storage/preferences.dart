@@ -105,6 +105,11 @@ enum DownloadConnections {
   final int count;
 }
 
+/// TV: the keyboard Search opens (docs/TV.md §7.6). [cinemakom] is our own,
+/// moved with the remote like the rest of the app. [system] is the TV's: it
+/// has voice typing, but on some TVs the arrows never reach it.
+enum TvKeyboardChoice { cinemakom, system }
+
 /// The user's settings. [language] is null until the first-launch picker
 /// has been answered.
 class AppSettings {
@@ -119,6 +124,8 @@ class AppSettings {
     this.downloadsInGallery = DownloadsInGallery.show,
     this.downloadConnections = DownloadConnections.standard,
     this.showFrameRate = false,
+    this.checkForUpdates = true,
+    this.tvKeyboard = TvKeyboardChoice.cinemakom,
   });
 
   final AppLanguage? language;
@@ -144,6 +151,13 @@ class AppSettings {
   /// (`FrameRateHud`, docs/DESKTOP.md §8.11), to check how smooth it is.
   final bool showFrameRate;
 
+  /// Asks cinemakom.com once a day whether a newer version is out
+  /// (`appUpdateProvider`).
+  final bool checkForUpdates;
+
+  /// TV only: which keyboard Search opens.
+  final TvKeyboardChoice tvKeyboard;
+
   /// The language the UI shows: English until one has been chosen.
   AppLanguage get effectiveLanguage => language ?? AppLanguage.english;
 
@@ -160,6 +174,8 @@ class AppSettings {
     DownloadsInGallery? downloadsInGallery,
     DownloadConnections? downloadConnections,
     bool? showFrameRate,
+    bool? checkForUpdates,
+    TvKeyboardChoice? tvKeyboard,
   }) => AppSettings(
     language: language ?? this.language,
     theme: theme ?? this.theme,
@@ -171,6 +187,8 @@ class AppSettings {
     downloadsInGallery: downloadsInGallery ?? this.downloadsInGallery,
     downloadConnections: downloadConnections ?? this.downloadConnections,
     showFrameRate: showFrameRate ?? this.showFrameRate,
+    checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+    tvKeyboard: tvKeyboard ?? this.tvKeyboard,
   );
 
   @override
@@ -185,7 +203,9 @@ class AppSettings {
       other.downloadFolder == downloadFolder &&
       other.downloadsInGallery == downloadsInGallery &&
       other.downloadConnections == downloadConnections &&
-      other.showFrameRate == showFrameRate;
+      other.showFrameRate == showFrameRate &&
+      other.checkForUpdates == checkForUpdates &&
+      other.tvKeyboard == tvKeyboard;
 
   @override
   int get hashCode => Object.hash(
@@ -199,6 +219,8 @@ class AppSettings {
     downloadsInGallery,
     downloadConnections,
     showFrameRate,
+    checkForUpdates,
+    tvKeyboard,
   );
 }
 
@@ -366,6 +388,20 @@ abstract final class PreferenceKeys {
   /// is off: the bar is solid until the user turns the glass on.
   static const liquidGlass = 'liquidGlass';
 
+  /// 0 turns the check for a new version off
+  /// ([AppSettings.checkForUpdates]).
+  static const checkForUpdates = 'checkForUpdates';
+
+  /// TV: `cinemakom` or `system` ([TvKeyboardChoice]).
+  static const tvKeyboard = 'tvKeyboard';
+
+  /// The latest release the website named (`3.1.0`), when it was asked
+  /// (milliseconds since 1970), and the one whose notice was closed
+  /// (`appUpdateProvider`).
+  static const latestVersion = 'latestVersion';
+  static const versionCheckedAt = 'versionCheckedAt';
+  static const hiddenVersion = 'hiddenVersion';
+
   static const all = {
     language,
     theme,
@@ -382,6 +418,11 @@ abstract final class PreferenceKeys {
     showFrameRate,
     liquidGlass,
     backgroundHint,
+    checkForUpdates,
+    latestVersion,
+    versionCheckedAt,
+    hiddenVersion,
+    tvKeyboard,
   };
 }
 
@@ -428,6 +469,12 @@ AppSettings readSettings(PreferenceStore store) {
         )] ??
         defaults.downloadConnections,
     showFrameRate: store.getInt(PreferenceKeys.showFrameRate) == 1,
+    checkForUpdates: store.getInt(PreferenceKeys.checkForUpdates) != 0,
+    tvKeyboard:
+        TvKeyboardChoice.values.asNameMap()[store.getString(
+          PreferenceKeys.tvKeyboard,
+        )] ??
+        defaults.tvKeyboard,
   );
 }
 
@@ -467,6 +514,16 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setShowFrameRate(bool show) async {
     state = state.copyWith(showFrameRate: show);
     await _store.setInt(PreferenceKeys.showFrameRate, show ? 1 : 0);
+  }
+
+  Future<void> setCheckForUpdates(bool check) async {
+    state = state.copyWith(checkForUpdates: check);
+    await _store.setInt(PreferenceKeys.checkForUpdates, check ? 1 : 0);
+  }
+
+  Future<void> setTvKeyboard(TvKeyboardChoice keyboard) async {
+    state = state.copyWith(tvKeyboard: keyboard);
+    await _store.setString(PreferenceKeys.tvKeyboard, keyboard.name);
   }
 
   Future<void> setDefaultQuality(PreferredQuality quality) async {
