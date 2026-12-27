@@ -409,6 +409,7 @@ after its check (H). Everything else is upstream's:
      (`HoldingQueue.swift`); `restore()` on the first call and the background
      launch, the queue counted when it's configured, and no `chunkStatusUpdate`
      / `chunkProgressUpdate` (`BDPlugin.swift`); `processResumeData` takes a
-     string (`TaskFunctions.swift`); Dart doesn't resume the ranges on iOS
-     (`native_downloader.dart`). `tool/ios_ranges_test.sh`.
+     string (`TaskFunctions.swift`); Dart doesn't resume the ranges on iOS,
+     but after a kill it resumes a download that waited in the queue with
+     its bytes saved (`native_downloader.dart`). `tool/ios_ranges_test.sh`.
   Marked `Cinemakom`.

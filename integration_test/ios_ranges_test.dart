@@ -19,6 +19,14 @@ import 'dart:io';
 import 'package:cinemakom/core/downloads/background_file_downloader.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
 import 'package:cinemakom/core/network/api_client.dart';
+import 'package:cinemakom/core/storage/database.dart';
+import 'package:cinemakom/data/models/download.dart';
+import 'package:cinemakom/data/models/localized_text.dart';
+import 'package:cinemakom/data/models/media_item.dart';
+import 'package:cinemakom/data/models/playback_models.dart';
+import 'package:cinemakom/core/network/api_endpoints.dart';
+import 'package:cinemakom/data/repositories/download_store.dart';
+import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/data/repositories/media_repository.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -30,7 +38,16 @@ const standIn = 'http://127.0.0.1:8790';
 var phase = const String.fromEnvironment('IOS_RANGES', defaultValue: 'suite');
 const folder = 'RangesTest';
 
-final engine = BackgroundFileDownloader(chunks: 4, retries: 3);
+final engine = _Engine(chunks: 4, retries: 3);
+
+/// Without iOS's notification prompt, which nobody answers here.
+class _Engine extends BackgroundFileDownloader {
+  _Engine({required super.chunks, required super.retries});
+
+  @override
+  Future<void> askToNotify() async {}
+}
+
 final seen = <DownloaderEvent>[];
 
 Future<dynamic> ask(String path) async {
@@ -107,6 +124,54 @@ Future<void> verify(String id) async {
     [for (final f in file.parent.listSync()) f.uri.pathSegments.last],
     ['$id.mp4'],
   );
+}
+
+class _Media extends MediaRepository {
+  _Media(super.api);
+
+  @override
+  Future<List<VideoSource>> streams(String id, {bool fresh = false}) async => [
+    VideoSource(
+      url: '$standIn/v/$id.mp4?rate=8000000&slowFrom=25165824&slowRate=400000',
+      resolution: '1080p',
+    ),
+  ];
+
+  @override
+  Future<List<SubtitleTrack>> subtitles(String id) async => const [];
+}
+
+Future<(DownloadsRepository, DownloadStore)> openRepository() async {
+  final meta = await ask('/_meta') as Map<String, dynamic>;
+  final api = ApiClient(nodes: [for (final n in meta['nodes'] as List) '$n']);
+  final store = DriftDownloadStore(AppDatabase());
+  final repo = DownloadsRepository(
+    store: store,
+    downloader: engine,
+    media: _Media(api),
+    api: api,
+    root: () => platformDownloadRoot(null),
+    styledSubtitles: true,
+  );
+  await repo.start(
+    const DownloadNotices(
+      running: 'Downloading',
+      complete: 'Downloaded',
+      failed: 'Stopped',
+      paused: 'Paused',
+    ),
+  );
+  return (repo, store);
+}
+
+/// Nothing left of an earlier run's download.
+Future<void> fresh() async {
+  await ask('/_reset');
+  await engine.cancel('killed');
+  await Future<void>.delayed(const Duration(seconds: 1));
+  final dir = await dirOf('killed');
+  if (dir.existsSync()) dir.deleteSync(recursive: true);
+  seen.clear();
 }
 
 Future<void> main() async {
@@ -251,16 +316,101 @@ Future<void> main() async {
   });
 
   scenario('starts, to be killed', 'start', (_) async {
-    await ask('/_reset');
-    final dir = await dirOf('killed');
-    if (dir.existsSync()) dir.deleteSync(recursive: true);
-    await engine.cancel('killed'); // an earlier run's
-    await Future<void>.delayed(const Duration(seconds: 1));
-    seen.clear();
+    await fresh();
     await engine.enqueue(await job('killed', rate: 1000000));
     await until('40%', () => fraction('killed') > .4);
     debugPrint('KILL ME');
     await Future<void>.delayed(const Duration(minutes: 1));
+  });
+
+  // Killed soon after the start, before the list of ranges is saved again:
+  // a range that fails while the app is away, or after, must still be heard
+  scenario('starts, to be killed before a node goes down', 'startdown', (
+    _,
+  ) async {
+    await fresh();
+    // 14 s after the start: the app is back, and has seen the range live
+    await ask('/_cut?after=7000000&then=down');
+    await engine.enqueue(await job('killed', rate: 500000));
+    await until('5%', () => fraction('killed') > .05);
+    debugPrint('KILL ME');
+    await Future<void>.delayed(const Duration(minutes: 1));
+  });
+
+  scenario('a failure after the kill is said', 'continuedown', (_) async {
+    // iOS may have started the app for it already: the record has it then
+    KnownTask? known;
+    final end = DateTime.now().add(const Duration(seconds: 40));
+    while (known?.state != DownloaderState.failed) {
+      expect(DateTime.now().isBefore(end), isTrue, reason: '${known?.state}');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      known = (await engine.known())['killed'];
+    }
+    expect(known?.failure?.httpCode, 503);
+    expect(await engine.canResume('killed'), isTrue);
+    final next = await job('killed', node: 'http://127.0.0.1:8792');
+    expect(await engine.resume('killed', next.url), isTrue);
+    await untilState('killed', DownloaderState.complete);
+    await verify('killed');
+  });
+
+  // A resumed download that waits behind another when the app is killed
+  scenario('resumes behind another, to be killed', 'startqueued', (_) async {
+    await fresh();
+    await engine.cancel('other');
+    await engine.enqueue(await job('killed', rate: 2000000));
+    await until('40%', () => fraction('killed') > .4);
+    expect(await engine.pause('killed'), isTrue);
+    await engine.enqueue(await job('other', rate: 1000000));
+    await until('the other', () => fraction('other') > 0);
+    expect(await engine.resume('killed', null), isTrue);
+    await ask('/_reset');
+    debugPrint('KILL ME');
+    await Future<void>.delayed(const Duration(minutes: 1));
+  });
+
+  // The app's own repository: its states, cleanup and check
+  scenario('the repository, to be killed', 'startrepo', (_) async {
+    final (repo, store) = await openRepository();
+    if (await store.get('repo') != null) await repo.delete('repo');
+    await ask('/_reset');
+    await repo.download(
+      MediaItem(
+        id: 'repo',
+        title: const LocalizedText(en: 'Ranges Test'),
+        kind: VideoKind.movies,
+      ),
+      source: (await _Media(ApiClient()).streams('repo')).single,
+    );
+    // the last range is slow, so the others end first
+    final end = DateTime.now().add(const Duration(seconds: 40));
+    while (((await store.get('repo'))?.downloadedBytes ?? 0) < 26 << 20) {
+      expect(DateTime.now().isBefore(end), isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    debugPrint('KILL ME');
+    await Future<void>.delayed(const Duration(minutes: 1));
+  });
+
+  scenario('the repository goes on and verifies', 'continuerepo', (_) async {
+    final (repo, store) = await openRepository();
+    final end = DateTime.now().add(const Duration(seconds: 60));
+    late Download d;
+    while (true) {
+      d = (await store.get('repo'))!;
+      if (d.status == DownloadStatus.complete) break;
+      expect(d.status, isNot(DownloadStatus.failed), reason: d.problemDetail);
+      expect(DateTime.now().isBefore(end), isTrue, reason: d.status.name);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(d.checked, DownloadCheck.verified);
+    final asked = await ranges('repo');
+    debugPrint('asked for ${asked.map((e) => e['range']).toList()}');
+    // the ranges that had ended were never asked for again
+    for (final start in [0, 8 << 20, 16 << 20]) {
+      expect(asked.where((e) => e['start'] == start), hasLength(1));
+    }
+    await repo.delete('repo');
   });
 
   // iOS starts a killed app in the background when its transfers end
@@ -327,7 +477,7 @@ Future<void> main() async {
     await Future<void>.delayed(const Duration(minutes: 1));
   });
 
-  scenario('continues after the kill', 'continue', (_) async {
+  Future<void> continues(double most) async {
     final file = File(await engine.pathOf(spot('killed')));
     await until('the file', file.existsSync, seconds: 60);
     // the event, or what the engine recorded when iOS woke the app for the
@@ -344,7 +494,16 @@ Future<void> main() async {
       'killed',
     )).fold<int>(0, (n, e) => n + (e['end'] as int) - (e['start'] as int) + 1);
     debugPrint('asked for ${bytes / (32 << 20)} of the file');
-    expect(bytes, lessThan((32 << 20) * 1.7));
+    expect(bytes, lessThan((32 << 20) * most));
+  }
+
+  scenario(
+    'continues after the kill',
+    'continue',
+    (_) => continues(1.05), // the first run's requests are counted too
+  );
+  scenario('continues from what it had', 'continuequeued', (_) async {
+    await continues(.7); // 40% was saved
   });
 
   scenario('speed on the live CDN', 'speed', (_) async {

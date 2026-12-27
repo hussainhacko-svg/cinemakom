@@ -223,8 +223,9 @@ public final class ParallelDownloader {
             chunks = list
             phase = .running
             if pauseRequested { return true }
-            save()
+            save() // before the transfers, so none is ever without its list
             for chunk in chunks { startTransfer(chunk) }
+            save()
             return false
         }
         guard let pauseNow = pauseNow else { return }
@@ -354,6 +355,12 @@ public final class ParallelDownloader {
         chunks.reduce(0) { $0 + $1.savedBytes + ($1.isComplete ? 0 : liveBytes[$1.id] ?? 0) }
     }
 
+    /// Whether [meta]'s transfer is [chunk]'s last one. Later than the list
+    /// says: the app was killed between starting it and saving that
+    private func isCurrent(_ meta: RangeMeta, _ chunk: Chunk) -> Bool {
+        meta.attempt >= chunk.attempt
+    }
+
     /// A transfer ended with an answer, whose body is at [location] until
     /// this returns
     static func transferFinished(task: Task, response: HTTPURLResponse, location: URL) {
@@ -370,7 +377,7 @@ public final class ParallelDownloader {
             return
         }
         guard response.statusCode == 206 else {
-            let current = meta.attempt == chunk.attempt
+            let current = isCurrent(meta, chunk)
             lock.unlock()
             if current {
                 failed(chunk, TaskException(
@@ -410,7 +417,7 @@ public final class ParallelDownloader {
         guard let (download, chunk, meta) = find(task) else { return }
         let stopped = download.lock.withLock { () -> Bool? in
             guard download.phase == .running, !chunk.isComplete,
-                  meta.attempt == chunk.attempt, meta.from == chunk.nextByte else { return nil }
+                  download.isCurrent(meta, chunk), meta.from == chunk.nextByte else { return nil }
             chunk.keep(error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data)
             download.liveBytes[chunk.id] = 0
             download.save()

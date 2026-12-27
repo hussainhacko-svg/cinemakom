@@ -8,8 +8,10 @@
 #   tool/ios_ranges_test.sh [--no-build] [suite] [killed] [speed]
 #     suite:  every case against the stand-in (~1.5 min)
 #     killed: the app killed at 40%, then started again: right away, and
-#             after its transfers ended without it; and in the middle of
-#             the join (~1.5 min)
+#             after its transfers ended without it; in the middle of the
+#             join; before a range fails; with a resumed download waiting
+#             its turn; and through the app's repository (~4 min).
+#             KILLS='startrepo,0,continuerepo' runs only that one
 #     speed:  the live CDN, 1, 4 and 6 ranges (~1.5 min, up to ~1 GB)
 #   With no phase: suite and killed.
 set -u
@@ -32,6 +34,7 @@ pid_app=
 failed=0
 launch() { # phase, the line to wait for, seconds
   local pid i
+  [ $failed = 0 ] || log=$(mktemp) # a failure's log is kept
   # Flutter prints to the system log, not to the console
   xcrun simctl spawn "$sim" log stream --level info --style compact \
     --predicate 'process == "Runner" AND (eventMessage BEGINSWITH "flutter: " OR subsystem == "BackgroundDownloader")' \
@@ -55,9 +58,12 @@ for phase in $phases; do
     suite) launch suite 'All tests passed' 240 ;;
     speed) launch speed 'All tests passed' 150 ;;
     killed)
-      # what it does before the kill, seconds away
-      for run in 'start 0' 'start 20' 'cutjoin 0'; do
-        read -r before away <<< "$run"
+      # what it does before the kill, seconds away, what it does after
+      for run in ${KILLS:-start,0,continue start,20,continue \
+        cutjoin,0,continue startdown,0,continuedown \
+        startdown,25,continuedown startqueued,0,continuequeued \
+        startrepo,0,continuerepo}; do
+        IFS=, read -r before away after <<< "$run"
         launch "$before" 'KILL ME' 60
         # SIGKILL: no word to the app. Its transfers go on without it, and
         # iOS starts it in the background when they end
@@ -67,7 +73,7 @@ for phase in $phases; do
         kill -0 "$pid_app" 2> /dev/null && { echo 'FAILED: still alive'; failed=1; }
         echo "killed; started again after $away s"
         sleep "$away"
-        launch continue 'All tests passed' 100
+        launch "$after" 'All tests passed' 100
       done ;;
   esac
 done

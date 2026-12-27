@@ -466,9 +466,26 @@ abstract base class NativeDownloader extends BaseDownloader {
     Set<Task> killed,
     List<TaskRecord> records,
   ) async {
+    if (Platform.isIOS) return _continueQueuedRanges(killed);
     final dir = partialDir;
     if (!Platform.isAndroid || dir == null) return killed;
     return continueKilled(this, killed, records, partialDir: dir);
+  }
+
+  /// Cinemakom (patch AM): on iOS a download in ranges that was running is
+  /// brought back by Swift and never gets here. One that had been resumed
+  /// and still waited for its turn (the queue is only in memory) has its
+  /// list of ranges as resume data: it goes on from it, not from 0
+  Future<Set<Task>> _continueQueuedRanges(Set<Task> killed) async {
+    final rest = <Task>{};
+    for (final task in killed) {
+      if (task is! ParallelDownloadTask ||
+          await getResumeData(task.taskId) == null ||
+          !await resume(task)) {
+        rest.add(task);
+      }
+    }
+    return rest;
   }
 
   @override

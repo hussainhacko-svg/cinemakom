@@ -864,12 +864,13 @@ iOS still downloaded on one connection: it had the library's Swift unchanged, wh
 - **Swift runs the ranges**: start, retry, pause, resume, join. To Dart it's one download, whose resume data is the list of ranges (`native_downloader.dart` doesn't resume them itself on iOS).
 - **The list is on disk while it runs** (`Application Support/background_downloader_ranges`), so an app iOS killed, and starts in the background when the transfers end, goes on and joins them.
 - **A stopped range's bytes move to its own file** beside the video (`.<name>.<n>.chunk.mp4`), and the rest is a new request with a fresh URL. URLSession's resume data holds the old signed URL; it's used only when its partial file can't be found.
+- **A resumed download that waits its turn** isn't on Swift's list yet. After a kill, Dart resumes it from its resume data (`_continueQueuedRanges`), not from 0.
 - **The join** appends to the first range and gives the file its name last. Cut short, it goes on where it stopped.
 - The rules are the others': one byte asked for the size, `If-Match`, F1's answers that aren't retried, the retries back after progress (AE), one download at a time.
 
 **Speed**, Friends S1E1 1080p, the engine in the iOS simulator on the Mac, MB/s: one connection 4.4 and 3.1, 4 ranges 14.2 and 12.4, 6 ranges 19.5. The CDN speaks HTTP/1.1, so each range has its own connection. **Not yet measured on an iPhone or iPad.**
 
-**Tests:** `tool/ios_ranges_test.sh` (`integration_test/ios_ranges_test.dart`, a simulator of its own): ranges at once, pause and resume from another node, a pause before the first answer, one at a time, a cut, a node down, a changed file, a cancel; the app killed at 40% (no byte asked for twice) and in the middle of the join.
+**Tests:** `tool/ios_ranges_test.sh` (`integration_test/ios_ranges_test.dart`, a simulator of its own): ranges at once, pause and resume from another node, a pause before the first answer, one at a time, a cut, a node down, a changed file, a cancel; the app killed at 40% (no byte asked for twice), in the middle of the join, before a range fails (the failure is still said, and a resume finishes), with a resumed download waiting its turn (it goes on from its bytes), and through `DownloadsRepository` with its cleanup and check (finished ranges aren't fetched again, the file verifies).
 
 **Known:** iOS retries a cut transfer by itself. When that retry gets a `503` or an expired URL's `403`, iOS drops what that range had, and it starts over; the other ranges keep theirs. One connection lost the whole file there.
 
