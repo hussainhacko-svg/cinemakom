@@ -83,6 +83,15 @@ open class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "isTv" -> result.success(isTv)
+                "crashReport" -> {
+                    CrashReports.dartError(
+                        call.argument<String>("type")!!,
+                        call.argument<String>("stack").orEmpty(),
+                        handled = call.argument<Boolean>("handled") == true,
+                        fatal = call.argument<Boolean>("fatal") == true,
+                    )
+                    result.success(null)
+                }
                 // An Android Go class device (about 2 GB or less): the tab
                 // bar stays solid there, no liquid glass (DESIGN.md §5).
                 "isLowRamDevice" -> result.success(

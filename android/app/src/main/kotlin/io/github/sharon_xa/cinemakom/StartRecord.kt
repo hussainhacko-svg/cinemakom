@@ -98,8 +98,22 @@ class Start(
     val crash: String?,
     /** The Dart error that ended `main()` before it could draw the app. */
     val failed: String?,
+    /** Where [crash] or [failed] happened, line by line. */
+    val trace: List<String> = emptyList(),
+    /** [failed] or [crash] has been handed to the crash reports. */
+    val reported: Boolean = false,
+    /** When the process began, when the app was last opened, and the last
+     * thing written. */
+    val processAt: Long? = null,
+    val startedAt: Long? = null,
+    val endedAt: Long? = null,
+    val file: File? = null,
 ) {
     val lastStep: String? get() = steps.lastOrNull()
+
+    /** It died before Sentry could catch anything (`CrashReports.kt`). */
+    val beforeSentry: Boolean
+        get() = lastStep in listOf("process", "providers", SENTRY)
 
     /** The process was up and nobody opened the app: a download's work. One
      * that died earlier than [READY] may be a start that never got there. */
@@ -115,43 +129,70 @@ class Start(
     ).joinToString(", ")
 
     companion object {
+        const val SENTRY = "sentry"
         const val READY = "ready"
         const val ACTIVITY = "activity"
 
         /** `null` when the file can't be read. Lines cut short by the app's
          * death are skipped. */
         fun read(file: File): Start? = try {
-            parse(file.readLines())
+            parse(file.readLines(), file)
         } catch (_: Exception) {
             null
         }
 
-        fun parse(lines: List<String>): Start {
+        fun parse(lines: List<String>, file: File? = null): Start {
             var version: String? = null
             var crash: String? = null
             var failed: String? = null
             val steps = mutableListOf<String>()
+            val trace = mutableListOf<String>()
+            var reported = false
+            var processAt: Long? = null
+            var startedAt: Long? = null
+            var endedAt: Long? = null
             for (line in lines) {
-                if (line.startsWith("\t")) continue
+                if (line.startsWith("\t")) {
+                    trace += line.substring(1)
+                    continue
+                }
                 val parts = line.split(' ', limit = 3)
-                if (parts.size < 3 || parts[0].toLongOrNull() == null) continue
+                val time = parts[0].toLongOrNull()
+                if (parts.size < 3 || time == null) continue
                 val about = parts[2]
+                processAt = processAt ?: time
+                startedAt = startedAt ?: time
+                // Written by the start after it.
+                if (parts[1] != "reported") endedAt = time
                 when (parts[1]) {
                     "version" -> version = about
-                    "crash" -> crash = about
-                    "failed" -> failed = about
+                    "crash" -> {
+                        crash = about
+                        trace.clear()
+                    }
+                    "failed" -> {
+                        failed = about
+                        trace.clear()
+                    }
+                    "reported" -> reported = true
                     "step" -> {
                         // Closed with Back and opened again in the same
                         // process: Dart starts over.
                         if (about == ACTIVITY) {
                             steps.clear()
                             failed = null
+                            trace.clear()
+                            reported = false
+                            startedAt = time
                         }
                         steps += about
                     }
                 }
             }
-            return Start(version, steps, crash, failed)
+            return Start(
+                version, steps, crash, failed, trace, reported,
+                processAt, startedAt, endedAt, file,
+            )
         }
     }
 }

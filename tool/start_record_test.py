@@ -26,7 +26,7 @@ import time
 PKG = "io.github.sharon_xa.cinemakom.crashtest"
 ACTIVITY = f"{PKG}/io.github.sharon_xa.cinemakom.MainActivity"
 STARTS = f"/data/data/{PKG}/no_backup/starts"
-ANDROID = ["process", "providers", "ready", "activity", "engine", "plugins"]
+ANDROID = ["process", "providers", "sentry", "ready", "activity", "engine", "plugins"]
 DART = ["dart", "platform", "dirs", "run", "first-frame", "settings",
         "database", "downloads", "home"]
 
@@ -74,7 +74,7 @@ class Device:
         self.before, _ = self.newest()
         # `logcat -c` doesn't always clear: only what's after this mark counts.
         self.starts += 1
-        mark = f"start-record-test {self.starts} {time.time():.0f}"
+        self.mark = mark = f"start-record-test {self.starts} {time.time():.0f}"
         said = self.sh(f"log -t cinemakom -p i '{mark}'; am start -n {ACTIVITY}")
         if self.root:
             self.wait(lambda: self.newest()[0] > self.before, 15)
@@ -99,7 +99,9 @@ class Device:
         self.adb("wait-for-device")
         if self.root:
             self.sh("settings put global hide_error_dialogs 1")
-        self.sh("input keyevent KEYCODE_WAKEUP")
+        # Only a lock screen without a PIN goes away.
+        self.sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+        time.sleep(1.5)
         assert "isKeyguardShowing=true" not in self.sh("dumpsys window"), "it's locked"
         self.api = self.sh("getprop ro.build.version.sdk")
         self.out.append(f"{self.serial}, Android API {self.api}"
@@ -127,7 +129,12 @@ class Device:
             self.sh(f"input tap {(a + c) // 2} {(b + d) // 2}")
             return self.wait(lambda: "step home" in self.newest()[1],
                              3 if self.root else 0.5)
-        assert self.wait(answered, 60), f"never got to Home: {self.screen}"
+        if not self.wait(answered, 60):
+            shot = f"/tmp/never-home-{self.serial.replace(':', '-')}.png"
+            with open(shot, "wb") as f:
+                subprocess.run(["adb", "-s", self.serial, "exec-out", "screencap", "-p"],
+                               stdout=f, timeout=30)
+            raise AssertionError(f"never got to Home: {self.screen}, {shot}")
 
     def run(self, apk):
         try:
@@ -242,4 +249,5 @@ def main():
     sys.exit(any(d.failed for d in devices))
 
 
-main()
+if __name__ == "__main__":
+    main()

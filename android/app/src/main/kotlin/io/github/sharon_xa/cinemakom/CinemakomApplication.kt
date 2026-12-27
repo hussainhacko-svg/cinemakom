@@ -40,6 +40,8 @@ class CinemakomApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        startStep(Start.SENTRY)
+        CrashReports.start(this, record, lastStart)
         startStep(Start.READY)
     }
 
@@ -58,6 +60,7 @@ class CinemakomApplication : Application() {
         fun dartArgs(): List<String> = listOfNotNull(
             record?.let { "--start-record=${it.file.path}" },
             lastStart?.let { "--last-start=$it" },
+            if (CrashReports.started) "--crash-reports" else null,
         )
     }
 }

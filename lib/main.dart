@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'app/app.dart';
 import 'app/widgets/broken_part.dart';
+import 'core/diagnostics/crash_reports.dart';
 import 'core/diagnostics/diagnostics.dart';
 import 'core/diagnostics/event_log.dart';
 import 'core/diagnostics/start_record.dart';
@@ -22,10 +23,11 @@ import 'core/storage/legacy_files.dart';
 import 'core/storage/preferences.dart';
 import 'tv/tv_app.dart';
 
-/// Android passes the start record's path in [args]
-/// (docs/CRASHES.md §5.1).
+/// Android passes the start record's path in [args], and whether crash
+/// reports are on (docs/CRASHES.md §5.1).
 Future<void> main([List<String> args = const []]) async {
   final record = StartRecord.instance = StartRecord.fromArgs(args);
+  CrashReports.instance = CrashReports.fromArgs(args);
   installErrorCapture();
   try {
     record.step(StartStep.dart);
@@ -33,6 +35,7 @@ Future<void> main([List<String> args = const []]) async {
   } on Object catch (e, stack) {
     // The app will never draw: the next start must know.
     record.failed(e, stack);
+    CrashReports.instance.send(e, stack, fatal: true);
     rethrow;
   }
 }
@@ -44,6 +47,7 @@ Future<void> _attempt(String part, FutureOr<void> Function() work) async {
     await work();
   } on Object catch (e, stack) {
     StartRecord.instance.problem(part, e);
+    CrashReports.instance.send(e, stack, handled: true);
     logEvent('error', 'start: $part failed: $e\n$stack', urgent: true);
   }
 }

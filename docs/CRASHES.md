@@ -1,6 +1,6 @@
 # Crash reports
 
-**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). The start record (C2) is in the app since 2026-12-27. No account exists, nothing is sent.**
+**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). The start record (C2) and catching (C3) are in the app since 2026-12-27; catching is off in every normal build until C6. No account exists, nothing is sent.**
 
 Why: a user's app closed 2–3 seconds after opening and we never learned the cause. We had no device, no Android version and no log. The people who use the app can't help us look, so the app has to tell us itself, with at most one tap from them.
 
@@ -41,7 +41,7 @@ Why: a user's app closed 2–3 seconds after opening and we never learned the ca
 
 `ApplicationExitInfo` never promises a stack for Java exceptions, so our own handler is needed on every version. The system keeps native traces in a buffer shared by all apps, so one can be missing.
 
-**A chance to explain the original crash:** on Android 11+ the system may still hold the record of a crash that happened in 3.1.1. The new version will read those older records on its first start. This works only if the person updates over the old app and the record hasn't been overwritten. Step C3 tests it.
+**A chance to explain the original crash:** on Android 11+ the system may still hold the record of a crash that happened in 3.1.1. The new version will read those older records on its first start. This works only if the person updates over the old app and the record hasn't been overwritten. It works (§6.3).
 
 ## 4. Where reports go
 
@@ -72,11 +72,11 @@ The app contains only a public address and a meaningless key. The real key is a 
 
 ### 5.1 The start, in order (Android)
 1. **`CinemakomApplication.attachBaseContext`** (runs before every plugin and content provider): opens the start record and sets a small Kotlin/Java exception handler.
-2. **`Application.onCreate`:** `SentryAndroid.init`, by hand. Reports waiting from last time start leaving here, in the background, before Flutter exists.
+2. **`Application.onCreate`:** `SentryAndroid.init`, by hand (`CrashReports.kt`), then the system's records of the last exits are read on a thread. Reports waiting from last time start leaving here, in the background, before Flutter exists.
 3. `MainActivity`, the Flutter engine, the plugins, then Dart's `main()`. Dart gets the record's path as an entry-point argument, so it can write steps before any plugin works.
 4. `main()` catches errors from its first line. A part that fails is recorded and the start goes on without it (`_attempt`); if `main()` itself fails, the record says so. Android no longer runs `initMediaKit()`: it plays with ExoPlayer.
 
-**Steps** are one line each: `process`, `providers`, `ready`, `activity`, `engine`, `plugins`, `dart`, `platform`, `dirs`, `run`, `first-frame`, `settings`, `database`, `downloads`, `home`, `healthy` (30 s after the first frame); C3 adds `sentry` before `ready`. A step is written when it **begins**, so the last one is what was running when the app died. After `run` the order varies: some devices draw the first frame before the settings are read. They're written without forcing the disk, so they survive the app dying (not a power cut) and cost next to nothing.
+**Steps** are one line each: `process`, `providers`, `sentry`, `ready`, `activity`, `engine`, `plugins`, `dart`, `platform`, `dirs`, `run`, `first-frame`, `settings`, `database`, `downloads`, `home`, `healthy` (30 s after the first frame). A step is written when it **begins**, so the last one is what was running when the app died. After `run` the order varies: some devices draw the first frame before the settings are read. They're written without forcing the disk, so they survive the app dying (not a power cut) and cost next to nothing.
 
 **The record** (`StartRecord.kt`, `start_record.dart`) is one small file per start, in `no_backup/starts`, the last 6 kept:
 - **Not backed up:** restored on a new phone, it would look like that phone's crash.
@@ -84,6 +84,17 @@ The app contains only a public address and a meaningless key. The real key is a 
 - **`ready`** means the process is up. A start that ends there was a download's work with nobody looking, and is dropped, so it can't hide the start before it. A native crash exactly there looks the same; C3's system record tells them apart on Android 11+.
 - **A Java exception** is written with its cause's class and its trace, never its message.
 - **Read at the next start,** and shown in the activity log: `last start: 3.1.1+5011, last step plugins, crash java.lang.UnsatisfiedLinkError main`.
+
+**One way out** (C3): only Sentry's Android SDK is in the app, not its Flutter package, which adds screen recording on Android and a native library on Linux and Windows. Dart hands its errors to Kotlin (`crash_reports.dart`), so every kind of report passes the same `prepare` in `CrashReports.kt`. Who catches what:
+
+| | Caught by |
+|---|---|
+| Kotlin/Java, native, ANR after `sentry` | Sentry |
+| A crash before `sentry` | the start record, sent by the next start |
+| Uncaught Dart errors, a part of the start that failed, a failed `main()` | our handlers in `diagnostics.dart` and `main.dart`; before the plugins, the start record |
+| Low-memory and unexplained kills on screen, crashes of 3.1.1 and older | the system's records (`CrashEvents.exit`, Android 11+), and Sentry's reading of its native traces (12+) |
+
+**Off without an address:** a build catches and sends only if made with `--dart-define=CRASH_REPORTS=…`. No release has one until C6.
 
 **A normal start may get at most 50 ms slower**, measured on the phone and the TV. Only after a crash within 2 s of Sentry's own start does Sentry hold the next one, up to 5 s, to send the report. A crash 2–3 s in usually misses that wait, so the report has to leave in the background; in the trial it did, within about half a second.
 
@@ -139,7 +150,7 @@ Each step has its own tests and commit. Nothing is pushed or released without th
 - [ ] **C0 Decisions** (§2, made 2026-12-24), and the Sentry account (the owner; not made yet).
 - [ ] **C1 Trial, thrown away afterwards.** *Passed on emulators 2026-12-24 and on an ARM tablet 2026-12-27 (§6.1); left: start-up time and playback on a real TV.* Sentry in a test build. Go on only if: native crashes are caught on Android 7, 9, 11 and 14; the app's own filter also applies to native crashes; crash handling doesn't disturb Dart, ExoPlayer or mpv; the size and start-up time fit (**at most +2.5 MB, +50 ms**). *If it fails, we return to decision 1.*
 - [x] **C2 The start record** (2026-12-27, §6.2). `CinemakomApplication`, the steps, the first Java handler, Dart's `main()` guarded from its first line. *Test:* throw at each step; the next start reads the right one.
-- [ ] **C3 Catching.** Sentry started natively and joined by Dart; `ApplicationExitInfo`, older records included. *Test:* a crash in an old build, then an update over it: is the record still readable?
+- [x] **C3 Catching** (2026-12-27, §6.3). Sentry started natively, Dart's errors handed to it; `ApplicationExitInfo`, older records included. *Test:* a crash in an old build, then an update over it: is the record still readable?
 - [ ] **C4 Privacy and limits.** The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
 - [ ] **C5 Recovery on Android**, phone and TV, both languages, remote keys, 2× text size.
 - [ ] **C6 The relay.** Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
@@ -196,6 +207,30 @@ Not covered: a real TV, 32-bit ARM, crashes on ARM, Android 12 and 13, Linux and
 - An error that ends `main()` is recorded, but the launch screen stays up until C5's recovery screen.
 - **Up to Android 8,** a crashed app stays until someone closes "has stopped". The record is written before that.
 
+### 6.3 What catching showed (C3, 2026-12-27)
+
+`tool/crash_reports_test.py` ends a release build (`CRASH_TEST`) in every way and checks the report that reaches a stand-in for the relay on this PC.
+
+| | Android 7 | 9 | 11 | 14 | 15 (phone, 32-bit) | 16 (tablet) |
+|---|---|---|---|---|---|---|
+| Kotlin, before Sentry's start and after | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Dart: before the plugins, in `main()`, in a widget | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Native signal | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| ANR | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Killed on screen | – | – | ✅ | ✅ | needs root | needs root |
+| No network, then network: both, once | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+The phone and tablet ran the build before two small fixes, to a trace and to the order of nested exceptions (§7.1).
+
+- **An old version's crash can be reported.** The published 3.1.1 crashed natively and in Java, then the new version was installed over it. On its first start it sent both, once: on Android 14 the native crash with its full trace (297 frames), on Android 11 the reason only. A Java crash of 3.1.1 has only its reason. They carry no version: the system doesn't record one.
+- **Start:** no difference on the phone (305 → 293 ms, 14 starts each), +15 ms on the tablet (360 → 375 ms). Sentry's own part is 8 ms and 15 ms of that.
+- **Size:** +1.2 MB (64-bit), +0.9 MB (32-bit). The trial's 2 MB had Sentry's Flutter package in it.
+- **ANRs from Android 11** are reported only when the app was closed because of one (the person pressed Close). If it recovers, or is force-stopped, there's nothing to report.
+- **Before Android 11** the system declares an ANR only when a second key or tap waits behind the first.
+- **The same Java crash can arrive twice** with one `event_id` (seen on the tablet and Android 9), as in the trial.
+- **Kotlin names are R8's** (`a0`, file `r8-map-id-…`) until C7 uploads the symbols. Dart's are readable already.
+- **C4 must take out** what Sentry adds by itself: time zone, boot time, battery, screen size, permissions, activity names, memory registers, and library paths, which hold a random name made at each install.
+
 ## 7. The proof
 
 A build made with a special flag has a crash menu and can crash by itself at a chosen moment. It uses the **release** build type, with R8, under another package name. `tool/check_no_crash_test.sh` looks inside every published APK and fails the release if any of the test code is there.
@@ -212,6 +247,12 @@ A build made with a special flag has a crash menu and can crash by itself at a c
 | Low-memory kill on screen (Android 11+) | the reason |
 
 Run on emulators with Android 7, 9, 11, 12 and 14 and on the owner's phone, then on the TV. The owner sees the report that arrived for each. Emulators here are x86, so **only the real TV proves 32-bit ARM**.
+
+### 7.1 Waiting for the owner's phone and tablet
+
+Checks that need a real device, collected while the owner is away. Tick each with its date and what it showed. Everything here uses "Cinemakom Crash Test", a package of its own, removed afterwards.
+
+- [ ] **C3 again, with the last build** (both, ~3 min): `tool/crash_reports_test.py -s <phone>=<32-bit APK> -s <tablet>=<64-bit APK>`. All of it passed or was explained on 2026-12-27 (§6.3), but with the build before the trace fix.
 
 ## 8. The original crash: guesses
 

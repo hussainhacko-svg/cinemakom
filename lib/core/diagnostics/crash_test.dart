@@ -12,7 +12,7 @@ final _wanted =
 
 /// Crashes the app if [step] is the one asked for, with
 /// `adb shell setprop debug.cinemakom.crash platform:throw` (or `:signal`, a
-/// native crash, or `:kill`). Android's steps are in `CrashTest.kt`.
+/// native crash, `:kill` or `:freeze`). Android's steps are in `CrashTest.kt`.
 void crashTestAt(String step) {
   if (!_on || _wanted.first != step) return;
   switch (_wanted.last) {
@@ -23,6 +23,9 @@ void crashTestAt(String step) {
       Process.killPid(pid, ProcessSignal.sigsegv);
     case 'kill':
       Process.killPid(pid, ProcessSignal.sigkill);
+    // Dart runs on Android's main thread: an ANR once someone taps.
+    case 'freeze':
+      sleep(const Duration(seconds: 25));
   }
   // The signal ends the app from another thread; go no further.
   sleep(const Duration(seconds: 5));

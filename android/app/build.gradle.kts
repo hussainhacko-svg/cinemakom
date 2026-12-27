@@ -9,8 +9,14 @@ plugins {
 
 // `flutter build apk --dart-define=CRASH_TEST=true`: the app can crash itself
 // at a chosen step (docs/CRASHES.md §7). Flutter passes its defines as base64.
-val crashTest = (findProperty("dart-defines") as String?).orEmpty().split(",")
-    .any { String(Base64.getDecoder().decode(it)) == "CRASH_TEST=true" }
+val dartDefines = (findProperty("dart-defines") as String?).orEmpty().split(",")
+    .map { String(Base64.getDecoder().decode(it)) }
+val crashTest = "CRASH_TEST=true" in dartDefines
+
+// Where crash reports go: `--dart-define=CRASH_REPORTS=http://key@127.0.0.1:8900/1`
+// (docs/CRASHES.md C3). Without it the app catches and sends nothing.
+val crashReports = dartDefines.firstOrNull { it.startsWith("CRASH_REPORTS=") }
+    ?.substringAfter('=').orEmpty()
 
 android {
     namespace = "io.github.sharon_xa.cinemakom"
@@ -29,6 +35,10 @@ android {
         if (crashTest) "src/crashTest/kotlin" else "src/noCrashTest/kotlin",
     )
 
+    if (crashReports.startsWith("http:")) {
+        sourceSets.getByName("release").manifest.srcFile("src/standIn/AndroidManifest.xml")
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.github.sharon_xa.cinemakom"
@@ -46,6 +56,7 @@ android {
         versionCode = 5000 + flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["appLabel"] = "Cinemakom"
+        buildConfigField("String", "CRASH_REPORTS", "\"$crashReports\"")
     }
 
     // Release builds are signed with the permanent release key, so every
@@ -110,5 +121,10 @@ flutter {
 }
 
 dependencies {
+    // Crash reports (CrashReports.kt). Not Sentry's Flutter package: it adds
+    // screen recording here and a native library on Linux and Windows. An
+    // update needs tool/crash_reports_test.py again.
+    implementation("io.sentry:sentry-android-core:8.69.1")
+    implementation("io.sentry:sentry-android-ndk:8.69.1")
     testImplementation("junit:junit:4.13.2")
 }
