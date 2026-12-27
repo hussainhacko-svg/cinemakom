@@ -509,7 +509,7 @@ Future<void> main() async {
   scenario('speed on the live CDN', 'speed', (_) async {
     final seconds = const int.fromEnvironment(
       'IOS_RANGES_SECONDS',
-      defaultValue: 8,
+      defaultValue: 12,
     );
     final api = ApiClient();
     final sources = await MediaRepository(api).streams('4328', fresh: true);
@@ -518,7 +518,7 @@ Future<void> main() async {
     );
     final probe = await api.probeStream(source.url);
     debugPrint('probe: $probe');
-    for (final count in [1, 4, 6, 4, 1]) {
+    for (final count in [1, 4, 6, 6, 4, 1]) {
       final id = 'speed-$count-${DateTime.now().millisecondsSinceEpoch}';
       await engine.enqueue(
         DownloadJob(
@@ -530,19 +530,27 @@ Future<void> main() async {
           ranges: count,
         ),
       );
-      await until('$id runs', () => fraction(id) > 0);
-      final (from, at) = (fraction(id), DateTime.now());
+      // Progress comes in steps of 2% (15 MB of this file) or more, so the
+      // time is from one report to another, not the clock's
+      final reports = <(DateTime, DownloaderProgress)>[];
+      final sub = engine.events.listen((e) {
+        if (e is DownloaderProgress && e.taskId == id && e.fraction > 0) {
+          reports.add((DateTime.now(), e));
+        }
+      });
+      await until('$id runs', () => reports.isNotEmpty);
       await Future<void>.delayed(Duration(seconds: seconds));
-      final total = seen
-          .whereType<DownloaderProgress>()
-          .lastWhere((e) => e.taskId == id)
-          .expectedBytes!;
+      await sub.cancel();
+      final ((from, first), (to, last)) = (reports.first, reports.last);
       final mb =
-          (fraction(id) - from) *
-          total /
-          DateTime.now().difference(at).inMilliseconds /
+          (last.fraction - first.fraction) *
+          last.expectedBytes! /
+          to.difference(from).inMilliseconds /
           1000;
-      debugPrint('SPEED $count ranges: ${mb.toStringAsFixed(1)} MB/s');
+      debugPrint(
+        'SPEED $count ranges: ${mb.toStringAsFixed(1)} MB/s '
+        '(${reports.length} reports)',
+      );
       await engine.cancel(id);
       await untilState(id, DownloaderState.canceled);
       final dir = await dirOf(id);

@@ -868,10 +868,10 @@ iOS still downloaded on one connection: it had the library's Swift unchanged, wh
 - **The join** appends to the first range and gives the file its name last. Cut short, it goes on where it stopped.
 - The rules are the others': one byte asked for the size, `If-Match`, F1's answers that aren't retried, the retries back after progress (AE), one download at a time.
 
-**Speed**, Friends S1E1 1080p, the engine in the iOS simulator on the Mac, MB/s: one connection 4.4 and 3.1, 4 ranges 14.2 and 12.4, 6 ranges 19.5. The CDN speaks HTTP/1.1, so each range has its own connection. **Not yet measured on an iPhone or iPad.**
+**Speed**, Friends S1E1 1080p, the engine in the iOS simulator on the Mac, MB/s: one connection 4.4 and 3.1, 4 ranges 14.2 and 12.4, 6 ranges 19.5. The CDN speaks HTTP/1.1, so each range has its own connection. On an iPad Air 4 (iPadOS 27.2.1, Wi-Fi, a profile build, 2026-12-28; two runs, each number twice a run): one connection 3.0–3.3, 4 ranges 7.5–10.0, 6 ranges 9.6–21.1. The Mac, by itself right after, one run: 2.9, 16.1 and 28.6. Why the iPad gets less from the ranges than the Mac isn't known. Not measured on an iPhone.
 
 **Tests:** `tool/ios_ranges_test.sh` (`integration_test/ios_ranges_test.dart`, a simulator of its own): ranges at once, pause and resume from another node, a pause before the first answer, one at a time, a cut, a node down, a changed file, a cancel; the app killed at 40% (no byte asked for twice), in the middle of the join, before a range fails (the failure is still said, and a resume finishes), with a resumed download waiting its turn (it goes on from its bytes), and through `DownloadsRepository` with its cleanup and check (finished ranges aren't fetched again, the file verifies).
 
 **Known:** iOS retries a cut transfer by itself. When that retry gets a `503` or an expired URL's `403`, iOS drops what that range had, and it starts over; the other ranges keep theirs. One connection lost the whole file there.
 
-**To see on a device:** the speed on Wi-Fi, the screen locked for a long film, the app swiped away (iOS cancels the transfers then; they should continue when it's opened), a full disk.
+**To see on a device:** the screen locked for a long film, the app swiped away (iOS cancels the transfers then; they should continue when it's opened), a full disk.
