@@ -1,11 +1,12 @@
-# The relay's settings on Cloudflare (docs/CRASHES.md C6). Not put online yet:
-# that needs the owner's yes, their Sentry account (EU region) and
-# database_id below. SENTRY_DSN is a secret, never written here:
-# `wrangler secret put SENTRY_DSN`.
+# The relay's settings on Cloudflare (docs/CRASHES.md C6), online since
+# 2026-12-28. `npx wrangler deploy` here publishes a change, only with the
+# owner's yes. SENTRY_DSN is a secret, never written here:
+# `npx wrangler secret put SENTRY_DSN`.
 name = "cinemakom-reports"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = false
+preview_urls = false
 routes = [{ pattern = "reports.cinemakom.com", custom_domain = true }]
 
 # Nothing about a request is kept.
@@ -13,9 +14,9 @@ routes = [{ pattern = "reports.cinemakom.com", custom_domain = true }]
 enabled = false
 
 [vars]
-PUBLIC_KEY = "" # any 32 hex digits; the app's address has the same
+PUBLIC_KEY = "2e4c3ed539ba2aeb0218c3c5bfabae03" # any 32 hex digits; the app's address has the same
 
 [[d1_databases]]
 binding = "DB"
 database_name = "cinemakom-reports"
-database_id = ""
+database_id = "226eadb6-58fd-4877-a549-e51a4e3ffc52"

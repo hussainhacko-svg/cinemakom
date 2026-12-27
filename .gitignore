@@ -54,3 +54,5 @@ app.*.map.json
 .fvm/
 # Local release builds (tool/build_all.sh)
 /dist/
+# Wrangler, for the crash reports' relay
+/relay/.wrangler/

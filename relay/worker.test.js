@@ -147,6 +147,26 @@ test('a freeze’s frame keeps which library its address is in', () => {
   assert.deepEqual(exception.values[0].stacktrace.frames, [frame]);
 });
 
+test('of the loaded libraries, only those a trace points into', () => {
+  const image = (name, image_addr, image_size) => ({ type: 'elf', code_file: name, image_addr, image_size });
+  const frames = (...at) => ({ stacktrace: { frames: at.map((instruction_addr) => ({ instruction_addr })) } });
+  const { debug_meta } = clean({
+    ...report(),
+    exception: { values: [{ type: 'SIGSEGV', ...frames('0x1000', '0x7fff00001fff') }] },
+    threads: { values: [{ id: 1, ...frames('0x5008') }, { id: 2 }, null] },
+    debug_meta: { images: [
+      image('first.so', '0x1000', 0x100), image('ended.so', '0xf00', 0x100), image('unused.so', '0x2000', 0x100),
+      image('thread.so', '0x5000', 0x10), image('high.so', '0x7fff00001000', 0x1000),
+      image('freeze.so'), { type: 'proguard', uuid: 'a-b' }, null,
+    ] },
+  });
+  assert.deepEqual(debug_meta.images.map((i) => i.code_file ?? i.type),
+    ['first.so', 'thread.so', 'high.so', 'freeze.so', 'proguard']);
+  for (const odd of [null, 5, 'x', { debug_meta: { images: 3 } }, { debug_meta: { images: [1] }, threads: 7, exception: { values: 'x' } }]) {
+    assert.equal(clean(odd), undefined);
+  }
+});
+
 test('paths lose their folders; what explains a crash stays', () => {
   const frame = {
     function: '_HomeState.build', lineno: 12, abs_path: 'package:cinemakom/a.dart', filename: 'a.dart',

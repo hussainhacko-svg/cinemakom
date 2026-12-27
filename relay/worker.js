@@ -33,8 +33,8 @@ const number = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefin
 const flag = (v) => (typeof v === 'boolean' ? v : undefined);
 /** A path's last part, if it's named like code: the folders hold a name made
  * when the app was installed, or a person's. */
-const base = (v) =>
-  typeof v === 'string' ? text(120, /^[\w.+@:$[\]-]+$/)(v.slice(v.lastIndexOf('/') + 1)) : undefined;
+const file = text(120, /^[\w.+@:$[\]-]+$/);
+const base = (v) => (typeof v === 'string' ? file(v.slice(v.lastIndexOf('/') + 1)) : undefined);
 const word = text(80, /^[\w.+-]*$/);
 const address = text(20, /^0x[0-9a-fA-F]+$/);
 /** What code is called: `a.b.C$1.<init>`, `std::map<int, int>`. */
@@ -42,15 +42,22 @@ const code = text(300, /^[^/\\\n\r]*$/);
 const type = text(330, /^[\w$.<>?]{1,80}(, [\w$.<>?]{1,80}){0,3}$/);
 const digits = text(12, /^\d+$/);
 
-const only = (shape) => (v) => {
-  if (v === null || typeof v !== 'object' || Array.isArray(v)) return undefined;
-  const out = {};
-  for (const key of Object.keys(shape)) {
-    if (!Object.hasOwn(v, key)) continue;
-    const kept = shape[key](v[key]);
-    if (kept !== undefined) out[key] = kept;
-  }
-  return Object.keys(out).length ? out : undefined;
+// Cloudflare gives a request 10 ms of CPU, and a big report goes through this
+// a thousand times: it walks what came, usually fewer fields than the shape.
+const only = (shape) => {
+  const allowed = new Map(Object.entries(shape));
+  return (v) => {
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) return undefined;
+    const out = {};
+    let any = false;
+    for (const key of Object.keys(v)) {
+      const kept = allowed.get(key)?.(v[key]);
+      if (kept === undefined) continue;
+      out[key] = kept;
+      any = true;
+    }
+    return any ? out : undefined;
+  };
 };
 const list = (most, of, { last = false } = {}) => (v) => {
   if (!Array.isArray(v)) return undefined;
@@ -189,9 +196,44 @@ const cleanEvent = only({
   fingerprint: list(3, text(60, /^(\{\{ default \}\}|[\w-]+-anr)$/)),
 });
 
+/** The libraries [event]'s traces point into, and those without an address
+ * (a freeze's, R8's mapping). A phone's crash lists all 450 that were loaded:
+ * Sentry has no use for the others, and cleaning them took half the CPU. */
+function usedImages(event) {
+  const images = event.debug_meta?.images;
+  if (!Array.isArray(images)) return event;
+  const at = [];
+  for (const part of [event.exception, event.threads]) {
+    const all = Array.isArray(part) ? part : part?.values;
+    if (!Array.isArray(all)) continue;
+    for (const one of all) {
+      const frames = one?.stacktrace?.frames;
+      if (!Array.isArray(frames)) continue;
+      for (const f of frames) {
+        if (typeof f?.instruction_addr === 'string') at.push(Number(f.instruction_addr));
+      }
+    }
+  }
+  // Sorted, so each library takes ten steps and not all 700 addresses.
+  const sorted = Float64Array.from(at).sort();
+  const used = images.filter((image) => {
+    if (typeof image?.image_addr !== 'string' || !image.image_size) return true;
+    const from = Number(image.image_addr);
+    let low = 0;
+    let high = sorted.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (sorted[middle] < from) low = middle + 1;
+      else high = middle;
+    }
+    return sorted[low] < from + image.image_size;
+  });
+  return { ...event, debug_meta: { images: used } };
+}
+
 /** The report as it may leave, or `undefined`: not a crash report of ours. */
 export function clean(event) {
-  const kept = cleanEvent(event);
+  const kept = event && cleanEvent(usedImages(event));
   if (!kept?.event_id || !kept.tags || !(kept.exception || kept.threads)) return undefined;
   // Without an address in it, Sentry looks up where the request came from and
   // adds the city, whatever the project's privacy settings say. Ours comes

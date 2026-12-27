@@ -1,6 +1,6 @@
 # Crash reports
 
-**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). In the app since 2026-12-27: the start record (C2), catching (C3), privacy and limits (C4) and the recovery screen (C5). The relay (C6) is written and tested on this PC, not online. Reports are off in every normal build until it is. No account exists, nothing is sent.**
+**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). In the app since 2026-12-27: the start record (C2), catching (C3), privacy and limits (C4) and the recovery screen (C5). The relay (C6) is online since 2026-12-28 (§6.6). Reports are off in every normal build until it is. No account exists, nothing is sent.**
 
 Why: a user's app closed 2–3 seconds after opening and we never learned the cause. We had no device, no Android version and no log. The people who use the app can't help us look, so the app has to tell us itself, with at most one tap from them.
 
@@ -94,7 +94,7 @@ The app contains only a public address and a meaningless key. The real key is a 
 | Uncaught Dart errors, a part of the start that failed, a failed `main()` | our handlers in `diagnostics.dart` and `main.dart`; before the plugins, the start record |
 | Low-memory and unexplained kills on screen, crashes of 3.1.1 and older | the system's records (`CrashEvents.exit`, Android 11+), and Sentry's reading of its native traces (12+) |
 
-**Off without an address:** a build catches and sends only if made with `--dart-define=CRASH_REPORTS=…`. No release has one until C6.
+**Off without an address:** a build catches and sends only if made with `--dart-define=CRASH_REPORTS=…`. No release has one yet (§6.6).
 
 **A normal start may get at most 50 ms slower**, measured on the phone and the TV. Only after a crash within 2 s of Sentry's own start does Sentry hold the next one, up to 5 s, to send the report. A crash 2–3 s in usually misses that wait, so the report has to leave in the background; in the trial it did, within about half a second.
 
@@ -108,7 +108,7 @@ The app contains only a public address and a meaningless key. The real key is a 
 - It never deletes or resets anything.
 - **How it opens** (C5, `Recovery.kt`, `RecoveryScreen.kt`): in the same activity, on every Android version. Flutter asks `MainActivity` for its engine after Android's own part of `onCreate` and before it loads any native code; `MainActivity` refuses, and shows the plain views. Icons and notification taps aren't touched, so the plan's `AppComponentFactory` and starter activity weren't needed. It relies on `FlutterActivity` ignoring every later call while it isn't attached: after a Flutter upgrade run `tool/recovery_test.py`.
 - **What counts is read from the start records**, and from the system for what the app can't write down itself: `ApplicationExitInfo` on Android 11+ (native crash, ANR), Sentry's crash marker on 7–10. So on Android 7–10 a **native** crash counts only when reports are on, and an ANR never does.
-- **Without an address** (every release until C6) the screen has only Try again.
+- **Without an address** (every release so far) the screen has only Try again.
 - **Send report** with reports on sends what waits. With reports off it sends that one crash, past the daily limit, then everything goes back to off.
 - **Linux and Windows:** the same screen in Flutter, opened before mpv, the database and Home.
 
@@ -160,7 +160,7 @@ Each step has its own tests and commit. Nothing is pushed or released without th
 - [x] **C3 Catching** (2026-12-27, §6.3). Sentry started natively, Dart's errors handed to it; `ApplicationExitInfo`, older records included. *Test:* a crash in an old build, then an update over it: is the record still readable?
 - [x] **C4 Privacy and limits** (2026-12-27, §6.4). The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
 - [x] **C5 Recovery on Android** (2026-12-27, §6.5; a real TV's remote in C11), phone and TV, both languages, remote keys, 2× text size.
-- [ ] **C6 The relay.** *Written and tested on this PC 2026-12-27 (§6.6); left: putting it online.* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
+- [x] **C6 The relay.** *Online at `reports.cinemakom.com` since 2026-12-28, with the owner's yes (§6.6).* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
 - [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); and with the real Sentry (§6.9); left: its token in GitHub's secrets, and one run there. Linux and Windows with C10.*
 - [ ] **C8 The proof** (§7), over Earthlink.
 - [ ] **C9 Texts** (drafts in §6.8). AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
@@ -263,15 +263,17 @@ The phone and tablet ran the build before two small fixes, to a trace and to the
 - **Found and fixed:** after a touch, with the buttons below a small screen, Android 9 sent the remote's keys nowhere.
 - Before Android 9 the system's own "keeps stopping" notice can lie over the screen; it closes with a tap.
 
-### 6.6 The relay so far (C6, 2026-12-27)
+### 6.6 The relay (C6, online 2026-12-28)
 
-`relay/worker.js` is one file without dependencies. `node --test relay/` has 14 tests, and `tool/crash_reports_test.py --relay` sent every kind of crash from the emulators through it: all arrived intact, and a Java crash sent twice arrived once.
+`relay/worker.js` is one file without dependencies. `node --test relay/` has 15 tests, and `tool/crash_reports_test.py --relay` sent every kind of crash from the emulators through it: all arrived intact, and a Java crash sent twice arrived once.
 
 - **It answers 200 before Sentry has the report**, then tries three times over 10 s. The app's SDK deletes a report on any HTTP error and keeps it only when the connection fails. If Sentry is down for longer, that report is lost.
 - **Limits:** 60 an address in ten minutes (many homes can share one behind a provider; in memory only), 40 of one kind a day, 150 a day in all, 300 KB zipped and 1 MB unzipped.
 - **What it stores:** a day's counts and report IDs, deleted after two days. No addresses, no logs.
-- **Not tested on Cloudflare:** D1, its 10 ms of CPU against our largest report, and the address header.
-- **To put it online** (each needs the owner's yes): `wrangler d1 create`, `schema.sql`, the secret and the key (`relay/wrangler.toml`); then `CRASH_REPORTS` in the release workflow, together with C7 and C9.
+- **Online:** the Worker `cinemakom-reports` at `reports.cinemakom.com`, its D1 database kept in the EU, Sentry's address as the secret `SENTRY_DSN`. The app's address is `https://<PUBLIC_KEY in relay/wrangler.toml>@reports.cinemakom.com/1`. No release has it yet: that's `CRASH_REPORTS` in the release workflow, together with C7 and C9.
+- **Proved there:** a wrong path, key or body and a too big one are refused, a report sent twice arrives once, one address is held after 60 (sent with junk). 18 reports, 6 of them from the app on an Android 14 emulator (every kind of crash), were all in Sentry, readable and without a city.
+- **CPU:** Cloudflare's free plan gives a request 10 ms. A phone's native crash lists all 450 loaded libraries and took up to 14 ms. The relay keeps only those a trace points into (about 14): the largest we have (193 KB, the tablet's) take 9 ms on a cold start and 4–7 ms after. Measure again after a change that makes reports bigger: `npx wrangler tail cinemakom-reports --format json` has `cpuTime`.
+- **To publish a change** (the owner's yes): `node --test relay/`, then `npx wrangler deploy` in `relay/`.
 
 ### 6.7 Readable traces so far (C7, 2026-12-28)
 
