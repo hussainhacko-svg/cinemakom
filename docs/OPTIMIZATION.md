@@ -139,7 +139,7 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 **Android**
 - [x] `cnativeapi` left out with the package's own setting in `pubspec.yaml` (`hooks: user_defines: cnativeapi: skip_platforms: [android]`). Only `full_screen.dart` uses it, on desktop. *2026-12-28: the arm64 APK went from 31.43 to 29.94 MB (−1.49); Linux keeps it.*
 - [x] `app_icon_256.png` only on Linux (`platforms:` on the asset). *2026-12-28*
-- [x] `file_selector` through its Linux and Windows packages (`lib/core/platform/file_dialogs.dart`). *2026-12-28: Android never opened it: all three places are behind `isDesktop`.*
+- [x] `file_selector` through its Linux and Windows packages (`lib/core/platform/file_dialogs.dart`). *2026-12-28: Android never opened it: all three places are behind `isDesktop`. The owner saved a poster and confirmed a download folder with the Linux build.*
 - [x] ExoPlayer's HLS, DASH, RTSP and SmoothStreaming parts left out of `third_party/video_player_android`, which is our own copy now: Cinemana only serves MP4 (API.md §3). *2026-12-28: with the three items around it, the arm64 APK went from 28.17 to 27.90 MB. Checked on the tablet: a film plays, and so do the brightness and volume swipes.*
 
 **Windows and Linux**
