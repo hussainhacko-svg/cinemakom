@@ -117,6 +117,9 @@ jobs:
       - name: Check no crash test is in them
         # docs/CRASHES.md §7: test builds can crash themselves on purpose.
         run: tool/check_no_crash_test.sh dist/*.apk
+      - name: Check they hold only what Android uses
+        # docs/OPTIMIZATION.md Z3
+        run: tool/check_contents.py dist/*.apk
       - name: Keep what makes crash reports readable
         # docs/CRASHES.md C7. Fails unless it's exactly these APKs'.
         run: tool/crash_symbols.py pack symbols/android-symbols.zip dist/*.apk
@@ -192,6 +195,9 @@ jobs:
       - name: Check no crash test is in it
         # docs/CRASHES.md §7: test builds can crash themselves on purpose.
         run: tool/check_no_crash_test.sh dist/*.AppImage
+      - name: Check it holds only what Linux uses
+        # docs/OPTIMIZATION.md Z3
+        run: tool/check_contents.py dist/*.AppImage
       - uses: actions/upload-artifact@v4
         # What makes its crash reports readable (docs/CRASHES.md C7). Not
         # release-*, so never published
@@ -248,6 +254,10 @@ jobs:
               throw "Missing required release file: $release/$file"
             }
           }
+      - name: Check it holds only what Windows uses
+        # docs/OPTIMIZATION.md Z3
+        shell: bash
+        run: python tool/check_contents.py build/windows/x64/runner/Release
       - name: Package portable zip
         shell: pwsh
         run: |

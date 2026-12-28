@@ -57,13 +57,15 @@ build_android() {
     built+=("cinemakom-${label}-android-${abi}.apk")
   done
   tool/check_version_codes.sh "$out/cinemakom-${label}-android-"*.apk &&
-    tool/check_no_crash_test.sh "$out/cinemakom-${label}-android-"*.apk
+    tool/check_no_crash_test.sh "$out/cinemakom-${label}-android-"*.apk &&
+    tool/check_contents.py "$out/cinemakom-${label}-android-"*.apk
 }
 
 build_linux() {
   [[ "$(uname -s)" == Linux ]] || { echo "Linux builds need a Linux machine." >&2; return 1; }
   step "Linux (AppImage)"
   tool/build_appimage.sh -o "$out" --label "$label" || return 1
+  tool/check_contents.py "$out/cinemakom-${label}-linux-x64.AppImage" || return 1
   built+=("cinemakom-${label}-linux-x64.AppImage"
     "cinemakom-${label}-linux-x64.AppImage.zsync"
     "cinemakom-${label}-linux-x64-sources.tar")
