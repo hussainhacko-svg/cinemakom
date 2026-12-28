@@ -54,7 +54,6 @@ dependencies:
   # Windows's.
   screen_brightness_android: ^2.1.7
   screen_brightness_platform_interface: ^2.1.2
-  volume_controller: ^3.7.1
   wakelock_plus: ^1.8.2
   window_manager: ^0.7.2
   # window_manager's own core: its DisplayManager (the window's displays,
@@ -75,7 +74,6 @@ dependencies:
   package_info_plus: ^10.2.2
   device_info_plus: ^13.3.0
   qr_flutter: ^4.1.0
-  share_plus: ^13.3.1
   file: ^7.0.1
   path_provider_windows: ^2.3.0
   flutter_cache_manager: ^3.5.0

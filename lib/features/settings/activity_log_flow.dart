@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/diagnostics/event_log.dart';
 import '../../core/diagnostics/log_server.dart';
+import '../../core/platform/device_controls.dart';
 import '../../core/platform/file_dialogs.dart';
 
 // Settings → Help → Activity log, shared by the phone and TV UIs: the
@@ -63,15 +63,8 @@ class DeviceLogActions implements ActivityLogActions {
   );
 
   @override
-  Future<void> share(File file, {required String subject}) async {
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path, mimeType: 'text/plain')],
-        subject: subject,
-        title: subject,
-      ),
-    );
-  }
+  Future<void> share(File file, {required String subject}) =>
+      shareTextFile(file.path, subject: subject);
 
   @override
   Future<String?> saveCopy(File file, {required String confirm}) async {

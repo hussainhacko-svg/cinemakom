@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
-import 'package:volume_controller/volume_controller.dart';
 
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
+import '../../../core/platform/device_controls.dart';
 import '../player_controller.dart';
 import '../player_state.dart';
 
@@ -103,8 +103,7 @@ class _GestureLayerState extends State<GestureLayer> {
       // Not available (tests): start from the middle.
     }
     try {
-      VolumeController.instance.showSystemUI = false;
-      _volume = await VolumeController.instance.getVolume();
+      _volume = await mediaVolume();
     } on Object {
       // Not available.
     }
@@ -235,9 +234,7 @@ class _GestureLayerState extends State<GestureLayer> {
       );
     } else {
       _volume = level;
-      unawaited(
-        VolumeController.instance.setVolume(level).catchError((Object _) {}),
-      );
+      unawaited(setMediaVolume(level).catchError((Object _) {}));
     }
   }
 

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
@@ -34,6 +35,7 @@ import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import kotlin.math.roundToInt
 
 /**
  * The phone and tablet entry, declared portrait in the manifest. TVs launch
@@ -181,6 +183,35 @@ open class MainActivity : FlutterActivity() {
                         call.argument<Boolean>("showSubtitles") ?: true,
                     ),
                 )
+                // The player's swipe on the right half, without Android's slider
+                "mediaVolume" -> result.success(
+                    audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() /
+                        audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+                )
+                "setMediaVolume" -> {
+                    val level = call.argument<Double>("level")!!.coerceIn(0.0, 1.0)
+                    val most = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    try {
+                        audio.setStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            (level * most).roundToInt(),
+                            0,
+                        )
+                        result.success(null)
+                    } catch (e: SecurityException) {
+                        // Do Not Disturb can refuse it.
+                        result.error("refused", null, null)
+                    }
+                }
+                "shareTextFile" -> try {
+                    shareTextFile(
+                        File(call.argument<String>("path")!!),
+                        call.argument<String>("subject")!!,
+                    )
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("share", e.javaClass.simpleName, null)
+                }
                 "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                 // The app's memory as `dumpsys meminfo` sums it (Java heap,
                 // native, graphics…), in kB, for the memory test
@@ -284,6 +315,21 @@ open class MainActivity : FlutterActivity() {
         ).setStreamHandler(ConnectivityStreamHandler(applicationContext))
     }
 
+    private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+
+    /** The download engine's: it covers the app's folders and the public Movies. */
+    private val fileProvider get() = "$packageName.com.bbflight.background_downloader.fileprovider"
+
+    private fun shareTextFile(file: File, subject: String) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this, fileProvider, file))
+            .putExtra(Intent.EXTRA_SUBJECT, subject)
+            .putExtra(Intent.EXTRA_TITLE, subject)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, subject))
+    }
+
     /**
      * Opens a finished download in another app, with its subtitles
      * (docs/DOWNLOADS.md §13.45). Android has no standard for subtitles, only
@@ -299,11 +345,9 @@ open class MainActivity : FlutterActivity() {
         names: List<String>,
         showSubtitles: Boolean,
     ): Boolean = try {
-        // The engine's provider: it covers the public Movies folder
-        val authority = "$packageName.com.bbflight.background_downloader.fileprovider"
         fun uriOf(file: String): Uri = when (val access = noMedia.fileAccess(File(file))) {
             NoMedia.DIRECT, NoMedia.DENIED ->
-                FileProvider.getUriForFile(this, authority, File(file))
+                FileProvider.getUriForFile(this, fileProvider, File(file))
             else -> Uri.parse(access)
         }
         val intent = Intent(Intent.ACTION_VIEW)
