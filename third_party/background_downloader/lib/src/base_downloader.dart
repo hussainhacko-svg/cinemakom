@@ -192,30 +192,23 @@ abstract base class BaseDownloader {
     _readyCompleter.complete(true);
   }
 
-  void _initConnectivity() {
-    try {
-      _connectivitySubscription = _connectivity.onConnectivityChanged.listen((
-        results,
-      ) {
-        final connected = results.any((r) => r != ConnectivityResult.none);
-        final wifi = results.any(
+  // Cinemakom (AM): on Linux without a system bus these fail later, where a
+  // try can't catch it, some inside packages that nobody waits for.
+  void _initConnectivity() => runZonedGuarded(() {
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _onConnectivityResults,
+    );
+    _connectivity.checkConnectivity().then(_onConnectivityResults);
+  }, (e, _) => log.finer('Connectivity initialization error: $e'));
+
+  void _onConnectivityResults(List<ConnectivityResult> results) =>
+      _onConnectivityChanged(
+        results.any((r) => r != ConnectivityResult.none),
+        results.any(
           (r) =>
               r == ConnectivityResult.wifi || r == ConnectivityResult.ethernet,
-        );
-        _onConnectivityChanged(connected, wifi);
-      });
-      _connectivity.checkConnectivity().then((results) {
-        final connected = results.any((r) => r != ConnectivityResult.none);
-        final wifi = results.any(
-          (r) =>
-              r == ConnectivityResult.wifi || r == ConnectivityResult.ethernet,
-        );
-        _onConnectivityChanged(connected, wifi);
-      });
-    } catch (e) {
-      log.finer('Connectivity initialization error: $e');
-    }
-  }
+        ),
+      );
 
   void _onConnectivityChanged(bool connected, bool wifi) {
     isConnected = connected;

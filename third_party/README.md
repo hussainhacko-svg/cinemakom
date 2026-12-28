@@ -402,6 +402,11 @@ after its check (H). Everything else is upstream's:
      data goes by its file's length (`_resumableBytes`); a join that fails
      deletes no range and goes on where it stopped (`_joined`,
      `_recheckRanges`). `join_busy_test`, `downloads_full_disk_test`.
+  AM. (Linux, 2026-12-28, docs/CRASHES.md §6.10) Listening for network
+     changes without a system bus (WSL, a container) fails late, past its
+     `try`, and was an error nobody caught at every start: it's only logged
+     now (`_initConnectivity` in `base_downloader.dart`).
+     `tool/linux_crash_test.py`, "stopped".
   Marked `Cinemakom`.
 
 ## sentry_native 0.17.8

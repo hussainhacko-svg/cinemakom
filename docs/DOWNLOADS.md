@@ -290,7 +290,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AL are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AM are listed in third_party/README.md
 ```
 
 ## 7. Logging
