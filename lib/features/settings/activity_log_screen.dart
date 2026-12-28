@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
+import '../../app/widgets/media_text.dart';
 import '../../app/widgets/sub_page.dart';
 import '../../app/widgets/reading_width.dart';
 import '../../core/diagnostics/event_log.dart';
@@ -118,7 +119,7 @@ class ActivityLogScreen extends ConsumerWidget {
       final file = await actions.export();
       final to = await actions.saveCopy(file, confirm: l10n.activityLogSave);
       if (to != null && context.mounted) {
-        _say(context, l10n.activityLogSaved(to));
+        _say(context, l10n.activityLogSaved(pathText(to)));
       }
     } on Object catch (e) {
       logEvent('log', 'save failed: $e');

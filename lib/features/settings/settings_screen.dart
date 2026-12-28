@@ -239,7 +239,9 @@ class SettingsScreen extends ConsumerWidget {
                   speedRow,
                   SettingsRow(
                     label: l10n.settingsDownloadFolder,
-                    value: settings.downloadFolder ?? defaultDesktopFolder(),
+                    value: pathText(
+                      settings.downloadFolder ?? defaultDesktopFolder(),
+                    ),
                     onTap: () async {
                       final folder = await getDirectoryPath(
                         initialDirectory:

@@ -146,7 +146,7 @@ class _PosterViewerState extends ConsumerState<PosterViewer> {
         );
         if (to != null) {
           await original.copy(to);
-          message = l10n.posterSaved(p.dirname(to));
+          message = l10n.posterSaved(pathText(p.dirname(to)));
           logEvent('poster', 'saved (${type.extension})');
         }
       } else {

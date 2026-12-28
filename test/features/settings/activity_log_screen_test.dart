@@ -1,5 +1,6 @@
 // Settings → Help → Activity log on phones and computers (the TV has its
 // own, test/tv/tv_activity_log_test.dart).
+import 'package:cinemakom/app/widgets/media_text.dart';
 import 'package:cinemakom/app/app.dart';
 import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/core/diagnostics/event_log.dart';
@@ -110,7 +111,10 @@ void main() {
       await tester.tap(find.text('Save a copy'));
       await tester.pumpAndSettle();
       expect(actions.saved, hasLength(1));
-      expect(find.text('Saved: /home/me/cinemakom-log.txt'), findsOneWidget);
+      expect(
+        find.text('Saved: ${pathText('/home/me/cinemakom-log.txt')}'),
+        findsOneWidget,
+      );
 
       // Cancelled: nothing said (once the first message has gone).
       await tester.pump(const Duration(seconds: 10));

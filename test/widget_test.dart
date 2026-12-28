@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/app_harness.dart';
 import 'helpers/fake_no_media_folder.dart';
+import 'helpers/path_order.dart';
 
 void main() {
   test('Arabic and English are both supported', () {
@@ -417,6 +418,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(noMedia.asked, 1);
       expect(store.values[PreferenceKeys.downloadsInGallery], 'hide');
+    });
+
+    testWidgets('the download folder reads left to right in Arabic', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const folder = '/home/user/Videos';
+      final store = MemoryPreferenceStore({
+        PreferenceKeys.language: 'ar',
+        PreferenceKeys.downloadFolder: folder,
+      });
+      await pumpApp(tester, store: store, width: 1280, height: 800);
+      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await tester.pumpAndSettle();
+      expectPathInOrder(tester, folder);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('computers have no gallery setting', (tester) async {

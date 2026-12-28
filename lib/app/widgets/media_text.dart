@@ -30,6 +30,11 @@ extension MediaText on BuildContext {
   ].join(' · ');
 }
 
+/// A file or folder path to show: always read left to right. In Arabic its
+/// first "/" would otherwise move to the other end ("home/user/Videos/").
+/// Only for showing, never for opening the file.
+String pathText(String path) => '\u2066$path\u2069';
+
 /// "2h 46m", "2h", "47m".
 String formatDuration(AppLocalizations l10n, Duration d) {
   final hours = d.inHours;
