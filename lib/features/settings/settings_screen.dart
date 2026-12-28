@@ -1,4 +1,3 @@
-import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -17,6 +16,7 @@ import '../../app/widgets/media_text.dart';
 import '../../app/widgets/reading_width.dart';
 import '../../app/widgets/tab_page.dart';
 import '../../core/diagnostics/crash_reports.dart';
+import '../../core/platform/file_dialogs.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/repositories/downloads_repository.dart'
@@ -243,10 +243,10 @@ class SettingsScreen extends ConsumerWidget {
                       settings.downloadFolder ?? defaultDesktopFolder(),
                     ),
                     onTap: () async {
-                      final folder = await getDirectoryPath(
-                        initialDirectory:
+                      final folder = await askForDirectory(
+                        from:
                             settings.downloadFolder ?? defaultDesktopFolder(),
-                        confirmButtonText: l10n.settingsDownloadFolder,
+                        confirm: l10n.settingsDownloadFolder,
                       );
                       if (folder != null) {
                         await notifier.setDownloadFolder(folder);

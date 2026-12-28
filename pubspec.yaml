@@ -64,7 +64,11 @@ dependencies:
   video_player: ^2.14.1
   drift_flutter: ^0.3.1
   audio_session: ^0.2.4
-  file_selector: ^1.0.3
+  # The file dialogs of Linux and Windows only (lib/core/platform/file_dialogs.dart),
+  # not `file_selector`, which adds Android's.
+  file_selector_linux: ^0.9.4
+  file_selector_windows: ^0.9.3
+  file_selector_platform_interface: ^2.7.0
   package_info_plus: ^10.2.2
   device_info_plus: ^13.3.0
   qr_flutter: ^4.1.0

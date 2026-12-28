@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart' as files;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -13,6 +12,7 @@ import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../core/diagnostics/event_log.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/platform/file_dialogs.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/storage/image_cache.dart';
 import '../../../data/repositories/download_paths.dart';
@@ -77,16 +77,12 @@ class _PosterFiles implements PosterFiles {
     required String extension,
     required String typeLabel,
     required String confirm,
-  }) async {
-    final to = await files.getSaveLocation(
-      suggestedName: name,
-      confirmButtonText: confirm,
-      acceptedTypeGroups: [
-        files.XTypeGroup(label: typeLabel, extensions: [extension]),
-      ],
-    );
-    return to?.path;
-  }
+  }) => askWhereToSave(
+    name,
+    extension: extension,
+    typeLabel: typeLabel,
+    confirm: confirm,
+  );
 }
 
 /// The poster's file type, from its URL: the host serves jpg, jpeg, jfif,
