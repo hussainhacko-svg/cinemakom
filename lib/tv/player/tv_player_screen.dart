@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,12 +7,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
-import '../../app/theme/marquee_text.dart';
-import '../../app/widgets/bulb_loader.dart';
-import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_image.dart';
-import '../../app/widgets/media_text.dart';
-import '../../core/network/api_exception.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/player/audio_focus.dart';
 import '../../core/storage/preferences.dart';
@@ -31,11 +25,11 @@ import '../focus/tv_focusable.dart';
 import '../focus/tv_screen.dart';
 import '../focus/tv_zone.dart';
 import '../theme/tv_space.dart';
-import '../theme/tv_text.dart';
 import '../tv_keys.dart';
-import '../widgets/tv_button.dart';
 import '../widgets/tv_choice_panel.dart';
+import 'tv_player_cards.dart';
 import 'tv_player_controls.dart';
+import 'tv_player_overlay.dart';
 import 'tv_player_panels.dart';
 import 'tv_seek.dart';
 
@@ -68,11 +62,6 @@ class TvPlayerScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<TvPlayerScreen> createState() => _TvPlayerScreenState();
 }
-
-/// Where the row above the bar (Skip intro, Up next) sits from the bottom:
-/// the safe area, the buttons, the seek row and their gaps (the Controls
-/// design). The pinned ones sit there too, so they don't jump.
-const double _aboveBar = TvSpace.safeV + 64 + 20 + TvSeekTrack.height + 16;
 
 class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
   static const _bufferingDelay = Duration(milliseconds: 300);
@@ -534,7 +523,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
               SubtitleLayer(
                 lines: controller.subtitleLines,
                 lifted: _visible && !failed,
-                liftedBy: _aboveBar + 8,
+                liftedBy: tvAboveBar + 8,
                 scale: subtitleScale,
                 direction: state.subtitleDirection.forced,
               ),
@@ -566,12 +555,22 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
                   curve: TvFocusStyle.curve,
                   child: KeyedSubtree(
                     key: ValueKey(_shows),
-                    child: _controls(
-                      l10n,
-                      state,
+                    child: TvPlayerOverlay(
+                      request: widget.request,
+                      state: state,
+                      controller: controller,
+                      scrub: _scrub,
+                      visible: _visible,
                       upNext: upNext,
                       intro: intro,
                       resumed: resumed,
+                      onSubtitles: _subtitles,
+                      onQuality: () => _quality(l10n),
+                      onSpeed: () => _speed(l10n),
+                      onFit: () => _fit(l10n),
+                      onEpisodes: _episodes,
+                      onBarKey: _barKey,
+                      onBarOk: _barOk,
                     ),
                   ),
                 ),
@@ -580,11 +579,15 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
                 ListenableBuilder(
                   listenable: _scrub,
                   builder: (context, _) => _scrub.active
-                      ? _watchingSeek(state)
+                      ? TvWatchingSeek(
+                          state: state,
+                          controller: controller,
+                          scrub: _scrub,
+                        )
                       : const SizedBox.shrink(),
                 ),
               if (watching && upNext)
-                _UpNextCard(
+                TvUpNextCard(
                   order: 1,
                   next: next,
                   posterUrl: widget.request.item.posterUrl,
@@ -598,7 +601,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
               else if (watching && intro && state.introPinned)
                 PositionedDirectional(
                   end: TvSpace.safeH,
-                  bottom: _aboveBar,
+                  bottom: tvAboveBar,
                   child: TvZone.row(
                     order: 1,
                     keyline: 0,
@@ -615,624 +618,22 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
               if (watching && resumed && !_scrub.active)
                 PositionedDirectional(
                   start: TvSpace.safeH,
-                  bottom: _aboveBar,
-                  child: _ResumedNote(from: state.resumedFrom!),
+                  bottom: tvAboveBar,
+                  child: TvResumedNote(from: state.resumedFrom!),
                 ),
               if (busy)
-                _Busy(
+                TvPlayerBusy(
                   label: phase == PlayerPhase.recovering
                       ? l10n.playerReconnecting
                       : null,
                 ),
               if (failed)
-                _Failure(
+                TvPlayerFailure(
                   error: state.error,
                   onRetry: controller.retry,
                   onBack: _leave,
                 ),
               if (_note case final note?) TvPlayerNote(text: note),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Seeking with the controls hidden (the Watching design): no veil, the
-  /// frame over the bar, the times under it.
-  Widget _watchingSeek(PlayerState state) => PositionedDirectional(
-    start: TvSpace.safeH,
-    end: TvSpace.safeH,
-    bottom: TvSpace.safeV,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TvSeekBar(
-          position: _controller.position,
-          buffered: _controller.buffered,
-          duration: state.duration,
-          scrub: _scrub,
-          preview: state.seekPreview,
-          aspectRatio: state.aspectRatio,
-          overVideo: true,
-        ),
-        const SizedBox(height: 10),
-        TvSeekTimes(scrub: _scrub, duration: state.duration),
-      ],
-    ),
-  );
-
-  /// The controls (the Controls design) over a 62% `night` veil, inside the
-  /// safe area: zones 10 (chips), 11 (the row above the bar), 12 (the seek
-  /// bar) and 13 (the buttons, a split).
-  Widget _controls(
-    AppLocalizations l10n,
-    PlayerState state, {
-    required bool upNext,
-    required bool intro,
-    required bool resumed,
-  }) {
-    final text = MarqueeTvText.of(context);
-    final controller = _controller;
-    final episode = state.episode;
-    // What OK should do is the next episode: this one has ended, "Still
-    // watching?", or a later episode offered while paused.
-    final waiting =
-        upNext &&
-        (state.phase == PlayerPhase.ended ||
-            state.upNext == UpNext.stillWatching ||
-            (state.upNext == UpNext.offer && !state.playing));
-    final quality = state.quality;
-    final series = widget.request.isSeries;
-    final next = state.nextEpisode;
-    final timeStyle = text.caption
-        .copyWith(fontSize: 15, color: MarqueeColors.cream)
-        .withWeight(FontWeight.w500);
-    return ColoredBox(
-      color: MarqueeColors.night.withValues(alpha: 0.62),
-      child: Padding(
-        padding: TvSpace.safe,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.titleOf(
-                          state.details?.item ?? widget.request.item,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.title.copyWith(fontSize: 20, height: 1.25),
-                      ),
-                      if (episode != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          '${l10n.seasonNumber(episode.season)} · '
-                          '${episodeLabel(l10n, episode.numbering)}',
-                          style: text.caption.copyWith(
-                            fontSize: 15,
-                            color: MarqueeColors.creamSoft,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                TvZone.row(
-                  order: 10,
-                  keyline: 0,
-                  child: Row(
-                    children: [
-                      if (state.subtitles.length > 1)
-                        TvPlayerChip(
-                          index: 0,
-                          icon: Icons.subtitles_outlined,
-                          label: subtitleLabel(l10n, state.subtitle),
-                          name: l10n.tvPlayerChip(
-                            l10n.playerSubtitles,
-                            subtitleLabel(l10n, state.subtitle),
-                          ),
-                          onSelect: _subtitles,
-                        ),
-                      if (quality != null) ...[
-                        const SizedBox(width: 10),
-                        TvPlayerChip(
-                          index: 1,
-                          label: qualityChipLabel(quality),
-                          name: l10n.tvPlayerChip(
-                            l10n.playerQuality,
-                            qualityChipLabel(quality),
-                          ),
-                          enabled: state.sources.length > 1,
-                          onSelect: () => _quality(l10n),
-                        ),
-                      ],
-                      const SizedBox(width: 10),
-                      TvPlayerChip(
-                        index: 2,
-                        label: speedLabel(state.speed),
-                        name: l10n.tvPlayerChip(
-                          l10n.playerSpeed,
-                          speedLabel(state.speed),
-                        ),
-                        onSelect: () => _speed(l10n),
-                      ),
-                      const SizedBox(width: 10),
-                      TvPlayerChip(
-                        index: 3,
-                        icon: fitIcon(state.fit),
-                        label: fitLabel(l10n, state.fit),
-                        name: l10n.tvPlayerChip(
-                          l10n.playerScreenFit,
-                          fitLabel(l10n, state.fit),
-                        ),
-                        onSelect: () => _fit(l10n),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
-            // Above the bar: Start over at the start, Skip intro or Up next
-            // at the end.
-            TvZone.row(
-              order: 11,
-              keyline: 0,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (resumed)
-                    _ResumedNote(
-                      from: state.resumedFrom!,
-                      onStartOver: controller.startOver,
-                    ),
-                  const Spacer(),
-                  if (upNext)
-                    _UpNextCard(
-                      next: next!,
-                      posterUrl: widget.request.item.posterUrl,
-                      upNext: state.upNext,
-                      skips: state.skipsToNext,
-                      autofocus: waiting,
-                      onPlayNow: controller.playNext,
-                      onHide: controller.hideUpNext,
-                    )
-                  else if (intro)
-                    TvPlayerPill(
-                      index: 1,
-                      label: l10n.playerSkipIntro,
-                      outline: true,
-                      onSelect: controller.skipIntro,
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Directionality(
-              textDirection: TextDirection.ltr,
-              child: Row(
-                children: [
-                  _Clock(
-                    position: controller.position,
-                    scrub: _scrub,
-                    style: timeStyle,
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(child: _seekBar(l10n, state)),
-                  const SizedBox(width: 16),
-                  _Clock(
-                    position: controller.position,
-                    scrub: _scrub,
-                    remainingOf: state.duration,
-                    style: timeStyle.copyWith(color: MarqueeColors.creamSoft),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            TvGroup.split(
-              order: 13,
-              child: Row(
-                children: [
-                  // A number line in both languages (PLAYER.md §2).
-                  Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: TvZone.row(
-                      order: 0,
-                      initialIndex: 1,
-                      keyline: 0,
-                      child: Row(
-                        children: [
-                          TvRoundButton(
-                            index: 0,
-                            label: l10n.playerSeekBack,
-                            icon: Icons.replay,
-                            caption: '10',
-                            onSelect: () =>
-                                controller.seekBy(const Duration(seconds: -10)),
-                          ),
-                          const SizedBox(width: 18),
-                          TvRoundButton(
-                            index: 1,
-                            primary: true,
-                            autofocus: !waiting,
-                            label: state.playing ? l10n.playerPause : l10n.play,
-                            icon: state.playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            onSelect: controller.togglePlay,
-                          ),
-                          const SizedBox(width: 18),
-                          TvRoundButton(
-                            index: 2,
-                            label: l10n.playerSeekForward,
-                            icon: Icons.replay,
-                            flip: true,
-                            caption: '10',
-                            onSelect: () =>
-                                controller.seekBy(const Duration(seconds: 10)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (series)
-                    TvZone.row(
-                      order: 1,
-                      keyline: 0,
-                      child: Row(
-                        children: [
-                          TvPlayerPill(
-                            index: 0,
-                            icon: Icons.notes_rounded,
-                            label: l10n.episodesHeading,
-                            onSelect: _episodes,
-                          ),
-                          const SizedBox(width: 18),
-                          TvPlayerPill(
-                            index: 1,
-                            icon: Icons.skip_next_outlined,
-                            iconAtEnd: true,
-                            label: state.skipsToNext
-                                ? l10n.playerNextDownloaded
-                                : l10n.nextEpisode,
-                            enabled: next != null,
-                            onSelect: controller.playNext,
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _seekBar(AppLocalizations l10n, PlayerState state) => TvZone.row(
-    order: 12,
-    keyline: 0,
-    child: TvFocusable(
-      index: 0,
-      label: l10n.playerSeekBar,
-      onKey: _barKey,
-      onSelect: _barOk,
-      builder: (context, focused) => TvSeekBar(
-        position: _controller.position,
-        buffered: _controller.buffered,
-        duration: state.duration,
-        scrub: _scrub,
-        preview: state.seekPreview,
-        aspectRatio: state.aspectRatio,
-        focused: focused,
-        bubble: _visible,
-      ),
-    ),
-  );
-}
-
-/// The time beside the bar: where the video is (or the seek target), or
-/// what's left ("−28:18") with [remainingOf]. Only this rebuilds as the
-/// video plays.
-class _Clock extends StatelessWidget {
-  const _Clock({
-    required this.position,
-    required this.scrub,
-    required this.style,
-    this.remainingOf,
-  });
-
-  final ValueListenable<Duration> position;
-  final TvScrub scrub;
-  final TextStyle style;
-  final Duration? remainingOf;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([position, scrub]),
-    builder: (context, _) {
-      final at = scrub.target ?? position.value;
-      final total = remainingOf;
-      return Text(formatClock(total == null ? at : at - total), style: style);
-    },
-  );
-}
-
-/// "Up next · Season 2 · Episode 6" with Play now and Hide (PLAYER.md §7.7;
-/// no TV artboard: built from the system sheet's pieces). During the
-/// countdown a `bulb` line fills under the text; after 3 automatic episodes
-/// it asks "Still watching?". Over the video (controls hidden) it's its own
-/// zone [order] in the bottom end corner and takes the focus.
-class _UpNextCard extends StatelessWidget {
-  const _UpNextCard({
-    required this.next,
-    required this.posterUrl,
-    required this.upNext,
-    required this.skips,
-    required this.onPlayNow,
-    required this.onHide,
-    this.order,
-    this.autofocus = false,
-    this.onKey,
-  });
-
-  final Episode next;
-  final String? posterUrl;
-  final UpNext upNext;
-
-  /// Only the next downloaded one, not the next episode.
-  final bool skips;
-  final VoidCallback onPlayNow;
-  final VoidCallback onHide;
-
-  /// Set over the video: the card is a zone of its own there.
-  final int? order;
-  final bool autofocus;
-  final KeyEventResult Function(KeyEvent event)? onKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final text = MarqueeTvText.of(context);
-    final asking = upNext == UpNext.stillWatching;
-    final still = MediaQuery.disableAnimationsOf(context);
-    final buttons = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TvButton(
-          index: order == null ? 1 : 0,
-          primary: true,
-          icon: Icons.play_arrow_rounded,
-          label: l10n.playerPlayNow,
-          autofocus: autofocus,
-          onKey: onKey,
-          onSelect: onPlayNow,
-        ),
-        const SizedBox(width: 10),
-        TvButton(
-          index: order == null ? 2 : 1,
-          label: l10n.playerHide,
-          onKey: onKey,
-          onSelect: onHide,
-        ),
-      ],
-    );
-    final card = Container(
-      constraints: const BoxConstraints(maxWidth: 480),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: MarqueeColors.booth,
-        border: Border.all(color: MarqueeColors.velvet),
-        borderRadius: const BorderRadius.all(MarqueeRadius.card),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 88,
-            height: 50,
-            child: MediaImage(
-              url: next.imageUrl ?? posterUrl,
-              borderRadius: const BorderRadius.all(Radius.circular(6)),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  asking
-                      ? l10n.playerStillWatching
-                      : skips
-                      ? l10n.playerNextDownloaded
-                      : l10n.playerUpNext,
-                  style: asking
-                      ? text.title
-                      : text.eyebrow.copyWith(
-                          letterSpacing: text.arabic ? 0 : null,
-                        ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${l10n.seasonNumber(next.season)} · '
-                  '${episodeLabel(l10n, next.numbering)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: asking ? text.caption : text.label,
-                ),
-                if (upNext == UpNext.countdown) ...[
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    width: 160,
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0, end: 1),
-                      duration: still ? Duration.zero : upNextCountdown,
-                      builder: (context, value, _) => ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: LinearProgressIndicator(
-                          value: value,
-                          minHeight: 3,
-                          color: MarqueeColors.bulb,
-                          backgroundColor: MarqueeColors.velvet,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                buttons,
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-    final zone = order;
-    if (zone == null) return card;
-    return PositionedDirectional(
-      end: TvSpace.safeH,
-      bottom: _aboveBar,
-      child: TvZone.row(order: zone, keyline: 0, child: card),
-    );
-  }
-}
-
-/// "Resuming from 14:32", and with the controls Start over (PLAYER.md §7.6).
-class _ResumedNote extends StatelessWidget {
-  const _ResumedNote({required this.from, this.onStartOver});
-
-  final Duration from;
-  final VoidCallback? onStartOver;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final text = MarqueeTvText.of(context);
-    final onStartOver = this.onStartOver;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(
-            color: tvVeil,
-            shape: const StadiumBorder(),
-          ),
-          child: Text(
-            l10n.playerResumingFrom(formatClock(from)),
-            style: text.label.withWeight(FontWeight.w500),
-          ),
-        ),
-        if (onStartOver != null) ...[
-          const SizedBox(width: 10),
-          TvPlayerPill(
-            index: 0,
-            label: l10n.playerStartOver,
-            onSelect: onStartOver,
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _Busy extends StatelessWidget {
-  const _Busy({this.label});
-
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = this.label;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          BulbLoader(semanticLabel: AppLocalizations.of(context).loading),
-          if (label != null) ...[
-            const SizedBox(height: 16),
-            Text(label, style: MarqueeTvText.of(context).label),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Why it can't play, with Try again (focused) and Back; a title with no
-/// streams has Back alone, since trying again can't help (PLAYER.md §6).
-class _Failure extends StatelessWidget {
-  const _Failure({
-    required this.error,
-    required this.onRetry,
-    required this.onBack,
-  });
-
-  final Object? error;
-  final VoidCallback onRetry;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final error = this.error;
-    final unavailable = error == PlayerFailure.unavailable;
-    final style = MarqueeTvText.of(context).body
-        .copyWith(color: MarqueeColors.creamSoft);
-    final message = unavailable ? l10n.playerUnavailable : l10n.playerFailed;
-    return ColoredBox(
-      color: MarqueeColors.night.withValues(alpha: 0.72),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (error is ApiException)
-                ErrorText(error, textAlign: TextAlign.center, style: style)
-              else
-                Text(message, textAlign: TextAlign.center, style: style),
-              const SizedBox(height: 24),
-              TvZone.row(
-                order: 20,
-                keyline: 0,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!unavailable) ...[
-                      TvButton(
-                        index: 0,
-                        primary: true,
-                        autofocus: true,
-                        label: l10n.retry,
-                        onSelect: onRetry,
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    TvButton(
-                      index: 1,
-                      autofocus: unavailable,
-                      label: l10n.tvBack,
-                      onSelect: onBack,
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
