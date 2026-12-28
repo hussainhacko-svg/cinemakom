@@ -50,7 +50,10 @@ dependencies:
   # MD5 of finished downloads (docs/DOWNLOADS.md §13, F1's checks, F2).
   crypto: ^3.0.8
   intl: ^0.20.3
-  screen_brightness: ^2.1.11
+  # Android only (the player's swipes), not `screen_brightness`, which adds
+  # Windows's.
+  screen_brightness_android: ^2.1.7
+  screen_brightness_platform_interface: ^2.1.2
   volume_controller: ^3.7.1
   wakelock_plus: ^1.8.2
   window_manager: ^0.7.2

@@ -244,8 +244,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     onTap: () async {
                       final folder = await askForDirectory(
-                        from:
-                            settings.downloadFolder ?? defaultDesktopFolder(),
+                        from: settings.downloadFolder ?? defaultDesktopFolder(),
                         confirm: l10n.settingsDownloadFolder,
                       );
                       if (folder != null) {

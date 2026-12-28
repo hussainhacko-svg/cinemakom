@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:screen_brightness/screen_brightness.dart';
+import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:volume_controller/volume_controller.dart';
 
 import '../../../app/l10n/app_localizations.dart';
@@ -98,7 +98,7 @@ class _GestureLayerState extends State<GestureLayer> {
 
   Future<void> _readLevels() async {
     try {
-      _brightness = await ScreenBrightness.instance.application;
+      _brightness = await ScreenBrightnessPlatform.instance.application;
     } on Object {
       // Not available (tests): start from the middle.
     }
@@ -118,9 +118,9 @@ class _GestureLayerState extends State<GestureLayer> {
     // Brightness is the app's own, only while the player is open.
     if (_brightnessChanged) {
       unawaited(
-        ScreenBrightness.instance.resetApplicationScreenBrightness().catchError(
-          (Object _) {},
-        ),
+        ScreenBrightnessPlatform.instance
+            .resetApplicationScreenBrightness()
+            .catchError((Object _) {}),
       );
     }
     super.dispose();
@@ -229,7 +229,7 @@ class _GestureLayerState extends State<GestureLayer> {
       _brightness = level;
       _brightnessChanged = true;
       unawaited(
-        ScreenBrightness.instance
+        ScreenBrightnessPlatform.instance
             .setApplicationScreenBrightness(level)
             .catchError((Object _) {}),
       );
