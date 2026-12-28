@@ -181,9 +181,9 @@ class _ActiveRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final repo = ref.read(downloadsRepositoryProvider);
     final d = download;
     final progress = ref.watch(progressOfProvider(d.videoId));
-    final repo = ref.read(downloadsRepositoryProvider);
     final fraction = downloadFraction(d, progress);
     final sizes = downloadSizesLabel(l10n, d, progress);
     final percent = l10n.tvPercent((fraction * 100).round());
@@ -303,7 +303,6 @@ class _TitleRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final first = downloads.first;
-    final repo = ref.read(downloadsRepositoryProvider);
     final series = first.isEpisode;
     final missingMovie =
         !series && ref.watch(isDownloadMissingProvider(first.videoId));
@@ -357,14 +356,15 @@ class _TitleRow extends ConsumerWidget {
               return;
             }
             if (await tvConfirm(
-              context,
-              series ? l10n.downloadDeleteAll : l10n.downloadDelete,
-              series ? title : l10n.tvDeleteQuestion,
-              l10n.keepIt,
-            )) {
+                  context,
+                  series ? l10n.downloadDeleteAll : l10n.downloadDelete,
+                  series ? title : l10n.tvDeleteQuestion,
+                  l10n.keepIt,
+                ) &&
+                context.mounted) {
               await (series
-                  ? repo.deleteTitle(first.titleId)
-                  : repo.delete(first.videoId));
+                  ? tvDeleteTitle(context, ref, first.titleId)
+                  : tvDeleteDownloads(context, ref, [first.videoId]));
             }
           },
         ),
@@ -386,7 +386,6 @@ class TvSavedSeriesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final text = MarqueeTvText.of(context);
-    final repo = ref.read(downloadsRepositoryProvider);
     final all = ref.watch(downloadsProvider).value ?? const <Download>[];
     final episodes =
         all
@@ -484,12 +483,15 @@ class TvSavedSeriesScreen extends ConsumerWidget {
                               return;
                             }
                             if (await tvConfirm(
-                              context,
-                              l10n.downloadDelete,
-                              l10n.tvDeleteQuestion,
-                              l10n.keepIt,
-                            )) {
-                              await repo.delete(d.videoId);
+                                  context,
+                                  l10n.downloadDelete,
+                                  l10n.tvDeleteQuestion,
+                                  l10n.keepIt,
+                                ) &&
+                                context.mounted) {
+                              await tvDeleteDownloads(context, ref, [
+                                d.videoId,
+                              ]);
                             }
                           },
                         ),
@@ -519,8 +521,12 @@ class TvSavedSeriesScreen extends ConsumerWidget {
                               l10n.keepIt,
                             ) &&
                             context.mounted) {
-                          await repo.deleteTitle(titleId);
-                          if (context.mounted) {
+                          final gone = await tvDeleteTitle(
+                            context,
+                            ref,
+                            titleId,
+                          );
+                          if (gone && context.mounted) {
                             Navigator.of(context).maybePop();
                           }
                         }

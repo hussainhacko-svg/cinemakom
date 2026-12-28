@@ -2444,9 +2444,14 @@ class DownloadsRepository {
   /// deleting it: the download then stays as it was. Before, its row went
   /// and the file stayed on the disk for good, since the cleanup never
   /// touches a video no row claims (docs/DOWNLOADS.md §13.52).
-  Future<bool> delete(String videoId) => _serial(() => _delete(videoId));
+  ///
+  /// False too when Android refuses to delete a video from before a
+  /// reinstall (§5.6b). With [leaveFile] the download then goes from the
+  /// list anyway: the user was told that the video stays.
+  Future<bool> delete(String videoId, {bool leaveFile = false}) =>
+      _serial(() => _delete(videoId, leaveFile: leaveFile));
 
-  Future<bool> _delete(String videoId) async {
+  Future<bool> _delete(String videoId, {bool leaveFile = false}) async {
     final d = await _store.get(videoId);
     if (d == null) return true;
     final video = await _downloader.pathOf(_spot(d));
@@ -2459,8 +2464,11 @@ class DownloadsRepository {
     };
     if (mayHaveVideo) {
       await _stopCheck(videoId); // our own hold on it
-      if (!await _deleteVideo(video)) {
-        _log('$videoId not deleted: another program has its video open');
+      final deleted = await _deleteVideo(video);
+      if (!deleted && leaveFile) {
+        _log('$videoId leaves the list, its video stays on the device');
+      } else if (!deleted) {
+        _log('$videoId not deleted: its video is in use, or refused');
         if (d.status == DownloadStatus.checking) await _complete(d);
         return false;
       }
@@ -2528,10 +2536,7 @@ class DownloadsRepository {
             Platform.isWindows && const {32, 33}.contains(e.osError?.errorCode);
         if (!busy) {
           if (!File(path).existsSync()) return true; // Already gone.
-          final deleted = await _noMedia.delete(path) ?? true;
-          // A TV may have no folder screen to allow it on: there the row
-          // goes, as always, and the file stays.
-          return deleted || isTv;
+          return await _noMedia.delete(path) ?? true;
         }
         if (tries == 8) return false;
       }
@@ -2550,15 +2555,19 @@ class DownloadsRepository {
 
   /// Removes these downloads and their files (a season's episodes). Returns
   /// how many stayed, as [deleteTitle].
-  Future<int> deleteEach(Iterable<String> videoIds) {
+  /// [leaveFiles] as [delete]'s leaveFile.
+  Future<int> deleteEach(Iterable<String> videoIds, {bool leaveFiles = false}) {
     final ids = videoIds.toList();
-    return _serial(() => _deleteAll(ids));
+    return _serial(() => _deleteAll(ids, leaveFiles: leaveFiles));
   }
 
-  Future<int> _deleteAll(List<String> videoIds) async {
+  Future<int> _deleteAll(
+    List<String> videoIds, {
+    bool leaveFiles = false,
+  }) async {
     var stayed = 0;
     for (final id in videoIds) {
-      if (!await _delete(id)) stayed++;
+      if (!await _delete(id, leaveFile: leaveFiles)) stayed++;
     }
     return stayed;
   }
@@ -2573,6 +2582,14 @@ class DownloadsRepository {
     final d = await _store.get(videoId);
     if (d == null || d.status != DownloadStatus.complete) return false;
     return await _noMedia.linkTo(await filePath(d)) == null;
+  }
+
+  /// Whether any of [videoIds] [isLocked].
+  Future<bool> anyLocked(Iterable<String> videoIds) async {
+    for (final id in videoIds) {
+      if (await isLocked(id)) return true;
+    }
+    return false;
   }
 
   /// Opens Android's folder screen, so the app may open the downloads that

@@ -229,9 +229,9 @@ How saved bytes survive trouble:
 **Rules:**
 - `NoMediaFolder.linkTo` says how a file opens: by its path, as a document (`content:`) through the grant, or not at all. `playable` gives the player that link, for the subtitles too, and is `null` for a file Android refuses: it streams, and never retries the file.
 - Not allowed: online it streams, and playing doesn't ask again until the app restarts. Offline it says why and asks each time. Open with and Delete aren't done, and Delete keeps the row.
-- **TV:** never asks (a TV may have no folder screen). It streams, and Delete still leaves the video behind. *Open.*
+- **TV:** Play never asks, it streams. **Delete** asks (`tvDeleteDownloads`): a panel says why, then Android's folder screen. Some TVs have none, so when the folder isn't allowed a second panel says the video can't be deleted from there and offers Keep it or **Remove from the list**, which leaves the video on the TV (`delete(leaveFile: true)`).
 
-**Checked on the phone** (release APK, Android 15): an episode without its owner asked, played from the device once allowed (0.07 MB of network in 8 s) with its subtitles. *Not on a device yet:* Open with and Delete through the grant, and the tablet.
+**Checked on the phone** (release APK, Android 15): an episode without its owner asked, played from the device once allowed (0.07 MB of network in 8 s) with its subtitles. A downloaded movie whose owner was taken away: Open with offered the players the document's link (none was opened), and Delete removed the video, its subtitles and its folder. *Not on a device yet:* the tablet, and all of it on a TV.
 
 **To try it, or to repair a phone, through adb:** `content update --uri content://media/external/file/<id> --bind owner_package_name:n:` takes a file away from the app, and `owner_package_name:s:<package>` gives it back. A subtitle has no row until `content call --uri content://media --method scan_file --arg <path>`.
 

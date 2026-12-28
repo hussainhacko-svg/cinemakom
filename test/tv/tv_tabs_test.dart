@@ -25,6 +25,7 @@ import 'package:cinemakom/tv/widgets/tv_shelf.dart';
 import '../helpers/app_harness.dart';
 import '../helpers/fake_downloader.dart';
 import '../helpers/fake_file_check.dart';
+import '../helpers/fake_no_media_folder.dart';
 import 'reachability.dart';
 import 'tv_driver.dart';
 
@@ -99,6 +100,7 @@ Future<TvDriver> _openTab(
   int? freeSpace,
   FakeDownloader? downloader,
   FakeFileChecks? fileChecks,
+  FakeNoMediaFolder? noMedia,
   bool systemKeyboard = false,
 }) async {
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -117,6 +119,7 @@ Future<TvDriver> _openTab(
     downloads: downloads,
     downloader: downloader,
     fileChecks: fileChecks,
+    noMedia: noMedia,
     freeSpace: freeSpace,
     store: MemoryPreferenceStore({
       PreferenceKeys.language: arabic ? 'ar' : 'en',
@@ -267,6 +270,99 @@ void main() {
       // Back to the row that opened the page (R2).
       await tv.back();
       expect(tv.focused, contains('2 episodes'));
+    });
+
+    // docs/DOWNLOADS.md §5.6b: Android refuses the video until its folder
+    // is allowed, which not every TV has a screen for.
+    for (final arabic in [false, true]) {
+      testWidgets('deleting a movie from before a reinstall '
+          '(${arabic ? 'Arabic' : 'English'})', (tester) async {
+        final row = _download('3119279');
+        final file = File(p.join(_dir, row.fileName))..writeAsBytesSync([0]);
+        addTearDown(() => file.existsSync() ? file.deleteSync() : null);
+        // Refused for real, as Android does.
+        Process.runSync('chmod', ['a-w', _dir]);
+        addTearDown(() => Process.runSync('chmod', ['u+w', _dir]));
+        final noMedia = FakeNoMediaFolder()
+          ..granted = false
+          ..answer = 'failed: ActivityNotFoundException'
+          ..old.add(p.join(row.directory, row.fileName));
+        final store = MemoryDownloadStore([row]);
+        final tv = await _openTab(
+          tester,
+          3,
+          arabic: arabic,
+          downloads: store,
+          noMedia: noMedia,
+        );
+        String t(String en, String ar) => arabic ? ar : en;
+        Future<void> io() async {
+          for (var i = 0; i < 30; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            );
+            await tester.pump();
+          }
+          await tester.pumpAndSettle();
+        }
+
+        /// Delete, yes, then Continue to the folder screen.
+        Future<void> delete() async {
+          expect(tv.focused, t('Delete', 'حذف'));
+          await tv.ok();
+          await tv.down();
+          await tv.ok();
+          expect(tv.focused, t('Continue', 'متابعة'));
+          await tv.ok();
+          await io();
+        }
+
+        await (arabic ? tv.left() : tv.right());
+        // The TV can't ask: nothing goes unless the user says so.
+        await delete();
+        expect(noMedia.asked, 1);
+        expect(tv.focused, t('Keep it', 'إبقاؤه'));
+        await tv.ok();
+        await io();
+        expect(store.rows, hasLength(1));
+
+        // Off the list, its video left on the TV, as it said.
+        noMedia.answer = 'cancelled';
+        await delete();
+        await tv.down();
+        expect(tv.focused, t('Remove from the list', 'إزالة من القائمة'));
+        await tv.ok();
+        await io();
+        expect(store.rows, isEmpty);
+        expect(file.existsSync(), isTrue);
+      }, skip: Platform.isWindows); // no chmod
+    }
+
+    testWidgets('a movie from before a reinstall is deleted once its folder '
+        'is allowed', (tester) async {
+      final row = _download('3119279');
+      final file = File(p.join(_dir, row.fileName))..writeAsBytesSync([0]);
+      addTearDown(() => file.existsSync() ? file.deleteSync() : null);
+      final noMedia = FakeNoMediaFolder()
+        ..granted = false
+        ..old.add(p.join(row.directory, row.fileName));
+      final store = MemoryDownloadStore([row]);
+      final tv = await _openTab(tester, 3, downloads: store, noMedia: noMedia);
+      await tv.right();
+      await tv.ok();
+      await tv.down();
+      await tv.ok();
+      await tv.ok();
+      for (var i = 0; i < 30; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(noMedia.asked, 1);
+      expect(store.rows, isEmpty);
+      expect(file.existsSync(), isFalse);
     });
 
     testWidgets('paused and failed rows show saved bytes on TV', (

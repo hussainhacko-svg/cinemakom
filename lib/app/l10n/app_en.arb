@@ -1441,6 +1441,23 @@
   "@tvPercent": {"description": "TV Downloads: how much of a download is done", "placeholders": {"percent": {"type": "int"}}},
   "tvCancel": "Cancel",
   "@tvCancel": {"description": "TV Downloads: cancels a download (asks first)"},
+  "tvFolderIntro": "After Cinemakom is installed again, Android doesn't let it delete the downloads it had before. On the next screen, allow the {folder} folder: Use this folder, then Allow.",
+  "@tvFolderIntro": {
+    "description": "TV, deleting a download from before a reinstall: why Android's folder screen comes next, and what to press",
+    "placeholders": {"folder": {"type": "String"}}
+  },
+  "tvFolderRefusedTitle": "Not deleted",
+  "@tvFolderRefusedTitle": {
+    "description": "TV: the folder wasn't allowed, or the TV has no screen for it"
+  },
+  "tvFolderRefused": "The folder wasn't allowed, so the video can't be deleted from here. You can take it off the list, but it stays on the TV until you delete it with a file manager.",
+  "@tvFolderRefused": {
+    "description": "TV, under Not deleted; one download or a series'"
+  },
+  "tvRemoveFromList": "Remove from the list",
+  "@tvRemoveFromList": {
+    "description": "TV: takes a download off the list and leaves its video on the TV"
+  },
   "tvDelete": "Delete",
   "@tvDelete": {"description": "TV Downloads: deletes a finished download (asks first)"},
   "tvMovie": "Movie",

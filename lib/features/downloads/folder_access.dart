@@ -26,18 +26,11 @@ Future<bool> allowSavedFiles(
   Iterable<String> videoIds, {
   bool quietly = false,
 }) async {
-  // A TV may have no folder screen: it streams.
+  // A TV streams, and has its own way to delete (tvDeleteDownloads).
   if (!isTouchMobile) return true;
   final repo = ref.read(downloadsRepositoryProvider);
   final declined = ref.read(_declinedProvider);
-  var locked = false;
-  for (final id in videoIds) {
-    if (await repo.isLocked(id)) {
-      locked = true;
-      break;
-    }
-  }
-  if (!locked) return true;
+  if (!await repo.anyLocked(videoIds)) return true;
   if (!context.mounted || (quietly && declined.value)) return false;
   final l10n = AppLocalizations.of(context);
   final folder = context.isolate(downloadFolderLabel);
