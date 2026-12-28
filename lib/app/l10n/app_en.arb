@@ -1168,6 +1168,23 @@
   "@subtitleSizeLarge": {
     "description": "Subtitle size choice"
   },
+  "settingsDoubleTapSkip": "Double-tap to skip",
+  "@settingsDoubleTapSkip": {
+    "description": "Settings row (phones and tablets): how far a double tap on a side of the video skips"
+  },
+  "settingsArrowKeysSkip": "Arrow keys skip",
+  "@settingsArrowKeysSkip": {
+    "description": "Settings row (desktop): how far the left and right arrow keys skip in the player"
+  },
+  "skipStepSeconds": "{count, plural, =1{1 second} other{{count} seconds}}",
+  "@skipStepSeconds": {
+    "description": "Choice for the double tap or the arrow keys: 5, 10, 15, 20, 30 or 60 seconds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "playerSubtitleSize": "Size",
   "@playerSubtitleSize": {
     "description": "Subtitle menu: the size row"

@@ -61,6 +61,31 @@ enum SubtitleSize {
   final double scale;
 }
 
+/// How far a double tap on a side of the video (phones and tablets,
+/// PLAYER.md §9.1) and the player's ← and → keys (§9.2) skip. The ±10 s
+/// buttons and Shift with an arrow (60 s) don't follow it.
+enum SkipStep {
+  s5(5),
+  s10(10),
+  s15(15),
+  s20(20),
+  s30(30),
+  s60(60);
+
+  const SkipStep(this.seconds);
+
+  final int seconds;
+
+  Duration get duration => Duration(seconds: seconds);
+
+  static SkipStep? fromSeconds(int? seconds) {
+    for (final s in values) {
+      if (s.seconds == seconds) return s;
+    }
+    return null;
+  }
+}
+
 /// Whether the browsing screens on phones and tablets may turn sideways.
 /// Auto by default, so the device's own auto-rotate setting decides; with
 /// [portrait], browsing stays upright. The player is always landscape.
@@ -100,6 +125,7 @@ class AppSettings {
     this.defaultQuality = PreferredQuality.p2160,
     this.defaultSubtitle = SubtitlePreference.arabic,
     this.subtitleSize = SubtitleSize.medium,
+    this.skipStep = SkipStep.s10,
     this.screenRotation = ScreenRotation.auto,
     this.downloadFolder,
     this.downloadsInGallery = DownloadsInGallery.show,
@@ -114,6 +140,10 @@ class AppSettings {
   final PreferredQuality defaultQuality;
   final SubtitlePreference defaultSubtitle;
   final SubtitleSize subtitleSize;
+
+  /// Phones, tablets and desktop: the TV's remote has its own steps
+  /// (docs/TV.md §8).
+  final SkipStep skipStep;
   final ScreenRotation screenRotation;
 
   /// Desktop: the folder downloads go to; `null` means the default
@@ -153,6 +183,7 @@ class AppSettings {
     PreferredQuality? defaultQuality,
     SubtitlePreference? defaultSubtitle,
     SubtitleSize? subtitleSize,
+    SkipStep? skipStep,
     ScreenRotation? screenRotation,
     String? downloadFolder,
     DownloadsInGallery? downloadsInGallery,
@@ -166,6 +197,7 @@ class AppSettings {
     defaultQuality: defaultQuality ?? this.defaultQuality,
     defaultSubtitle: defaultSubtitle ?? this.defaultSubtitle,
     subtitleSize: subtitleSize ?? this.subtitleSize,
+    skipStep: skipStep ?? this.skipStep,
     screenRotation: screenRotation ?? this.screenRotation,
     downloadFolder: downloadFolder ?? this.downloadFolder,
     downloadsInGallery: downloadsInGallery ?? this.downloadsInGallery,
@@ -183,6 +215,7 @@ class AppSettings {
       other.defaultQuality == defaultQuality &&
       other.defaultSubtitle == defaultSubtitle &&
       other.subtitleSize == subtitleSize &&
+      other.skipStep == skipStep &&
       other.screenRotation == screenRotation &&
       other.downloadFolder == downloadFolder &&
       other.downloadsInGallery == downloadsInGallery &&
@@ -198,6 +231,7 @@ class AppSettings {
     defaultQuality,
     defaultSubtitle,
     subtitleSize,
+    skipStep,
     screenRotation,
     downloadFolder,
     downloadsInGallery,
@@ -337,6 +371,9 @@ abstract final class PreferenceKeys {
   static const defaultQuality = 'defaultQuality';
   static const defaultSubtitle = 'defaultSubtitle';
   static const subtitleSize = 'subtitleSize';
+
+  /// Seconds ([SkipStep]).
+  static const skipStep = 'skipStep';
   static const screenRotation = 'screenRotation';
 
   /// The player's own volume on desktop, 0–100 (PLAYER.md §9.2). Phones
@@ -394,6 +431,7 @@ abstract final class PreferenceKeys {
     defaultQuality,
     defaultSubtitle,
     subtitleSize,
+    skipStep,
     screenRotation,
     playerVolume,
     searchHistory,
@@ -433,6 +471,9 @@ AppSettings readSettings(PreferenceStore store) {
           PreferenceKeys.subtitleSize,
         )] ??
         defaults.subtitleSize,
+    skipStep:
+        SkipStep.fromSeconds(store.getInt(PreferenceKeys.skipStep)) ??
+        defaults.skipStep,
     screenRotation:
         ScreenRotation.values.asNameMap()[store.getString(
           PreferenceKeys.screenRotation,
@@ -536,6 +577,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setSubtitleSize(SubtitleSize size) async {
     state = state.copyWith(subtitleSize: size);
     await _store.setString(PreferenceKeys.subtitleSize, size.name);
+  }
+
+  Future<void> setSkipStep(SkipStep skip) async {
+    state = state.copyWith(skipStep: skip);
+    await _store.setInt(PreferenceKeys.skipStep, skip.seconds);
   }
 
   Future<void> setScreenRotation(ScreenRotation rotation) async {

@@ -188,6 +188,42 @@ void main() {
       expect(store.values[PreferenceKeys.downloadConnections], 'fast');
     });
 
+    testWidgets('the double-tap skip: 10 seconds until another is picked', (
+      tester,
+    ) async {
+      final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
+      await pumpApp(tester, store: store);
+      await openSettings(tester);
+      await tester.scrollUntilVisible(find.text('Double-tap to skip'), 200);
+      expect(find.text('10 seconds'), findsOneWidget);
+
+      await tester.tap(find.text('Double-tap to skip'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('30 seconds'));
+      await tester.pumpAndSettle();
+      expect(find.text('30 seconds'), findsOneWidget);
+      expect(store.values[PreferenceKeys.skipStep], 30);
+    });
+
+    testWidgets('on computers the same setting is for the arrow keys', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
+      await pumpApp(tester, store: store, width: 1280, height: 800);
+      await openSettings(tester);
+      expect(find.text('Double-tap to skip'), findsNothing);
+
+      await tester.tap(find.text('Arrow keys skip'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('15 seconds'));
+      await tester.pumpAndSettle();
+      expect(find.text('15 seconds'), findsOneWidget);
+      expect(store.values[PreferenceKeys.skipStep], 15);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('screen rotation follows the device until locked to portrait', (
       tester,
     ) async {

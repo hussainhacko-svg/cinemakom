@@ -161,7 +161,7 @@ These work in the player on Windows and Linux. You can also click the video to p
 | Key | Action |
 |---|---|
 | Space or K | Play or pause |
-| ← / → | Back or forward 10 seconds |
+| ← / → | Back or forward 10 seconds (or 5 to 60, in Settings) |
 | Shift + ← / → | Back or forward 60 seconds |
 | ↑ / ↓ | Volume up or down |
 | 0–9 | Jump to 0–90% of the video |

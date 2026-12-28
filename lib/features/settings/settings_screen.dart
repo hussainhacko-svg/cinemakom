@@ -30,8 +30,9 @@ import 'widgets/settings_group.dart';
 import '../../app/widgets/page_end.dart';
 
 /// Settings: language, screen rotation (phones and tablets), default
-/// quality, subtitles and subtitle size, downloads (the folder on desktop,
-/// the gallery on Android phones and tablets), help, then the mark, the
+/// quality, subtitles and subtitle size, how far a double tap (phones
+/// and tablets) or an arrow key (desktop) skips, downloads (the folder on
+/// desktop, the gallery on Android phones and tablets), help, then the mark, the
 /// app's name and the credit to Earthlink (DESIGN.md §8).
 /// Changes apply at once and are saved.
 class SettingsScreen extends ConsumerWidget {
@@ -118,6 +119,12 @@ class SettingsScreen extends ConsumerWidget {
     final sizes = [
       for (final s in SubtitleSize.values)
         Choice(s, subtitleSizeLabel(l10n, s)),
+    ];
+    final skipTitle = isDesktop
+        ? l10n.settingsArrowKeysSkip
+        : l10n.settingsDoubleTapSkip;
+    final skips = [
+      for (final s in SkipStep.values) Choice(s, skipStepLabel(l10n, s)),
     ];
 
     return TabPage(
@@ -208,6 +215,18 @@ class SettingsScreen extends ConsumerWidget {
                     sizes,
                     settings.subtitleSize,
                     notifier.setSubtitleSize,
+                  ),
+                ),
+                // One setting, named after what the device has: the double tap
+                // on phones and tablets, the arrow keys on desktop.
+                SettingsRow(
+                  label: skipTitle,
+                  value: skipStepLabel(l10n, settings.skipStep),
+                  onTap: () => pick(
+                    skipTitle,
+                    skips,
+                    settings.skipStep,
+                    notifier.setSkipStep,
                   ),
                 ),
               ],

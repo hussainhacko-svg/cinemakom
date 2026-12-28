@@ -263,7 +263,7 @@ Every error message goes in the ARB files.
 | Gesture | Action |
 |---|---|
 | Tap | Show or hide the controls |
-| Double-tap left / right third | −10 s / +10 s. Repeated taps add up ("+30 s") with a ripple on that side |
+| Double-tap left / right third | Back / forward 10 s, or what Settings → Double-tap to skip says (5, 10, 15, 20, 30 or 60 s; *2026-12-28*). The ±10 s buttons don't follow it. Repeated taps add up ("+30 s") with a ripple on that side |
 | Vertical drag, left half | Brightness (app-level, through `screen_brightness`, restored on exit) |
 | Vertical drag, right half | Volume (system volume through `volume_controller`, without the system slider) |
 
@@ -274,7 +274,7 @@ Every error message goes in the ARB files.
   - *Built (M7):* `lib/core/player/audio_focus.dart` is the only file that imports it. **audio_session owns audio focus on every platform, and ExoPlayer is told not to take focus itself** (`VideoPlayerOptions(mixWithOthers: true)`): two focus requests from one app take focus from each other (ExoPlayer would pause itself), and audio_session only reports unplugged headphones while it holds focus. A short interruption (a call) resumes afterwards; another app taking the sound for good doesn't; a notification "duck" doesn't pause.
 - **Back:** the system back button or gesture leaves the player (saving progress), or unlocks first when locked, or closes an open menu first.
 - *Built (M7):* `gesture_layer.dart` (the only place that touches brightness and volume). Choices made while building:
-  - A single tap on a side third waits 250 ms for a second tap before toggling the controls; the middle third toggles at once. After a double tap, more taps on that side within 0.7 s keep adding 10 s.
+  - A single tap on a side third waits 250 ms for a second tap before toggling the controls; the middle third toggles at once. After a double tap, more taps on that side within 0.7 s keep adding the same step.
   - **No swipe-to-seek** (*owner's decision, 2026-11-19*): a sideways swipe over the video does nothing; seek with the bar, double taps or ±10 s. Swipes are measured from where the finger came down: a scale gesture only starts past its slop (about 36 dp later), which was too late for the 24 dp edge check.
   - The seek bar still wins its own drags, and the buttons their taps.
   - The lock hides Skip intro, Up next and "Resuming from", and unlocks by itself for errors, the end and "Still watching?".
@@ -291,7 +291,7 @@ Every error message goes in the ARB files.
 | Key | Action |
 |---|---|
 | Space, K | Play / pause |
-| ← / → | −10 s / +10 s |
+| ← / → | −10 s / +10 s, or what Settings → Arrow keys skip says (the double tap's setting, §9.1; *2026-12-28*) |
 | Shift + ← / → | −60 s / +60 s |
 | ↑ / ↓ | Volume ±5 |
 | M | Mute |

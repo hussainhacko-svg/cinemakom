@@ -578,16 +578,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     };
     void seekBy(int seconds) =>
         unawaited(_controller.seekBy(Duration(seconds: seconds)));
+    // Read at the press, so it's always what Settings says now.
+    int step() => ref.read(settingsProvider).skipStep.seconds;
     return {
       const SingleActivator(LogicalKeyboardKey.space): key(_togglePlay),
       const LayoutKey(LogicalKeyboardKey.keyK, PhysicalKeyboardKey.keyK): key(
         _togglePlay,
       ),
       const SingleActivator(LogicalKeyboardKey.arrowLeft): key(
-        () => seekBy(-10),
+        () => seekBy(-step()),
       ),
       const SingleActivator(LogicalKeyboardKey.arrowRight): key(
-        () => seekBy(10),
+        () => seekBy(step()),
       ),
       const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): key(
         () => seekBy(-60),
@@ -835,6 +837,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           controller: _controller,
           state: state,
           locked: _locked,
+          seekStep: ref.watch(
+            settingsProvider.select((s) => s.skipStep.duration),
+          ),
           onTap: _toggle,
           onLockedTap: _showUnlock,
           child: controls,

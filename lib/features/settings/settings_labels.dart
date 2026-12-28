@@ -23,6 +23,9 @@ String subtitleSizeLabel(AppLocalizations l10n, SubtitleSize s) => switch (s) {
   SubtitleSize.large => l10n.subtitleSizeLarge,
 };
 
+String skipStepLabel(AppLocalizations l10n, SkipStep s) =>
+    l10n.skipStepSeconds(s.seconds);
+
 String tvKeyboardLabel(AppLocalizations l10n, TvKeyboardChoice k) =>
     switch (k) {
       TvKeyboardChoice.cinemakom => l10n.tvKeyboardOurs,

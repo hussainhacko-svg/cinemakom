@@ -775,9 +775,18 @@ void main() {
     await drag.up();
   });
   group('phone gestures (PLAYER.md §9.1)', () {
-    Future<FakeEngine> playing(WidgetTester tester) async {
+    Future<FakeEngine> playing(
+      WidgetTester tester, {
+      MemoryPreferenceStore? store,
+    }) async {
       final engine = FakeEngine();
-      await pumpApp(tester, engine: engine, width: 844, height: 390);
+      await pumpApp(
+        tester,
+        store: store,
+        engine: engine,
+        width: 844,
+        height: 390,
+      );
       await openMovie(tester);
       engine.emitReady(
         duration: const Duration(hours: 2),
@@ -817,6 +826,42 @@ void main() {
       await tester.tapAt(const Offset(80, 150));
       await tester.pump(GestureLayer.streakWindow);
       expect(engine.seeks.last, const Duration(minutes: 10, seconds: 10));
+    });
+
+    testWidgets('double taps skip as far as Settings says, the buttons 10 s', (
+      tester,
+    ) async {
+      final engine = await playing(
+        tester,
+        store: MemoryPreferenceStore({
+          PreferenceKeys.language: 'en',
+          PreferenceKeys.skipStep: 30,
+        }),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.tapAt(const Offset(760, 150));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(engine.seeks, [
+        const Duration(minutes: 10, seconds: 30),
+        const Duration(minutes: 11),
+      ]);
+      expect(find.text('\u2066+60\u2069 s'), findsOneWidget);
+      await tester.pump(GestureLayer.streakWindow);
+
+      for (var i = 0; i < 2; i++) {
+        await tester.tapAt(const Offset(80, 150));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(engine.seeks.last, const Duration(minutes: 10, seconds: 30));
+      await tester.pump(GestureLayer.streakWindow);
+
+      // The middle shows the controls.
+      await tester.tapAt(const Offset(422, 80));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byIcon(Icons.forward_10));
+      await tester.pump();
+      expect(engine.seeks.last, const Duration(minutes: 10, seconds: 40));
     });
 
     testWidgets('swipes: up and down set brightness, sideways does nothing', (
@@ -903,12 +948,16 @@ void main() {
   });
   group('desktop keys and mouse (PLAYER.md §9.2)', () {
     /// A movie playing at 10:00 of 2 h, on a 1280×720 Linux window.
-    Future<(FakeEngine, FakeFullScreen)> desktop(WidgetTester tester) async {
+    Future<(FakeEngine, FakeFullScreen)> desktop(
+      WidgetTester tester, {
+      MemoryPreferenceStore? store,
+    }) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       final engine = FakeEngine();
       final window = FakeFullScreen();
       await pumpApp(
         tester,
+        store: store,
         engine: engine,
         fullScreen: window,
         width: 1280,
@@ -958,6 +1007,30 @@ void main() {
 
         await key(tester, LogicalKeyboardKey.digit5);
         expect(engine.seeks.last, const Duration(hours: 1));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('the arrows skip as far as Settings says, Shift 60 s', (
+      tester,
+    ) async {
+      final (engine, _) = await desktop(
+        tester,
+        store: MemoryPreferenceStore({
+          PreferenceKeys.language: 'en',
+          PreferenceKeys.skipStep: 30,
+        }),
+      );
+      try {
+        await key(tester, LogicalKeyboardKey.arrowRight);
+        expect(engine.seeks.last, const Duration(minutes: 10, seconds: 30));
+        await key(tester, LogicalKeyboardKey.arrowLeft);
+        expect(engine.seeks.last, const Duration(minutes: 10));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await key(tester, LogicalKeyboardKey.arrowRight);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        expect(engine.seeks.last, const Duration(minutes: 11));
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
