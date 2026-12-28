@@ -219,6 +219,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
   | Down held 2 s: frames shown at 60 fps | 89, 90% | **95, 97%** |
   | Up held 2 s: other work | 2,186, 2,506 ms | **686, 532 ms** |
   | Up held 2 s: frames shown at 60 fps | 90, 85% | **92, 93%** |
+- [x] **A TV grid that gets more titles while it moves** (genre pages, lists, Search) *(2026-12-28)*. A page of titles that started loading, and again when it came, rebuilt every card already there (24, about 30 ms; `tool/ui_trace.py`), and new rows were built whole. Now the grid keeps its cards' widgets, and a new card's picture and texts come in turns, two a frame (`TvCardTurns`); the card itself can be focused from the start. Down held 2.5 s in Action on the TCL, the real app: frames over 16.7 ms **6, 5 and 7 → 2 and 1**, the longest 32–40 → 21–29 ms. Keeping the cards alone wasn't enough (5 and 7). `test/tv/tv_grid_test.dart`.
 - [ ] **Opening a title** (what's left of it: the page itself, one or two frames, 1% on the phone and 2% on the tablet; Home behind it is no longer built) and **TV genre pages**, by what their traces show.
 - [ ] **4K on a weak Windows PC**, once there is one to measure on.
 
