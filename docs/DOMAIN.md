@@ -23,7 +23,7 @@ The plan (2026-12-18) for leaving the owner's personal domain, `sharon-xa.com`, 
 
 1. **`cinemakom.com` is the website.** `www.cinemakom.com` redirects to it. It stays on Render for now: adding a domain there is the smallest change.
 2. **The web app is `watch.cinemakom.com`**, a custom domain on its Cloudflare Pages project. The website offers it to iPhone, iPad and Mac users and anyone who can't install an app.
-3. **Bug reports go to `support@cinemakom.com`**, forwarded by Cloudflare Email Routing to the owner's inbox.
+3. **Bug reports go to `support@cinemakom.com`**, forwarded by Cloudflare Email Routing to the owner's inbox. Replies go out as `support@cinemakom.com` too, through Resend (since 2026-12-28, §5).
 4. **The old names keep working, for good:** `cinemakom.sharon-xa.com` answers every path with a 301 to the same path on `cinemakom.com` (`/tv` is in past release notes and typed on TVs), and `me@sharon-xa.com` keeps forwarding (installed apps still send to it).
 5. **`cinemakom.pages.dev` is left as it is** (*the owner, 2026-12-18*: nobody uses it, so no redirect). It wasn't shared, so no favorites or progress need moving.
 6. **The app ships the change in a small 3.0.2** as soon as the new domain is live: the email, the installer's link and the release notes.
@@ -75,7 +75,11 @@ Nothing may point at a name before it works. So: the new names first (D1), then 
 
 ## 5. Risks and open questions
 
-- **Replies reveal the personal address.** Email Routing only receives: a reply to a bug report goes out from the owner's own mailbox. Sending as `support@cinemakom.com` needs an outgoing service (Gmail's "Send mail as" with an SMTP relay, or a mailbox provider). Open: the owner decides whether it matters.
+- **Replies come from `support@cinemakom.com`** *(solved 2026-12-28; they used to go out from the owner's own address)*. Email Routing only receives, so sending goes through **Resend**: `cinemakom.com` is a verified domain there (region Tokyo, open and click tracking off), and Gmail's *Send mail as* sends through `smtp.resend.com`, port 465 (SSL), username `resend`, with a Resend API key as the password. The owner confirmed it works.
+  - Its records in the `cinemakom.com` zone, all DNS only, never remove them: `resend._domainkey` (TXT, DKIM), `send` CNAME → `send.forge.rmta.net`, `rsend` CNAME → `rsend-apne1.forge.rmta.net`. The apex MX and SPF records are Email Routing's (receiving) and stay as they are.
+  - The API key is only in Gmail: never in this repo. If it's lost or leaked, delete it in Resend, make a new one (*Sending access*, `cinemakom.com` only) and enter it in Gmail.
+  - Resend's free plan sends 100 emails a day and 3,000 a month, for the whole account.
+  - Don't send as support@ through `smtp.gmail.com`: it can show the personal address in the message's headers.
 - **Render and a flattened apex.** Render verifies an apex through its A record or a flattened CNAME; if verification stalls with the CNAME, use the A record Render shows (DNS only).
 - **Two copies while D2–D5 run.** Both names serve the site; the canonical tags (from D2) tell search engines which one is the real one. Keep the gap short.
 - **The web app's address is new to everyone,** so nothing is lost by the move. Its preview builds (`*.cinemakom.pages.dev`) stay reachable; that's fine.
