@@ -50,15 +50,24 @@ enum PreferredQuality {
 enum SubtitlePreference { arabic, english, off }
 
 /// How big subtitles are drawn (PLAYER.md §7.2). [scale] sizes the Flutter
-/// layer and libass (`sub-scale`) alike.
+/// layer and libass (`sub-scale`) alike: even steps, each about 1.2 times
+/// the one before.
 enum SubtitleSize {
+  extraSmall(0.7),
   small(0.85),
   medium(1),
-  large(1.2);
+  large(1.2),
+  extraLarge(1.45);
 
   const SubtitleSize(this.scale);
 
   final double scale;
+
+  /// One step bigger or smaller (the player's − and +), or `null` at the end.
+  SubtitleSize? step(int by) {
+    final i = index + by;
+    return i < 0 || i >= values.length ? null : values[i];
+  }
 }
 
 /// How far a double tap on a side of the video (phones and tablets,

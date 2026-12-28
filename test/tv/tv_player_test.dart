@@ -9,6 +9,7 @@ import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
+import 'package:cinemakom/features/player/widgets/subtitle_layer.dart';
 import 'package:cinemakom/features/player/player_labels.dart';
 import 'package:cinemakom/tv/player/tv_player_screen.dart';
 import 'package:cinemakom/tv/player/tv_seek.dart';
@@ -293,6 +294,22 @@ void main() {
     expect(tv.focused, 'Reset');
     await tv.ok();
     expect(engine.subtitleDelay, Duration.zero);
+
+    // Size steps in place too, and stops at the biggest, focus and all.
+    await tv.focusLabel('Bigger subtitles');
+    for (final size in ['Large', 'Extra large', 'Extra large']) {
+      await tv.ok();
+      expect(find.text(size), findsOneWidget);
+      expect(tv.focused, 'Bigger subtitles');
+    }
+    expect(engine.subtitleScale, 1.45);
+    expect(
+      tester.widget<SubtitleLayer>(find.byType(SubtitleLayer)).scale,
+      1.45,
+    );
+    await tv.focusLabel('Smaller subtitles');
+    await tv.ok();
+    expect(engine.subtitleScale, 1.2);
 
     // Direction steps through its choices in place.
     await tv.focusLabel('Direction, Auto');

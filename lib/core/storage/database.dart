@@ -65,6 +65,39 @@ class ContinueHidden extends Table {
   Set<Column> get primaryKey => {titleId};
 }
 
+/// What was picked in the subtitle menu for a movie or a series, for the next
+/// time it plays (PLAYER.md §7.2, *Remembered*).
+@DataClassName('SubtitleChoiceRow')
+class SubtitleChoices extends Table {
+  /// The movie, or the series.
+  TextColumn get titleId => text()();
+
+  /// The kind of track (`SubtitleOption.key`); null when only a direction
+  /// was picked.
+  TextColumn get track => text().nullable()();
+
+  /// Language code → `rtl` or `ltr`, as JSON.
+  TextColumn get directions => text().withDefault(const Constant('{}'))();
+
+  @override
+  Set<Column> get primaryKey => {titleId};
+}
+
+/// The subtitle delay of one track of one movie or episode: how far off it
+/// is belongs to that file. No row is no delay.
+@DataClassName('SubtitleDelayRow')
+class SubtitleDelays extends Table {
+  /// The movie or episode.
+  TextColumn get videoId => text()();
+
+  /// The kind of track (`SubtitleOption.key`).
+  TextColumn get track => text()();
+  IntColumn get delayMs => integer()();
+
+  @override
+  Set<Column> get primaryKey => {videoId, track};
+}
+
 /// A downloaded (or downloading) movie or episode (PLAN.md Phase 6,
 /// docs/DOWNLOADS.md §5.3). The file's place is stored the way
 /// background_downloader names it: a base directory, a folder in it, and a
@@ -150,8 +183,17 @@ class Downloads extends Table {
 }
 
 /// The app's database: watch history, favorites, titles hidden from
-/// Continue watching, and downloads.
-@DriftDatabase(tables: [WatchHistory, Favorites, ContinueHidden, Downloads])
+/// Continue watching, downloads, and the subtitle choices of each title.
+@DriftDatabase(
+  tables: [
+    WatchHistory,
+    Favorites,
+    ContinueHidden,
+    Downloads,
+    SubtitleChoices,
+    SubtitleDelays,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(
@@ -168,9 +210,10 @@ class AppDatabase extends _$AppDatabase {
 
   /// 1: watch history (Phase 4). 2: favorites and hidden Continue titles.
   /// 3: downloads. 4: downloads reliability fields (DOWNLOADS.md §5.3).
-  /// 5: the download's ETag (DOWNLOADS.md §13, F1).
+  /// 5: the download's ETag (DOWNLOADS.md §13, F1). 6: its checksum and
+  /// check (F2). 7: subtitle choices and delays (PLAYER.md §7.2).
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   /// Adds [column] to the downloads table, unless it's there already. An
   /// older version of the app opens a newer database and marks it with its
@@ -205,6 +248,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6 && from >= 3) {
         await _addToDownloads(m, downloads.md5Checksum);
         await _addToDownloads(m, downloads.checked);
+      }
+      if (from < 7) {
+        await m.createTable(subtitleChoices);
+        await m.createTable(subtitleDelays);
       }
     },
   );

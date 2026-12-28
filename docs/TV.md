@@ -38,7 +38,7 @@ The first attempt (2026-11-20, reverted the same day) patched the phone and desk
 - **Back on the Home tab bar** *(TV-2)*: exit straight away, as Google TV apps do.
 - **Skip intro while the controls are hidden** *(owner, 2026-11-20)*: it takes the focus when it appears, so OK skips (Netflix does this), and so does Up next. The button says what OK will do. Up and Down still show the controls.
 - **The player's preview frame** *(owner, 2026-11-20)*: the design's 99 dp height and 2 px `cream` border, at the video's shape (PLAYER.md §7.8), not a fixed 16:9.
-- **The subtitles panel** *(owner, 2026-11-20)*: the choices as drawn, then a Sync row (−0.5 s · the delay · +0.5 s, and a reset), and since 2026-12-28 a Direction row under it, whose OK steps through Auto, Right to left and Left to right (PLAYER.md §7.2). The size stays in Settings.
+- **The subtitles panel** *(owner, 2026-11-20)*: the choices as drawn, then a Size row (− · the size · +, since 2026-12-28; it's the Settings value, and the video shows it at once), a Sync row (−0.5 s · the delay · +0.5 s, and a reset), and a Direction row, whose OK steps through Auto, Right to left and Left to right (PLAYER.md §7.2).
 - **Player states without an artboard** *(owner, 2026-11-20)*: the focused seek bar, the Episodes panel, Up next, "Still watching?", the error and end screens, and "Resuming from": built from the existing TV pieces and listed in §8 for the TV check.
 
 ## 3. What exists today

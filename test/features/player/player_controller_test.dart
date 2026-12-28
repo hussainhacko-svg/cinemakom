@@ -12,6 +12,7 @@ import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/models/playback_models.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
+import 'package:cinemakom/data/models/subtitle_choice.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/downloads_repository.dart';
@@ -1330,6 +1331,110 @@ void main() {
       env.controller.setSubtitleDelay(Duration.zero);
       env.flush();
       expect(env.engine.subtitleDelay, Duration.zero);
+    });
+  });
+
+  group('subtitle choices are remembered', () {
+    const series = PlaybackRequest(
+      item: MediaItem(
+        id: '4328',
+        title: LocalizedText(en: 'Friends'),
+        kind: VideoKind.series,
+      ),
+    );
+    const second = Duration(seconds: 1);
+    SubtitleOption of(Env env, String key) =>
+        env.state.subtitles.firstWhere((o) => o.key == key);
+
+    test('the track and direction for the title, the delay for the video', () {
+      fakeAsync((async) {
+        final library = MemoryLibraryRepository();
+        final first = start(async, request: series, library: library);
+        first.controller
+          ..setSubtitleDirection(SubtitleDirection.ltr)
+          ..setSubtitleDelay(-second)
+          ..selectSubtitle(of(first, 'en'))
+          ..setSubtitleDelay(second);
+        first.flush();
+        final next = first.state.episodes[1];
+        first.c.dispose();
+
+        // Another evening: the same episode.
+        final again = start(async, request: series, library: library);
+        expect(again.state.subtitle.key, 'en');
+        expect(again.engine.subtitles.last!.language, 'en');
+        expect(again.state.subtitleDelay, second);
+        expect(again.engine.subtitleDelay, second);
+        // Each track has its own delay and direction.
+        again.controller.selectSubtitle(of(again, 'ar'));
+        again.flush();
+        expect(again.state.subtitleDirection, SubtitleDirection.ltr);
+        expect(again.engine.subtitleDelay, -second);
+
+        // The next episode: the choice stays, the delay was the old file's.
+        again.controller.playEpisode(next);
+        again.flush();
+        expect(again.state.subtitle.key, 'ar');
+        expect(again.state.subtitleDirection, SubtitleDirection.ltr);
+        expect(again.state.subtitleDelay, Duration.zero);
+        expect(again.engine.subtitleDelay, Duration.zero);
+        again.c.dispose();
+
+        // Another title: Settings.
+        final other = start(async, library: library);
+        expect(other.state.subtitle.key, 'ar');
+        expect(other.state.subtitleDirection, SubtitleDirection.auto);
+      });
+    });
+
+    test('Auto, no delay and Off are remembered too', () {
+      fakeAsync((async) {
+        final library = MemoryLibraryRepository();
+        final first = start(async, library: library);
+        first.controller
+          ..setSubtitleDirection(SubtitleDirection.rtl)
+          ..setSubtitleDirection(SubtitleDirection.auto)
+          ..setSubtitleDelay(second)
+          ..setSubtitleDelay(Duration.zero)
+          ..selectSubtitle(const SubtitleOption.off());
+        first
+          ..flush()
+          ..c.dispose();
+        final again = start(async, library: library);
+        expect(again.state.subtitle.isOff, isTrue);
+        again.controller.selectSubtitle(of(again, 'ar'));
+        again.flush();
+        expect(again.state.subtitleDirection, SubtitleDirection.auto);
+        expect(again.state.subtitleDelay, Duration.zero);
+      });
+    });
+
+    test('a track this video lacks leaves it to Settings, and is kept', () {
+      fakeAsync((async) {
+        final library = MemoryLibraryRepository();
+        library.choices['7'] = const SubtitleChoice(track: 'ar/styled');
+        final env = start(async, library: library);
+        expect(env.state.subtitle.key, 'ar');
+        expect(library.choices['7']!.track, 'ar/styled');
+      });
+    });
+
+    test('C without subtitles to choose from is not remembered as Off', () {
+      fakeAsync((async) {
+        final library = MemoryLibraryRepository();
+        final env = start(
+          async,
+          library: library,
+          routes: [
+            F.path('translationFiles/', const <String, Object>{}),
+            F.path('allVideoInfo/', const <String, Object>{}),
+          ],
+        );
+        expect(env.state.subtitles, hasLength(1));
+        env.controller.nextSubtitle();
+        env.flush();
+        expect(library.choices, isEmpty);
+      });
     });
   });
 

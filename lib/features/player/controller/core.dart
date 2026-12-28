@@ -49,7 +49,10 @@ abstract class _PlayerCore extends Notifier<PlayerState> {
 
   /// Session choices: they win over Settings for the next episodes.
   int? _chosenHeight;
-  SubtitleOption? _chosenSubtitle;
+
+  /// The subtitle picked for this title ([SubtitleOption.key]), now or the
+  /// last time it was watched.
+  String? _chosenSubtitle;
 
   MediaRepository get _repo => ref.read(mediaRepositoryProvider);
 

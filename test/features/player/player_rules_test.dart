@@ -90,9 +90,9 @@ void main() {
         t('ar', SubtitleFormat.srt),
         t('ar', SubtitleFormat.ass),
       ]);
-      expect(carryOver(next, styled)!.isStyled, isTrue);
+      expect(carryOver(next, styled.key)!.isStyled, isTrue);
       expect(
-        carryOver(subtitleOptions([t('en', SubtitleFormat.srt)]), styled),
+        carryOver(subtitleOptions([t('en', SubtitleFormat.srt)]), styled.key),
         isNull,
       );
     });

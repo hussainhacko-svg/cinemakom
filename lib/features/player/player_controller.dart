@@ -16,6 +16,7 @@ import '../../core/storage/preferences.dart';
 import '../../data/models/media_details.dart' show SkipRange;
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
+import '../../data/models/subtitle_choice.dart';
 import '../../data/models/watch_progress.dart';
 import '../../core/diagnostics/event_log.dart';
 import '../../core/diagnostics/memory.dart';

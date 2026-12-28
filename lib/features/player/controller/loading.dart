@@ -29,6 +29,7 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
     position.value = _resumeAt;
     buffered.value = Duration.zero;
     _clearLines();
+    final recalled = _recallSubtitles(videoId);
     state = state.copyWith(
       videoId: videoId,
       episode: episode,
@@ -38,6 +39,7 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
       clearSeekPreview: true,
       clearResumedFrom: true,
       subtitleFailed: false,
+      subtitleDelay: _delayFor(state.subtitle),
       duration: Duration.zero,
       playing: false,
       upNext: UpNext.none,
@@ -98,6 +100,7 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
       await episodes,
     );
     final resumeAt = (await saved)?.resumeAt;
+    await recalled;
     if (!_isCurrent(session)) return;
     if (resumeAt != null) {
       _resumeAt = resumeAt;
@@ -139,6 +142,7 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
       subtitles: options,
       subtitle: subtitle,
       subtitleDirection: _directionFor(subtitle),
+      subtitleDelay: _delayFor(subtitle),
       seekPreview: loadedPreview,
       resumedFrom: resumeAt,
     );

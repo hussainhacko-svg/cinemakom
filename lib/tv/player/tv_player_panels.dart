@@ -5,6 +5,7 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
 import '../../app/widgets/media_text.dart';
+import '../../core/storage/preferences.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../data/models/watch_progress.dart';
@@ -13,6 +14,7 @@ import '../../features/details/details_providers.dart';
 import '../../features/details/episode_view.dart';
 import '../../features/player/player_controller.dart';
 import '../../features/player/player_labels.dart';
+import '../../features/settings/settings_labels.dart' show subtitleSizeLabel;
 import '../focus/tv_focusable.dart';
 import '../focus/tv_panel.dart';
 import '../focus/tv_zone.dart';
@@ -34,9 +36,11 @@ const _syncStep = Duration(milliseconds: 500);
 
 /// Subtitles (the TV Subtitles design, plus Sync, owner's choice 2026-11-20):
 /// one row per track with the current one checked, then with a track on a
-/// Sync row (−, the delay, +, Reset) and Direction, whose OK steps through
+/// Size row (−, the size, +; the Settings value, seen on the video at once),
+/// a Sync row (−, the delay, +, Reset) and Direction, whose OK steps through
 /// its choices. It follows the session live: these change in place and the
-/// panel stays; picking a track closes it. The size is in Settings. Returns true when a track was picked.
+/// panel stays; picking a track closes it. Returns true when a track was
+/// picked.
 Future<bool?> showTvSubtitlePanel(
   BuildContext context,
   PlaybackRequest request,
@@ -64,6 +68,14 @@ class _SubtitlePanel extends ConsumerWidget {
     final options = state.subtitles;
     final current = options.indexOf(state.subtitle);
     final delay = state.subtitleDelay;
+    final size = ref.watch(settingsProvider.select((s) => s.subtitleSize));
+    // At the last size a button does nothing, but keeps the focus.
+    void resize(int by) {
+      if (size.step(by) case final to?) {
+        ref.read(settingsProvider.notifier).setSubtitleSize(to);
+      }
+    }
+
     final title = l10n.playerSubtitles;
     // The tracks take what they need, Sync follows them, and "Back closes"
     // stays at the bottom.
@@ -102,7 +114,58 @@ class _SubtitlePanel extends ConsumerWidget {
           ),
         ),
         if (!state.subtitle.isOff) ...[
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.playerSubtitleSize,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.caption.withWeight(FontWeight.w600),
+                ),
+              ),
+              // Smaller on the left in both languages, like Sync below it.
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: TvZone.row(
+                  order: 1,
+                  keyline: 0,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _StepButton(
+                        index: 0,
+                        icon: Icons.remove,
+                        label: l10n.playerSizeSmaller,
+                        atEnd: size.step(-1) == null,
+                        onSelect: () => resize(-1),
+                      ),
+                      SizedBox(
+                        width: 104,
+                        child: Text(
+                          subtitleSizeLabel(l10n, size),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          textDirection: Directionality.of(context),
+                          style: text.label,
+                        ),
+                      ),
+                      _StepButton(
+                        index: 1,
+                        icon: Icons.add,
+                        label: l10n.playerSizeBigger,
+                        atEnd: size.step(1) == null,
+                        onSelect: () => resize(1),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Text(
             l10n.playerSubtitleSync,
             style: text.caption.withWeight(FontWeight.w600),
@@ -113,7 +176,7 @@ class _SubtitlePanel extends ConsumerWidget {
           Directionality(
             textDirection: TextDirection.ltr,
             child: TvZone.row(
-              order: 1,
+              order: 2,
               keyline: 0,
               child: Row(
                 children: [
@@ -161,7 +224,7 @@ class _SubtitlePanel extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           TvZone.column(
-            order: 2,
+            order: 3,
             keyline: 0,
             child: Padding(
               // In line with the tracks, which leave room for their ring.
@@ -191,18 +254,21 @@ class _SubtitlePanel extends ConsumerWidget {
   }
 }
 
-/// − or + of the Sync row: a 48 `boothRaised` circle.
+/// − or + of the Size and Sync rows: a 48 `boothRaised` circle, its icon
+/// `dustDim` when it can't go further.
 class _StepButton extends StatelessWidget {
   const _StepButton({
     required this.index,
     required this.icon,
     required this.label,
     required this.onSelect,
+    this.atEnd = false,
   });
 
   final int index;
   final IconData icon;
   final String label;
+  final bool atEnd;
   final VoidCallback onSelect;
 
   @override
@@ -224,7 +290,11 @@ class _StepButton extends StatelessWidget {
             color: focused ? MarqueeColors.velvetStrong : MarqueeColors.velvet,
           ),
         ),
-        child: Icon(icon, size: 22, color: MarqueeColors.cream),
+        child: Icon(
+          icon,
+          size: 22,
+          color: atEnd ? MarqueeColors.dustDim : MarqueeColors.cream,
+        ),
       ),
     ),
   );

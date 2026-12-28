@@ -1174,6 +1174,10 @@
   "@settingsSubtitleSize": {
     "description": "Settings row: how big subtitles are drawn"
   },
+  "subtitleSizeExtraSmall": "Extra small",
+  "@subtitleSizeExtraSmall": {
+    "description": "Subtitle size choice"
+  },
   "subtitleSizeSmall": "Small",
   "@subtitleSizeSmall": {
     "description": "Subtitle size choice"
@@ -1184,6 +1188,10 @@
   },
   "subtitleSizeLarge": "Large",
   "@subtitleSizeLarge": {
+    "description": "Subtitle size choice"
+  },
+  "subtitleSizeExtraLarge": "Extra large",
+  "@subtitleSizeExtraLarge": {
     "description": "Subtitle size choice"
   },
   "settingsDoubleTapSkip": "Double-tap to skip",
@@ -1206,6 +1214,14 @@
   "playerSubtitleSize": "Size",
   "@playerSubtitleSize": {
     "description": "Subtitle menu: the size row"
+  },
+  "playerSizeSmaller": "Smaller subtitles",
+  "@playerSizeSmaller": {
+    "description": "Subtitle menu: the − button of the size row"
+  },
+  "playerSizeBigger": "Bigger subtitles",
+  "@playerSizeBigger": {
+    "description": "Subtitle menu: the + button of the size row"
   },
   "playerSubtitleSync": "Sync",
   "@playerSubtitleSync": {

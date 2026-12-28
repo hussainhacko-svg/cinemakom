@@ -300,7 +300,17 @@ void main() {
     expect(find.text('+1 s'), findsOneWidget);
 
     // Size is the Settings value, and the Flutter layer follows it.
-    await tester.tap(find.descendant(of: menu, matching: find.text('Large')));
+    expect(find.descendant(of: menu, matching: find.text('Medium')), findsOne);
+    await tester.tap(find.byTooltip('Bigger subtitles'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Bigger subtitles'));
+    await tester.pump();
+    expect(store.values[PreferenceKeys.subtitleSize], 'extraLarge');
+    // The biggest: + does nothing more.
+    await tester.tap(find.byTooltip('Bigger subtitles'));
+    await tester.pump();
+    expect(store.values[PreferenceKeys.subtitleSize], 'extraLarge');
+    await tester.tap(find.byTooltip('Smaller subtitles'));
     await tester.pump();
     expect(store.values[PreferenceKeys.subtitleSize], 'large');
     expect(engine.subtitleScale, 1.2);

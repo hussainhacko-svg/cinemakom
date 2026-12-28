@@ -354,6 +354,12 @@ class SubtitleMenu extends ConsumerWidget {
       child: Text(label, style: text.label.copyWith(color: MarqueeColors.dust)),
     );
 
+    /// One size down or up; `null` (a disabled button) at the end.
+    VoidCallback? resize(int by) => switch (size.step(by)) {
+      null => null,
+      final to => () => ref.read(settingsProvider.notifier).setSubtitleSize(to),
+    };
+
     final tracks = [
       for (final o in state.subtitles)
         MenuRow(
@@ -372,20 +378,33 @@ class SubtitleMenu extends ConsumerWidget {
             heading(l10n.playerSubtitleSize),
             Padding(
               padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: MarqueeSpace.xl,
+                horizontal: MarqueeSpace.m,
               ),
-              child: Wrap(
-                spacing: MarqueeSpace.s,
-                runSpacing: MarqueeSpace.s,
+              // Smaller on the left in both languages, like Sync below it.
+              child: Row(
+                textDirection: TextDirection.ltr,
+                mainAxisAlignment: direction == TextDirection.ltr
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.end,
                 children: [
-                  for (final s in SubtitleSize.values)
-                    _Pill(
-                      label: subtitleSizeLabel(l10n, s),
-                      selected: s == size,
-                      onTap: () => ref
-                          .read(settingsProvider.notifier)
-                          .setSubtitleSize(s),
+                  _StepButton(
+                    icon: Icons.remove,
+                    tooltip: l10n.playerSizeSmaller,
+                    onPressed: resize(-1),
+                  ),
+                  SizedBox(
+                    width: 112,
+                    child: Text(
+                      subtitleSizeLabel(l10n, size),
+                      textAlign: TextAlign.center,
+                      style: text.label.copyWith(color: MarqueeColors.cream),
                     ),
+                  ),
+                  _StepButton(
+                    icon: Icons.add,
+                    tooltip: l10n.playerSizeBigger,
+                    onPressed: resize(1),
+                  ),
                 ],
               ),
             ),
@@ -553,7 +572,9 @@ class _StepButton extends StatelessWidget {
 
   final IconData icon;
   final String tooltip;
-  final VoidCallback onPressed;
+
+  /// `null` when it can't go further.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -564,6 +585,7 @@ class _StepButton extends StatelessWidget {
       IconButton.styleFrom(
         backgroundColor: MarqueeColors.boothRaised,
         foregroundColor: MarqueeColors.cream,
+        disabledForegroundColor: MarqueeColors.dustDim,
         side: const BorderSide(color: MarqueeColors.velvet),
         fixedSize: const Size.square(44),
       ),

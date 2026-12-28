@@ -14,7 +14,61 @@ mixin _Subtitles on _PlayerCore {
 
   /// The Direction picked for each subtitle language: what puts an Arabic
   /// file right would spoil an English one.
-  final _directions = <String?, SubtitleDirection>{};
+  final _directions = <String, SubtitleDirection>{};
+
+  /// The delay of each track ([SubtitleOption.key]) of the video
+  /// [_delaysOf]: how far off a file is says nothing about another.
+  final _delays = <String, Duration>{};
+  String? _delaysOf;
+
+  /// Reads what was picked before for this title (the track, the
+  /// directions) and for [videoId] (the delays). What was picked in this
+  /// session wins.
+  Future<void> _recallSubtitles(String videoId) async {
+    if (_delaysOf != videoId) {
+      _delaysOf = videoId;
+      _delays.clear();
+    }
+    final (SubtitleChoice?, Map<String, Duration>) saved;
+    try {
+      saved = await (
+        _library.subtitleChoice(request.item.seriesId),
+        _library.subtitleDelays(videoId),
+      ).wait;
+    } on Object {
+      // Settings decide, as for a title never watched.
+      return;
+    }
+    final (choice, delays) = saved;
+    _chosenSubtitle ??= choice?.track;
+    choice?.directions.forEach((language, direction) {
+      _directions.putIfAbsent(
+        language,
+        () => direction == TextDirection.rtl
+            ? SubtitleDirection.rtl
+            : SubtitleDirection.ltr,
+      );
+    });
+    if (_delaysOf != videoId) return;
+    delays.forEach((track, delay) => _delays.putIfAbsent(track, () => delay));
+  }
+
+  void _saveChoice() => unawaited(
+    _library
+        .saveSubtitleChoice(
+          request.item.seriesId,
+          SubtitleChoice(
+            track: _chosenSubtitle,
+            directions: {
+              for (final e in _directions.entries) e.key: ?e.value.forced,
+            },
+          ),
+        )
+        .catchError((Object _) {}),
+  );
+
+  Duration _delayFor(SubtitleOption option) =>
+      _delays[option.key] ?? Duration.zero;
 
   void _onSubtitleError() {
     _clearLines();
@@ -51,11 +105,14 @@ mixin _Subtitles on _PlayerCore {
   SubtitleDirection _directionFor(SubtitleOption option) =>
       _directions[option.languageCode] ?? SubtitleDirection.auto;
 
-  /// The subtitle menu's Direction, for this subtitle language. Kept for
-  /// the session, like the delay.
+  /// The subtitle menu's Direction, for this title's subtitles in this
+  /// language.
   Future<void> setSubtitleDirection(SubtitleDirection direction) async {
+    final language = state.subtitle.languageCode;
+    if (language == null) return;
     noteActivity();
-    _directions[state.subtitle.languageCode] = direction;
+    _directions[language] = direction;
+    _saveChoice();
     state = state.copyWith(subtitleDirection: direction);
     _showLines();
     await _directStyled();
@@ -103,9 +160,12 @@ mixin _Subtitles on _PlayerCore {
     );
   }
 
-  /// C: the next subtitle choice, Off after the last.
-  Future<void> nextSubtitle() {
+  /// C: the next subtitle choice, Off after the last. Nothing while there is
+  /// nothing to choose (still loading, or a video without subtitles): that
+  /// would be remembered as Off.
+  Future<void> nextSubtitle() async {
     final options = state.subtitles;
+    if (options.length < 2) return;
     final i = options.indexWhere((o) => o == state.subtitle);
     return selectSubtitle(options[(i + 1) % options.length]);
   }
@@ -117,10 +177,12 @@ mixin _Subtitles on _PlayerCore {
   Future<void> selectSubtitle(SubtitleOption option) async {
     _log('subtitle ${subtitleName(option)}');
     noteActivity();
-    _chosenSubtitle = option;
+    _chosenSubtitle = option.key;
+    _saveChoice();
     state = state.copyWith(
       subtitle: option,
       subtitleDirection: _directionFor(option),
+      subtitleDelay: _delayFor(option),
       subtitleFailed: false,
     );
     await _applySubtitle();
@@ -132,6 +194,7 @@ mixin _Subtitles on _PlayerCore {
     final track = option.track;
     if (track != null) unawaited(_readDirection(track));
     unawaited(_directStyled());
+    unawaited(engine.setSubtitleDelay(state.subtitleDelay));
     await engine.setSubtitle(
       track == null
           ? null
@@ -144,11 +207,20 @@ mixin _Subtitles on _PlayerCore {
     );
   }
 
-  /// Positive values show subtitles later. Kept for the session.
+  /// Positive values show subtitles later. Kept for this track of this video.
   Future<void> setSubtitleDelay(Duration delay) async {
     const limit = Duration(seconds: 60);
     final clamped = delay > limit ? limit : (delay < -limit ? -limit : delay);
     state = state.copyWith(subtitleDelay: clamped);
+    if (!state.subtitle.isOff) {
+      final track = state.subtitle.key;
+      _delays[track] = clamped;
+      unawaited(
+        _library
+            .saveSubtitleDelay(state.videoId, track, clamped)
+            .catchError((Object _) {}),
+      );
+    }
     await engine.setSubtitleDelay(clamped);
   }
 }

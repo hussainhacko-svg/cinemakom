@@ -13,11 +13,12 @@ class SubtitleOption {
   bool get isStyled => track?.isStyled ?? false;
   String? get languageCode => track?.languageCode;
 
-  /// Same kind of choice in another title (an episode switch keeps it).
-  bool sameChoiceAs(SubtitleOption other) =>
-      isOff == other.isOff &&
-      isStyled == other.isStyled &&
-      languageCode == other.languageCode;
+  /// The kind of choice, the same in every episode: `off`, `ar`,
+  /// `ar/styled`… Saved in the library, so never change what it says.
+  String get key => switch (track) {
+    null => 'off',
+    final t => t.isStyled ? '${t.languageCode}/styled' : t.languageCode,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -67,14 +68,7 @@ SubtitleOption pickSubtitle(
   );
 }
 
-/// [previous] carried over to a new title's [options], when it has the same
-/// kind of track.
-SubtitleOption? carryOver(
-  List<SubtitleOption> options,
-  SubtitleOption previous,
-) {
-  for (final o in options) {
-    if (o.sameChoiceAs(previous)) return o;
-  }
-  return null;
-}
+/// The one of [options] that is the kind picked before
+/// ([SubtitleOption.key]), when this video has it.
+SubtitleOption? carryOver(List<SubtitleOption> options, String picked) =>
+    options.where((o) => o.key == picked).firstOrNull;

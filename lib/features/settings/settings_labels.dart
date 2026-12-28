@@ -18,9 +18,11 @@ String subtitleLabel(AppLocalizations l10n, SubtitlePreference s) =>
     };
 
 String subtitleSizeLabel(AppLocalizations l10n, SubtitleSize s) => switch (s) {
+  SubtitleSize.extraSmall => l10n.subtitleSizeExtraSmall,
   SubtitleSize.small => l10n.subtitleSizeSmall,
   SubtitleSize.medium => l10n.subtitleSizeMedium,
   SubtitleSize.large => l10n.subtitleSizeLarge,
+  SubtitleSize.extraLarge => l10n.subtitleSizeExtraLarge,
 };
 
 String skipStepLabel(AppLocalizations l10n, SkipStep s) =>

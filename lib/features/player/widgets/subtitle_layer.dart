@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -33,11 +35,17 @@ class SubtitleLayer extends StatelessWidget {
   /// line's own, from its script.
   final TextDirection? direction;
 
+  /// 5% of the height of a 16:9 picture that fits [screen], so the text is
+  /// the same part of the picture on a phone, a TV and any monitor, and a
+  /// tall window (its picture is only as big as its width allows) doesn't
+  /// get huge text. At least 16 in a small window.
+  static double fontSizeFor(Size screen, double scale) =>
+      math.max(math.min(screen.height, screen.width * 9 / 16) * 0.05, 16) *
+      scale;
+
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    // About 5% of the screen height, readable on phones and TVs alike.
-    final fontSize = (size.shortestSide * 0.05).clamp(16.0, 44.0) * scale;
+    final fontSize = fontSizeFor(MediaQuery.sizeOf(context), scale);
     final base = MarqueeText.of(context).body
         .copyWith(fontSize: fontSize, height: 1.3, fontWeight: FontWeight.w500);
     return IgnorePointer(
