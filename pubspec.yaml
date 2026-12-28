@@ -181,3 +181,5 @@ dependency_overrides:
     path: third_party/background_downloader
   media_kit_video:
     path: third_party/media_kit_video
+  video_player_android:
+    path: third_party/video_player_android

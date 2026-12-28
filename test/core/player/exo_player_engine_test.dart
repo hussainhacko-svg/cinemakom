@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:cinemakom/core/player/exo_player_engine.dart';
 import 'package:cinemakom/core/player/player_engine.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
@@ -103,6 +104,32 @@ void main() {
     await seen.cancel();
     await engine.dispose();
   });
+
+  test(
+    'a seek that needn\'t be exact says so first, and only that one',
+    () async {
+      await engine.open(stream);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('cinemakom/video_player');
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        platform.last.calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      platform.last.calls.clear();
+      await engine.seek(const Duration(seconds: 30));
+      await engine.seek(const Duration(minutes: 22), exact: false);
+      await engine.seek(const Duration(seconds: 40));
+      await settle();
+      expect(platform.last.calls.where((c) => c.contains('eek')), [
+        'seek 30',
+        'nextSeekToKeyframe',
+        'seek 1320',
+        'seek 40',
+      ]);
+    },
+  );
 
   group('opening', () {
     test('a stream opens with the shared headers, in a texture view, mixed '

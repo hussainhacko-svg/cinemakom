@@ -22,6 +22,9 @@
 //           back up, a title and back. Each round: the memory the cap
 //           leaves, the images decoded again (neither cached nor on
 //           screen), how long some were loading, and the frame times.
+//   seeks   PERF_ROUNDS times: eleven seeks of 10 s to 5 min, each timed,
+//           with how far from its target it landed (from about minute 1
+//           to 7 of the film; ~2 min).
 //   layer   the video layer on screen (Linux, docs/PLAYER_PERF.md V3):
 //           open, the three fits, paused, full screen and back, a pause
 //           for the window to be resized from outside, the window hidden
@@ -401,7 +404,9 @@ void main() {
     }
 
     /// Seeks by [delta] and waits until it plays again from there; returns
-    /// how long that took (P2), or -1 if it didn't within 20 s.
+    /// how long that took (P2), or -1 if it didn't within 20 s. [landed] is how
+    /// far from there it was then.
+    var landed = Duration.zero;
     Future<int> timedSeek(Duration delta) async {
       final c = live!;
       final from = c.engine.currentPosition;
@@ -415,13 +420,16 @@ void main() {
       while (DateTime.now().isBefore(end)) {
         final st = c.state;
         final pos = c.engine.currentPosition;
-        final there = (pos - target).abs() < const Duration(seconds: 3);
+        // A long jump lands on the nearest keyframe on Android, up to about
+        // 5 s off (Endgame's are at most 10.4 s apart).
+        final there = (pos - target).abs() < const Duration(seconds: 6);
         if (there &&
             st.playing &&
             !st.buffering &&
             pos > last &&
             last > Duration.zero) {
           ms = DateTime.now().difference(started).inMilliseconds;
+          landed = pos - target;
           break;
         }
         last = there ? pos : Duration.zero;
@@ -548,6 +556,33 @@ void main() {
           await wait(const Duration(seconds: 10));
           await sample('closed #$r', gc: true);
         }
+      case 'seeks':
+        await openPlayer();
+        await wait(const Duration(seconds: 4));
+        final times = <int, List<int>>{};
+        for (var r = 1; r <= perfRounds; r++) {
+          // From about minute 1 to 7 and back, seconds.
+          for (final by in [
+            10,
+            10,
+            -10,
+            30,
+            -30,
+            60,
+            -60,
+            300,
+            -240,
+            120,
+            -180,
+          ]) {
+            final ms = await timedSeek(Duration(seconds: by));
+            (times[by] ??= []).add(ms);
+            debugPrint('seek $by s: $ms ms, ${landed.inMilliseconds} ms off');
+            await wait(const Duration(seconds: 2));
+          }
+        }
+        debugPrint('SEEKS $times');
+        await closePlayer();
       case 'layer':
         Future<void> step(String name, {int seconds = 3}) async {
           debugPrint('LAYER_STEP $name');

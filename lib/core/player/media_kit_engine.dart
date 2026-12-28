@@ -526,7 +526,8 @@ class MediaKitEngine implements PlayerEngine {
   Future<void> pause() => _onPlayer((p) => p.pause());
 
   @override
-  Future<void> seek(Duration position) => _onPlayer((p) => p.seek(position));
+  Future<void> seek(Duration position, {bool exact = true}) =>
+      _onPlayer((p) => p.seek(position));
 
   @override
   Future<void> setRate(double rate) {

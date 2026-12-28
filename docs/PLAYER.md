@@ -11,7 +11,7 @@ These are the targets. Every milestone below is checked against them.
 | Area | Target |
 |---|---|
 | **Start** | The first frame appears within 3 s of tapping Play on 1080p over a normal connection, even though 1080p files aren't fast-start (API.md §3). A `BulbLoader` shows while it loads, never a spinner or a black screen |
-| **Seeking** | A seek inside the buffer is instant. A seek outside it shows the loader and plays within 2 s |
+| **Seeking** | A seek inside the buffer is instant. A seek outside it shows the loader and plays within 2 s. A jump of up to 60 s lands exactly where it was asked; a longer one may land on the nearest keyframe, a few seconds off, where that's much faster (Android, the owner, 2026-12-28) |
 | **Never stuck** | Every failure ends in a clear message with **Try again**. An infinite loader is a bug. Expired URLs (403) and dropped connections recover by themselves at the same position |
 | **Never lose progress** | At most 10 s of progress is lost, whatever happens: app killed, crash, unplugged laptop |
 | **Smooth controls** | The controls run at 60 fps on a mid-range Android phone while 1080p plays. Position updates repaint only the seek bar and the clock |

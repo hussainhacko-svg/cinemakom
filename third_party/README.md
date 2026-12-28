@@ -409,6 +409,25 @@ after its check (H). Everything else is upstream's:
      `tool/linux_crash_test.py`, "stopped".
   Marked `Cinemakom`.
 
+## video_player_android 2.13.0
+
+From pub.dev ([flutter/packages](https://github.com/flutter/packages), BSD-3,
+`LICENSE`), without its example app and its tests. Android's player
+(ExoPlayer) behind `video_player`.
+
+**Changed** (2026-12-28, docs/OPTIMIZATION.md Z6), marked `Cinemakom`:
+
+- **A seek can land on the nearest keyframe.** The app sends
+  `nextSeekToKeyframe` on the channel `cinemakom/video_player` right before a
+  seek that needn't be exact (`ExoPlayerEngine.seek`), and that one seek uses
+  `SeekParameters.CLOSEST_SYNC`; every other one is exact, as upstream.
+  Files: `VideoPlayer.kt`, `VideoPlayerPlugin.kt`.
+
+**To update:** copy the new version over this one (without `example/`,
+`test/`, `pigeons/` and `android/src/test/`), re-apply the change, and run the
+memory test's `seeks` on a phone. After moving the package, delete
+`build/video_player_android` once, or Kotlin's old state breaks the build.
+
 ## sentry_native 0.17.8
 
 Sentry's library for native crashes, for Linux (docs/CRASHES.md §6.10). From

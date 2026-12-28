@@ -1665,6 +1665,17 @@ void main() {
       });
     });
 
+    test('Skip intro lands exactly, however long the intro', () {
+      fakeAsync((async) {
+        final env = twoIntros(async);
+        env.engine.emitReady(at: const Duration(seconds: 230));
+        env.controller.skipIntro();
+        env.flush();
+        expect(env.engine.seeks.last, const Duration(seconds: 291));
+        expect(env.engine.lastSeekExact, isTrue);
+      });
+    });
+
     test('nothing shows on a title without intro ranges', () {
       fakeAsync((async) {
         final env = start(
@@ -1679,6 +1690,39 @@ void main() {
       });
     });
   });
+  test('jumps are exact up to 60 s and to the very end; longer ones may land '
+      'on a keyframe', () {
+    fakeAsync((async) {
+      final env = start(async);
+      void at(Duration from, void Function() jump, {required bool exact}) {
+        env.engine.emitReady(at: from, duration: const Duration(hours: 2));
+        jump();
+        env.flush();
+        expect(env.engine.lastSeekExact, exact);
+      }
+
+      const middle = Duration(hours: 1);
+      for (final seconds in [10, -10, 30, 60, -60]) {
+        at(
+          middle,
+          () => env.controller.seekBy(Duration(seconds: seconds)),
+          exact: true,
+        );
+      }
+      at(
+        middle,
+        () => env.controller.seek(middle + const Duration(seconds: 61)),
+        exact: false,
+      );
+      at(middle, () => env.controller.seekToTenth(1), exact: false);
+      at(
+        middle,
+        () => env.controller.seek(const Duration(hours: 2)),
+        exact: true,
+      );
+    });
+  });
+
   group('desktop controls (PLAYER.md §9.2)', () {
     test('the volume is saved and comes back next time', () {
       fakeAsync((async) {

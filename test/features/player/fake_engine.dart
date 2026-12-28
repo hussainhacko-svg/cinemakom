@@ -125,14 +125,16 @@ class FakeEngine implements PlayerEngine {
   @override
   Future<void> pause() async => _setPlaying(false);
   @override
-  Future<void> seek(Duration position) async {
+  Future<void> seek(Duration position, {bool exact = true}) async {
     seeks.add(position);
+    lastSeekExact = exact;
     emitPosition(position);
   }
 
   @override
   Future<void> setRate(double rate) async => this.rate = rate;
   double volume = 100;
+  bool? lastSeekExact;
   @override
   Future<void> setVolume(double volume) async => this.volume = volume;
   @override

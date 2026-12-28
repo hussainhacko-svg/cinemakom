@@ -828,7 +828,7 @@ class PlayerController extends Notifier<PlayerState> {
   Future<void> skipIntro() async {
     _log('skip intro');
     final range = state.intro;
-    if (range != null) await seek(range.end);
+    if (range != null) await seek(range.end, exact: true);
   }
 
   // ---------------------------------------------------------------------------
@@ -1002,12 +1002,19 @@ class PlayerController extends Notifier<PlayerState> {
     saveProgress();
   }
 
-  Future<void> seek(Duration to) async {
+  /// Up to this far a jump lands exactly where it was asked; further, on the
+  /// keyframe nearest to it, which shows much sooner on Android (the owner,
+  /// 2026-12-28).
+  static const exactSeekUpTo = Duration(seconds: 60);
+
+  /// [exact] for a jump of any length that has to land on [to].
+  Future<void> seek(Duration to, {bool exact = false}) async {
     _log('seek to ${formatClock(to)}');
     final duration = state.duration;
     final clamped = to < Duration.zero
         ? Duration.zero
         : (duration > Duration.zero && to > duration ? duration : to);
+    final near = (clamped - position.value).abs() <= exactSeekUpTo;
     position.value = clamped;
     _resumeAt = clamped;
     _landing = false;
@@ -1016,7 +1023,8 @@ class PlayerController extends Notifier<PlayerState> {
       state = state.copyWith(phase: PlayerPhase.ready);
     }
     noteActivity();
-    await engine.seek(clamped);
+    // The very end stays the end.
+    await engine.seek(clamped, exact: exact || near || clamped == duration);
     saveProgress();
     _updateUpNext();
     _updateIntro();

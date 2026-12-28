@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:video_player/video_player.dart';
 
@@ -258,9 +259,23 @@ class ExoPlayerEngine implements PlayerEngine {
     await controller.pause();
   }
 
+  /// Our own channel in the plugin (third_party/README.md).
+  static const _channel = MethodChannel('cinemakom/video_player');
+
   @override
-  Future<void> seek(Duration position) async =>
-      _controller.value?.seekTo(position);
+  Future<void> seek(Duration position, {bool exact = true}) async {
+    final controller = _controller.value;
+    if (controller == null) return;
+    // Not awaited: it arrives before the seek, sent after it.
+    if (!exact) {
+      unawaited(
+        _channel
+            .invokeMethod<void>('nextSeekToKeyframe')
+            .catchError((Object _) {}),
+      );
+    }
+    await controller.seekTo(position);
+  }
 
   @override
   Future<void> setRate(double rate) async {
