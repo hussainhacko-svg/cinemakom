@@ -171,14 +171,17 @@ const downloadMinutes = int.fromEnvironment(
 const afterClose = Duration(seconds: 30);
 
 /// Avengers: Endgame: 4K, as in the perf tests. MEMORY_VIDEO plays another
-/// title's stream instead (its id), from the same point.
+/// title's stream instead (its id), from the same point. MEMORY_START is the
+/// minute it starts at: an earlier one lets a [localStream] be short.
 const request = PlaybackRequest(
   item: MediaItem(
     id: String.fromEnvironment('MEMORY_VIDEO', defaultValue: '301561'),
     title: LocalizedText(en: 'Avengers: Endgame'),
     kind: VideoKind.movies,
   ),
-  start: Duration(minutes: 20),
+  start: Duration(
+    minutes: int.fromEnvironment('MEMORY_START', defaultValue: 20),
+  ),
 );
 
 void main() {

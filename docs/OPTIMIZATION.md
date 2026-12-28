@@ -1,6 +1,6 @@
 # Faster, smaller and cleaner: the plan
 
-> **Status (2026-12-28):** Z1 has begun: the baseline of this PC, the phone and the tablet is in §2.1. Left in Z1: the TCL, the laptop, Windows, memory, and the player's start and seeks. Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
+> **Status (2026-12-28):** Z1 has begun: the baseline of the laptop, the desktop PC, the phone and the tablet is in §2.1. Left in Z1: the TCL and Windows. Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
 
 **The goal:** the app starts faster, runs smoother and is easier to work on, and each platform's build holds only what that platform uses. Android 7 is no longer supported: **3.1.1 is its last version** (the owner, 2026-12-28).
 
@@ -43,31 +43,32 @@ The Linux bundle is 36 MB (AppImage 26 MB). It holds the whole TV interface (`li
 
 ### 2.1 The baseline (Z1, 2026-12-28)
 
-Everything is on `3257c3d` plus Z1's own additions. The builds and raw numbers are in `build/baseline/` on this PC (not in git; `flutter clean` deletes them).
+Everything is on `3257c3d` plus Z1's own additions. The builds and raw numbers are in `build/baseline/` on the laptop (not in git; `flutter clean` deletes them).
 
 **Size of the release APKs:** arm64 29.70 MB, 32-bit 27.21 MB, x86_64 30.95 MB. In the arm64 APK `libcnativeapi.so` takes 1.48 MB, uncompressed, so leaving it out makes the download that much smaller. The Linux bundle is 36.84 MB.
 
 **Start-up** (cold, release builds, the median in ms after the process began, `tool/start_times.py`):
 
-| | This PC (20 starts) | Phone (14) | Tablet (14) |
-|---|---|---|---|
-| Before the process | 83 | 102 | 136 |
-| Android's part or the runner, until Dart | 172 | 86 | 126 |
-| `run` (the app is built) | 224 | 125 | 178 |
-| First frame | 284 | 156 | 190 |
-| Home is built, its requests leave | 236 | 141 | 212 |
-| **Home shows content** | **532** | **369** | **438** |
-| First picture | 536 | 389 | 458 |
+| | Laptop (20 starts) | Desktop PC (20) | Phone (14) | Tablet (14) |
+|---|---|---|---|---|
+| Before the process | 83 | 61 | 102 | 136 |
+| Android's part or the runner, until Dart | 172 | 199 | 86 | 126 |
+| `run` (the app is built) | 224 | 246 | 125 | 178 |
+| First frame | 284 | 303 | 156 | 190 |
+| Home is built, its requests leave | 236 | 254 | 141 | 212 |
+| **Home shows content** | **532** | **478** | **369** | **438** |
+| First picture | 536 | 494 | 389 | 458 |
 
-- **The biggest part is the wait for Home's first answer:** 295 ms here, 228 on the phone, 226 on the tablet. That's 52–62% of the time to content.
-- **Much of it is opening the connection.** From this PC the banner request takes 156–336 ms (74 KB), and 54–217 ms of that passes before the request can even leave (DNS, TCP, TLS). Opening it on `main`'s first line, beside the rest of the start, would overlap up to 55 ms (phone), 64 ms (this PC) or 86 ms (tablet). The request itself could leave then too, once the language is known.
+- **The biggest part is the wait for Home's first answer:** 295 ms on the laptop, 224 on the PC, 228 on the phone, 226 on the tablet. That's 47–62% of the time to content.
+- **Much of it is opening the connection.** From the laptop the banner request takes 156–336 ms (74 KB), and 54–217 ms of that passes before the request can even leave (DNS, TCP, TLS). Opening it on `main`'s first line, beside the rest of the start, would overlap up to 55 ms (phone), 64 ms (laptop) or 86 ms (tablet). The request itself could leave then too, once the language is known.
 - **On Android and TVs the first frame can be the splash**, because the settings open after `runApp`. So the first frame alone says little: judge by `content`.
-- **On Linux**, 105 ms pass between the engine and the plugins. Not explained yet: `perf` needs `kernel.perf_event_paranoid` lowered first (the owner).
-- `videoGroups` is 516 KB of JSON and takes 505–674 ms from here: the rows come well after the hero.
+- **On Linux, 105 ms pass between the engine and the plugins, and they aren't ours** (`perf`): GTK and Flutter load the graphics drivers and fonts there. On the desktop PC (RTX 3060 Ti) the same part takes 158 ms, most of it inside NVIDIA's driver. The laptop also has NVIDIA's driver package, without such a card, and every app tries it first: about 14 ms (14 starts each way, in turns).
+- **On Linux, `package_info_plus` runs the program `stat` at every start** only to read our own version, and the start waits for it (about 15 of the 47 ms between `dirs` and `run`; the PC does it too). The build knows its version already.
+- `videoGroups` is 516 KB of JSON and takes 505–674 ms from the laptop: the rows come well after the hero.
 
 **Frame times** (profile builds; over budget, UI / raster):
 
-| | Phone, 120 Hz | Tablet, 60 Hz in this test | This PC, 60 Hz |
+| | Phone, 120 Hz | Tablet, 60 Hz in this test | Laptop and desktop PC, 60 Hz |
 |---|---|---|---|
 | Home scrolled | 1.0% / 0.9% | 2.8% / 0% | 0 / 0 |
 | A long grid flung | 0.7% / 1.6% | 0.5% / 0% | 0 / 0 |
@@ -78,7 +79,20 @@ Everything is on `3257c3d` plus Z1's own additions. The builds and raw numbers a
 - **The scrolling test has no finger**, so the tablet runs it at 60 Hz. The test now reports the rate it ran at; judged against 8.3 ms the tablet looked four times worse than it is. With real swipes (`adb shell input swipe`), none of its 169 Home frames took 9 ms or more.
 - **What the slow frames do** (the phone, `tool/ui_trace.py`): the worst, 13–14 ms, lays out a whole new Home row (`RenderSliverList`, then a list with all its posters) in one frame.
 - **Opening or closing a title rebuilds all of Home behind it** (the tablet: 13 of the 21 ms of the slowest frame). `HomeScreen.didChangeDependencies` reads `TickerMode.valuesOf(context)`, so the whole page depends on being shown or hidden, only to reset `_wasOffline`. The TV's Home does the same (`tv_home_screen.dart`). The title page's own episodes and rows come after that (10–14 ms).
-- This PC ran on an invisible sway screen, so real monitors still count as measured in DESKTOP.md.
+- The desktop PC had one frame over (19.8 ms, raster) in about 2,470. Both it (Ryzen 5 5500, RTX 3060 Ti) and the laptop (Lenovo 83EM, Intel graphics only) ran on an invisible 60 Hz sway screen, so real monitors still count as measured in DESKTOP.md.
+
+**The player's start and seeks** (4K Endgame, H.264, the median of 3 rounds in ms, profile builds, **the film on the device itself**, so no network at all):
+
+| | Start | −10 s | −30 s | +10 s | +5 min |
+|---|---|---|---|---|---|
+| Phone | 949 | 362 | 1,497 | 2,686 | 2,887 |
+| Tablet | 1,027 | 359 | 1,498 | 2,896 | 3,302 |
+
+- **The slow seeks are the decoder's.** A seek is exact: ExoPlayer decodes from the keyframe before it up to the wanted frame. This film's keyframes are 2.7 s apart at the median and up to 10.4 s, which is up to 250 frames of 4K. Each seek took nearly the same time in every round.
+- **A start takes about 1 s without the network**, 1.2–2.2 s the first time. What's more than that is the connection.
+- No stalls, and closing the player brought its page back in 101 ms.
+- **Wi-Fi can spoil this test.** With the film served from the laptop through `adb reverse` over Wi-Fi, the tablet's start took 4,110 ms and +10 s 2,212–5,379: the link carried 3–5 MB/s, hardly more than the film needs. So the film goes on the device (docs/MEMORY.md §4.4a). The TV's old numbers came over a faster link (~200 Mbit/s), but are worth measuring again this way.
+- Highest memory (RSS) in the test: 635 MB on the phone, 490 MB on the tablet.
 
 ## 3. The profiling tools
 
@@ -108,9 +122,9 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 - [x] The tools of §3 installed. *(2026-12-28)*
 - [x] A script that writes one release build's sizes by part: `tool/build_sizes.py`, for an APK, the Linux bundle or the Windows folder. *(2026-12-28)*
 - [x] Start-up by step on release builds, cold, the median of at least 14 starts. The app now also notes when **Home shows content** and its first picture, and writes all the times in one line of the activity log (`start`), which can be read on a release build of any device. They aren't steps of the start record: a crash report's last step stays the part that was running. *(2026-12-28)*
-- [ ] The same on every device: this PC, the phone and the tablet are done *(2026-12-28)*. *Left: the TCL, the laptop, Windows (its times count from `main`; the script doesn't start the app there yet).*
-- [ ] The frame-time, memory and player tests once on each device, as the "before" row. *Frame times: this PC, the phone and the tablet done (2026-12-28). Left: the TCL, memory, the player's start and seeks.*
-- [ ] A trace of each slow spot, with its cause written here. Z5 and Z6 are adjusted to what it shows.
+- [ ] The same on every device: the laptop, the desktop PC, the phone and the tablet are done *(2026-12-28)*. *Left: the TCL, Windows (its times count from `main`; the script doesn't start the app there yet).*
+- [ ] The frame-time, memory and player tests once on each device, as the "before" row. *Frame times: the laptop, the desktop PC, the phone and the tablet done (2026-12-28). The player's frame times, start and seeks: the phone and the tablet done (2026-12-28). Left: the TCL, Windows. The long memory tests (MEMORY.md §4) run before and after a change that could move memory, not here.*
+- [ ] A trace of each slow spot, with its cause written here (§2.1). Z5 and Z6 are adjusted to what it shows. *Done: the start, a new Home row, opening a title, seeks (2026-12-28). Left: TV genre pages (the TCL).*
 
 ### Z2: Android 8 and newer
 - [ ] `minSdk = 26` in `android/app/build.gradle.kts`, with the template's leftover TODO comments removed.
@@ -147,7 +161,7 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 Every part keeps its `StartRecord` step and stays inside `_attempt`.
 - [ ] **Android:** `isTv` and `isLowRamDevice` in one call instead of two.
 - [ ] **Android:** settings opened before `runApp`, beside the platform calls. Today a splash app is built first and then replaced.
-- [ ] **All:** the app and device details for the log's header read after the first frame. Today the start waits for them, up to 2 s each for them and for the log file.
+- [ ] **All:** the app and device details for the log's header read after the first frame. The version comes from the build, not from `package_info_plus` (on Linux it starts another program for it). Today the start waits for them, up to 2 s each for them and for the log file.
 - [ ] **All:** Home's requests sent as early as possible, not when Home is first built.
 - [ ] **Windows and Linux:** mpv loaded after the first frame, and always finished before a video can open. The rule about two copies of libmpv still holds.
 - [ ] **TV:** whatever Z1 shows.
@@ -155,7 +169,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 
 ### Z6: Performance
 - [ ] **The TV player:** a smaller start buffer (`bufferForPlaybackMs`) and seeking to the nearest keyframe (`SeekParameters`), each measured with and without in one install, from the local stream, with `tool/tv_cadence.sh`. `video_player_android` 2.13.0 exposes neither, so this needs a patched copy in `third_party/`. Seeking to a keyframe lands a few seconds off: the owner decides after trying it.
-- [ ] **The phone's −30 s seek** (about 2 s), with the same settings.
+- [ ] **The phone's and tablet's seeks** (+10 s takes 2.7–2.9 s, −30 s 1.5 s, §2.1), with the same settings.
 - [ ] **Home isn't rebuilt when a page covers or uncovers it**, on phones, desktop and TV (§2.1): only what needs to know listens.
 - [ ] **120 Hz on the tablet** (§2.1): find out why it gives our app 90, and ask for the rate in the way it listens to. Checked on the phone too, which must keep its 120.
 - [ ] **A new Home row spread over more than one frame**, or made cheaper (13–14 ms on the phone).
@@ -174,7 +188,7 @@ Moves only, in small commits. The same tests pass before and after each, and not
 - [ ] Analyze, every test, and Z1's measurements again, as before and after in one table here.
 - [ ] `tool/update_test.py` and `tool/android_smoke.py`: an update from 3.1.1 keeps the library, settings and downloads.
 - [ ] The checks that were already waiting for the next release: the TV ones on the TCL, Windows crash reports (CRASHES.md C10, C11), and a trial of the release workflow.
-- [ ] The owner's check on the phone, the TV, this PC, the laptop and Windows.
+- [ ] The owner's check on the phone, the TV, the desktop PC, the laptop and Windows.
 
 ## 5. The owner's decisions
 
