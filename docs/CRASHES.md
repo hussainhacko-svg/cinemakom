@@ -162,7 +162,7 @@ Each step has its own tests and commit. Nothing is pushed or released without th
 - [x] **C5 Recovery on Android** (2026-12-27, §6.5; a real TV's remote in C11), phone and TV, both languages, remote keys, 2× text size.
 - [x] **C6 The relay.** *Online at `reports.cinemakom.com` since 2026-12-28, with the owner's yes (§6.6).* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
 - [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); and with the real Sentry (§6.9), its token in GitHub's secrets since the same day; left: one run there. Linux and Windows with C10.*
-- [ ] **C8 The proof** (§7), over Earthlink.
+- [x] **C8 The proof** (§7), over Earthlink. *2026-12-28: the phone and tablet pass every check with the relay on this PC (§7.1), and the tablet's crashes went through the one online (§7.2). Mobile networks: §9.*
 - [ ] **C9 Texts** (drafts in §6.8). AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
 - [ ] **C10 Linux and Windows:** catching, the recovery screen, symbols, the same proof. *This doesn't hold up an Android release.*
 - [ ] **C11 A real TV**, last: the 32-bit release APK on the TCL. Every crash in §7, recovery with the remote, start-up time, and `tool/tv_cadence.sh` for smooth 4K. Together with the TV keyboard checks already waiting.
@@ -344,13 +344,20 @@ Run on emulators with Android 7, 9, 11, 12 and 14 and on the owner's phone, then
 | Start, median of 14, with reports and without | 314 and 354 ms | 395 and 396 ms |
 | Sentry's own part of it | 10 ms | 13 ms |
 
-- [ ] **Left: the owner looks at the recovery screen**, in English and Arabic, and says whether the words are right (`build/recovery/`).
+- [x] **The owner looked at the recovery screen**, in English and Arabic: the words are right (2026-12-28; `build/recovery/`).
 
 What needs root was tried only on emulators: killed twice, Send report with reports off, Arabic at 2× text.
 
 - **A crash in Home was reported as `first-frame`** on the phone: it's so fast that Home begins before the first frame is on screen, which is only told afterwards. `Start.lastStep` now skips it when a later part had begun. The recovery run on the phone and everything on the tablet were with the build before this.
 - **HONOR stops an app that has crashed many times**, once, as it's opened again (`iAware`, `CrashClean`): it closes before any of our code runs, and the next press opens it. The start record doesn't see it, so it counts neither as a good start nor a bad one. The tests press again.
 - **To compare start-up times**, build both APKs with `--split-per-abi`. Without it a 32-bit build also holds 64-bit libraries, the phone runs it as 64-bit without Flutter, and what's timed is the recovery screen.
+
+### 7.2 Through the relay online (2026-12-28)
+
+The tablet, on the owner's home network, where Cinemana answers: a release build with the relay's real address crashed seven ways (Kotlin in `process` and `plugins`, Dart in `dart`, `run` and Home, a native crash and a freeze in Home). **All arrived in Sentry**, 9 of 9 with two repeats, with no city or address, and read down to our file and line, or our function for the native crash and the freeze. An Android 14 emulator's did the same (§6.6).
+
+- **Upload the symbols before the first crash:** Sentry reads a Kotlin trace as it arrives and doesn't come back to it. The first two came before the mapping had, and stayed unreadable. The release workflow publishes only after the upload.
+- A report can take 10–20 s to be listed.
 
 ## 8. The original crash: guesses
 
@@ -366,9 +373,8 @@ Not a crash, but found on the way: on Android the app loaded mpv at every start 
 
 ## 9. Not proved yet
 
-- Real Sentry reports from Earthlink (we only checked that the servers answer), and from mobile networks.
+- Reports from mobile networks (from the owner's home network they arrive, §7.2).
 - The start-up cost on a TV, and that playback isn't disturbed there (§6.1: both fine on a tablet).
-- Whether Cloudflare's built-in rate limiter works on the free plan: its docs don't say. If not, the relay counts in its database.
 
 ## 10. Sources (read 2026-12-24)
 
