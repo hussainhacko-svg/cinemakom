@@ -347,7 +347,7 @@ From 210 live streams (181 at `2160p`) of 833 recent and popular titles. **Cinem
 |---|---|---|---|---|
 | `banner/level/0` | W C A | ✅ `banners()` | 85 items; level 2 gives 33, level 3 gives 13. All distinct: the site's promotion history, a few picked titles first, then recent promotions newest first. The hero shows the first 10 (`heroBannerCap`) | Media records, plus `link`: `https://cinemana.shabakaty.{com,cc}/video/{lang}/{id}?showInfo=…` or `?lastEpisodeVideoID={episode}`, the episode to open (`MediaItem.linkedEpisodeId`) |
 | `videoGroups/lang/{lang}/level/0` | W C A | ✅ `videoGroups()` | Unknown `lang` means English | `{groups: [{groupsID, title, content: [12 media], hasPagination: 1, analytics: {eventID, eventInt}}]}`. **The ID key is `groupsID`.** `analytics` is telemetry: ignore it |
-| `videoListPagination/groupID/{id}/level/0/itemsPerPage/{n}/page/{p}` | W C A | ✅ `videoGroupPage()` | `n` up to 100; page 0 equals the group's `content`. A query form also works | Media list |
+| `videoListPagination/groupID/{id}/level/0/itemsPerPage/{n}/page/{p}` | W C A | ✅ `videoGroupPage()` | `n` up to 100; page 0 equals the group's `content`. Not always: on 2026-12-28 group 9 (4K Harry Potter, 8 films) said `hasPagination: 1` and every page was `[]`, so its See all is empty. A query form also works | Media list |
 | `featuredMovies/level/0/itemsPerPage/{n}/page/{p}` | W C A | ✅ `featured()` | Movies only, `n` uncapped. The website only loads page 0 | Media list |
 | `latestMovies/level/0/itemsPerPage/{n}/page/{p}/` | W C | ✅ `latestMovies()` | `n` uncapped (1000 works); the trailing slash is optional | Movies |
 | `latestSeries/level/0/itemsPerPage/{n}/page/{p}/` | W C | ✅ `latestSeries()` | Same | S1E1 items |

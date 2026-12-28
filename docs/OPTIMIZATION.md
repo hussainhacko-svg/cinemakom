@@ -1,6 +1,6 @@
 # Faster, smaller and cleaner: the plan
 
-> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Z2 is done**, the website included. **Z3 is done** but for one look on Windows. **Z4 is done** but for seven updates that were too new. **Next: what's left of Z5 and Z6 needs the TCL, so Z7.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
+> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Z2 is done**, the website included. **Z3 is done** but for one look on Windows. **Z4 is done**, but not yet seen on Windows. **Next: what's left of Z5 and Z6 needs the TCL, so Z7.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
 
 **The goal:** the app starts faster, runs smoother and is easier to work on, and each platform's build holds only what that platform uses. Android 7 is no longer supported: **3.1.1 is its last version** (the owner, 2026-12-28).
 
@@ -157,8 +157,9 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 - [x] `mocktail` removed: nothing used it. Every other direct dependency is used. *2026-12-28*
 - [x] The packages used in one place (`qr_flutter`, `package_info_plus`, `device_info_plus`, `http`, `file`) looked at one by one, and replaced only where our own code would be smaller and just as safe. *2026-12-28: `device_info_plus` is gone (one line of the activity log: `app_info.dart`; not yet seen on Windows). `qr_flutter` stays (the owner): drawing the codes ourselves was built and taken out again, as it makes every square of a code the same size on a 1080p TV and ours didn't. The others stay too: `flutter_cache_manager` needs `http` and `file` anyway, and `wakelock_plus` needs `package_info_plus`.*
 - [x] Minor updates in small groups, the tests between them. *2026-12-28, two groups, 20 packages: the Flutter team's, the image cache and the code generator; then `sqflite`, `jni` and `native_toolchain_c`. The full suite passed after each. The smoke test passed on the tablet, and 14 cold starts of each build on the PC were the same (the first frame 268 → 276 ms, Home's content 443 → 436).*
-  - Held back, out for less than a week (28 December): `dio` 5.12.0 (that day; its timeout fix is for streams read slowly, and the app reads only their headers), `sqlite3` 3.9.4, `archive`, `image`, `xml`, `petitparser` and `safe_local_storage`.
-- Not touched: `background_downloader` (our patches A–AM sit on 9.6.8; the update is a task of its own, `third_party/README.md`), `nativeapi` (follows window_manager) and Flutter itself.
+  - *The same day, on the owner's word, the 11 held back for being new: `dio` 5.12.0; `sqlite3` 3.9.4, `archive`, `image`, `xml`, `petitparser` and `safe_local_storage`; then `nativeapi` 0.6.4 with its two parts. The full suite passed after each group, the live API check gave the same answers on both versions of `dio`, the smoke test passed on the tablet, and `player_test` on Linux. On the PC's Plasma the window opened, resized, went full screen and back, maximised, closed and came back as it was left, and 14 cold starts of each build were the same (the first frame 270 → 276 ms, content 440 → 436). The arm64 APK is 27.92 MB, the Linux bundle 36.09. Not run on Windows.*
+  - `nativeapi` 0.6.4 would add 1.45 MB (a screen recorder, audio capture and more), so `include_modules` in `pubspec.yaml` builds only the window's parts. `tool/check_nativeapi.py` finds a function the app calls that isn't in the library: run it after updating `nativeapi` or window_manager.
+- Not touched: `background_downloader` (9.8.1 is out; our patches A–AM sit on 9.6.8, so the update is a task of its own, `third_party/README.md`) and Flutter itself. `cross_file`, `material_color_utilities`, `qr` and `test_api` are held by the packages that use them.
 
 ### Z5: Start-up
 Every part keeps its `StartRecord` step and stays inside `_attempt`.
@@ -208,6 +209,7 @@ Moves only, in small commits. The same tests pass before and after each, and not
 - [ ] `tv_player_screen.dart` (1,252 lines), `player_controller.dart` (1,194), `player_screen.dart` (1,114).
 - [ ] `download_actions.dart` (852), `downloads_screen.dart` (779), `details_screen.dart` (757).
 - [ ] Code that nothing uses any more, and comments that no longer match the code.
+- [ ] `tool/api_contract_check.dart` runs again with `dart run`: since the crash reports (`489ebb1`) `ApiClient` imports Flutter through `crash_reports.dart`, and it doesn't compile. Until then: `fvm flutter test --timeout none tool/api_contract_check.dart` (read its own last line; the test runner calls every run failed).
 - [ ] **Last:** `downloads_repository.dart` (3,307 lines), split by job (states, retries, the network, the check). Only after the sign-offs still open in DOWNLOADS_TEST_PLAN.md, and with the whole suite of DOWNLOADS.md §9 in 4 ranges and in 1, on every platform.
 - The section numbers in DOWNLOADS.md stay: the code cites them.
 

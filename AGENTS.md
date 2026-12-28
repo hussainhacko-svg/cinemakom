@@ -71,6 +71,7 @@ python tool/screen_motion_win.py <monitor> X Y W H <seconds> [-o raw.txt]  # Win
 python tool/ui_trace.py ws://127.0.0.1:<port>/<token>=/ws <seconds> [min ms]  # a profile build's slow UI frames and what ran in them (VM timeline and CPU samples; pip install websocket-client)
 tool/start_times.py android -s <device> | linux  # 14 cold starts of a release build, step by step until Home shows content and its first picture (the `start` line of the activity log; Linux on an invisible sway screen with data of its own; docs/OPTIMIZATION.md §2.1)
 tool/check_contents.py <apk | AppImage | build folder>  # fails if a build holds what its platform doesn't use (docs/OPTIMIZATION.md Z3; the release workflow and build_all.sh run it)
+tool/check_nativeapi.py build/linux/x64/release/bundle  # every nativeapi function the app calls is in its library, which holds only the window's parts (`include_modules` in pubspec.yaml): run it after updating nativeapi or window_manager
 tool/build_sizes.py <apk | bundle folder>  # what a release build is made of; --against <old> <new> for what changed
 tool/tv_keep_awake.sh on|watch|off <tv-ip:port>  # keep a TV awake for unattended runs (no sleep or screensaver; watch reconnects adb and wakes it), then put its settings back
 fvm flutter build apk --release --split-per-abi  # APKs in build/app/outputs/flutter-apk/ (phones: app-arm64-v8a-release.apk)
