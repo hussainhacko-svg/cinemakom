@@ -12,6 +12,7 @@ import '../../app/widgets/confirm_dialog.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
+import '../../app/widgets/say.dart';
 import '../../core/diagnostics/event_log.dart';
 import '../../core/network/reachability_providers.dart';
 import '../../core/platform/platform_info.dart';
@@ -28,18 +29,11 @@ import 'download_flow.dart';
 import 'folder_access.dart';
 import 'play_or_say.dart';
 
-void _say(BuildContext context, String message) {
-  if (!context.mounted) return;
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
-}
-
 /// Says why [stayed] downloads are still there after a delete: Windows
 /// doesn't delete a video that another program has open.
 void _sayStayed(BuildContext context, int stayed) {
   if (stayed == 0 || !context.mounted) return;
-  _say(context, AppLocalizations.of(context).downloadDeleteBusy(stayed));
+  say(context, AppLocalizations.of(context).downloadDeleteBusy(stayed));
 }
 
 /// Asks for a quality (with file sizes, the Settings quality preselected)
@@ -55,12 +49,12 @@ Future<void> startDownload(
   try {
     offer = await downloadOffer(ref, episode?.id ?? item.id);
   } on Object catch (e) {
-    if (context.mounted) _say(context, errorMessage(l10n, e));
+    if (context.mounted) say(context, errorMessage(l10n, e));
     return;
   }
   if (!context.mounted) return;
   if (offer == null) {
-    _say(context, l10n.downloadProblemUnavailable);
+    say(context, l10n.downloadProblemUnavailable);
     return;
   }
   final picked = await showChoicePicker<DownloadChoice>(
@@ -89,14 +83,14 @@ Future<void> startDownload(
     joinBytes: downloadJoinBytes(ref, picked.bytes),
   );
   if (deficit > 0) {
-    _say(context, l10n.downloadSpaceNeeded(formatBytes(l10n, deficit)));
+    say(context, l10n.downloadSpaceNeeded(formatBytes(l10n, deficit)));
     return;
   }
   try {
     await queueDownload(ref, item, picked, episode: episode);
-    if (context.mounted) _say(context, l10n.downloadAdded);
+    if (context.mounted) say(context, l10n.downloadAdded);
   } on Object {
-    if (context.mounted) _say(context, l10n.downloadStartFailed);
+    if (context.mounted) say(context, l10n.downloadStartFailed);
   }
 }
 
@@ -114,7 +108,7 @@ Future<void> startSeasonDownload(
   try {
     offer = await downloadOffer(ref, season.first.id);
   } on Object catch (e) {
-    if (context.mounted) _say(context, errorMessage(l10n, e));
+    if (context.mounted) say(context, errorMessage(l10n, e));
     return;
   }
   if (!context.mounted || offer == null) return;
@@ -147,11 +141,11 @@ Future<void> startSeasonDownload(
     joinBytes: downloadJoinBytes(ref, picked.bytes),
   );
   if (deficit > 0) {
-    _say(context, l10n.downloadSpaceNeeded(formatBytes(l10n, deficit)));
+    say(context, l10n.downloadSpaceNeeded(formatBytes(l10n, deficit)));
     return;
   }
   final queued = await queueSeason(ref, series, season, picked);
-  if (context.mounted) _say(context, l10n.downloadSeasonQueued(queued));
+  if (context.mounted) say(context, l10n.downloadSeasonQueued(queued));
 }
 
 enum _Action {
@@ -370,7 +364,7 @@ Future<void> resumeDownload(
         await repo.resume(d.videoId, switchTo: fallback);
       }
     case ResumeStarted(startedOver: true):
-      _say(context, l10n.downloadStartedOver);
+      say(context, l10n.downloadStartedOver);
     // It waits, and goes on by itself when Cinemana is back
     case ResumeFailed() when ref.read(reachProvider).isAway:
       sayAway(context, ref);
@@ -401,7 +395,7 @@ Future<void> redownloadMissing(
     case ResumeFailed() when ref.read(reachProvider).isAway:
       sayAway(context, ref);
     case ResumeFailed(:final problem?):
-      _say(context, problemText(l10n, problem));
+      say(context, problemText(l10n, problem));
     case ResumeStarted() || ResumeFailed():
       break;
   }
@@ -419,7 +413,7 @@ Future<bool> _fits(
   if (deficit <= 0) return true;
   if (context.mounted) {
     final l10n = AppLocalizations.of(context);
-    _say(context, l10n.downloadSpaceNeeded(formatBytes(l10n, deficit)));
+    say(context, l10n.downloadSpaceNeeded(formatBytes(l10n, deficit)));
   }
   return false;
 }
@@ -467,7 +461,7 @@ Future<void> _openWith(BuildContext context, WidgetRef ref, Download d) async {
             language == 'ar' ? l10n.subtitleArabic : l10n.subtitleEnglish,
       );
   if (!opened && context.mounted) {
-    _say(context, AppLocalizations.of(context).downloadOpenWithFailed);
+    say(context, AppLocalizations.of(context).downloadOpenWithFailed);
   }
 }
 

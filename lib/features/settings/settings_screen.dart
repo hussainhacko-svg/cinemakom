@@ -14,6 +14,7 @@ import '../../app/widgets/choice_picker.dart';
 import '../../app/widgets/liquid_glass.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/reading_width.dart';
+import '../../app/widgets/say.dart';
 import '../../app/widgets/tab_page.dart';
 import '../../core/diagnostics/crash_reports.dart';
 import '../../core/platform/file_dialogs.dart';
@@ -455,8 +456,6 @@ Future<void> _open(BuildContext context, Uri uri) async {
     opened = false;
   }
   if (!opened) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(fallback)));
+    messenger.say(fallback);
   }
 }

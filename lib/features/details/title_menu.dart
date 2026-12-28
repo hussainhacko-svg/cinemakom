@@ -5,6 +5,7 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/navigation.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
+import '../../app/widgets/say.dart';
 import '../../core/diagnostics/event_log.dart';
 import '../../core/network/api_exception.dart';
 import '../../data/models/media_item.dart';
@@ -116,17 +117,12 @@ Future<void> playTitle(
   } on Object catch (e) {
     if (context.mounted) {
       final l10n = AppLocalizations.of(context);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException && e.isNoRecord
-                  ? l10n.seriesGone
-                  : errorMessage(l10n, e),
-            ),
-          ),
-        );
+      say(
+        context,
+        e is ApiException && e.isNoRecord
+            ? l10n.seriesGone
+            : errorMessage(l10n, e),
+      );
     }
     return;
   }

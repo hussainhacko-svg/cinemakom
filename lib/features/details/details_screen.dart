@@ -16,6 +16,7 @@ import '../../app/widgets/media_image.dart';
 import '../../app/widgets/media_row.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/pressable.dart';
+import '../../app/widgets/say.dart';
 import '../../app/widgets/word_fit_title.dart';
 import '../../app/widgets/sub_page.dart';
 import '../../core/network/reachability_providers.dart';
@@ -446,10 +447,7 @@ Future<void> _open(String url) async {
 /// Copies [text] and says so with [message].
 Future<void> _copy(BuildContext context, String text, String message) async {
   await Clipboard.setData(ClipboardData(text: text));
-  if (!context.mounted) return;
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  if (context.mounted) say(context, message);
 }
 
 /// The page's title; a tap copies [title] as it's written, not the

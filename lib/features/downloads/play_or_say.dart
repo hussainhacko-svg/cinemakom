@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/navigation.dart';
 import '../../app/widgets/error_view.dart';
+import '../../app/widgets/say.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/network/reachability_providers.dart';
 import '../../core/platform/platform_info.dart';
@@ -49,7 +50,5 @@ void sayAway(BuildContext context, WidgetRef ref) {
     reach: ref.read(reachProvider).state,
     health: ref.read(cinemanaHealthProvider).value,
   );
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  say(context, message);
 }

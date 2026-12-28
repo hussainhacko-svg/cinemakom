@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n/app_localizations.dart';
 import '../../app/widgets/media_text.dart';
+import '../../app/widgets/say.dart';
 import '../../core/platform/platform_info.dart';
 import '../../data/repositories/downloads_repository.dart';
 import '../settings/gallery_flow.dart';
@@ -45,17 +46,11 @@ Future<bool> allowSavedFiles(
   if (change == GalleryChange.done) return true;
   declined.value = true;
   if (!quietly || change == GalleryChange.wrongFolder) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            change == GalleryChange.wrongFolder
-                ? l10n.galleryWrongFolder(folder)
-                : l10n.downloadsFolderNeeded(folder),
-          ),
-        ),
-      );
+    messenger.say(
+      change == GalleryChange.wrongFolder
+          ? l10n.galleryWrongFolder(folder)
+          : l10n.downloadsFolderNeeded(folder),
+    );
   }
   return false;
 }
