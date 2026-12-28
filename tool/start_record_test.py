@@ -27,7 +27,7 @@ PKG = "io.github.sharon_xa.cinemakom.crashtest"
 ACTIVITY = f"{PKG}/io.github.sharon_xa.cinemakom.MainActivity"
 STARTS = f"/data/data/{PKG}/no_backup/starts"
 ANDROID = ["process", "providers", "sentry", "ready", "activity", "engine", "plugins"]
-DART = ["dart", "platform", "dirs", "run", "first-frame", "settings",
+DART = ["dart", "platform", "dirs", "settings", "run", "first-frame",
         "database", "downloads", "home"]
 
 
@@ -243,7 +243,7 @@ class Device:
         if step in ("dart", "run"):
             self.check(case, "\t#0" in text, "has a trace")
             return f"last step {step}, failed StateError"
-        if step in ("platform", "dirs"):
+        if step in ("platform", "dirs", "settings"):
             self.check(case, f"problem {step} StateError" in lines and "run" in steps,
                        "recorded, and the start went on")
         # Goes on after the error: whatever came last.

@@ -159,13 +159,23 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 
 ### Z5: Start-up
 Every part keeps its `StartRecord` step and stays inside `_attempt`.
-- [ ] **Android:** `isTv` and `isLowRamDevice` in one call instead of two.
-- [ ] **Android:** settings opened before `runApp`, beside the platform calls. Today a splash app is built first and then replaced.
-- [ ] **All:** the app and device details for the log's header read after the first frame. The version comes from the build, not from `package_info_plus` (on Linux it starts another program for it). Today the start waits for them, up to 2 s each for them and for the log file.
-- [ ] **All:** Home's requests sent as early as possible, not when Home is first built.
-- [ ] **Windows and Linux:** mpv loaded after the first frame, and always finished before a video can open. The rule about two copies of libmpv still holds.
+- [x] **All:** Home's first request leaves on `main`'s first lines (`_askForHero`), and the rest of the start runs while Cinemana answers *(2026-12-28)*.
+- [x] **All:** the start no longer waits for the log's header (the version and device details; on Linux `package_info_plus` starts another program for it). What's logged meanwhile goes in after it.
+- [x] **Android:** the settings open before `runApp`, so the first frame is Home and not a splash that's thrown away. If they take over 2 s, the splash shows as before.
+- [x] **Android:** `isTv` and `isLowRamDevice` asked side by side. They still wait 28 ms (phone) to 44 (tablet) for Android's main thread. Passing them in `main`'s arguments would save that for the first frame, not for the content, which waits for Cinemana.
+- **mpv stays where it is:** loading it takes about 2 ms of the start on both PCs.
+
+  Release builds, 18 cold starts of each, old and new in turns, the median in ms (`tool/start_times.py`):
+
+  | | Phone | Tablet | Laptop |
+  |---|---|---|---|
+  | First frame | 156 → 177 | 224 → 255 | 268 → 240 |
+  | **Home shows content** | **368 → 334** | **524 → 428** | **496 → 446** |
+  | First picture | 402 → 378 | 549 → 508 | 502 → 454 |
+
+  On Android the first frame is later because it's Home now; before, it was the splash. What's left is Cinemana's answer itself. Going under it would mean showing the last start's Home from the disk first, and that's the owner's decision.
 - [ ] **TV:** whatever Z1 shows.
-- [ ] `tool/start_record_test.py`, `tool/crash_reports_test.py`, `tool/recovery_test.py` and `tool/linux_crash_test.py` pass again.
+- [x] `tool/start_record_test.py`, `tool/crash_reports_test.py`, `tool/recovery_test.py` and `tool/linux_crash_test.py` pass again *(2026-12-28: the phone and the tablet, without root, and the laptop)*. *Left: an Android device with root (an emulator), where the first one also reads the records themselves.*
 
 ### Z6: Performance
 - [ ] **The TV player:** a smaller start buffer (`bufferForPlaybackMs`) and seeking to the nearest keyframe (`SeekParameters`), each measured with and without in one install, from the local stream, with `tool/tv_cadence.sh`. The seeks are built (below) and only need measuring on the TV. The buffer goes in our copy, `third_party/video_player_android`.

@@ -23,16 +23,20 @@ Future<void> initPlatformInfo() async {
     _isTv = false;
     return;
   }
+  // Side by side: the app's start waits for both.
+  final (tv, lowRam) = await (
+    _askPlatform('isTv'),
+    _askPlatform('isLowRamDevice'),
+  ).wait;
+  _isTv = tv;
+  _isLowRamDevice = lowRam;
+}
+
+Future<bool> _askPlatform(String method) async {
   try {
-    _isTv = (await _platformChannel.invokeMethod<bool>('isTv')) ?? false;
+    return (await _platformChannel.invokeMethod<bool>(method)) ?? false;
   } on Object {
-    _isTv = false;
-  }
-  try {
-    _isLowRamDevice =
-        (await _platformChannel.invokeMethod<bool>('isLowRamDevice')) ?? false;
-  } on Object {
-    _isLowRamDevice = false;
+    return false;
   }
 }
 

@@ -22,6 +22,7 @@ import 'core/platform/window_memory.dart';
 import 'core/player/media_kit_engine.dart';
 import 'core/storage/legacy_files.dart';
 import 'core/storage/preferences.dart';
+import 'features/home/home_providers.dart';
 import 'features/recovery/recovery_app.dart';
 import 'tv/tv_app.dart';
 
@@ -69,6 +70,11 @@ Future<void> _attempt(String part, FutureOr<void> Function() work) async {
 
 Future<void> _start(StartRecord record) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // No automatic provider retries: ApiClient already retries a failed GET
+  // once, and the screens show errors with a "Try again" button instead of
+  // a loader that silently spins.
+  final container = ProviderContainer(retry: noRetry);
+  await _attempt('first request', () => _askForHero(container));
   // Not on Android, which plays with ExoPlayer: mpv was loaded there for
   // nothing, and a failure kept the app on its launch screen.
   if (isDesktop) await _attempt('mpv', initMediaKit);
@@ -85,13 +91,17 @@ Future<void> _start(StartRecord record) async {
     await moveDesktopLogs();
   });
   // The flight recorder (lib/core/diagnostics): errors, freezes and what
-  // happened before them, kept on the device for Settings → Help.
-  await startDiagnostics(
-    ui: useTvUi
-        ? 'tv'
-        : isDesktop
-        ? 'desktop'
-        : 'phone',
+  // happened before them, kept on the device for Settings → Help. Not
+  // awaited: its header asks for the device's details, and what's logged
+  // meanwhile goes in after it.
+  unawaited(
+    startDiagnostics(
+      ui: useTvUi
+          ? 'tv'
+          : isDesktop
+          ? 'desktop'
+          : 'phone',
+    ),
   );
   if (record.lastStart ?? CrashReports.instance.desktop?.lastStart
       case final last?) {
@@ -109,31 +119,36 @@ Future<void> _start(StartRecord record) async {
     });
   }
 
-  // No automatic provider retries: ApiClient already retries a failed GET
-  // once, and the screens show errors with a "Try again" button instead of
-  // a loader that silently spins.
   // The TV has its own UI (docs/TV.md). On Linux the define shows it in a
   // window the size Android TV draws apps at.
   if (useTvUi && isDesktop) setWindowContentSize(const Size(960, 540));
-  // The desktop window comes back as it was (docs/DESKTOP.md §5.6) before
-  // the first frame shows it, so the settings open here, once.
-  PreferenceStore? store;
-  if (isDesktop && !useTvUi) {
-    // If they can't open, the app tries again and its splash says so.
-    await _attempt('settings', () async {
-      store = await SharedPreferencesStore.open();
-    });
-  }
-  if (store case final store?) rememberWindow(store);
+  // The settings open before the app is built: its first frame is Home, not
+  // a splash, and the desktop window comes back as it was before that frame
+  // shows it (docs/DESKTOP.md §5.6).
+  await _attempt('settings', () async {
+    try {
+      await container
+          .read(appStartupProvider.future)
+          .timeout(const Duration(seconds: 2));
+    } on TimeoutException {
+      // Still opening: the splash waits for them instead of the launch screen.
+      rethrow;
+    } on Object {
+      // The app tries again, and its splash says so.
+      container
+        ..invalidate(preferenceStoreProvider)
+        ..invalidate(appStartupProvider);
+      rethrow;
+    }
+    if (isDesktop && !useTvUi) {
+      rememberWindow(container.read(preferenceStoreProvider).requireValue);
+    }
+  });
   unawaited(tidyLegacyFiles());
   record.step(StartStep.run);
   runApp(
-    ProviderScope(
-      retry: noRetry,
-      overrides: [
-        if (store case final store?)
-          preferenceStoreProvider.overrideWith((ref) => store),
-      ],
+    UncontrolledProviderScope(
+      container: container,
       child: useTvUi ? const TvApp() : const CinemakomApp(),
     ),
   );
@@ -143,6 +158,17 @@ Future<void> _start(StartRecord record) async {
       Timer(StartRecord.healthyAfter, () => record.step(StartStep.healthy));
     }),
   );
+}
+
+/// Asks for Home's hero before the rest of the start, which then runs while
+/// Cinemana answers: that wait was half the time until Home showed content
+/// (docs/OPTIMIZATION.md §2.1). It needs no settings, and Home (the phone's
+/// and the TV's) finds the request already on its way.
+void _askForHero(ProviderContainer container) {
+  final asked = container.listen(bannersProvider, (_, _) {});
+  // Home holds it from here on, or it goes: the first launch asks for the
+  // language before Home.
+  Timer(const Duration(minutes: 1), asked.close);
 }
 
 /// The bundled fonts' licenses (SIL OFL 1.1), for the app's licenses page.
