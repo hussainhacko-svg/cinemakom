@@ -5,74 +5,10 @@ import 'package:flutter/services.dart';
 
 import '../network/api_exception.dart';
 import 'desktop_reports.dart';
+import 'report_notes.dart';
 import 'start_record.dart';
 
-/// What a report may say happened before it: fixed words, never a title, a
-/// search, an ID or a path (docs/CRASHES.md §5.3). A detail can only be an
-/// enum's name or a number, and `ReportFilter.kt` drops any word it doesn't
-/// have.
-enum ReportNote {
-  /// `AppLifecycleState`.
-  app,
-
-  /// [ReportPage].
-  page,
-
-  /// `open` or `close`.
-  player,
-
-  /// `PlayerPhase`.
-  phase,
-
-  /// 1080.
-  quality,
-
-  /// The engine said something went wrong.
-  engine,
-
-  /// Which attempt.
-  recover,
-
-  /// `ReachState`.
-  network,
-
-  /// The status of a request that failed: 503.
-  http,
-
-  /// `DownloadStatus`.
-  download,
-
-  /// MB in use.
-  memory,
-}
-
-enum ReportPage {
-  language,
-  home,
-  search,
-  library,
-  downloads,
-  settings,
-  title,
-  list,
-  watch,
-  log,
-  other;
-
-  /// The page at [path], without its ID.
-  static ReportPage of(String path) {
-    final parts = path.split('/').where((p) => p.isNotEmpty).toList();
-    if (parts.contains('title')) return title;
-    if (parts.contains('log')) return log;
-    if (parts.any(const {'genre', 'person', 'list', 'saved'}.contains)) {
-      return list;
-    }
-    return switch (parts.firstOrNull) {
-      'welcome' => language,
-      final first => values.asNameMap()[first] ?? other,
-    };
-  }
-}
+export 'report_notes.dart' show ReportNote, ReportPage, ReportWord;
 
 /// Hands Dart's errors to the crash reports (docs/CRASHES.md C3).
 /// On Android `CrashReports.kt` turns them into reports, filters them and
@@ -93,7 +29,12 @@ class CrashReports {
     available: args.any((a) => a.startsWith('--crash-reports=')),
   );
 
-  static CrashReports instance = CrashReports(on: false);
+  static CrashReports get instance => _instance;
+  static CrashReports _instance = CrashReports(on: false);
+  static set instance(CrashReports reports) {
+    _instance = reports;
+    ReportNotes.sink = reports._note;
+  }
 
   static const _channel = MethodChannel(
     'io.github.sharon_xa.cinemakom/platform',
@@ -167,12 +108,14 @@ class CrashReports {
   /// Something happened, for the reports after it. [what] is an enum's name.
   /// Kept in the start record, which outlives any crash; nothing is written
   /// when reports are off, or when it's what [note] said last time.
-  static void note(ReportNote note, {Enum? what, int? number}) {
-    final reports = instance;
-    if (!reports.on) return;
+  static void note(ReportNote note, {Enum? what, int? number}) =>
+      instance._note(note, what: what, number: number);
+
+  void _note(ReportNote note, {Enum? what, int? number}) {
+    if (!on) return;
     final line = [note.name, ?what?.name, ?number?.toString()].join(' ');
-    if (reports._last[note] == line) return;
-    reports._last[note] = line;
+    if (_last[note] == line) return;
+    _last[note] = line;
     StartRecord.instance.note(line);
   }
 
@@ -184,6 +127,3 @@ class CrashReports {
     }
   }
 }
-
-/// `player open` and `player close`, `engine error`.
-enum ReportWord { open, close, error }

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cinemakom/core/diagnostics/crash_reports.dart';
+import 'package:cinemakom/core/diagnostics/report_notes.dart' show ReportNotes;
 import 'package:cinemakom/core/diagnostics/diagnostics.dart';
 import 'package:cinemakom/core/diagnostics/start_record.dart';
 import 'package:cinemakom/core/network/api_exception.dart';
@@ -121,6 +122,15 @@ void main() {
         'note http 503',
         'note phase ready',
       ]);
+    });
+
+    test("the network's go there too, to the reports in use", () {
+      ReportNotes.add(ReportNote.http, number: 503);
+      CrashReports.note(ReportNote.http, number: 503);
+      expect(lines(), ['step home', 'note http 503']);
+      CrashReports.instance = CrashReports(on: false, available: true);
+      ReportNotes.add(ReportNote.http, number: 404);
+      expect(lines(), ['step home', 'note http 503']);
     });
 
     test('nothing is written when reports are off', () {

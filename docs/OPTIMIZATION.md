@@ -209,7 +209,7 @@ Moves only, in small commits. The same tests pass before and after each, and not
 - [ ] `tv_player_screen.dart` (1,252 lines), `player_controller.dart` (1,194), `player_screen.dart` (1,114).
 - [ ] `download_actions.dart` (852), `downloads_screen.dart` (779), `details_screen.dart` (757).
 - [ ] Code that nothing uses any more, and comments that no longer match the code.
-- [ ] `tool/api_contract_check.dart` runs again with `dart run`: since the crash reports (`489ebb1`) `ApiClient` imports Flutter through `crash_reports.dart`, and it doesn't compile. Until then: `fvm flutter test --timeout none tool/api_contract_check.dart` (read its own last line; the test runner calls every run failed).
+- [x] `tool/api_contract_check.dart` runs again with `dart run`: since the crash reports (`489ebb1`) `ApiClient` imported Flutter through `crash_reports.dart`. *2026-12-28: `lib/core/network` leaves its notes through `report_notes.dart`, which has no Flutter, and `test/tool/dart_tools_test.dart` fails when a tool in `tool/` needs it again.*
 - [ ] **Last:** `downloads_repository.dart` (3,307 lines), split by job (states, retries, the network, the check). Only after the sign-offs still open in DOWNLOADS_TEST_PLAN.md, and with the whole suite of DOWNLOADS.md §9 in 4 ranges and in 1, on every platform.
 - The section numbers in DOWNLOADS.md stay: the code cites them.
 
