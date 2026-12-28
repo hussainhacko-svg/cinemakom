@@ -105,7 +105,10 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen>
           onSeeAll: g.hasPagination
               ? () => tvOpenList(
                   context,
-                  MediaListArgs(title: g.title, source: GroupSource(g.id)),
+                  MediaListArgs(
+                    title: g.title,
+                    source: GroupSource(g.id, known: g.items),
+                  ),
                 )
               : null,
         ),

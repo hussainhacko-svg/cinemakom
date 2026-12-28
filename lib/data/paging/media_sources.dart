@@ -101,11 +101,13 @@ final class CatalogSource extends MediaSource {
 }
 
 /// A curated video group's "See all" (`videoListPagination`). These end on
-/// a short page.
+/// a short page. For some groups Cinemana says there are pages and then sends
+/// none (docs/API.md): [known], the titles Home has, are the list then.
 final class GroupSource extends MediaSource {
-  const GroupSource(this.groupId);
+  const GroupSource(this.groupId, {this.known = const []});
 
   final String groupId;
+  final List<MediaItem> known;
 
   static const pageSize = 12;
 
@@ -117,6 +119,7 @@ final class GroupSource extends MediaSource {
     final items = await ref
         .read(catalogRepositoryProvider)
         .videoGroupPage(groupId, page: cursor);
+    if (items.isEmpty && cursor == firstCursor) return MediaPage(known);
     return MediaPage(items, next: items.length < pageSize ? null : cursor + 1);
   }
 }

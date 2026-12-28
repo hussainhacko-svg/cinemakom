@@ -8,6 +8,7 @@ import 'package:cinemakom/data/paging/media_sources.dart';
 import 'package:cinemakom/tv/tv_app.dart';
 import 'package:cinemakom/tv/tv_router.dart';
 import 'package:cinemakom/tv/widgets/tv_paged_grid.dart';
+import 'package:cinemakom/tv/widgets/tv_poster_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:cinemakom/core/network/api_endpoints.dart';
@@ -94,6 +95,27 @@ void main() {
     await tv.back();
     expect(tv.focused, 'See all');
     expect(tv.focusPath, row);
+  });
+
+  testWidgets("See all of a group Cinemana sends no pages of: Home's titles", (
+    tester,
+  ) async {
+    final tv = await _pumpTv(
+      tester,
+      api: fixtureApi([
+        FakeApiClient.path('videoListPagination/', (ApiRequest _) => []),
+      ]),
+    );
+    await tv.down();
+    await tv.press(LogicalKeyboardKey.arrowRight, times: 40);
+    expect(tv.focused, 'See all');
+    await tv.ok();
+    final grid = find.byType(TvPagedGrid);
+    expect(grid, findsOneWidget);
+    expect(
+      find.descendant(of: grid, matching: find.byType(TvPosterCard)),
+      findsNWidgets(6),
+    );
   });
 
   testWidgets("The remote's Back (Android's system Back) climbs one rung at "

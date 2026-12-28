@@ -92,7 +92,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with ShownListener {
           onSeeAll: g.hasPagination
               ? () => openList(
                   context,
-                  MediaListArgs(title: g.title, source: GroupSource(g.id)),
+                  MediaListArgs(
+                    title: g.title,
+                    source: GroupSource(g.id, known: g.items),
+                  ),
                 )
               : null,
         ),
