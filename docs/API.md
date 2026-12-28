@@ -148,7 +148,7 @@ Lists and details share one record shape. The useful fields:
 | `imgObjUrl`, `imgMediumThumbObjUrl`, `imgThumbObjUrl` | Images, see Images |
 | `categories` | `[{en_title, ar_title}]` |
 | `imdbUrlRef` | IMDb link (in several URL forms), **or a MyAnimeList link for 8% (anime)**, or `""` (12%). `MediaDetails.imdbUrlIsImdb` |
-| `trailer` | YouTube watch URL (71%), sometimes with HTML-escaped junk (`&ab;_channel=`), once an IMDb video. `MediaDetails.trailerYoutubeId` |
+| `trailer` | YouTube watch URL (71%), sometimes with HTML-escaped junk (`&ab;_channel=`), once an IMDb video. `MediaDetails.trailerUrl` |
 | `itemDate`, `videoUploadDate`, `publishDate`, `updateDateTime` | Upload dates (`YYYY-MM-DD hh:mm:ss`) and a Unix timestamp |
 | `hasIntroSkipping`, `introSkipping` | Intro ranges, see Intro skipping |
 | `videoLanguages` | **Always an object** `{en_title, ar_title}`: the audio language (the list form was never seen) |

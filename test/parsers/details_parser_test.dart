@@ -46,7 +46,6 @@ void main() {
       })!;
       expect(d.audioLanguages.single.en, 'English');
       expect(d.trailerUrl, startsWith('https://'));
-      expect(d.trailerYoutubeId, '3jBWJIAfBOY');
       expect(d.imdbUrl, isNull);
       expect(d.imdbUrlIsImdb, isFalse);
       expect(d.introRanges, [
@@ -60,19 +59,6 @@ void main() {
       expect(parseMediaDetails([1, 2]), isNull);
       expect(parseMediaDetails({'en_title': 'no id'}), isNull);
     });
-  });
-
-  test('youtubeVideoId', () {
-    expect(youtubeVideoId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
-    expect(
-      youtubeVideoId('https://www.youtube.com/embed/dQw4w9WgXcQ'),
-      'dQw4w9WgXcQ',
-    );
-    expect(
-      youtubeVideoId('https://www.imdb.com/video/imdb/vi199737113/'),
-      isNull,
-    );
-    expect(youtubeVideoId(''), isNull);
   });
 
   test('external link: IMDb or MyAnimeList', () {

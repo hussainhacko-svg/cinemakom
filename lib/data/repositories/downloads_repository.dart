@@ -2655,20 +2655,6 @@ class DownloadsRepository {
     return episodes;
   }
 
-  /// The bytes the finished downloads take (plus saved partial bytes).
-  Future<int> usedBytes() async {
-    var total = 0;
-    for (final d in await _store.all()) {
-      if (d.status == DownloadStatus.complete) {
-        if (_missing.contains(d.videoId)) continue;
-        total += d.totalBytes ?? 0;
-      } else {
-        total += _currentBytes(d);
-      }
-    }
-    return total;
-  }
-
   // ---------------------------------------------------------------------------
   // Engine events
 

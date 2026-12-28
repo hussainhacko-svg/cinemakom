@@ -87,9 +87,10 @@ Everything is on `3257c3d` plus Z1's own additions. The builds and raw numbers a
 |---|---|---|---|---|---|
 | Phone | 949 | 362 | 1,497 | 2,686 | 2,887 |
 | Tablet | 1,027 | 359 | 1,498 | 2,896 | 3,302 |
+| TV (TCL) | 1,346 | 258 | 1,842 | 3,695 | 256 (nearest keyframe) |
 
 - **The slow seeks are the decoder's.** A seek is exact: ExoPlayer decodes from the keyframe before it up to the wanted frame. This film's keyframes are 2.7 s apart at the median and up to 10.4 s, which is up to 250 frames of 4K. Each seek took nearly the same time in every round.
-- **A start takes about 1 s without the network**, 1.2–2.2 s the first time. What's more than that is the connection.
+- **A start takes about 1 s without the network** (1.3 s on the TV), 1.2–2.2 s the first time (3.8 s on the TV). What's more than that is the connection.
 - No stalls, and closing the player brought its page back in 101 ms.
 - **Wi-Fi can spoil this test.** With the film served from the laptop through `adb reverse` over Wi-Fi, the tablet's start took 4,110 ms and +10 s 2,212–5,379: the link carried 3–5 MB/s, hardly more than the film needs. So the film goes on the device (docs/MEMORY.md §4.4a). The TV's old numbers came over a faster link (~200 Mbit/s), but are worth measuring again this way.
 - Highest memory (RSS) in the test: 635 MB on the phone, 490 MB on the tablet.
@@ -182,7 +183,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 - [x] `tool/start_record_test.py`, `tool/crash_reports_test.py`, `tool/recovery_test.py` and `tool/linux_crash_test.py` pass again *(2026-12-28: the phone and the tablet, without root, and the laptop)*. *And on an Android 8 emulator with root, where the first one also reads the records themselves (Z2).*
 
 ### Z6: Performance
-- [ ] **The TV player:** a smaller start buffer (`bufferForPlaybackMs`) and seeking to the nearest keyframe (`SeekParameters`), each measured with and without in one install, from the local stream, with `tool/tv_cadence.sh`. The seeks are built (below) and only need measuring on the TV. The buffer goes in our copy, `third_party/video_player_android`.
+- [ ] **The TV player** *(the TCL, 2026-12-28)*. **Seeks:** jumps of 2–5 minutes, both ways in one install, the film on the TV itself, 8 of each: exact 2,430 ms on average (worst 5,134), to the nearest keyframe **286 ms** (worst 402). That's what the app does since the phone's change below. **The start buffer stays as it is:** Media3 1.9.2 already starts with 1 s of video (`DEFAULT_BUFFER_FOR_PLAYBACK_MS`; it was 2.5 s in older versions), so a smaller one could save only a fraction of a second, and would stall sooner on a slow connection. *Left: `tool/tv_cadence.sh` on the release build.*
 - [x] **The phone's and tablet's seeks** *(2026-12-28)*. The owner's choice: a jump of up to 60 s stays exact, a longer one lands on the nearest keyframe, at most about 5 s off (`PlayerController.exactSeekUpTo`). Skip intro and a jump to the very end stay exact too. Measured with the memory test's `seeks`, both ways in one install, the film on the device; the mean of 8 jumps of 2–5 minutes:
 
   | | Exact | Nearest keyframe |
@@ -208,7 +209,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 Moves only, in small commits. The same tests pass before and after each, and nothing a user sees changes.
 - [x] `tv_player_screen.dart` (1,252 lines), `player_controller.dart` (1,194), `player_screen.dart` (1,114). *2026-12-28: 557, 457 and 651 lines. What both player screens do is in `player_session.dart`, once; the controller's loading, recovery, subtitles and Up next are parts of it in `controller/` (PLAYER.md §4).*
 - [x] `download_actions.dart` (852), `downloads_screen.dart` (779), `details_screen.dart` (757). *2026-12-28: 366, 393 and 214 lines. A download's menu, its details, its buttons, a saved series' page and the details header are files of their own, and the note at the bottom of the screen is `say()` everywhere.*
-- [ ] Code that nothing uses any more, and comments that no longer match the code.
+- [x] Code that nothing uses any more, and comments that no longer match the code. *2026-12-28: five leftovers and one unused limit, found by looking up every declared name: two page-size constants, `anchorBlockOf`, `pickClosestQuality` (`pickQuality` does it), `trailerYoutubeId` and `usedBytes`. Every name and file the comments mention still exists. No unused strings, files or assets.*
 - [x] `tool/api_contract_check.dart` runs again with `dart run`: since the crash reports (`489ebb1`) `ApiClient` imported Flutter through `crash_reports.dart`. *2026-12-28: `lib/core/network` leaves its notes through `report_notes.dart`, which has no Flutter, and `test/tool/dart_tools_test.dart` fails when a tool in `tool/` needs it again.*
 - [ ] **Last:** `downloads_repository.dart` (3,307 lines), split by job (states, retries, the network, the check). Only after the sign-offs still open in DOWNLOADS_TEST_PLAN.md, and with the whole suite of DOWNLOADS.md §9 in 4 ranges and in 1, on every platform.
 - The section numbers in DOWNLOADS.md stay: the code cites them.

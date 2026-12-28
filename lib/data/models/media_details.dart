@@ -62,7 +62,7 @@ class MediaDetails {
   final List<StaffCredit> writers;
   final List<LocalizedText> audioLanguages;
 
-  /// Usually a YouTube watch URL; see [trailerYoutubeId].
+  /// Usually a YouTube watch URL.
   final String? trailerUrl;
 
   /// An IMDb title page, or for anime a MyAnimeList page (about 8% of
@@ -77,32 +77,8 @@ class MediaDetails {
   /// Every subtitle file, including styled ASS tracks.
   final List<SubtitleTrack> subtitles;
 
-  /// The YouTube video ID of [trailerUrl], or `null` when the trailer isn't
-  /// on YouTube.
-  String? get trailerYoutubeId => youtubeVideoId(trailerUrl);
-
   bool get imdbUrlIsImdb =>
       Uri.tryParse(imdbUrl ?? '')?.host.endsWith('imdb.com') ?? false;
-}
-
-/// The `v=` ID of a YouTube watch URL, or the path of a youtu.be link.
-/// Tolerates the HTML-escaped junk some trailers carry (`&ab;_channel=…`).
-String? youtubeVideoId(String? url) {
-  final uri = Uri.tryParse(url ?? '');
-  if (uri == null) return null;
-  final host = uri.host.toLowerCase();
-  String? id;
-  if (host == 'youtu.be') {
-    id = uri.pathSegments.firstOrNull;
-  } else if (host.endsWith('youtube.com')) {
-    id =
-        RegExp(r'[?&]v=([\w-]+)').firstMatch(url!)?.group(1) ??
-        (uri.pathSegments.length >= 2 &&
-                const {'embed', 'shorts', 'v'}.contains(uri.pathSegments[0])
-            ? uri.pathSegments[1]
-            : null);
-  }
-  return (id != null && RegExp(r'^[\w-]{6,}$').hasMatch(id)) ? id : null;
 }
 
 /// An actor or director page from `staff/actorID/…`.

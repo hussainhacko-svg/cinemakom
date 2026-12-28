@@ -409,7 +409,6 @@ void main() {
       expect(local.quality, '240p');
       expect(local.subtitles.map((s) => s.languageCode), ['ar', 'en']);
       expect(local.subtitles.first.url, startsWith('file://'));
-      expect(await env.repo.usedBytes(), 1234);
       await sub.cancel();
     },
   );
@@ -812,7 +811,6 @@ void main() {
         );
       }
       expect(seen, isNot(contains(0.0)));
-      expect(await env.repo.usedBytes(), 400);
 
       // Real progress counts again, lower too (the engine started over).
       env.downloader.send(
