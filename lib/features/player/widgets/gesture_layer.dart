@@ -85,7 +85,8 @@ class _GestureLayerState extends State<GestureLayer> {
   bool _levelIsBrightness = false;
   Timer? _levelHide;
 
-  // The device's levels, read up front so a swipe starts at once.
+  // The device's levels, read as a finger lands, before it's a swipe: keys
+  // and headphones change them too.
   double _brightness = 0.5;
   double _volume = 0.5;
   bool _brightnessChanged = false;
@@ -93,15 +94,24 @@ class _GestureLayerState extends State<GestureLayer> {
   @override
   void initState() {
     super.initState();
-    unawaited(_readLevels());
+    _readLevels();
   }
 
-  Future<void> _readLevels() async {
+  /// Each by itself: one that's slow to answer doesn't hold up the other.
+  void _readLevels() {
+    unawaited(_readBrightness());
+    unawaited(_readVolume());
+  }
+
+  Future<void> _readBrightness() async {
     try {
       _brightness = await ScreenBrightnessPlatform.instance.application;
     } on Object {
       // Not available (tests): start from the middle.
     }
+  }
+
+  Future<void> _readVolume() async {
     try {
       _volume = await mediaVolume();
     } on Object {
@@ -255,7 +265,10 @@ class _GestureLayerState extends State<GestureLayer> {
     final level = _level;
     final streak = _streak?.isActive == true ? _streakSide : null;
     return Listener(
-      onPointerDown: (e) => _down = e.localPosition,
+      onPointerDown: (e) {
+        _down = e.localPosition;
+        if (_drag == _Drag.none) _readLevels();
+      },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapUp: _onTapUp,

@@ -898,6 +898,37 @@ void main() {
       );
     });
 
+    testWidgets('a volume swipe starts from the volume of that moment', (
+      tester,
+    ) async {
+      const channel = MethodChannel('io.github.sharon_xa.cinemakom/platform');
+      var volume = 0.0;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'mediaVolume':
+            return volume;
+          case 'setMediaVolume':
+            volume = (call.arguments as Map)['level'] as double;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await playing(tester);
+
+      // Headphones with a volume of their own, or the volume keys.
+      volume = 0.5;
+      final g = await tester.startGesture(const Offset(644, 300));
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await g.moveBy(const Offset(0, -15));
+        await tester.pump();
+      }
+      await g.up();
+      await tester.pump(const Duration(seconds: 1));
+      expect(volume, inExclusiveRange(0.5, 0.8));
+    });
+
     testWidgets('a pinch does nothing (no pinch to fill)', (tester) async {
       await playing(tester);
       Future<void> pinch(double from, double to) async {
