@@ -212,6 +212,11 @@ open class MainActivity : FlutterActivity() {
                 } catch (e: Exception) {
                     result.error("share", e.javaClass.simpleName, null)
                 }
+                // For the activity log's header and bug reports.
+                "deviceName" -> result.success(
+                    "${Build.MANUFACTURER} ${Build.MODEL} · Android " +
+                        "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                )
                 "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                 // The app's memory as `dumpsys meminfo` sums it (Java heap,
                 // native, graphics…), in kB, for the memory test

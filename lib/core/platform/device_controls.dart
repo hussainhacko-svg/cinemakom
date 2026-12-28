@@ -14,6 +14,9 @@ Future<double> mediaVolume() async =>
 Future<void> setMediaVolume(double level) =>
     _channel.invokeMethod<void>('setMediaVolume', {'level': level});
 
+/// `OnePlus CPH2423 · Android 15 (API 35)`.
+Future<String?> deviceName() => _channel.invokeMethod<String>('deviceName');
+
 /// Android's share sheet with the text file at [path], from the app's own
 /// folders. Throws when it can't open.
 Future<void> shareTextFile(String path, {required String subject}) => _channel
