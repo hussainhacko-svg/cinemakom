@@ -117,6 +117,7 @@ class Device:
             return "isKeyguardShowing=true" not in self.sh("dumpsys window")
         assert self.wait(unlocked, 30), "it's locked"
         self.api = self.sh("getprop ro.build.version.sdk")
+        self.tv = "android.software.leanback" in self.sh("pm list features")
         self.out.append(f"{self.serial}, Android API {self.api}"
                         f"{'' if self.root else ', no root'}")
         # Not `pm clear`: OnePlus refuses it.
@@ -137,6 +138,12 @@ class Device:
                              r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
                              screen := self.sh("cat /sdcard/ui.xml; rm -f /sdcard/ui.xml"))
             self.screen = f"{dumped} {re.findall(r'content-desc="([^"]+)"', screen)[:8]}"
+            if self.tv and "Choose your language" in screen:
+                # The TV's page has English focused, and listens to a remote.
+                self.picked = True
+                self.sh("input keyevent KEYCODE_DPAD_CENTER")
+                time.sleep(2)
+                return False
             if not node:
                 # Without root: the picker was there and has gone.
                 return "step home" in self.newest()[1] or (

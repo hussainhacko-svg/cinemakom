@@ -63,6 +63,20 @@ class Recovery(Reports):
         self.start()
         return self.shown()
 
+    def press(self, label, seconds=20, scroll=False):
+        """On a TV with the remote: a first tap there only moves the focus."""
+        if not self.tv:
+            return super().press(label, seconds, scroll)
+        end = time.time() + seconds
+        while time.time() < end:
+            focused = re.search(r'text="([^"]*)"[^>]*focused="true"', self.ui())
+            if focused and focused[1].startswith(label):
+                self.sh("input keyevent KEYCODE_DPAD_CENTER")
+                return True
+            if self.shown(1):
+                self.sh("input keyevent KEYCODE_DPAD_DOWN")
+        return False
+
     def good(self):
         """As if the last start had been fine, so the next case begins anew."""
         self.sh(f"am force-stop {PKG}")
@@ -103,7 +117,10 @@ class Recovery(Reports):
 
         self.sh("input keyevent KEYCODE_BACK")
         time.sleep(1.5)
-        left = PKG not in self.sh("dumpsys window | grep mCurrentFocus")
+        # A TCL TV keeps a second, old `mCurrentFocus`.
+        left = PKG not in self.sh(
+            "dumpsys activity activities | grep topResumedActivity" if self.tv
+            else "dumpsys window | grep mCurrentFocus")
         self.start()
         self.check("Back leaves, and it's there next time", left and self.shown(), f"left {left}")
 

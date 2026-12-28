@@ -130,6 +130,24 @@ class Reports(Device):
                 time.sleep(0.6)
         return False
 
+    def walk(self, label):
+        """The TV's Settings with a remote: from Home's Play up to the tabs,
+        along to the last one, then down to the row [label], and OK."""
+        self.sh("input keyevent KEYCODE_DPAD_UP")
+        for _ in range(4):
+            self.sh("input keyevent KEYCODE_DPAD_RIGHT")
+        self.sh("input keyevent KEYCODE_DPAD_CENTER")
+        time.sleep(1.5)
+        for _ in range(40):
+            self.sh("input keyevent KEYCODE_DPAD_DOWN")
+            self.sh("uiautomator dump /sdcard/ui.xml")
+            screen = self.sh("cat /sdcard/ui.xml; rm -f /sdcard/ui.xml")
+            if any(re.search(rf'(?:text|content-desc)="{label}', node)
+                   for node in re.findall(r'<node[^>]*focused="true"[^>]*>', screen)):
+                self.sh("input keyevent KEYCODE_DPAD_CENTER")
+                return True
+        return False
+
     def switch(self, now, then):
         """Settings → Help → Send crash reports, by hand."""
         self.close_notice()
@@ -137,8 +155,11 @@ class Reports(Device):
         time.sleep(3)
         self.close_notice()
         gap = r"(?:&#10;|, |\s)*"
-        done = (self.press("Settings") and
-                self.press(f"Send crash reports{gap}{now}", 60, scroll=True))
+        if self.tv:
+            done = self.walk(f"Send crash reports{gap}{now}")
+        else:
+            done = (self.press("Settings") and
+                    self.press(f"Send crash reports{gap}{now}", 60, scroll=True))
         time.sleep(2)
         self.sh("uiautomator dump /sdcard/ui.xml")
         done = done and bool(re.search(f"Send crash reports{gap}{then}",
@@ -171,8 +192,11 @@ class Reports(Device):
             # `input` itself waits for the app: each on its own. A key that
             # does nothing; before Android 11 a tap must wait behind it, at
             # the edge, or it presses Close before Sentry has looked.
-            presses = [["keyevent", "KEYCODE_F1"],
-                       ["keyevent", "KEYCODE_F1"] if int(self.api) >= 30
+            # Not F1 on a TV: on a TCL it opens their own app over ours, with
+            # terms to agree to.
+            key = "KEYCODE_DPAD_LEFT" if self.tv else "KEYCODE_F1"
+            presses = [["keyevent", key],
+                       ["keyevent", key] if int(self.api) >= 30
                        else ["tap", "8", "700"]]
             for i in range(10):
                 for press in presses if i < 4 else []:
