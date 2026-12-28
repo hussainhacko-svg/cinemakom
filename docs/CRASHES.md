@@ -1,6 +1,6 @@
 # Crash reports
 
-**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). In the app since 2026-12-27: the start record (C2), catching (C3), privacy and limits (C4) and the recovery screen (C5). The relay (C6) is online since 2026-12-28 (§6.6). Reports are off in every normal build until it is. No account exists, nothing is sent.**
+**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). In the app since 2026-12-27: the start record (C2), catching (C3), privacy and limits (C4) and the recovery screen (C5). The relay (C6) and Sentry are online since 2026-12-28 (§6.6, §6.9), and Linux catches too (C10, §6.10). No release sends anything yet: `CRASH_REPORTS` in the release workflow is empty. Left: Windows, a real TV (C11), and the release that turns reports on (C9).**
 
 Why: a user's app closed 2–3 seconds after opening and we never learned the cause. We had no device, no Android version and no log. The people who use the app can't help us look, so the app has to tell us itself, with at most one tap from them.
 
@@ -110,12 +110,12 @@ The app contains only a public address and a meaningless key. The real key is a 
 - **What counts is read from the start records**, and from the system for what the app can't write down itself: `ApplicationExitInfo` on Android 11+ (native crash, ANR), Sentry's crash marker on 7–10. So on Android 7–10 a **native** crash counts only when reports are on, and an ANR never does.
 - **Without an address** (every release so far) the screen has only Try again.
 - **Send report** with reports on sends what waits. With reports off it sends that one crash, past the daily limit, then everything goes back to off.
-- **Linux and Windows:** the same screen in Flutter, opened before mpv, the database and Home.
+- **Linux** (Windows later): the same screen in Flutter, drawn without the graphics card and with no plugins, before mpv, the database and Home (§6.10).
 
 ### 5.3 What a report holds
 **Only these fields. The relay drops everything else:**
 - app version, commit, APK type, phone/TV/desktop
-- device maker and model, Android/Linux/Windows version, app language
+- device maker and model, Android/Linux/Windows version, app language; on Linux also the desktop (GNOME) and the graphics driver (i915)
 - total and free memory, free space, low-RAM flag
 - seconds since opening, last startup step, reason from the system
 - error type, stack trace, loaded libraries (needed to read native traces)
@@ -161,10 +161,10 @@ Each step has its own tests and commit. Nothing is pushed or released without th
 - [x] **C4 Privacy and limits** (2026-12-27, §6.4). The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
 - [x] **C5 Recovery on Android** (2026-12-27, §6.5; a real TV's remote in C11), phone and TV, both languages, remote keys, 2× text size.
 - [x] **C6 The relay.** *Online at `reports.cinemakom.com` since 2026-12-28, with the owner's yes (§6.6).* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
-- [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); and with the real Sentry (§6.9), its token in GitHub's secrets since the same day; left: one run there. Linux and Windows with C10.*
+- [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); and with the real Sentry (§6.9), its token in GitHub's secrets since the same day; left: one run there. Linux's since the same day (§6.10); Windows with C10.*
 - [x] **C8 The proof** (§7), over Earthlink. *2026-12-28: the phone and tablet pass every check with the relay on this PC (§7.1), and the tablet's crashes went through the one online (§7.2). Mobile networks: §9.*
 - [ ] **C9 Texts** (drafts in §6.8). AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
-- [ ] **C10 Linux and Windows:** catching, the recovery screen, symbols, the same proof. *This doesn't hold up an Android release.*
+- [ ] **C10 Linux and Windows:** catching, the recovery screen, symbols, the same proof. *Linux is done (2026-12-28, §6.10), but for one run of the release workflow; Windows waits for a machine. This doesn't hold up an Android release.*
 - [ ] **C11 A real TV**, last: the 32-bit release APK on the TCL. Every crash in §7, recovery with the remote, start-up time, and `tool/tv_cadence.sh` for smooth 4K. Together with the TV keyboard checks already waiting.
 
 ### 6.1 What the trial showed (C1, 2026-12-24)
@@ -314,6 +314,27 @@ The organization is in the EU region (`de.sentry.io`), with one project, `cinema
 **Reading a trace:** Dart keeps one copy of functions with the same code, so a name can be its twin's: a crash in the phone's Home says `_TvHomeScreenState.initState`. Trust the tag `ui`.
 
 **Sentry's CLI keeps answers for a while:** ask for another URL (`&per_page=5`) to see new events.
+
+### 6.10 Linux (C10, 2026-12-28)
+
+**Who does what.** The runner (C++) opens the start record, catches native crashes and freezes from before GTK is up, and only writes files. Dart makes the reports and sends them, at the next start (its own errors at once).
+
+- **Sentry's library** is `third_party/sentry_native` (0.17.8, the version Android's SDK has), built into the app's own program with its `inproc` catcher: no second program, no memory copied, and no network of its own. What it writes has a random ID and full paths, so nothing of it is sent as it is: `DesktopReports` makes a new report of the allowed fields, as `ReportFilter.kt` does.
+- **A freeze** is 8 s without an answer from the main thread, where GTK and Dart both run. After that it looks again for 3 s: an app stopped by Ctrl+Z or a frozen session looked frozen as it went on. Sleep doesn't count. Off in debug builds: a breakpoint is a freeze.
+- **The recovery screen** is Flutter: a second toolkit only for this would be more to break. It's drawn without the graphics card, and no plugin is registered, since those may be what crashes. Flutter's software drawing needs Impeller off too, or its first text ends the app. **After a Flutter upgrade run `tool/linux_crash_test.py`.** If the engine itself can't start, this screen can't either: then the crash is only reported by a later start that works.
+- **Try again** starts the program anew, in the same process ID.
+- **`main` failing ends the app** (exit code 1). It used to stay without a window, and since only one runs at a time, opening it again did nothing.
+- **Files**, in the state folder: `starts/`, `crashes/` (`waiting/` is what Dart made), and the marks `crash-reports-off`, `crash-reports-sent` and `app-language`.
+- **Not caught:** a kill, also by the system when memory runs out. The start record has the last step, but a kill looks like the person closing the app, so it's neither reported nor a bad start.
+- **Two more tags**, as most Linux trouble depends on them: `desktop` and `gpu` (the driver's name). The relay online lets them through since the same day (the owner's yes).
+
+**Readable traces.** `tool/build_appimage.sh --symbols <folder>` packs the function names of exactly the libraries in the AppImage, matched by build ID, and fails when one is missing: our program, the Dart code (`--save-debugging-info`), the plugins, mpv, FFmpeg (now built with `--disable-stripping`; the copy that ships is stripped) and the rest. The release workflow does that and uploads it as for Android. **Flutter publishes no symbols of its Linux engine**, so its functions stay addresses; `libcnativeapi.so` too.
+
+**`tool/linux_crash_test.py`** runs the real app on invisible screens with folders of its own, and its reports go through the relay's code on this PC.
+
+**Proved:** every part of it passes on the AppImage. With `--live` its nine crashes went through the relay online: all nine were in Sentry, without a city or a private path, our C++, plugin and Dart functions by name, Dart's with file and line. The system's own libraries (GTK, libc) differ on every distribution and stay addresses. Start-up, 24 starts each, taking turns: 332 ms to the window with it, 331 without. The AppImage grew by 0.3 MB since December 13.
+
+**Not proved:** a crash inside mpv or FFmpeg, and any desktop but sway (GNOME, KDE, Hyprland).
 
 ## 7. The proof
 

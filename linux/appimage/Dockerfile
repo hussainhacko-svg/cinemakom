@@ -65,12 +65,13 @@ RUN fetch https://github.com/FFmpeg/nv-codec-headers/releases/download/n12.1.14.
 # TLS comes from the system's GnuTLS, so its fixes reach us with system
 # updates. (Not OpenSSL: Fedora 45 moved to OpenSSL 4, and a library linked
 # to OpenSSL 3 doesn't load there.) LGPL 2.1; mpv makes the whole GPL.
-# --disable-autodetect: nothing joins by accident.
+# --disable-autodetect: nothing joins by accident. --disable-stripping: the
+# functions' names, for crash reports (bundle_libs.py strips what ships).
 RUN fetch https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz \
       7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3 \
     && cd ffmpeg-8.1.3 && ./configure --prefix=$PREFIX \
       --enable-shared --disable-static --disable-programs --disable-doc \
-      --disable-debug --enable-pic \
+      --disable-debug --disable-stripping --enable-pic \
       --disable-autodetect --enable-iconv --enable-zlib --enable-gnutls \
       --enable-libdrm --enable-vaapi \
       --enable-ffnvcodec --enable-cuda --enable-cuvid --enable-nvdec \

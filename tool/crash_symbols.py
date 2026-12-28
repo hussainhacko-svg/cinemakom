@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""What makes an Android release's crash reports readable (docs/CRASHES.md C7).
+"""What makes a release's crash reports readable (docs/CRASHES.md C7, C10).
 
     tool/crash_symbols.py pack <out.zip> <apk> [apk...]   # right after the build
+    tool/crash_symbols.py pack-linux <out.zip> <the AppImage's lib/cinemakom> \
+        <libapp.so's debug file> <folders with the unstripped libraries...>
     tool/crash_symbols.py upload <out.zip>                # to Sentry
 
 `pack` takes R8's mapping.txt and the native symbols from the last release
 build, and fails unless they are those of exactly these APKs: another build's
 would make a trace that reads well and is wrong. Keep the zip: these files
-can't be made again.
+can't be made again. `pack-linux` does the same for the AppImage, inside its
+build (linux/appimage/build.sh).
 
 `upload` needs SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT. It fetches
 sentry-cli, one fixed version checked against its SHA-256.
@@ -33,6 +36,9 @@ WITHOUT = {"libsentry.so", "libsentry-android.so"}
 # Built elsewhere without a build ID: nothing to match them by. A crash inside
 # still shows who called it. Any other library must have one.
 NO_ID = {"libsqlite3.so", "libcnativeapi.so", "libdatastore_shared_counter.so"}
+# The AppImage: Flutter publishes no symbols of its Linux engine, and nativeapi
+# comes without. A crash inside still shows who called it.
+WITHOUT_LINUX = {"libflutter_linux_gtk.so", "libcnativeapi.so"}
 
 # An update: `--uuid` is hidden in its help, so check that it's still there.
 CLI = "https://github.com/getsentry/sentry-cli/releases/download/3.8.4/sentry-cli-Linux-x86_64"
@@ -139,6 +145,42 @@ def pack(out, apks):
           f"{out}, {Path(out).stat().st_size >> 20} MB")
 
 
+def pack_linux(out, app, dart, folders):
+    app = Path(app)
+    there = {}
+    for path in [Path(dart), *(p for f in folders for p in sorted(Path(f).iterdir()))]:
+        if path.is_file() and not path.is_symlink():
+            build_id, symbols = elf(path.read_bytes())
+            if build_id and symbols:
+                there[build_id] = path
+    version = json.loads((app / "data/flutter_assets/version.json").read_text())
+    shipped = [app / "cinemakom", *sorted(p for p in (app / "lib").rglob("*.so*")
+                                          if p.is_file() and not p.is_symlink())]
+    wrong, found = [], {}
+    for path in shipped:
+        if path.name in WITHOUT_LINUX:
+            continue
+        build_id, _ = elf(path.read_bytes())
+        if not build_id:
+            wrong.append(f"{path.name} has no build ID")
+        elif build_id not in there:
+            wrong.append(f"no symbols for {path.name}, {build_id}")
+        else:
+            found[path.name] = there[build_id]
+    for name in ("cinemakom", "libapp.so", "libmpv.so.2"):
+        if name not in found and not any(w.split(",")[0].endswith(name) for w in wrong):
+            wrong.append(f"{name} isn't in {app}")
+    if wrong:
+        fail("; ".join(wrong))
+    release = f"io.github.sharon_xa.cinemakom@{version['version']}+{version['build_number']}"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("info.json", json.dumps({"release": release}, indent=1))
+        for name, path in found.items():
+            z.write(path, f"native/x86_64/{name}.sym")
+    print(f"{release}: symbols for {len(found)} of {len(shipped)} libraries; "
+          f"{out}, {Path(out).stat().st_size >> 20} MB")
+
+
 def upload(packed):
     missing = [k for k in ("SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT")
                if not os.environ.get(k)]
@@ -155,11 +197,11 @@ def upload(packed):
             z.extractall(Path(tmp, "symbols"))
         symbols = Path(tmp, "symbols")
         info = json.loads((symbols / "info.json").read_text())
-        for args in (
-            ["proguard", "upload", "--require-one", "--uuid", info["mapping"],
-             str(symbols / "mapping.txt")],
-            ["debug-files", "upload", "--wait-for", "300", str(symbols / "native")],
-        ):
+        uploads = [["debug-files", "upload", "--wait-for", "300", str(symbols / "native")]]
+        if "mapping" in info:
+            uploads.insert(0, ["proguard", "upload", "--require-one", "--uuid", info["mapping"],
+                               str(symbols / "mapping.txt")])
+        for args in uploads:
             done = subprocess.run([cli, *args], env={**os.environ, "SENTRY_DISABLE_UPDATE_CHECK": "1"})
             if done.returncode:
                 fail(f"sentry-cli {args[0]} upload failed")
@@ -169,6 +211,8 @@ def upload(packed):
 if __name__ == "__main__":
     if len(sys.argv) >= 4 and sys.argv[1] == "pack":
         pack(sys.argv[2], sys.argv[3:])
+    elif len(sys.argv) >= 6 and sys.argv[1] == "pack-linux":
+        pack_linux(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:])
     elif len(sys.argv) == 3 and sys.argv[1] == "upload":
         upload(sys.argv[2])
     else:

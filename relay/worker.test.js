@@ -258,3 +258,11 @@ test('Sentry down: tried three times; refused: once; the database down: sent', a
   await send(envelope(['event', report(3)]));
   assert.equal(got.length, 5);
 });
+
+test('Linux: the desktop and the graphics driver, as one word each', () => {
+  const tags = (more) => clean(report(1, { platform: 'native', tags: { step: 'home', ...more } })).tags;
+  assert.deepEqual(tags({ desktop: 'X-Cinnamon', gpu: 'i915+nvidia' }), {
+    step: 'home', desktop: 'X-Cinnamon', gpu: 'i915+nvidia',
+  });
+  assert.deepEqual(tags({ desktop: '/home/someone', gpu: 'a film I watched' }), { step: 'home' });
+});

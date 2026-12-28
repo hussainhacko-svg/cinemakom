@@ -17,6 +17,7 @@ namespace {
 cinemakom::StartRecord g_record;
 bool g_catching = false;
 std::atomic<bool> g_hung{false};
+std::atomic<unsigned> g_beats{0};
 
 // Where Sentry's library hands over what it caught, ready to be sent: kept
 // for Dart instead. One that waits for the next start (a crash) comes here
@@ -40,8 +41,18 @@ sentry_value_t OnCrash(const sentry_ucontext_t*, sentry_value_t event,
   return event;
 }
 
-// Everything else the library catches is a freeze.
+// Everything else the library catches is a freeze. Runs on its own thread, so
+// it can look again: an app that was stopped (Ctrl+Z, a frozen session) looks
+// frozen as it goes on, and answers at once.
 sentry_value_t OnHang(sentry_value_t event, sentry_hint_t*, void*) {
+  const unsigned beats = g_beats;
+  // Longer than from one heartbeat to the next: the last may have just been.
+  for (int i = 0; i < 30; i++) {
+    g_usleep(G_USEC_PER_SEC / 10);
+    if (g_beats == beats) continue;
+    sentry_value_decref(event);
+    return sentry_value_new_null();
+  }
   g_hung = true;
   g_record.Write("hang", "began");
   return event;
@@ -50,6 +61,7 @@ sentry_value_t OnHang(sentry_value_t event, sentry_hint_t*, void*) {
 // The main thread still answers. Dart and GTK both run on it.
 gboolean Heartbeat(gpointer) {
   sentry_app_hang_heartbeat();
+  g_beats++;
   if (g_hung.exchange(false)) g_record.Write("hang", "ended");
   return G_SOURCE_CONTINUE;
 }

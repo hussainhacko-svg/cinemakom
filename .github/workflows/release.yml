@@ -185,9 +185,30 @@ jobs:
         env:
           IMAGE: cinemakom-appimage
         run: >-
-          tool/build_appimage.sh -o dist --label "$TAG_NAME" --
+          tool/build_appimage.sh -o dist --symbols symbols --label "$TAG_NAME" --
           --build-name="${{ steps.ver.outputs.name }}"
           --build-number="${{ steps.ver.outputs.number }}"
+          ${CRASH_REPORTS:+"--dart-define=CRASH_REPORTS=$CRASH_REPORTS"}
+      - name: Check no crash test is in it
+        # docs/CRASHES.md §7: test builds can crash themselves on purpose.
+        run: tool/check_no_crash_test.sh dist/*.AppImage
+      - uses: actions/upload-artifact@v4
+        # What makes its crash reports readable (docs/CRASHES.md C7). Not
+        # release-*, so never published
+        with:
+          name: linux-symbols
+          path: symbols/linux-symbols.zip
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+      - name: Upload it to Sentry
+        # A release that sends reports nobody can read must not go out.
+        if: env.CRASH_REPORTS != ''
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: tool/crash_symbols.py upload symbols/linux-symbols.zip
       - name: Add the install script
         run: cp linux/appimage/install.sh dist/install.sh
       - uses: actions/upload-artifact@v4

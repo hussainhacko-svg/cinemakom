@@ -267,6 +267,29 @@ def switched_off(name, args):
     return said
 
 
+def stopped(name, args):
+    """Stopped for longer than a freeze takes, again and again: not one."""
+    c, said = Computer(name, args), []
+    try:
+        c.start()
+        c.wait(lambda: "step home" in "".join(c.records()), 10)
+        time.sleep(1)
+        for _ in range(3):
+            os.killpg(c.app.pid, signal.SIGSTOP)
+            time.sleep(9)
+            os.killpg(c.app.pid, signal.SIGCONT)
+            time.sleep(2.5)
+        c.stop()
+        c.start()
+        time.sleep(3)
+        c.stop()
+        said.append(("hang" not in "".join(c.records()) and not c.events(),
+                     f"stopped 3 times for 9 s: no freeze, {len(c.events())} sent"))
+    finally:
+        c.close()
+    return said
+
+
 def no_connection(name, args):
     c, said = Computer(name, args, online=False), []
     try:
@@ -320,6 +343,7 @@ def main():
             "recovery": lambda n: recovery(n, args, "engine:signal", "en"),
             "recovery-ar": lambda n: recovery(n, args, "dart:throw", "ar"),
             "off": lambda n: switched_off(n, args),
+            "stopped": lambda n: stopped(n, args),
             "network": lambda n: no_connection(n, args),
         }
     began, failed = time.time(), 0
