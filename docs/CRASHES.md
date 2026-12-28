@@ -1,6 +1,23 @@
 # Crash reports
 
-**Status: a plan (2026-12-24), its four decisions made by the owner the same day (§2). The trial (C1) ran the same day on emulators and passed, then on an ARM tablet on 2026-12-27; a TV is left (§6.1). In the app since 2026-12-27: the start record (C2), catching (C3), privacy and limits (C4) and the recovery screen (C5). The relay (C6) and Sentry are online since 2026-12-28 (§6.6, §6.9), and Linux catches too (C10, §6.10). No release sends anything yet: `CRASH_REPORTS` in the release workflow is empty. Left: Windows, a real TV (C11), and the release that turns reports on (C9).**
+**Status (2026-12-28):** built and proved on Android phones, tablets and Linux; the relay and Sentry are online. **No release sends anything yet:** `CRASH_REPORTS` in the release workflow is empty.
+
+**What's left**, in order. The steps' details are in §6.
+
+*Before the release that turns reports on:*
+- [ ] **Push `main`** (the owner's yes).
+- [ ] **A trial run of the release workflow on GitHub** (the owner's yes; started by hand, it publishes nothing): the symbols of the APKs and the AppImage packed there, and no crash test in them (C7, C10).
+- [ ] **A real TV** (the owner's TCL, C11): every crash, the recovery screen with the remote, start-up time, smooth 4K. It also finishes C1. Together with the TV keyboard's checks (docs/TV.md §7.6), which the same release waits for.
+
+*That release (C9, the owner's yes):*
+- [ ] `CRASH_REPORTS` in `release.yml` gets the relay's address, and the commit that does it goes through the workflow with the upload to Sentry, which has never run there.
+- [ ] The approved texts (§6.8) in the README, the release notes and AGENTS.md, and on the website (its own repo).
+- [ ] After it's out: look in Sentry for the first real reports, and whether they can be read.
+
+*Later, holding nothing up:*
+- [ ] **Windows** (C10): catching, the recovery screen, symbols, the proof. Needs a machine.
+- [ ] **Linux on NVIDIA and AMD**: `tool/linux_crash_test.py` with `--symbols` on such a PC (§6.10).
+- [ ] **Reports over a mobile network** (§9).
 
 Why: a user's app closed 2–3 seconds after opening and we never learned the cause. We had no device, no Android version and no log. The people who use the app can't help us look, so the app has to tell us itself, with at most one tap from them.
 
@@ -163,8 +180,8 @@ Each step has its own tests and commit. Nothing is pushed or released without th
 - [x] **C6 The relay.** *Online at `reports.cinemakom.com` since 2026-12-28, with the owner's yes (§6.6).* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
 - [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); and with the real Sentry (§6.9), its token in GitHub's secrets since the same day; left: one run there. Linux's since the same day (§6.10); Windows with C10.*
 - [x] **C8 The proof** (§7), over Earthlink. *2026-12-28: the phone and tablet pass every check with the relay on this PC (§7.1), and the tablet's crashes went through the one online (§7.2). Mobile networks: §9.*
-- [ ] **C9 Texts** (drafts in §6.8). AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
-- [ ] **C10 Linux and Windows:** catching, the recovery screen, symbols, the same proof. *Linux is done (2026-12-28, §6.10), but for one run of the release workflow; Windows waits for a machine. This doesn't hold up an Android release.*
+- [ ] **C9 Texts** (approved, in §6.8; they go out with the release that turns reports on). AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
+- [ ] **C10 Linux and Windows** (Linux ✅, Windows open): catching, the recovery screen, symbols, the same proof. *Linux is done (2026-12-28, §6.10), but for one run of the release workflow; Windows waits for a machine. This doesn't hold up an Android release.*
 - [ ] **C11 A real TV**, last: the 32-bit release APK on the TCL. Every crash in §7, recovery with the remote, start-up time, and `tool/tv_cadence.sh` for smooth 4K. Together with the TV keyboard checks already waiting.
 
 ### 6.1 What the trial showed (C1, 2026-12-24)
