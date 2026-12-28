@@ -16,7 +16,7 @@ import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:cinemakom/features/downloads/background_hint.dart';
 import 'package:cinemakom/features/downloads/download_flow.dart';
-import 'package:cinemakom/features/downloads/downloads_screen.dart';
+import 'package:cinemakom/features/downloads/saved_series_screen.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

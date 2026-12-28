@@ -13,6 +13,7 @@ import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/downloads/downloads_screen.dart';
+import 'package:cinemakom/features/downloads/saved_series_screen.dart';
 import 'package:cinemakom/features/home/widgets/home_hero.dart';
 import 'package:cinemakom/features/home/widgets/offline_notice.dart';
 import 'package:cinemakom/features/home/widgets/saved_row.dart';

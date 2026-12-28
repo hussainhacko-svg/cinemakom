@@ -10,6 +10,7 @@ import '../data/models/media_item.dart';
 import '../data/models/playback_request.dart';
 import '../features/browse/media_list_screen.dart';
 import '../features/debug/debug_screen.dart';
+import '../features/downloads/saved_series_screen.dart';
 import '../features/settings/activity_log_screen.dart';
 import '../features/details/details_screen.dart';
 import '../features/downloads/downloads_screen.dart';
