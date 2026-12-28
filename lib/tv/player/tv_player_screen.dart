@@ -67,7 +67,6 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
   static const _bufferingDelay = Duration(milliseconds: 300);
   static const _noteFor = Duration(seconds: 4);
   static const _resumedFor = Duration(seconds: 5);
-  static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
   bool _visible = true;
 
@@ -341,7 +340,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
       width: tvPlayerPanelWidth,
       scrim: tvPlayerScrim,
       selected: _state.speed,
-      choices: [for (final s in _speeds) TvChoice(s, speedLabel(s))],
+      choices: [for (final s in playerSpeeds) TvChoice(s, speedLabel(s))],
     );
     if (picked != null) await _controller.setSpeed(picked);
   });

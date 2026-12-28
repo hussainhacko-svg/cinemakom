@@ -504,3 +504,36 @@ ButtonStyle withFocusRing(ButtonStyle style) {
     ),
   );
 }
+
+/// A round icon button in the top bar, styled like the chips.
+class PlayerChipIcon extends StatelessWidget {
+  const PlayerChipIcon({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(start: MarqueeSpace.s),
+    child: IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20),
+      style: playerButtonStyle(
+        IconButton.styleFrom(
+          backgroundColor: MarqueeColors.booth,
+          foregroundColor: MarqueeColors.cream,
+          side: const BorderSide(color: MarqueeColors.velvet),
+          fixedSize: const Size.square(44),
+        ),
+        PlayerButtonLook.chip,
+      ),
+    ),
+  );
+}

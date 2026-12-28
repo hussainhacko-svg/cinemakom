@@ -8,14 +8,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../app/layout_key.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
-import '../../app/theme/marquee_text.dart';
-import '../../app/widgets/bulb_loader.dart';
-import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_image.dart' show networkImagesProvider;
-import '../../core/network/api_exception.dart';
 import '../../core/platform/full_screen.dart';
 import '../../core/platform/orientation.dart';
 import '../../core/platform/platform_info.dart';
@@ -24,6 +19,7 @@ import '../../core/storage/preferences.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import 'player_controller.dart';
+import 'player_keys.dart';
 import 'player_labels.dart';
 import 'player_state.dart';
 import 'quality.dart';
@@ -32,6 +28,8 @@ import 'up_next.dart';
 import 'widgets/controls_overlay.dart';
 import 'widgets/episodes_panel.dart';
 import 'widgets/gesture_layer.dart';
+import 'widgets/player_menus.dart';
+import 'widgets/player_notices.dart';
 import 'widgets/seek_preview_frame.dart';
 import 'widgets/skip_intro_button.dart';
 import 'widgets/subtitle_layer.dart';
@@ -52,7 +50,6 @@ class PlayerScreen extends ConsumerStatefulWidget {
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   static const _hideAfter = Duration(seconds: 3);
   static const _bufferingDelay = Duration(milliseconds: 300);
-  static const _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
   static const _toastFor = Duration(milliseconds: 1200);
   static const _resumedFor = Duration(seconds: 5);
 
@@ -61,7 +58,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   bool _scrubbing = false;
   bool _showBuffering = false;
 
-  /// The controls lock (phones): touches do nothing but show [_Unlock].
+  /// The controls lock (phones): touches do nothing but show [PlayerUnlock].
   bool _locked = false;
   bool _unlockShown = false;
   Timer? _unlockTimer;
@@ -275,6 +272,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     _showVolume();
   }
 
+  Future<void> _toggleMute() async {
+    await _controller.toggleMute();
+    _showVolume();
+  }
+
   void _showVolume() {
     if (!mounted) return;
     final s = _state;
@@ -289,8 +291,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// [ and ]: one step through the speed menu's choices.
   Future<void> _speedStep(int step) async {
-    final i = _speeds.indexOf(_state.speed);
-    final next = _speeds[((i < 0 ? 2 : i) + step).clamp(0, _speeds.length - 1)];
+    final i = playerSpeeds.indexOf(_state.speed);
+    final next =
+        playerSpeeds[((i < 0 ? 2 : i) + step).clamp(
+          0,
+          playerSpeeds.length - 1,
+        )];
     await _controller.setSpeed(next);
     _showToast(Icons.speed, speedLabel(next));
   }
@@ -356,50 +362,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     width: SubtitleMenu.popoverWidth,
   );
 
-  Future<void> _qualityMenu(AppLocalizations l10n, Rect anchor) async {
-    final current = _state.quality;
-    if (current == null) return;
+  Future<void> _qualityMenu(Rect anchor) async {
+    if (_state.quality == null) return;
     final picked = await _menu<VideoSource>(
       anchor,
-      (_) => ChoiceMenu(
-        title: l10n.playerQuality,
-        selected: current,
-        choices: [
-          for (final s in _state.sources)
-            MenuChoice(
-              s,
-              s.label,
-              caption: s.height == 2160 ? l10n.quality4kCaption : null,
-            ),
-        ],
-      ),
+      (_) => QualityMenu(state: _state),
     );
     if (picked != null) await _controller.selectQuality(picked);
   }
 
-  Future<void> _speedMenu(AppLocalizations l10n, Rect anchor) async {
-    final picked = await _menu<double>(
-      anchor,
-      (_) => ChoiceMenu(
-        title: l10n.playerSpeed,
-        selected: _state.speed,
-        choices: [for (final s in _speeds) MenuChoice(s, speedLabel(s))],
-      ),
-    );
+  Future<void> _speedMenu(Rect anchor) async {
+    final picked = await _menu<double>(anchor, (_) => SpeedMenu(state: _state));
     if (picked != null) await _controller.setSpeed(picked);
   }
 
-  Future<void> _fitMenu(AppLocalizations l10n, Rect anchor) async {
-    final picked = await _menu<VideoFit>(
-      anchor,
-      (_) => ChoiceMenu(
-        title: l10n.playerScreenFit,
-        selected: _state.fit,
-        choices: [
-          for (final f in VideoFit.values) MenuChoice(f, fitLabel(l10n, f)),
-        ],
-      ),
-    );
+  Future<void> _fitMenu(Rect anchor) async {
+    final picked = await _menu<VideoFit>(anchor, (_) => FitMenu(state: _state));
     if (picked != null) _controller.setFit(picked);
   }
 
@@ -411,49 +389,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// Narrow screens: one menu with each chip and its value; a pick opens
   /// that chip's menu in the same place.
-  Future<void> _moreMenu(AppLocalizations l10n, Rect anchor) async {
+  Future<void> _moreMenu(Rect anchor) async {
     final state = _state;
-    final quality = state.quality;
-    final picked = await _menu<_ChipMenu>(
-      anchor,
-      (_) => ChoiceMenu(
-        title: l10n.playerMore,
-        choices: [
-          if (state.subtitles.length > 1)
-            MenuChoice(
-              _ChipMenu.subtitles,
-              l10n.playerSubtitles,
-              trailing: subtitleLabel(l10n, state.subtitle),
-            ),
-          if (quality != null && state.sources.length > 1)
-            MenuChoice(
-              _ChipMenu.quality,
-              l10n.playerQuality,
-              trailing: qualityChipLabel(quality),
-            ),
-          MenuChoice(
-            _ChipMenu.speed,
-            l10n.playerSpeed,
-            trailing: speedLabel(state.speed),
-          ),
-          MenuChoice(
-            _ChipMenu.fit,
-            l10n.playerScreenFit,
-            trailing: fitLabel(l10n, state.fit),
-          ),
-        ],
-      ),
-    );
+    final picked = await _menu<ChipMenu>(anchor, (_) => MoreMenu(state: state));
     if (!mounted || picked == null) return;
     switch (picked) {
-      case _ChipMenu.subtitles:
+      case ChipMenu.subtitles:
         _subtitleMenu(anchor);
-      case _ChipMenu.quality:
-        await _qualityMenu(l10n, anchor);
-      case _ChipMenu.speed:
-        await _speedMenu(l10n, anchor);
-      case _ChipMenu.fit:
-        await _fitMenu(l10n, anchor);
+      case ChipMenu.quality:
+        await _qualityMenu(anchor);
+      case ChipMenu.speed:
+        await _speedMenu(anchor);
+      case ChipMenu.fit:
+        await _fitMenu(anchor);
     }
   }
 
@@ -569,94 +517,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     }
   }
 
-  /// The keys of PLAYER.md §9.2, the same in both languages (including when
-  /// the OS keyboard layout is Arabic).
-  Map<ShortcutActivator, VoidCallback> get _shortcuts {
-    VoidCallback key(void Function() action) => () {
-      _input();
-      action();
-    };
-    void seekBy(int seconds) =>
-        unawaited(_controller.seekBy(Duration(seconds: seconds)));
-    // Read at the press, so it's always what Settings says now.
-    int step() => ref.read(settingsProvider).skipStep.seconds;
-    return {
-      const SingleActivator(LogicalKeyboardKey.space): key(_togglePlay),
-      const LayoutKey(LogicalKeyboardKey.keyK, PhysicalKeyboardKey.keyK): key(
-        _togglePlay,
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowLeft): key(
-        () => seekBy(-step()),
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowRight): key(
-        () => seekBy(step()),
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): key(
-        () => seekBy(-60),
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): key(
-        () => seekBy(60),
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowUp): key(
-        () => _volumeBy(5),
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowDown): key(
-        () => _volumeBy(-5),
-      ),
-      const LayoutKey(LogicalKeyboardKey.keyM, PhysicalKeyboardKey.keyM): key(
-        () async {
-          await _controller.toggleMute();
-          _showVolume();
-        },
-      ),
-      if (isDesktop)
-        const LayoutKey(LogicalKeyboardKey.keyF, PhysicalKeyboardKey.keyF): key(
-          _toggleFullScreen,
-        ),
-      const LayoutKey(LogicalKeyboardKey.keyC, PhysicalKeyboardKey.keyC): key(
-        () => unawaited(_controller.nextSubtitle()),
-      ),
-      const LayoutKey(
-        LogicalKeyboardKey.bracketLeft,
-        PhysicalKeyboardKey.bracketLeft,
-      ): key(
-        () => _speedStep(-1),
-      ),
-      const LayoutKey(
-        LogicalKeyboardKey.bracketRight,
-        PhysicalKeyboardKey.bracketRight,
-      ): key(
-        () => _speedStep(1),
-      ),
-      for (final (i, (logical, physical)) in _digits.indexed)
-        LayoutKey(logical, physical): key(
-          () => unawaited(_controller.seekToTenth(i)),
-        ),
-      const LayoutKey(LogicalKeyboardKey.keyS, PhysicalKeyboardKey.keyS): key(
-        () => unawaited(_controller.skipIntro()),
-      ),
-      const LayoutKey(LogicalKeyboardKey.keyN, PhysicalKeyboardKey.keyN): key(
-        () => unawaited(_controller.playNext()),
-      ),
-      const SingleActivator(LogicalKeyboardKey.escape): _escape,
-    };
-  }
-
-  void _togglePlay() => unawaited(_controller.togglePlay());
-
-  static const _digits = [
-    (LogicalKeyboardKey.digit0, PhysicalKeyboardKey.digit0),
-    (LogicalKeyboardKey.digit1, PhysicalKeyboardKey.digit1),
-    (LogicalKeyboardKey.digit2, PhysicalKeyboardKey.digit2),
-    (LogicalKeyboardKey.digit3, PhysicalKeyboardKey.digit3),
-    (LogicalKeyboardKey.digit4, PhysicalKeyboardKey.digit4),
-    (LogicalKeyboardKey.digit5, PhysicalKeyboardKey.digit5),
-    (LogicalKeyboardKey.digit6, PhysicalKeyboardKey.digit6),
-    (LogicalKeyboardKey.digit7, PhysicalKeyboardKey.digit7),
-    (LogicalKeyboardKey.digit8, PhysicalKeyboardKey.digit8),
-    (LogicalKeyboardKey.digit9, PhysicalKeyboardKey.digit9),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -699,7 +559,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
             ? const Color(0x00000000)
             : MarqueeColors.screen,
         body: CallbackShortcuts(
-          bindings: _shortcuts,
+          bindings: playerShortcuts(
+            controller: controller,
+            skipSeconds: () => ref.read(settingsProvider).skipStep.seconds,
+            onInput: _input,
+            onVolume: _volumeBy,
+            onMute: _toggleMute,
+            onFullScreen: _toggleFullScreen,
+            onSpeed: _speedStep,
+            onEscape: _escape,
+          ),
           child: Focus(
             autofocus: true,
             child: MouseRegion(
@@ -740,22 +609,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           hidden: !_visible || _locked,
                           onBack: _back,
                           onSubtitles: _subtitleMenu,
-                          onQuality: (anchor) => _qualityMenu(l10n, anchor),
-                          onSpeed: (anchor) => _speedMenu(l10n, anchor),
+                          onQuality: _qualityMenu,
+                          onSpeed: _speedMenu,
                           onFit: () => _cycleFit(l10n),
-                          onMore: (anchor) => _moreMenu(l10n, anchor),
+                          onMore: _moreMenu,
                           onEpisodes: widget.request.isSeries
                               ? _episodesPanel
                               : null,
                           trailing: [
                             if (isMobile)
-                              _ChipIcon(
+                              PlayerChipIcon(
                                 icon: Icons.lock_outline,
                                 tooltip: l10n.playerLock,
                                 onPressed: _lock,
                               ),
                             if (isDesktop)
-                              _ChipIcon(
+                              PlayerChipIcon(
                                 icon: _fullScreen
                                     ? Icons.fullscreen_exit
                                     : Icons.fullscreen,
@@ -779,21 +648,24 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   ),
                   if (busy && !failed)
                     IgnorePointer(
-                      child: _Busy(
+                      child: PlayerBusy(
                         label: phase == PlayerPhase.recovering
                             ? l10n.playerReconnecting
                             : null,
                       ),
                     ),
                   if (failed)
-                    _Failure(
+                    PlayerFailureView(
                       error: state.error,
                       onRetry: controller.retry,
                       onBack: _back,
                     ),
                   if (state.resumedFrom case final from?
                       when phase == PlayerPhase.ready && !_locked)
-                    _Resumed(from: from, onStartOver: controller.startOver),
+                    PlayerResumedNote(
+                      from: from,
+                      onStartOver: controller.startOver,
+                    ),
                   if (state.nextEpisode case final next?
                       when state.upNext != UpNext.none && !failed && !_locked)
                     UpNextCard(
@@ -817,9 +689,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     ),
                   if (toast != null && !busy && !failed)
                     IgnorePointer(
-                      child: _Toast(icon: toast.icon, label: toast.label),
+                      child: PlayerToast(icon: toast.icon, label: toast.label),
                     ),
-                  if (_locked && _unlockShown) _Unlock(onPressed: _unlock),
+                  if (_locked && _unlockShown) PlayerUnlock(onPressed: _unlock),
                 ],
               ),
             ),
@@ -859,82 +731,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         );
 }
 
-enum _ChipMenu { subtitles, quality, speed, fit }
-
-/// A round icon button in the top bar, styled like the chips.
-class _ChipIcon extends StatelessWidget {
-  const _ChipIcon({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.only(start: MarqueeSpace.s),
-    child: IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      icon: Icon(icon, size: 20),
-      style: playerButtonStyle(
-        IconButton.styleFrom(
-          backgroundColor: MarqueeColors.booth,
-          foregroundColor: MarqueeColors.cream,
-          side: const BorderSide(color: MarqueeColors.velvet),
-          fixedSize: const Size.square(44),
-        ),
-        PlayerButtonLook.chip,
-      ),
-    ),
-  );
-}
-
-/// While locked: a small Unlock pill at the top end, shown for 3 s after a
-/// tap.
-class _Unlock extends StatelessWidget {
-  const _Unlock({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    return SafeArea(
-      child: Align(
-        alignment: AlignmentDirectional.topEnd,
-        child: Padding(
-          padding: EdgeInsetsDirectional.only(
-            top: MarqueeSpace.m,
-            end: width >= 600 ? MarqueeSpace.xxxl : MarqueeSpace.l,
-          ),
-          child: TextButton.icon(
-            onPressed: onPressed,
-            icon: const Icon(Icons.lock_open_outlined, size: 20),
-            label: Text(AppLocalizations.of(context).playerUnlock),
-            style: playerButtonStyle(
-              TextButton.styleFrom(
-                backgroundColor: MarqueeColors.booth,
-                foregroundColor: MarqueeColors.cream,
-                side: const BorderSide(color: MarqueeColors.velvet),
-                shape: const StadiumBorder(),
-                minimumSize: const Size(44, 44),
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: MarqueeSpace.l,
-                ),
-              ),
-              PlayerButtonLook.chip,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Keeps the screen on while playing. A missing plugin (tests, odd
 /// platforms) just means no wakelock.
 Future<void> _wakelock({required bool on}) async {
@@ -942,173 +738,5 @@ Future<void> _wakelock({required bool on}) async {
     await (on ? WakelockPlus.enable() : WakelockPlus.disable());
   } on Object {
     // Not available here.
-  }
-}
-
-class _Busy extends StatelessWidget {
-  const _Busy({this.label});
-
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final label = this.label;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          BulbLoader(semanticLabel: AppLocalizations.of(context).loading),
-          if (label != null) ...[
-            const SizedBox(height: MarqueeSpace.m),
-            Text(label, style: MarqueeText.of(context).label),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// "Resuming from 14:32 · Start over", above the seek bar at the start
-/// edge. It shows even when the controls are hidden.
-class _Resumed extends StatelessWidget {
-  const _Resumed({required this.from, required this.onStartOver});
-
-  final Duration from;
-  final VoidCallback onStartOver;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final width = MediaQuery.sizeOf(context).width;
-    return SafeArea(
-      child: Align(
-        alignment: AlignmentDirectional.bottomStart,
-        child: Padding(
-          padding: EdgeInsetsDirectional.only(
-            start: ControlsOverlay.gutterFor(width),
-            bottom: ControlsOverlay.noteClearance(context),
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: MarqueeColors.booth,
-              border: Border.all(color: MarqueeColors.velvet),
-              borderRadius: const BorderRadius.all(Radius.circular(999)),
-            ),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: MarqueeSpace.l),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    l10n.playerResumingFrom(formatClock(from)),
-                    style: MarqueeText.of(context).label,
-                  ),
-                  const SizedBox(width: MarqueeSpace.xs),
-                  TextButton(
-                    onPressed: onStartOver,
-                    style: playerButtonStyle(
-                      TextButton.styleFrom(
-                        foregroundColor: MarqueeColors.bulb,
-                        minimumSize: const Size(44, 44),
-                      ),
-                      PlayerButtonLook.link,
-                    ),
-                    child: Text(l10n.playerStartOver),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A short note above the centre buttons, e.g. "Fill" after the fit chip.
-class _Toast extends StatelessWidget {
-  const _Toast({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: const Alignment(0, -0.45),
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: MarqueeColors.booth,
-        border: Border.all(color: MarqueeColors.velvet),
-        borderRadius: const BorderRadius.all(Radius.circular(999)),
-      ),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: MarqueeSpace.l,
-          vertical: MarqueeSpace.s,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: MarqueeColors.cream),
-            const SizedBox(width: MarqueeSpace.s),
-            Text(label, style: MarqueeText.of(context).label),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// API errors go through [ErrorView] (it asks the status page once); stream
-/// failures say so in the player's own words.
-class _Failure extends StatelessWidget {
-  const _Failure({
-    required this.error,
-    required this.onRetry,
-    required this.onBack,
-  });
-
-  final Object? error;
-  final VoidCallback onRetry;
-
-  /// A title with no streams: trying again won't help (PLAYER.md §6).
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final error = this.error;
-    final unavailable = error == PlayerFailure.unavailable;
-    final Widget body = error is ApiException
-        ? ErrorView(error: error, onRetry: onRetry)
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                unavailable ? l10n.playerUnavailable : l10n.playerFailed,
-                textAlign: TextAlign.center,
-                style: MarqueeText.of(context).body
-                    .copyWith(color: MarqueeColors.creamSoft),
-              ),
-              const SizedBox(height: MarqueeSpace.l),
-              unavailable
-                  ? OutlinedButton(
-                      onPressed: onBack,
-                      child: Text(
-                        MaterialLocalizations.of(context).backButtonTooltip,
-                      ),
-                    )
-                  : OutlinedButton(onPressed: onRetry, child: Text(l10n.retry)),
-            ],
-          );
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Padding(
-          padding: const EdgeInsets.all(MarqueeSpace.xxl),
-          child: body,
-        ),
-      ),
-    );
   }
 }

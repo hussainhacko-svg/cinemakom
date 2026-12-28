@@ -40,6 +40,9 @@ enum PlayerFailure implements Exception {
   playback,
 }
 
+/// The speeds the player offers, on every platform.
+const playerSpeeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
 /// How the video fills the screen (PLAYER.md §7.4).
 enum VideoFit { fit, fill, stretch }
 
