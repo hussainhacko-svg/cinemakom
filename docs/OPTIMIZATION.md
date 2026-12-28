@@ -1,6 +1,6 @@
 # Faster, smaller and cleaner: the plan
 
-> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Z2 is done**, the website included. **Z3 is done** but for one look on Windows. **Z4 is done**, but not yet seen on Windows. **Next: what's left of Z5 and Z6 needs the TCL, so Z7.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
+> **Status (2026-12-28):** Z1 is done but for Windows (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Z2 is done**, the website included. **Z3 is done** but for one look on Windows. **Z4 is done**, but not yet seen on Windows. **On the TCL TV** *(2026-12-29)* Z5 and Z6 are done: release builds draw with Skia again (4K stopped hitching), lists glide, and Home shows content after about 0.73 s instead of 1.04. **Z7 is done** but for running the split downloads on Windows and the phone. **Next: Z8.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
 
 **The goal:** the app starts faster, runs smoother and is easier to work on, and each platform's build holds only what that platform uses. Android 7 is no longer supported: **3.1.1 is its last version** (the owner, 2026-12-28).
 
@@ -49,15 +49,15 @@ Everything is on `3257c3d` plus Z1's own additions. The builds and raw numbers a
 
 **Start-up** (cold, release builds, the median in ms after the process began, `tool/start_times.py`):
 
-| | Laptop (20 starts) | Desktop PC (20) | Phone (14) | Tablet (14) |
-|---|---|---|---|---|
-| Before the process | 83 | 61 | 102 | 136 |
-| Android's part or the runner, until Dart | 172 | 199 | 86 | 126 |
-| `run` (the app is built) | 224 | 246 | 125 | 178 |
-| First frame | 284 | 303 | 156 | 190 |
-| Home is built, its requests leave | 236 | 254 | 141 | 212 |
-| **Home shows content** | **532** | **478** | **369** | **438** |
-| First picture | 536 | 494 | 389 | 458 |
+| | Laptop (20 starts) | Desktop PC (20) | Phone (14) | Tablet (14) | TV, the TCL (14) |
+|---|---|---|---|---|---|
+| Before the process | 83 | 61 | 102 | 136 | 151 |
+| Android's part or the runner, until Dart | 172 | 199 | 86 | 126 | 225 |
+| `run` (the app is built) | 224 | 246 | 125 | 178 | 377 |
+| First frame | 284 | 303 | 156 | 190 | 428 |
+| Home is built, its requests leave | 236 | 254 | 141 | 212 | 483 |
+| **Home shows content** | **532** | **478** | **369** | **438** | **1,039** |
+| First picture | 536 | 494 | 389 | 458 | 1,184 |
 
 - **The biggest part is the wait for Home's first answer:** 295 ms on the laptop, 224 on the PC, 228 on the phone, 226 on the tablet. That's 47–62% of the time to content.
 - **Much of it is opening the connection.** From the laptop the banner request takes 156–336 ms (74 KB), and 54–217 ms of that passes before the request can even leave (DNS, TCP, TLS). Opening it on `main`'s first line, beside the rest of the start, would overlap up to 55 ms (phone), 64 ms (laptop) or 86 ms (tablet). The request itself could leave then too, once the language is known.
@@ -123,9 +123,9 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 - [x] The tools of §3 installed. *(2026-12-28)*
 - [x] A script that writes one release build's sizes by part: `tool/build_sizes.py`, for an APK, the Linux bundle or the Windows folder. *(2026-12-28)*
 - [x] Start-up by step on release builds, cold, the median of at least 14 starts. The app now also notes when **Home shows content** and its first picture, and writes all the times in one line of the activity log (`start`), which can be read on a release build of any device. They aren't steps of the start record: a crash report's last step stays the part that was running. *(2026-12-28)*
-- [ ] The same on every device: the laptop, the desktop PC, the phone and the tablet are done *(2026-12-28)*. *Left: the TCL, Windows (its times count from `main`; the script doesn't start the app there yet).*
-- [ ] The frame-time, memory and player tests once on each device, as the "before" row. *Frame times: the laptop, the desktop PC, the phone and the tablet done (2026-12-28). The player's frame times, start and seeks: the phone and the tablet done (2026-12-28). Left: the TCL, Windows. The long memory tests (MEMORY.md §4) run before and after a change that could move memory, not here.*
-- [ ] A trace of each slow spot, with its cause written here (§2.1). Z5 and Z6 are adjusted to what it shows. *Done: the start, a new Home row, opening a title, seeks (2026-12-28). Left: TV genre pages (the TCL).*
+- [ ] The same on every device: the laptop, the desktop PC, the phone and the tablet are done *(2026-12-28)*, and the TCL *(2026-12-29)*. *Left: Windows (its times count from `main`; the script doesn't start the app there yet).*
+- [ ] The frame-time, memory and player tests once on each device, as the "before" row. *Frame times: the laptop, the desktop PC, the phone and the tablet done (2026-12-28). The player's frame times, start and seeks: the phone, the tablet and the TCL done (2026-12-29). Left: Windows. The long memory tests (MEMORY.md §4) run before and after a change that could move memory, not here.*
+- [x] A trace of each slow spot, with its cause written here (§2.1). Z5 and Z6 are adjusted to what it shows. *Done: the start, a new Home row, opening a title, seeks (2026-12-28), TV genre pages, 4K on the TV (2026-12-29).*
 
 ### Z2: Android 8 and newer
 - [x] `minSdk = 26` in `android/app/build.gradle.kts`, with the template's leftover TODO comments removed *(2026-12-28)*.
@@ -179,11 +179,11 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
   | First picture | 402 → 378 | 549 → 508 | 502 → 454 |
 
   On Android the first frame is later because it's Home now; before, it was the splash. What's left is Cinemana's answer itself. Going under it would mean showing the last start's Home from the disk first, and that's the owner's decision.
-- [ ] **TV:** whatever Z1 shows.
+- [x] **TV:** whatever Z1 shows *(2026-12-28)*. The phones' changes work there too. On the TCL, 14 cold starts of the old release and 14 of the new, in turns: Home shows content after **1,039 → 916 ms**, its first picture after 1,184 → 1,093. **Skia again took off more** *(2026-12-29, TV.md §9)*: the same code, 14 starts each, in turns, content after **945 ms on Impeller, 732 on Skia**. What's left is mostly the wait for Home's first answer and Android's part (225 ms).
 - [x] `tool/start_record_test.py`, `tool/crash_reports_test.py`, `tool/recovery_test.py` and `tool/linux_crash_test.py` pass again *(2026-12-28: the phone and the tablet, without root, and the laptop)*. *And on an Android 8 emulator with root, where the first one also reads the records themselves (Z2).*
 
 ### Z6: Performance
-- [ ] **The TV player** *(the TCL, 2026-12-28)*. **Seeks:** jumps of 2–5 minutes, both ways in one install, the film on the TV itself, 8 of each: exact 2,430 ms on average (worst 5,134), to the nearest keyframe **286 ms** (worst 402). That's what the app does since the phone's change below. **The start buffer stays as it is:** Media3 1.9.2 already starts with 1 s of video (`DEFAULT_BUFFER_FOR_PLAYBACK_MS`; it was 2.5 s in older versions), so a smaller one could save only a fraction of a second, and would stall sooner on a slow connection. *Left: `tool/tv_cadence.sh` on the release build.*
+- [x] **The TV player** *(the TCL, 2026-12-29)*. **Seeks:** jumps of 2–5 minutes, both ways in one install, the film on the TV itself, 8 of each: exact 2,430 ms on average (worst 5,134), to the nearest keyframe **286 ms** (worst 402). That's what the app does since the phone's change below. **The start buffer stays as it is:** Media3 1.9.2 already starts with 1 s of video (`DEFAULT_BUFFER_FOR_PLAYBACK_MS`; it was 2.5 s in older versions), so a smaller one could save only a fraction of a second, and would stall sooner on a slow connection. **4K hitched about once a second in release builds**, and never in the profile builds everything was measured with: R8 had switched the TV back to Impeller (TV.md §9). Fixed: 2 to 12 long frames in every 4 s before, none in 10 of 12 readings now. Hidden controls no longer redraw over the film either (123 → 98 frames in 4 s).
 - [x] **The phone's and tablet's seeks** *(2026-12-28)*. The owner's choice: a jump of up to 60 s stays exact, a longer one lands on the nearest keyframe, at most about 5 s off (`PlayerController.exactSeekUpTo`). Skip intro and a jump to the very end stay exact too. Measured with the memory test's `seeks`, both ways in one install, the film on the device; the mean of 8 jumps of 2–5 minutes:
 
   | | Exact | Nearest keyframe |
@@ -220,7 +220,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
   | Up held 2 s: other work | 2,186, 2,506 ms | **686, 532 ms** |
   | Up held 2 s: frames shown at 60 fps | 90, 85% | **92, 93%** |
 - [x] **A TV grid that gets more titles while it moves** (genre pages, lists, Search) *(2026-12-28)*. A page of titles that started loading, and again when it came, rebuilt every card already there (24, about 30 ms; `tool/ui_trace.py`), and new rows were built whole. Now the grid keeps its cards' widgets, and a new card's picture and texts come in turns, two a frame (`TvCardTurns`); the card itself can be focused from the start. Down held 2.5 s in Action on the TCL, the real app: frames over 16.7 ms **6, 5 and 7 → 2 and 1**, the longest 32–40 → 21–29 ms. Keeping the cards alone wasn't enough (5 and 7). `test/tv/tv_grid_test.dart`.
-- [ ] **Opening a title** (what's left of it: the page itself, one or two frames, 1% on the phone and 2% on the tablet; Home behind it is no longer built) and **TV genre pages**, by what their traces show.
+- [ ] **Opening a title** (what's left of it: the page itself, one or two frames, 1% on the phone and 2% on the tablet; Home behind it is no longer built), by what its trace shows. *TV genre pages are done, above.*
 - [ ] **4K on a weak Windows PC**, once there is one to measure on.
 
 ### Z7: Refactor
@@ -229,13 +229,13 @@ Moves only, in small commits. The same tests pass before and after each, and not
 - [x] `download_actions.dart` (852), `downloads_screen.dart` (779), `details_screen.dart` (757). *2026-12-28: 366, 393 and 214 lines. A download's menu, its details, its buttons, a saved series' page and the details header are files of their own, and the note at the bottom of the screen is `say()` everywhere.*
 - [x] Code that nothing uses any more, and comments that no longer match the code. *2026-12-28: what was left over, found by looking up every declared name: two page-size constants, `anchorBlockOf`, `pickClosestQuality` (`pickQuality` does it), `trailerYoutubeId` with its parser, and `usedBytes`. Every name and file the comments mention still exists. No unused strings, files or assets.*
 - [x] `tool/api_contract_check.dart` runs again with `dart run`: since the crash reports (`489ebb1`) `ApiClient` imported Flutter through `crash_reports.dart`. *2026-12-28: `lib/core/network` leaves its notes through `report_notes.dart`, which has no Flutter, and `test/tool/dart_tools_test.dart` fails when a tool in `tool/` needs it again.*
-- [ ] **Last:** `downloads_repository.dart` (3,307 lines), split by job (states, retries, the network, the check). Only after the sign-offs still open in DOWNLOADS_TEST_PLAN.md, and with the whole suite of DOWNLOADS.md §9 in 4 ranges and in 1, on every platform. *Split 2026-12-28, before those sign-offs (the owner: "complete the refactor fully"): 550 lines and eleven parts in `downloads/`. Only moves: the code's words before and after are the same but for `static`, `@override` and the shared declarations. On Linux the tests of §9 pass, in 4 ranges and in 1, but for one speed check: `downloads_ranges_test` wants 4 ranges 3× as fast as one connection and got 2.5× on the laptop's Wi-Fi, where plain curl gets 2.4× (3.9 and 9.2 MB/s). Its six downloads all verified. Left: Windows, the phone and the TV.*
+- [ ] **Last:** `downloads_repository.dart` (3,307 lines), split by job (states, retries, the network, the check). Only after the sign-offs still open in DOWNLOADS_TEST_PLAN.md, and with the whole suite of DOWNLOADS.md §9 in 4 ranges and in 1, on every platform. *Split 2026-12-28, before those sign-offs (the owner: "complete the refactor fully"): 550 lines and eleven parts in `downloads/`. Only moves: the code's words before and after are the same but for `static`, `@override` and the shared declarations. On Linux the tests of §9 pass, in 4 ranges and in 1, but for one speed check: `downloads_ranges_test` wants 4 ranges 3× as fast as one connection and got 2.5× on the laptop's Wi-Fi, where plain curl gets 2.4× (3.9 and 9.2 MB/s). Its six downloads all verified. On the TCL a 158 MB film downloaded, verified and was deleted (2026-12-29). Left: Windows and the phone.*
 - The section numbers in DOWNLOADS.md stay: the code cites them.
 
 ### Z8: The proof
 - [ ] Analyze, every test, and Z1's measurements again, as before and after in one table here.
 - [ ] `tool/update_test.py` and `tool/android_smoke.py`: an update from 3.1.1 keeps the library, settings and downloads.
-- [ ] The checks that were already waiting for the next release: the TV ones on the TCL, Windows crash reports (CRASHES.md C10, C11), and a trial of the release workflow.
+- [ ] The checks that were already waiting for the next release: the TV ones on the TCL, Windows crash reports (CRASHES.md C10), and a trial of the release workflow.
 - [ ] The owner's check on the phone, the TV, the desktop PC, the laptop and Windows.
 - [ ] The release notes say, at the top:
   - *Cinemakom now needs Android 8 or newer. On Android 7, stay on [3.1.1](https://github.com/sharon-xa/cinemakom/releases/tag/v3.1.1): it's the last version that works there. It may still tell you about newer versions, but they won't install.*
@@ -247,6 +247,9 @@ Open, with what happens if nothing else is said:
 1. **Home at start-up:** loaded fresh each time, as today. Showing the last saved Home at once would feel faster, but OFFLINE.md's decision 1 ruled out a saved Home for offline, so it isn't assumed here. Asked again on 2026-12-28, now that the rest of the start is done (Z5); no answer yet.
 2. **The x86_64 APK:** kept, for emulators and Chromebooks.
 3. **The downloads refactor:** only the file is split. The download engine isn't touched.
+
+Decided:
+- **The TV app stays in the same app as the phone's** (2026-12-29). Its interface is already separate (`lib/tv`), and it shares the API, player, downloads and library; two apps would mean every fix and release twice.
 
 ## 6. Risks
 

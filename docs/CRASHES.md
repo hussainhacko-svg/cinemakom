@@ -7,7 +7,7 @@
 *Before the release that turns reports on:*
 - [ ] **Push `main`** (the owner's yes).
 - [ ] **A trial run of the release workflow on GitHub** (the owner's yes; started by hand, it publishes nothing): the symbols of the APKs and the AppImage packed there, and no crash test in them (C7, C10).
-- [ ] **A real TV** (the owner's TCL, C11): every crash, the recovery screen with the remote, start-up time, smooth 4K. It also finishes C1. Together with the TV keyboard's checks (docs/TV.md §7.6), which the same release waits for.
+- [x] **A real TV** (the owner's TCL, C11): done 2026-12-29 (§6). It also finishes C1. *The TV keyboard's checks (docs/TV.md §7.6), which the same release waits for, are still open.*
 
 *That release (C9, the owner's yes):*
 - [ ] `CRASH_REPORTS` in `release.yml` gets the relay's address, and the commit that does it goes through the workflow with the upload to Sentry, which has never run there.
@@ -172,7 +172,7 @@ Sentry emails the owner when a **new** crash appears or a fixed one comes back, 
 Each step has its own tests and commit. Nothing is pushed or released without the owner.
 
 - [x] **C0 Decisions** (§2, made 2026-12-24), and the Sentry account (the owner, 2026-12-28; EU region, §6.9).
-- [ ] **C1 Trial, thrown away afterwards.** *Passed on emulators 2026-12-24 and on an ARM tablet 2026-12-27 (§6.1); left: start-up time and playback on a real TV.* Sentry in a test build. Go on only if: native crashes are caught on Android 7, 9, 11 and 14; the app's own filter also applies to native crashes; crash handling doesn't disturb Dart, ExoPlayer or mpv; the size and start-up time fit (**at most +2.5 MB, +50 ms**). *If it fails, we return to decision 1.*
+- [x] **C1 Trial, thrown away afterwards.** *Passed on emulators 2026-12-24 and on an ARM tablet 2026-12-27 (§6.1), and on a real TV 2026-12-29 (C11).* Sentry in a test build. Go on only if: native crashes are caught on Android 7, 9, 11 and 14; the app's own filter also applies to native crashes; crash handling doesn't disturb Dart, ExoPlayer or mpv; the size and start-up time fit (**at most +2.5 MB, +50 ms**). *If it fails, we return to decision 1.*
 - [x] **C2 The start record** (2026-12-27, §6.2). `CinemakomApplication`, the steps, the first Java handler, Dart's `main()` guarded from its first line. *Test:* throw at each step; the next start reads the right one.
 - [x] **C3 Catching** (2026-12-27, §6.3). Sentry started natively, Dart's errors handed to it; `ApplicationExitInfo`, older records included. *Test:* a crash in an old build, then an update over it: is the record still readable?
 - [x] **C4 Privacy and limits** (2026-12-27, §6.4). The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
@@ -182,7 +182,7 @@ Each step has its own tests and commit. Nothing is pushed or released without th
 - [x] **C8 The proof** (§7), over Earthlink. *2026-12-28: the phone and tablet pass every check with the relay on this PC (§7.1), and the tablet's crashes went through the one online (§7.2). Mobile networks: §9.*
 - [ ] **C9 Texts** (approved, in §6.8; they go out with the release that turns reports on). AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
 - [ ] **C10 Linux and Windows** (Linux ✅, Windows open): catching, the recovery screen, symbols, the same proof. *Linux is done (2026-12-28, §6.10), but for one run of the release workflow; Windows waits for a machine. This doesn't hold up an Android release.*
-- [ ] **C11 A real TV**, last: the 32-bit release APK on the TCL. Every crash in §7, recovery with the remote, start-up time, and `tool/tv_cadence.sh` for smooth 4K. Together with the TV keyboard checks already waiting.
+- [x] **C11 A real TV** *(2026-12-29, the TCL, Android 14, 32-bit)*. Every crash in §7 is reported, and the recovery screen passes every step with a remote (`crash_reports_test.py`, `recovery_test.py`: they press a TV's keys now; the freeze and Back were run again by themselves once the tools were right). **Start:** a release with reports on takes about 15 ms longer until the app is built (380 and 397 → 396 and 412 ms, 14 starts of each, in turns); until Home shows content the runs differ by more than that. **4K** is smooth once the TV draws with Skia (docs/TV.md §9). *The TV keyboard's checks are still open.*
 
 ### 6.1 What the trial showed (C1, 2026-12-24)
 
@@ -215,7 +215,7 @@ What the later steps must do because of it:
 - **Start:** +16 ms (352 → 368 ms, median of 14 each, taken in turns).
 - **Playback:** the same film in both, 2 × 6 s each at 60 Hz: 2 late frames with Sentry, 2 without.
 
-Not covered: a real TV, 32-bit ARM, crashes on ARM, Android 12 and 13, Linux and Windows.
+Not covered: Android 12 and 13, Linux and Windows.
 
 ### 6.2 What the start record showed (C2, 2026-12-27)
 
