@@ -121,6 +121,10 @@ abstract interface class PlayerEngine {
   /// Size of styled (libass) subtitles; 1.0 is the file's own size.
   Future<void> setSubtitleScale(double scale);
 
+  /// The direction styled (libass) subtitles are laid out in. `null` is the
+  /// file's own, which for libass is left to right.
+  Future<void> setStyledSubtitleDirection(TextDirection? direction);
+
   /// The video surface, scaled with [fit]. Rebuilds itself if the native
   /// player is recreated.
   Widget buildVideo({BoxFit fit = BoxFit.contain});

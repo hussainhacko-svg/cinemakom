@@ -29,6 +29,11 @@ String? describePlayerChange(PlayerState? before, PlayerState after) {
     parts.add('lowered from ${after.loweredFrom!.label}');
   }
   diff('subtitle', subtitleName(before.subtitle), subtitleName(after.subtitle));
+  diff(
+    'subtitle direction',
+    before.subtitleDirection.name,
+    after.subtitleDirection.name,
+  );
   if (after.subtitleFailed && !before.subtitleFailed) {
     parts.add('subtitle failed');
   }

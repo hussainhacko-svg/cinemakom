@@ -1,6 +1,7 @@
 import '../../data/models/media_details.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
+import 'subtitle_direction.dart';
 import 'subtitles.dart';
 import 'up_next.dart';
 
@@ -58,6 +59,7 @@ class PlayerState {
     this.subtitles = const [SubtitleOption.off()],
     this.subtitle = const SubtitleOption.off(),
     this.subtitleDelay = Duration.zero,
+    this.subtitleDirection = SubtitleDirection.auto,
     this.subtitleFailed = false,
     this.speed = 1,
     this.fit = VideoFit.fit,
@@ -106,6 +108,9 @@ class PlayerState {
   final List<SubtitleOption> subtitles;
   final SubtitleOption subtitle;
   final Duration subtitleDelay;
+
+  /// How the subtitle's lines are laid out.
+  final SubtitleDirection subtitleDirection;
 
   /// The chosen subtitle file couldn't be loaded (playback goes on).
   final bool subtitleFailed;
@@ -185,6 +190,7 @@ class PlayerState {
     List<SubtitleOption>? subtitles,
     SubtitleOption? subtitle,
     Duration? subtitleDelay,
+    SubtitleDirection? subtitleDirection,
     bool? subtitleFailed,
     double? speed,
     VideoFit? fit,
@@ -222,6 +228,7 @@ class PlayerState {
     subtitles: subtitles ?? this.subtitles,
     subtitle: subtitle ?? this.subtitle,
     subtitleDelay: subtitleDelay ?? this.subtitleDelay,
+    subtitleDirection: subtitleDirection ?? this.subtitleDirection,
     subtitleFailed: subtitleFailed ?? this.subtitleFailed,
     speed: speed ?? this.speed,
     fit: fit ?? this.fit,

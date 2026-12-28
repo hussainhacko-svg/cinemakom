@@ -141,6 +141,10 @@ class FakeEngine implements PlayerEngine {
   Future<void> setSubtitleDelay(Duration delay) async => subtitleDelay = delay;
   @override
   Future<void> setSubtitleScale(double scale) async => subtitleScale = scale;
+  TextDirection? styledDirection;
+  @override
+  Future<void> setStyledSubtitleDirection(TextDirection? direction) async =>
+      styledDirection = direction;
 
   @override
   Widget buildVideo({BoxFit fit = BoxFit.contain}) => const SizedBox.expand();

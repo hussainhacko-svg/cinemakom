@@ -14,6 +14,7 @@ import '../../../data/models/playback_request.dart';
 import '../../settings/settings_labels.dart' show subtitleSizeLabel;
 import '../player_controller.dart';
 import '../player_labels.dart';
+import '../subtitle_direction.dart';
 import 'controls_overlay.dart' show PlayerButtonLook, playerButtonStyle;
 
 /// The player's menus (PLAYER.md §8): a bottom sheet below 600 dp, and from
@@ -315,9 +316,9 @@ class ChoiceMenu<T> extends StatelessWidget {
   );
 }
 
-/// The subtitle menu: the tracks, then (with a track on) the size setting
-/// and the Sync stepper. It follows the session live, so the delay and
-/// size change in place; picking a track closes it.
+/// The subtitle menu: the tracks, then (with a track on) the size setting,
+/// the Sync stepper and the Direction. It follows the session live, so
+/// these change in place; picking a track closes it.
 class SubtitleMenu extends ConsumerWidget {
   const SubtitleMenu({super.key, required this.request});
 
@@ -445,6 +446,24 @@ class SubtitleMenu extends ConsumerWidget {
                     ),
                     child: Text(l10n.playerSyncReset),
                   ),
+                ],
+              ),
+            ),
+            heading(l10n.playerSubtitleDirection),
+            Padding(
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: MarqueeSpace.xl,
+              ),
+              child: Wrap(
+                spacing: MarqueeSpace.s,
+                runSpacing: MarqueeSpace.s,
+                children: [
+                  for (final d in SubtitleDirection.values)
+                    _Pill(
+                      label: subtitleDirectionLabel(l10n, d),
+                      selected: d == state.subtitleDirection,
+                      onTap: () => controller.setSubtitleDirection(d),
+                    ),
                 ],
               ),
             ),

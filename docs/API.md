@@ -305,6 +305,9 @@ From 210 live streams (181 at `2160p`) of 833 recent and popular titles. **Cinem
   - `parseSubtitles` makes it an `ar` track with `SubtitleFormat.ass` (`isStyled`), and `oneTrackPerLanguage` offers it separately from the plain Arabic track.
   - The website plays only the `vtt` tracks from `allVideoInfo`, with Arabic as the default, and renders the ASS track with SubtitlesOctopus.
 - **SRT** files are UTF-8 **without** a BOM and mix `\n` and `\r\n` within one file. **VTT** files use `\n` only. The `Content-Type` is `text/plain` or `application/octet-stream`.
+- **Arabic text comes in two orders, and nothing says which** (2026-12-28, 358 `srt` files): most have a line as it is read (`مع السلامة.`), but many were typed for left-to-right players, with the end of the line first (`.مع السلامة`, `أجل -`, `كيلسي) هنا)`). By most of their lines (those with invisible marks left out), 149 of the 358 are of the second kind, and many files mix both. About 1,900 lines carry a mark on both sides. 4 in 10 files also have invisible direction marks (`U+202B`, `U+202C`, `U+200F`).
+  - Of 36 **ASS** files, 32 are typed for left to right (libass's default) and 4 as they are read.
+  - How the player puts them right: PLAYER.md §7.2, *Direction*.
 - Only accept real `http(s)` subtitle files. One title had a `.txt` Arabic path.
 - **Downloading a subtitle file** (Friends S1E1, checked 2026-12-07):
   - `cnth2.shabakaty.com` serves it directly: `200`, no redirect, `server: ATS/9.2.3`, `cache-control: max-age=86400`.

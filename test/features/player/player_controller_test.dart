@@ -18,9 +18,12 @@ import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/player/player_controller.dart';
 import 'package:cinemakom/features/player/player_state.dart';
+import 'package:cinemakom/features/player/subtitle_direction.dart';
+import 'package:cinemakom/features/player/subtitles.dart';
 import 'package:cinemakom/features/player/up_next.dart';
 import 'package:cinemakom/main.dart' show noRetry;
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/painting.dart' show TextDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -125,6 +128,16 @@ Env start(
   c.listen(playerControllerProvider(request), (_, _) {});
   final env = Env(async, c, engine, client, request)..flush();
   return env;
+}
+
+/// Subtitle files that take a while to arrive.
+class _SlowFile extends FakeApiClient {
+  _SlowFile(super.routes, this.file);
+
+  final Future<String> file;
+
+  @override
+  Future<String> fetchText(String url) => file;
 }
 
 /// Downloads that are all there (the real files would need real time).
@@ -1055,6 +1068,104 @@ void main() {
       });
     },
   );
+
+  group('the subtitle direction', () {
+    const typedLeftToRight = '1\n00:00:01,000 --> 00:00:02,000\n.عدت\n\n';
+    const inOrder = '1\n00:00:01,000 --> 00:00:02,000\nعدت.\n\n';
+    Route file(String part, Object text) =>
+        ((r) => r.path.contains(part), (_) => text);
+
+    test('Auto asks the file, and puts its lines in reading order', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [file('_ar_transfile.srt', typedLeftToRight)],
+        );
+        env.engine.emitReady();
+        env.engine.emitSubtitleText(['.أحاول', '...نعم']);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['أحاول.', 'نعم...']);
+
+        // As the file has them, for the layer to lay out.
+        env.controller.setSubtitleDirection(SubtitleDirection.ltr);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['.أحاول', '...نعم']);
+        env.controller.setSubtitleDirection(SubtitleDirection.auto);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['أحاول.', 'نعم...']);
+      });
+    });
+
+    test('a line on screen is put right once the file is read', () {
+      fakeAsync((async) {
+        final text = Completer<String>();
+        final env = start(
+          async,
+          api: (routes) => _SlowFile(routes, text.future),
+        );
+        env.engine.emitReady();
+        env.engine.emitSubtitleText(['...نعم']);
+        expect(env.controller.subtitleLines.value, ['...نعم']);
+        text.complete(typedLeftToRight);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['نعم...']);
+      });
+    });
+
+    test('a file that can\'t be read leaves each line to itself', () {
+      fakeAsync((async) {
+        final env = start(async);
+        env.engine.emitReady();
+        env.engine.emitSubtitleText(['.أحاول', '...نعم']);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['أحاول.', '...نعم']);
+        expect(env.state.subtitleFailed, isFalse);
+      });
+    });
+
+    test('a pick holds for its language only', () {
+      fakeAsync((async) {
+        final env = start(async);
+        env.engine.emitReady();
+        SubtitleOption of(String code) =>
+            env.state.subtitles.firstWhere((o) => o.languageCode == code);
+        env.controller.setSubtitleDirection(SubtitleDirection.rtl);
+        env.controller.selectSubtitle(of('en'));
+        env.flush();
+        expect(env.state.subtitleDirection, SubtitleDirection.auto);
+        env.controller.selectSubtitle(of('ar'));
+        env.flush();
+        expect(env.state.subtitleDirection, SubtitleDirection.rtl);
+      });
+    });
+
+    test('a styled file in reading order is laid out right to left', () {
+      fakeAsync((async) {
+        for (final (text, expected) in [
+          (inOrder, TextDirection.rtl),
+          (typedLeftToRight, null),
+        ]) {
+          final env = start(
+            async,
+            routes: [
+              F.fixtureAt('translationFiles/', 'subtitles_special'),
+              file('.ass', text),
+            ],
+          );
+          env.engine.emitReady();
+          expect(env.engine.styledDirection, isNull);
+          env.controller.selectSubtitle(
+            env.state.subtitles.firstWhere((o) => o.isStyled),
+          );
+          env.flush();
+          expect(env.engine.styledDirection, expected);
+          env.controller.setSubtitleDirection(SubtitleDirection.ltr);
+          env.flush();
+          expect(env.engine.styledDirection, TextDirection.ltr);
+        }
+      });
+    });
+  });
 
   test('a quality switch ignores the old stream while the new one opens '
       '(its last positions are not where the new one lands)', () {

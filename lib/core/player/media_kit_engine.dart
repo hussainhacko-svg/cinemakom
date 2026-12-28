@@ -239,6 +239,7 @@ class MediaKitEngine implements PlayerEngine {
   double _volume = 100;
   double _subtitleScale = 1;
   Duration _subtitleDelay = Duration.zero;
+  TextDirection? _styledDirection;
   bool _disposed = false;
 
   @override
@@ -325,6 +326,10 @@ class MediaKitEngine implements PlayerEngine {
       await player.setVolume(_volume);
       await native.setProperty('sub-scale', '$_subtitleScale');
       await native.setProperty('sub-delay', _seconds(_subtitleDelay));
+      await native.setProperty(
+        'sub-ass-style-overrides',
+        _directionStyle(_styledDirection),
+      );
     } on Object {
       // A player closed while it was set up refuses every call.
       if (gone()) return null;
@@ -575,6 +580,28 @@ class MediaKitEngine implements PlayerEngine {
       (p) => (p.platform! as NativePlayer).setProperty('sub-scale', '$scale'),
     );
   }
+
+  @override
+  Future<void> setStyledSubtitleDirection(TextDirection? direction) {
+    if (direction == _styledDirection) return Future.value();
+    _styledDirection = direction;
+    return _onPlayer(
+      (p) => (p.platform! as NativePlayer).setProperty(
+        'sub-ass-style-overrides',
+        _directionStyle(direction),
+      ),
+    );
+  }
+
+  /// libass takes a line's direction from its style's Encoding: -1 is the
+  /// line's first letter (an Arabic line is then right to left), anything
+  /// else is left to right.
+  static String _directionStyle(TextDirection? direction) =>
+      switch (direction) {
+        TextDirection.rtl => 'Encoding=-1',
+        TextDirection.ltr => 'Encoding=1',
+        null => '',
+      };
 
   @override
   Widget buildVideo({BoxFit fit = BoxFit.contain}) =>

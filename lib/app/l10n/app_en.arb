@@ -1176,6 +1176,22 @@
   "@playerSubtitleSync": {
     "description": "Subtitle menu: the delay row"
   },
+  "playerSubtitleDirection": "Direction",
+  "@playerSubtitleDirection": {
+    "description": "Subtitle menu: which way the lines are laid out"
+  },
+  "playerDirectionAuto": "Auto",
+  "@playerDirectionAuto": {
+    "description": "Subtitle direction: worked out from the file"
+  },
+  "playerDirectionRtl": "Right to left",
+  "@playerDirectionRtl": {
+    "description": "Subtitle direction"
+  },
+  "playerDirectionLtr": "Left to right",
+  "@playerDirectionLtr": {
+    "description": "Subtitle direction"
+  },
   "playerSyncEarlier": "Show subtitles earlier",
   "@playerSyncEarlier": {
     "description": "Subtitle menu: -0.5 s button"

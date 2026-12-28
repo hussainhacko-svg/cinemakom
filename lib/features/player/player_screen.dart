@@ -717,6 +717,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     lines: controller.subtitleLines,
                     lifted: _visible,
                     scale: subtitleScale,
+                    direction: state.subtitleDirection.forced,
                   ),
                   // Wraps the controls: the scrim takes every hit, so a tap
                   // detector under it would never fire. Buttons inside still

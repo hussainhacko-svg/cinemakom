@@ -77,6 +77,7 @@ lib/
     player_state.dart           # immutable PlayerState (source, quality, subtitle, speed, fit, status, error…)
     quality.dart                # pickQuality(): closest to the preference
     subtitles.dart              # subtitle choices and the default pick
+    subtitle_direction.dart     # Arabic lines in reading order, whichever way the file has them
     up_next.dart                # next-episode rules and the countdown
     widgets/
       controls_overlay.dart     # scrim, top bar, centre buttons, bottom bar, auto-hide
@@ -164,11 +165,18 @@ Every error message goes in the ARB files.
 - **Choices:** Off, then one plain track per language (SRT preferred, `oneTrackPerLanguage`), then **"Arabic (styled)"** when an ASS track exists. Plain Arabic stays the default.
 - **Android (ExoPlayer):** "Arabic (styled)" isn't offered (`supportsStyledSubtitles` is false). Plain tracks are downloaded with the shared headers (`ApiClient.fetchText`), parsed in Dart (SRT/VTT) and drawn by the same Flutter layer. The delay is applied in Dart, and the size is the Flutter layer's own.
 - **How they're drawn on mpv (hybrid):**
-  - **Plain tracks:** mpv parses the file, `sub-visibility=no`, and `subtitle_layer.dart` draws the current text from the player's subtitle stream in Flutter. It uses IBM Plex Sans Arabic / IBM Plex Sans (cream text with a dark outline, no box). It lifts above the controls when they're shown, stays on screen in Fill mode, and follows the size setting. Each line gets its own `Directionality` from its script.
+  - **Plain tracks:** mpv parses the file, `sub-visibility=no`, and `subtitle_layer.dart` draws the current text from the player's subtitle stream in Flutter. It uses IBM Plex Sans Arabic / IBM Plex Sans (cream text with a dark outline, no box). It lifts above the controls when they're shown, stays on screen in Fill mode, and follows the size setting. Each line gets its own `Directionality` from its script (or the menu's Direction).
   - **Styled ASS track:** `sub-visibility=yes`, so libass renders it into the frame with its own styles. The Flutter layer hides.
   - **Font for libass:** the ASS files name fonts the device won't have ("Bahij Nassim", "GE SS Text"). Bundle **IBM Plex Sans Arabic Regular** as the fallback. *M0: with only the Medium file libass rendered nothing, and the Regular file works.* `subtitle_fonts.dart` copies it from the assets to the app support folder at startup and sets `sub-fonts-dir` / `sub-font`. (*Before decision 7, Android needed `libassAndroidFont` / `libassAndroidFontName`, because media_kit's Android controller sets `sub-font-provider=none`.*)
 - **Size** (new setting, Settings → Playback): Small, Medium (default), Large. It applies to plain tracks, and to ASS through `sub-scale` (0.85 / 1 / 1.2).
 - **Delay:** in the subtitle menu, "Sync" with −0.5 s / +0.5 s steps and a reset, shown as "+1.5 s". On mpv it's `sub-delay` (both renderers); on ExoPlayer the engine shifts the parsed cues. It's kept for the rest of the session (not saved).
+- **Direction** *(2026-12-28; users saw the full stop at the start of Arabic lines)*: in the subtitle menu, **Auto** (default), **Right to left**, **Left to right**. It's kept for the session, for each subtitle language apart (what puts an Arabic file right would spoil an English one).
+  - **Why:** about 4 in 10 Arabic files were typed at least partly for players that lay every line out left to right, so a line's full stop comes first in the file (`.في الوقت المناسب`; docs/API.md §3, *Subtitles*). Laid out right to left, it lands at the start of the line.
+  - **Auto** (`subtitle_direction.dart`): `writtenDirection` reads the whole file once and lets every line with a mark on one side vote. `inReadingOrder` then puts each line in reading order by moving what stands around its words to the other side, and the layer lays it out right to left as before. Files are mixed, so a line that ends its sentence right is left alone in any file, and one that starts with a full stop is put right in any file; only `...`, dashes, quotes and brackets need the file's answer. Moving the marks beats laying the line out left to right, which would put a long line's full stop on its first row and swap the parts around a Latin word.
+  - The controller reads the file itself (`subtitleFileProvider`), because mpv only hands over the line on screen. ExoPlayer's engine shares that request.
+  - **The other two** lay every line out that way, exactly as the file has it: the way out when Auto is wrong.
+  - **Styled tracks** have the opposite problem: libass lays every line out left to right unless its style's `Encoding` is -1, and most files (32 of 36) were made for that. The rest get `sub-ass-style-overrides=Encoding=-1` (`setStyledSubtitleDirection`). It works on the whole file, so mixed styled files keep their odd lines.
+  - Not put right: a line with a mark on both sides (`?لقد كنت مخلص جدا.`, about 1% of the lines in those files).
 
 ### 7.3 Speed
 0.5×, 0.75×, 1×, 1.25×, 1.5×, 1.75×, 2× with pitch correction (the default on both mpv and ExoPlayer). The chip shows "1×". It's kept for the session, across episodes.

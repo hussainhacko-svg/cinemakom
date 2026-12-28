@@ -326,6 +326,10 @@ class ExoPlayerEngine implements PlayerEngine {
   @override
   Future<void> setSubtitleScale(double scale) async {}
 
+  /// Styled subtitles aren't offered here.
+  @override
+  Future<void> setStyledSubtitleDirection(TextDirection? direction) async {}
+
   @override
   Widget buildVideo({BoxFit fit = BoxFit.contain}) =>
       ValueListenableBuilder<VideoPlayerController?>(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/l10n/app_localizations.dart';
 import 'player_state.dart';
+import 'subtitle_direction.dart';
 import 'subtitles.dart';
 
 // The player's labels, shared by the phone and TV players (no layout).
@@ -62,6 +63,16 @@ String subtitleLabel(AppLocalizations l10n, SubtitleOption option) {
     final code => code?.toUpperCase() ?? l10n.subtitleOff,
   };
 }
+
+/// "Auto", "Right to left", "Left to right".
+String subtitleDirectionLabel(
+  AppLocalizations l10n,
+  SubtitleDirection direction,
+) => switch (direction) {
+  SubtitleDirection.auto => l10n.playerDirectionAuto,
+  SubtitleDirection.rtl => l10n.playerDirectionRtl,
+  SubtitleDirection.ltr => l10n.playerDirectionLtr,
+};
 
 /// How long the player's controls take to fade in and out, on every
 /// platform: TV, phones and desktop (owner, 2026-11-22).

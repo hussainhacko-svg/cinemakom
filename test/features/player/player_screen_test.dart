@@ -306,6 +306,24 @@ void main() {
     expect(engine.subtitleScale, 1.2);
     expect(tester.widget<SubtitleLayer>(find.byType(SubtitleLayer)).scale, 1.2);
 
+    // Direction: every line that way, as the file has it.
+    engine.emitSubtitleText(['.مرحبا']);
+    await tester.pump();
+    TextDirection? shown(String line) =>
+        tester.widget<Text>(find.text(line).first).textDirection;
+    expect(shown('مرحبا.'), TextDirection.rtl);
+    final leftToRight = find.descendant(
+      of: menu,
+      matching: find.text('Left to right'),
+    );
+    await tester.ensureVisible(leftToRight);
+    await tester.pump();
+    await tester.tap(leftToRight);
+    await tester.pump();
+    expect(shown('.مرحبا'), TextDirection.ltr);
+    await tester.ensureVisible(find.text('Reset'));
+    await tester.pump();
+
     // Playback goes on and the controls stay while the menu is open.
     await tester.pump(const Duration(seconds: 5));
     expect(menu, findsOneWidget);
@@ -315,7 +333,10 @@ void main() {
     await tester.pump();
     expect(engine.subtitleDelay, Duration.zero);
 
-    await tester.tap(find.descendant(of: menu, matching: find.text('English')));
+    final english = find.descendant(of: menu, matching: find.text('English'));
+    await tester.ensureVisible(english);
+    await tester.pump();
+    await tester.tap(english);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(menu, findsNothing);

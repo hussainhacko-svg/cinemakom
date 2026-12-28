@@ -294,6 +294,15 @@ void main() {
     await tv.ok();
     expect(engine.subtitleDelay, Duration.zero);
 
+    // Direction steps through its choices in place.
+    await tv.focusLabel('Direction, Auto');
+    await tv.ok();
+    expect(tv.focused, 'Direction, Right to left');
+    await tv.ok();
+    expect(tv.focused, 'Direction, Left to right');
+    await tv.ok();
+    expect(tv.focused, 'Direction, Auto');
+
     await tv.focusLabel('Off');
     await tv.ok();
     expect(find.text('SUBTITLES'), findsNothing);

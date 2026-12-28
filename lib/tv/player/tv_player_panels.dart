@@ -34,9 +34,9 @@ const _syncStep = Duration(milliseconds: 500);
 
 /// Subtitles (the TV Subtitles design, plus Sync, owner's choice 2026-11-20):
 /// one row per track with the current one checked, then with a track on a
-/// Sync row (−, the delay, +, Reset). It follows the session live: Sync
-/// changes in place and the panel stays; picking a track closes it. The
-/// size is in Settings. Returns true when a track was picked.
+/// Sync row (−, the delay, +, Reset) and Direction, whose OK steps through
+/// its choices. It follows the session live: these change in place and the
+/// panel stays; picking a track closes it. The size is in Settings. Returns true when a track was picked.
 Future<bool?> showTvSubtitlePanel(
   BuildContext context,
   PlaybackRequest request,
@@ -156,6 +156,23 @@ class _SubtitlePanel extends ConsumerWidget {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TvZone.column(
+            order: 2,
+            keyline: 0,
+            child: Padding(
+              // In line with the tracks, which leave room for their ring.
+              padding: const EdgeInsets.symmetric(
+                horizontal: TvFocusStyle.ring,
+              ),
+              child: TvListRow(
+                index: 0,
+                label: l10n.playerSubtitleDirection,
+                value: subtitleDirectionLabel(l10n, state.subtitleDirection),
+                onSelect: controller.nextSubtitleDirection,
               ),
             ),
           ),

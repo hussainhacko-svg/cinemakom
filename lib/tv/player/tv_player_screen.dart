@@ -536,6 +536,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
                 lifted: _visible && !failed,
                 liftedBy: _aboveBar + 8,
                 scale: subtitleScale,
+                direction: state.subtitleDirection.forced,
               ),
               if (watching)
                 TvZone.row(

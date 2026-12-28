@@ -16,6 +16,7 @@ class SubtitleLayer extends StatelessWidget {
     required this.lifted,
     this.scale = 1,
     this.liftedBy = 120,
+    this.direction,
   });
 
   final ValueListenable<List<String>> lines;
@@ -27,6 +28,10 @@ class SubtitleLayer extends StatelessWidget {
   /// How far above the bottom [lifted] puts the lines: clear of the
   /// controls (the TV's bottom controls are taller).
   final double liftedBy;
+
+  /// The direction every line gets (the menu's Direction); `null` is each
+  /// line's own, from its script.
+  final TextDirection? direction;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +56,10 @@ class SubtitleLayer extends StatelessWidget {
             valueListenable: lines,
             builder: (context, lines, _) => Column(
               mainAxisSize: MainAxisSize.min,
-              children: [for (final line in lines) _Line(line, style: base)],
+              children: [
+                for (final line in lines)
+                  _Line(line, style: base, direction: direction),
+              ],
             ),
           ),
         ),
@@ -61,16 +69,17 @@ class SubtitleLayer extends StatelessWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line(this.text, {required this.style});
+  const _Line(this.text, {required this.style, this.direction});
 
   final String text;
   final TextStyle style;
+  final TextDirection? direction;
 
   @override
   Widget build(BuildContext context) {
-    final direction = MarqueeText.hasArabic(text)
-        ? TextDirection.rtl
-        : TextDirection.ltr;
+    final direction =
+        this.direction ??
+        (MarqueeText.hasArabic(text) ? TextDirection.rtl : TextDirection.ltr);
     final outline = style.copyWith(
       foreground: Paint()
         ..style = PaintingStyle.stroke

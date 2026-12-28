@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show TextDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/diagnostics/crash_reports.dart';
@@ -29,6 +30,7 @@ import 'player_labels.dart' show formatClock;
 import 'player_log.dart';
 import 'player_state.dart';
 import 'quality.dart';
+import 'subtitle_direction.dart';
 import 'subtitles.dart';
 import 'up_next.dart';
 
@@ -37,15 +39,31 @@ import 'up_next.dart';
 /// fake.
 final playerEngineFactoryProvider = Provider<PlayerEngine Function()>((ref) {
   if (isAndroid) {
-    final api = ref.read(apiClientProvider);
-    return () => ExoPlayerEngine(
-      // Downloaded subtitles are files (Phase 6).
-      loadText: (url) => url.startsWith('file:')
-          ? File.fromUri(Uri.parse(url)).readAsString().then(_dropBom)
-          : api.fetchText(url),
-    );
+    final loadText = ref.read(subtitleFileProvider);
+    return () => ExoPlayerEngine(loadText: loadText);
   }
   return MediaKitEngine.new;
+});
+
+/// Reads a subtitle file's text, from Cinemana or from disk (a downloaded
+/// one, Phase 6). ExoPlayer's engine and the controller ask for the same
+/// file at the same moment: they share one request.
+final subtitleFileProvider = Provider<Future<String> Function(String url)>((
+  ref,
+) {
+  final api = ref.read(apiClientProvider);
+  final loading = <String, Future<String>>{};
+  Future<String> load(String url) async {
+    try {
+      return url.startsWith('file:')
+          ? _dropBom(await File.fromUri(Uri.parse(url)).readAsString())
+          : await api.fetchText(url);
+    } finally {
+      unawaited(loading.remove(url));
+    }
+  }
+
+  return (url) => loading[url] ??= load(url);
 });
 
 /// One playback session: opened by the player screen, closed with it.
@@ -119,6 +137,15 @@ class PlayerController extends Notifier<PlayerState> {
   /// which libass draws into the frame).
   final subtitleLines = ValueNotifier<List<String>>(const []);
 
+  /// The same lines as the file has them, before their direction is put
+  /// right ([inReadingOrder]).
+  List<String> _fileLines = const [];
+
+  /// How the subtitle file [_writtenUrl] has its Arabic lines, once it is
+  /// known.
+  TextDirection? _written;
+  String? _writtenUrl;
+
   final _subscriptions = <StreamSubscription<Object?>>[];
   Timer? _watchdog;
 
@@ -175,6 +202,10 @@ class PlayerController extends Notifier<PlayerState> {
   /// Session choices: they win over Settings for the next episodes.
   int? _chosenHeight;
   SubtitleOption? _chosenSubtitle;
+
+  /// The Direction picked for each subtitle language: what puts an Arabic
+  /// file right would spoil an English one.
+  final _directions = <String?, SubtitleDirection>{};
 
   MediaRepository get _repo => ref.read(mediaRepositoryProvider);
 
@@ -300,7 +331,7 @@ class PlayerController extends Notifier<PlayerState> {
     _resumeAt = start ?? Duration.zero;
     position.value = _resumeAt;
     buffered.value = Duration.zero;
-    subtitleLines.value = const [];
+    _clearLines();
     state = state.copyWith(
       videoId: videoId,
       episode: episode,
@@ -410,6 +441,7 @@ class PlayerController extends Notifier<PlayerState> {
       quality: quality,
       subtitles: options,
       subtitle: subtitle,
+      subtitleDirection: _directionFor(subtitle),
       seekPreview: loadedPreview,
       resumedFrom: resumeAt,
     );
@@ -649,7 +681,7 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   void _onSubtitleError() {
-    subtitleLines.value = const [];
+    _clearLines();
     state = state.copyWith(
       subtitle: const SubtitleOption.off(),
       subtitleFailed: true,
@@ -657,13 +689,82 @@ class PlayerController extends Notifier<PlayerState> {
   }
 
   void _onSubtitleText(List<String> lines) {
-    final shown = state.subtitle.isOff || state.subtitle.isStyled
+    _fileLines = state.subtitle.isOff || state.subtitle.isStyled
         ? const <String>[]
         : [
             for (final l in lines)
               if (l.trim().isNotEmpty) l.trim(),
           ];
+    _showLines();
+  }
+
+  void _clearLines() {
+    _fileLines = const [];
+    subtitleLines.value = const [];
+  }
+
+  /// Shows [_fileLines]: in reading order, or as they are when the user
+  /// picked a direction (the layer then lays them out that way).
+  void _showLines() {
+    final shown = state.subtitleDirection == SubtitleDirection.auto
+        ? [for (final l in _fileLines) inReadingOrder(l, file: _written)]
+        : _fileLines;
     if (!listEquals(shown, subtitleLines.value)) subtitleLines.value = shown;
+  }
+
+  SubtitleDirection _directionFor(SubtitleOption option) =>
+      _directions[option.languageCode] ?? SubtitleDirection.auto;
+
+  /// The subtitle menu's Direction, for this subtitle language. Kept for
+  /// the session, like the delay.
+  Future<void> setSubtitleDirection(SubtitleDirection direction) async {
+    noteActivity();
+    _directions[state.subtitle.languageCode] = direction;
+    state = state.copyWith(subtitleDirection: direction);
+    _showLines();
+    await _directStyled();
+  }
+
+  /// Direction's next choice (the TV's row).
+  Future<void> nextSubtitleDirection() {
+    const all = SubtitleDirection.values;
+    return setSubtitleDirection(
+      all[(state.subtitleDirection.index + 1) % all.length],
+    );
+  }
+
+  /// Finds out how [track]'s file has its lines. Until then, and when the
+  /// file can't be read, each line is judged by itself.
+  Future<void> _readDirection(SubtitleTrack track) async {
+    if (_writtenUrl == track.url) return;
+    _writtenUrl = track.url;
+    _written = null;
+    TextDirection? written;
+    try {
+      written = writtenDirection(
+        await ref.read(subtitleFileProvider)(track.url),
+      );
+    } on Object {
+      // The engine reports a file it can't load. Asked again next time.
+      if (_writtenUrl == track.url) _writtenUrl = null;
+      return;
+    }
+    if (!ref.mounted || _writtenUrl != track.url || written == null) return;
+    _log('subtitle file is written ${written.name}');
+    _written = written;
+    _showLines();
+    await _directStyled();
+  }
+
+  /// libass lays every line out left to right unless told otherwise, which
+  /// is how most styled files were made. The ones in reading order need
+  /// right to left.
+  Future<void> _directStyled() async {
+    if (!state.subtitle.isStyled) return;
+    await engine.setStyledSubtitleDirection(
+      state.subtitleDirection.forced ??
+          (_written == TextDirection.rtl ? TextDirection.rtl : null),
+    );
   }
 
   void _tick() {
@@ -1040,14 +1141,20 @@ class PlayerController extends Notifier<PlayerState> {
     _log('subtitle ${subtitleName(option)}');
     noteActivity();
     _chosenSubtitle = option;
-    state = state.copyWith(subtitle: option, subtitleFailed: false);
+    state = state.copyWith(
+      subtitle: option,
+      subtitleDirection: _directionFor(option),
+      subtitleFailed: false,
+    );
     await _applySubtitle();
   }
 
   Future<void> _applySubtitle() async {
     final option = state.subtitle;
-    subtitleLines.value = const [];
+    _clearLines();
     final track = option.track;
+    if (track != null) unawaited(_readDirection(track));
+    unawaited(_directStyled());
     await engine.setSubtitle(
       track == null
           ? null
