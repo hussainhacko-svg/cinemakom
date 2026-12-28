@@ -29,6 +29,7 @@ import '../details/widgets/episode_list.dart';
 import 'background_hint.dart';
 import 'download_actions.dart';
 import 'download_flow.dart';
+import 'play_or_say.dart';
 import '../../app/widgets/page_end.dart';
 
 /// The Downloads tab (DESIGN.md §8, DOWNLOADS.md §5.10): the space used, then
@@ -415,7 +416,7 @@ class _TitleRow extends ConsumerWidget {
           ? openSavedSeries(context, first.titleId)
           : missingMovie
           ? showDownloadMenu(context, ref, first)
-          : openPlayer(context, first.request),
+          : playOrSay(context, ref, first.request),
       onMenu: series
           ? () => showSavedSeriesMenu(context, ref, first)
           : () => showDownloadMenu(context, ref, first),
@@ -442,7 +443,7 @@ class _TitleRow extends ConsumerWidget {
         else
           IconButton(
             tooltip: l10n.play,
-            onPressed: () => openPlayer(context, first.request),
+            onPressed: () => playOrSay(context, ref, first.request),
             icon: const Icon(
               Icons.play_arrow_rounded,
               size: 22,
@@ -743,7 +744,7 @@ class _EpisodeFile extends ConsumerWidget {
         if (d.totalBytes case final b? when b > 0) formatBytes(l10n, b),
       ],
       problem: missing ? l10n.downloadFileRemoved : null,
-      onTap: missing ? menu : () => openPlayer(context, d.request),
+      onTap: missing ? menu : () => playOrSay(context, ref, d.request),
       onMenu: menu,
       menu: () {
         onOpenMenu();

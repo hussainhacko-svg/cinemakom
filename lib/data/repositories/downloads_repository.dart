@@ -81,11 +81,16 @@ class DownloadChoice {
 class LocalPlayback {
   const LocalPlayback({
     required this.path,
+    required this.link,
     required this.quality,
     required this.subtitles,
   });
 
   final String path;
+
+  /// What the player opens: the file itself, or the document the user's
+  /// folder grant opens (docs/DOWNLOADS.md §5.6b).
+  final Uri link;
   final String quality;
 
   /// Absolute paths, with their language and format.
@@ -2482,7 +2487,8 @@ class DownloadsRepository {
       try {
         await File(path).delete();
       } on FileSystemException {
-        // Already gone.
+        // Already gone, or from before a reinstall.
+        if (File(path).existsSync()) await _noMedia.delete(path);
       }
     }
     try {
@@ -2510,8 +2516,9 @@ class DownloadsRepository {
 
   /// Deletes the file at [path]. False only when another program has it
   /// open (Windows' sharing and lock violations) and still does after 2 s:
-  /// a virus scanner or a thumbnail lets go sooner, a player doesn't.
-  static Future<bool> _deleteVideo(String path) async {
+  /// a virus scanner or a thumbnail lets go sooner, a player doesn't. Or
+  /// when Android refuses, and the user hasn't allowed the folder (§5.6b).
+  Future<bool> _deleteVideo(String path) async {
     for (var tries = 1; ; tries++) {
       try {
         await File(path).delete();
@@ -2519,7 +2526,13 @@ class DownloadsRepository {
       } on FileSystemException catch (e) {
         final busy =
             Platform.isWindows && const {32, 33}.contains(e.osError?.errorCode);
-        if (!busy) return true; // Already gone.
+        if (!busy) {
+          if (!File(path).existsSync()) return true; // Already gone.
+          final deleted = await _noMedia.delete(path) ?? true;
+          // A TV may have no folder screen to allow it on: there the row
+          // goes, as always, and the file stays.
+          return deleted || isTv;
+        }
         if (tries == 8) return false;
       }
       await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -2553,8 +2566,31 @@ class DownloadsRepository {
   // ---------------------------------------------------------------------------
   // Playing
 
-  /// [videoId]'s downloaded file and subtitles, when it's complete and the
-  /// file is still there.
+  /// Whether [videoId]'s downloaded file is there but Android refuses to
+  /// open it: a download from before a reinstall, until the user allows the
+  /// folder ([allowFolder], docs/DOWNLOADS.md §5.6b).
+  Future<bool> isLocked(String videoId) async {
+    final d = await _store.get(videoId);
+    if (d == null || d.status != DownloadStatus.complete) return false;
+    return await _noMedia.linkTo(await filePath(d)) == null;
+  }
+
+  /// Opens Android's folder screen, so the app may open the downloads that
+  /// [isLocked] again.
+  Future<GalleryChange> allowFolder() async {
+    final root = await _root();
+    final answer = await _noMedia.ask(root.directory);
+    _log('folder asked for: $answer');
+    return switch (answer) {
+      'changed' => GalleryChange.done,
+      'cancelled' => GalleryChange.cancelled,
+      'wrong-folder' => GalleryChange.wrongFolder,
+      _ => GalleryChange.failed,
+    };
+  }
+
+  /// [videoId]'s downloaded file and subtitles, when it's complete, the
+  /// file is still there and the app may open it.
   Future<LocalPlayback?> playable(String videoId) async {
     final d = await _store.get(videoId);
     if (d == null || d.status != DownloadStatus.complete) return null;
@@ -2564,20 +2600,27 @@ class DownloadsRepository {
       return null;
     }
     _clearMissing(videoId);
+    final link = await _noMedia.linkTo(path);
+    if (link == null) {
+      _log('$videoId is on the device, but Android refuses to open it');
+      return null;
+    }
     final dir = p.dirname(path);
     return LocalPlayback(
       path: path,
+      link: link,
       quality: d.quality,
       subtitles: [
         for (final s in d.subtitles)
           if (File(p.join(dir, s.fileName)).existsSync())
-            SubtitleTrack(
-              url: Uri.file(p.join(dir, s.fileName)).toString(),
-              languageCode: s.language,
-              format:
-                  SubtitleFormat.values.asNameMap()[s.format] ??
-                  SubtitleFormat.srt,
-            ),
+            if (await _noMedia.linkTo(p.join(dir, s.fileName)) case final link?)
+              SubtitleTrack(
+                url: link.toString(),
+                languageCode: s.language,
+                format:
+                    SubtitleFormat.values.asNameMap()[s.format] ??
+                    SubtitleFormat.srt,
+              ),
       ],
     );
   }

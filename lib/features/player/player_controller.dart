@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart';
@@ -13,6 +14,7 @@ import '../../core/network/api_exception.dart';
 import '../../core/network/cdn.dart';
 import '../../core/network/reachability_providers.dart';
 import '../../core/platform/platform_info.dart';
+import '../../core/platform/storage_space.dart' show readDocument;
 import '../../core/player/exo_player_engine.dart';
 import '../../core/player/media_kit_engine.dart';
 import '../../core/player/player_engine.dart';
@@ -55,6 +57,9 @@ final subtitleFileProvider = Provider<Future<String> Function(String url)>((
   final loading = <String, Future<String>>{};
   Future<String> load(String url) async {
     try {
+      if (url.startsWith('content:')) {
+        return _dropBom(utf8.decode(await readDocument(url)));
+      }
       return url.startsWith('file:')
           ? _dropBom(await File.fromUri(Uri.parse(url)).readAsString())
           : await api.fetchText(url);
@@ -370,7 +375,7 @@ class PlayerController extends Notifier<PlayerState> {
         ? repo.streams(videoId)
         : Future.value([
             VideoSource(
-              url: Uri.file(local.path).toString(),
+              url: local.link.toString(),
               name: local.quality,
               resolution: local.quality,
             ),

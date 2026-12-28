@@ -28,7 +28,8 @@ Future<void> changeDownloadsInGallery(
   final hide = value == DownloadsInGallery.hide;
   if (await repo.galleryNeedsAccess()) {
     if (!context.mounted) return;
-    if (await _explainFolderAccess(context, folder) != true) return;
+    final intro = l10n.galleryAccessIntro(folder);
+    if (await explainFolderAccess(context, intro) != true) return;
   }
   final change = await repo.setHideFromGallery(hide, ask: true);
   if (change == GalleryChange.done) {
@@ -63,7 +64,8 @@ Future<void> changeDownloadsInGallery(
 /// Says why Android's folder screen comes next and walks through it in
 /// three short steps, each Android button drawn the way it looks there
 /// ("USE THIS FOLDER", "ALLOW"), so nobody has to read a paragraph.
-Future<bool?> _explainFolderAccess(BuildContext context, String folder) {
+/// [intro] is the reason, and leads to the steps.
+Future<bool?> explainFolderAccess(BuildContext context, String intro) {
   final l10n = AppLocalizations.of(context);
   final text = MarqueeText.of(context);
   return showDialog<bool>(
@@ -76,7 +78,7 @@ Future<bool?> _explainFolderAccess(BuildContext context, String folder) {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l10n.galleryAccessIntro(folder), style: text.body),
+            Text(intro, style: text.body),
             const SizedBox(height: MarqueeSpace.l),
             _Step(number: 1, text: l10n.galleryAccessStepStay),
             _Step(

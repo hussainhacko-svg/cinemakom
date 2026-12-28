@@ -978,6 +978,16 @@
     "description": "Message when the user allowed a different folder on Android's folder screen",
     "placeholders": {"folder": {"type": "String", "example": "Movies/Cinemakom"}}
   },
+  "downloadsFolderIntro": "After Cinemakom is installed again, Android doesn't let it open the downloads it had before. Allow the {folder} folder and they work again. On the next screen:",
+  "@downloadsFolderIntro": {
+    "description": "Android, after a reinstall: why the folder screen comes next, before its steps",
+    "placeholders": {"folder": {"type": "String"}}
+  },
+  "downloadsFolderNeeded": "Not done: Android needs your OK for the {folder} folder first.",
+  "@downloadsFolderNeeded": {
+    "description": "Playing offline, opening or deleting an old download without the folder being allowed",
+    "placeholders": {"folder": {"type": "String"}}
+  },
   "galleryStillHidden": "Downloads are still hidden: the folder wasn't allowed.",
   "@galleryStillHidden": {
     "description": "Message when the user left Android's folder screen without allowing the folder, while showing downloads again"

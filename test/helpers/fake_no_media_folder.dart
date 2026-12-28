@@ -20,6 +20,36 @@ class FakeNoMediaFolder implements NoMediaFolder {
   /// How many times the folder screen opened.
   int asked = 0;
 
+  /// Files from before a reinstall: Android refuses them until [granted],
+  /// and then opens them as documents.
+  final old = <String>{};
+
+  /// What [delete] deleted.
+  final deleted = <String>[];
+
+  @override
+  Future<Uri?> linkTo(String path) async => !old.contains(path)
+      ? Uri.file(path)
+      : granted
+      ? Uri.parse('content://downloads/${p.basename(path)}')
+      : null;
+
+  @override
+  Future<String?> ask(String dir) async {
+    asked++;
+    if (answer != 'granted') return answer;
+    granted = true;
+    return 'changed';
+  }
+
+  @override
+  Future<bool?> delete(String path) async {
+    if (!granted) return false;
+    if (File(path).existsSync()) File(path).deleteSync();
+    deleted.add(path);
+    return true;
+  }
+
   @override
   Future<String?> access(String dir) async => granted ? 'granted' : 'needed';
 

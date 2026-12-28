@@ -202,7 +202,7 @@ How saved bytes survive trouble:
 - `UriDownloadTask` (straight into MediaStore) isn't an option: Android can't resume it. The fallback if an OEM refuses writing by path is a MediaStore copy (`moveToSharedStorage`); never needed so far.
 - **Names:** `<Title> (<Year>)/<Title> S01E02 1080p.mp4`, subtitles `….ar.srt` / `….en.srt` beside it. A name already taken, on disk or by another row (its file appears only at the end), gets ` (2)` (`uniqueFileStem`).
 - **Phase 6 downloads** (`Android/data/<pkg>/files/Downloads`): finished ones move to `Movies/Cinemakom` at the first start, unfinished ones start over there.
-- **After an uninstall** the files stay. A reinstall ignores them (no media permission) and writes `… (2).mp4`.
+- **After an uninstall** the files stay, but Android no longer counts them as the app's: §5.6b. A new download of the same video is written as `… (2).mp4`.
 
 ### 5.6a Hidden from the gallery (Android phones and tablets) *(2026-12-08, decisions 13 and 14)*
 
@@ -219,6 +219,21 @@ How saved bytes survive trouble:
 - One change at a time, in the order asked (`_galleryChain`); each is logged (`gallery hide: changed`, `… needs-access`, `… wrong-folder`).
 
 **Checked on the phone** (release APK, Android 15): hide, show, a new download while hidden, play, Open with, the system picker, both languages. Not on a device: Android 7–10, a refused or wrong folder (tests cover both), a tablet.
+
+### 5.6b Downloads from before a reinstall (Android 11+) *(2026-12-28)*
+
+**What the owner saw:** every download on the phone said "Reconnecting…" for ever. The app had been uninstalled and installed again on 2026-12-24. The files and their rows were there, but MediaStore had dropped the files' owner (`owner_package_name=NULL`), so opening them failed with `EACCES`, while `File.exists()` still said yes. **Delete** took the refusal for "already gone": the row went and the video stayed.
+
+**The owner's decision:** ask for the folder. Play, Open with and Delete go through `allowSavedFiles` (`folder_access.dart`): the dialog of §5.6a with its own reason, then Android's folder screen. It's the same grant, so whoever hid the downloads since the reinstall is never asked.
+
+**Rules:**
+- `NoMediaFolder.linkTo` says how a file opens: by its path, as a document (`content:`) through the grant, or not at all. `playable` gives the player that link, for the subtitles too, and is `null` for a file Android refuses: it streams, and never retries the file.
+- Not allowed: online it streams, and playing doesn't ask again until the app restarts. Offline it says why and asks each time. Open with and Delete aren't done, and Delete keeps the row.
+- **TV:** never asks (a TV may have no folder screen). It streams, and Delete still leaves the video behind. *Open.*
+
+**Checked on the phone** (release APK, Android 15): an episode without its owner asked, played from the device once allowed (0.07 MB of network in 8 s) with its subtitles. *Not on a device yet:* Open with and Delete through the grant, and the tablet.
+
+**To try it, or to repair a phone, through adb:** `content update --uri content://media/external/file/<id> --bind owner_package_name:n:` takes a file away from the app, and `owner_package_name:s:<package>` gives it back. A subtitle has no row until `content call --uri content://media --method scan_file --arg <path>`.
 
 ### 5.7 Cleanup (`DownloadsJanitor`)
 

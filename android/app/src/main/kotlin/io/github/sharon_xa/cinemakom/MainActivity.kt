@@ -240,12 +240,40 @@ open class MainActivity : FlutterActivity() {
                     background(result) {
                         val answer = noMedia.set(dir, hidden)
                         if (answer == NoMedia.NEEDS_ACCESS && ask) {
-                            runOnUiThread { askForFolder(dir, hidden, result) }
+                            runOnUiThread {
+                                askForFolder(dir, result) { noMedia.set(dir, hidden) }
+                            }
                             null
                         } else {
                             answer
                         }
                     }
+                }
+                // Downloads from before a reinstall (docs/DOWNLOADS.md §5.6b)
+                "fileAccess" -> {
+                    val file = File(call.argument<String>("path")!!)
+                    background(result) { noMedia.fileAccess(file) }
+                }
+                "askForFolder" -> askForFolder(
+                    File(call.argument<String>("path")!!),
+                    result,
+                ) { NoMedia.CHANGED }
+                "deleteFile" -> {
+                    val file = File(call.argument<String>("path")!!)
+                    background(result) {
+                        if (noMedia.delete(file)) NoMedia.CHANGED else NoMedia.DENIED
+                    }
+                }
+                "readDocument" -> {
+                    val uri = Uri.parse(call.argument<String>("uri")!!)
+                    Thread({
+                        val bytes = try {
+                            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        } catch (e: Exception) {
+                            null
+                        }
+                        runOnUiThread { result.success(bytes) }
+                    }, "cinemakom-document").start()
                 }
                 else -> result.notImplemented()
             }
@@ -273,7 +301,11 @@ open class MainActivity : FlutterActivity() {
     ): Boolean = try {
         // The engine's provider: it covers the public Movies folder
         val authority = "$packageName.com.bbflight.background_downloader.fileprovider"
-        fun uriOf(file: String) = FileProvider.getUriForFile(this, authority, File(file))
+        fun uriOf(file: String): Uri = when (val access = noMedia.fileAccess(File(file))) {
+            NoMedia.DIRECT, NoMedia.DENIED ->
+                FileProvider.getUriForFile(this, authority, File(file))
+            else -> Uri.parse(access)
+        }
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uriOf(path), "video/mp4")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -305,7 +337,7 @@ open class MainActivity : FlutterActivity() {
     private val noMedia by lazy { NoMedia(applicationContext) }
 
     /** The folder grant being asked for, answered in [onActivityResult]. */
-    private var pendingFolder: Triple<File, Boolean, MethodChannel.Result>? =
+    private var pendingFolder: Triple<File, MethodChannel.Result, () -> String>? =
         null
 
     /**
@@ -325,15 +357,16 @@ open class MainActivity : FlutterActivity() {
 
     /**
      * Android's folder screen, opened at [dir], so the user can let the app
-     * write `.nomedia` there (scoped storage refuses it otherwise).
+     * write `.nomedia` there and open downloads from before a reinstall
+     * (scoped storage refuses both otherwise). [then] runs once it's allowed.
      */
     private fun askForFolder(
         dir: File,
-        hidden: Boolean,
         result: MethodChannel.Result,
+        then: () -> String,
     ) {
-        pendingFolder?.third?.success(NoMedia.CANCELLED)
-        pendingFolder = Triple(dir, hidden, result)
+        pendingFolder?.second?.success(NoMedia.CANCELLED)
+        pendingFolder = Triple(dir, result, then)
         try {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
             noMedia.documentUri(dir)?.let {
@@ -356,7 +389,7 @@ open class MainActivity : FlutterActivity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != FOLDER_REQUEST) return
-        val (dir, hidden, result) = pendingFolder ?: return
+        val (dir, result, then) = pendingFolder ?: return
         pendingFolder = null
         val tree = data?.data
         if (resultCode != RESULT_OK || tree == null) {
@@ -370,7 +403,7 @@ open class MainActivity : FlutterActivity() {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
-            noMedia.set(dir, hidden)
+            then()
         }
     }
 

@@ -151,6 +151,7 @@ class _Saved implements DownloadsRepository {
       episodes.any((e) => e.id == videoId)
       ? LocalPlayback(
           path: '/saved/$videoId.mp4',
+          link: Uri.file('/saved/$videoId.mp4'),
           quality: '720p',
           subtitles: const [],
         )

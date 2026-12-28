@@ -25,6 +25,7 @@ import '../../data/repositories/library_repository.dart';
 import '../library/clear_progress.dart';
 import '../player/quality.dart';
 import 'download_flow.dart';
+import 'folder_access.dart';
 import 'play_or_say.dart';
 
 void _say(BuildContext context, String message) {
@@ -308,7 +309,7 @@ Future<void> _runDownloadAction(
   final repo = ref.read(downloadsRepositoryProvider);
   switch (action) {
     case _Action.play:
-      openPlayer(context, d.request);
+      playOrSay(context, ref, d.request);
     case _Action.redownload:
       await redownloadMissing(context, ref, d);
     case _Action.pause:
@@ -341,7 +342,8 @@ Future<void> _runDownloadAction(
         action: l10n.deleteAction,
         keep: l10n.keepIt,
       );
-      if (!sure) return;
+      if (!sure || !context.mounted) return;
+      if (!await allowSavedFiles(context, ref, [d.videoId])) return;
       // Also when its row went away meanwhile: the user said yes
       final deleted = await repo.delete(d.videoId);
       if (!deleted && context.mounted) _sayStayed(context, 1);
@@ -449,6 +451,8 @@ Future<bool> _confirmSwitch(
 /// says so when no app can open it.
 Future<void> _openWith(BuildContext context, WidgetRef ref, Download d) async {
   final l10n = AppLocalizations.of(context);
+  if (!await allowSavedFiles(context, ref, [d.videoId])) return;
+  if (!context.mounted) return;
   final opened = await ref
       .read(downloadsRepositoryProvider)
       .openWith(
@@ -775,10 +779,14 @@ Future<bool> confirmDeleteTitle(
     action: l10n.deleteAction,
     keep: l10n.keepIt,
   );
-  if (!sure) return false;
-  final stayed = await ref
-      .read(downloadsRepositoryProvider)
-      .deleteTitle(titleId);
+  if (!sure || !context.mounted) return false;
+  final repo = ref.read(downloadsRepositoryProvider);
+  final ids = [
+    for (final d in ref.read(downloadsProvider).value ?? const <Download>[])
+      if (d.titleId == titleId) d.videoId,
+  ];
+  if (!await allowSavedFiles(context, ref, ids)) return false;
+  final stayed = await repo.deleteTitle(titleId);
   if (context.mounted) _sayStayed(context, stayed);
   return stayed == 0;
 }
@@ -799,10 +807,11 @@ Future<void> confirmDeleteSeason(
     action: l10n.deleteAction,
     keep: l10n.keepIt,
   );
-  if (!sure) return;
-  final stayed = await ref.read(downloadsRepositoryProvider).deleteEach([
-    for (final d in episodes) d.videoId,
-  ]);
+  if (!sure || !context.mounted) return;
+  final repo = ref.read(downloadsRepositoryProvider);
+  final ids = [for (final d in episodes) d.videoId];
+  if (!await allowSavedFiles(context, ref, ids)) return;
+  final stayed = await repo.deleteEach(ids);
   if (context.mounted) _sayStayed(context, stayed);
 }
 

@@ -158,6 +158,13 @@ class ExoPlayerEngine implements PlayerEngine {
             viewType: VideoViewType.textureView,
             videoPlayerOptions: options,
           )
+        // One from before a reinstall, through the user's folder grant.
+        : uri.isScheme('content')
+        ? VideoPlayerController.contentUri(
+            uri,
+            viewType: VideoViewType.textureView,
+            videoPlayerOptions: options,
+          )
         : VideoPlayerController.networkUrl(
             uri,
             httpHeaders: source.headers,

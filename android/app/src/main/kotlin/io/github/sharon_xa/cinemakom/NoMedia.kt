@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 
 /**
@@ -55,6 +56,45 @@ class NoMedia(private val context: Context) {
         }
         rescan(dir)
         return CHANGED
+    }
+
+    /**
+     * How the app may open [file]: [DIRECT] by its path, a document's link
+     * through the user's grant for the download folder, or [DENIED]. After
+     * a reinstall Android keeps the old downloads but no longer counts them
+     * as the app's (docs/DOWNLOADS.md §5.6b).
+     */
+    fun fileAccess(file: File): String {
+        try {
+            FileInputStream(file).close()
+            return DIRECT
+        } catch (e: IOException) {
+            if (!file.exists()) return DIRECT
+        } catch (e: SecurityException) {
+            // Asked through the grant below.
+        }
+        return document(file)?.toString() ?: DENIED
+    }
+
+    /** Deletes [file] through the grant. False when it's still there. */
+    fun delete(file: File): Boolean {
+        if (!file.exists() || file.delete()) return true
+        val document = document(file) ?: return false
+        return DocumentsContract.deleteDocument(context.contentResolver, document)
+    }
+
+    /** [file] in the download folder the user allowed, or null. */
+    private fun document(file: File): Uri? {
+        val id = documentId(file) ?: return null
+        val tree = context.contentResolver.persistedUriPermissions.firstOrNull {
+            val folder = if (it.isReadPermission && it.uri.authority == AUTHORITY) {
+                runCatching { DocumentsContract.getTreeDocumentId(it.uri) }.getOrNull()
+            } else {
+                null
+            }
+            folder != null && id.startsWith("$folder/")
+        }?.uri ?: return null
+        return DocumentsContract.buildDocumentUriUsingTree(tree, id)
     }
 
     /** The folder as a document, for Android's folder screen to open at. */
@@ -150,6 +190,8 @@ class NoMedia(private val context: Context) {
     }
 
     companion object {
+        const val DIRECT = "direct"
+        const val DENIED = "denied"
         const val SAME = "same"
         const val CHANGED = "changed"
         const val NEEDS_ACCESS = "needs-access"
