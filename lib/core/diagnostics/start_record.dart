@@ -28,8 +28,9 @@ enum StartStep {
 /// It needs no plugin and no binding, so it works from `main`'s first line.
 ///
 /// A step is written when it begins, so the last one is what was running
-/// when the app died. On desktop there's no file yet (step C10): nothing is
-/// written.
+/// when the app died. On Linux the runner opens it (`start_record.h`), and
+/// `PastStart` reads it. On Windows there's no file yet (step C10): nothing
+/// is written.
 class StartRecord {
   StartRecord(this.path, {this.lastStart});
 

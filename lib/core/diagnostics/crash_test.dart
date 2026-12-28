@@ -5,14 +5,30 @@ import 'dart:io';
 /// `tool/check_no_crash_test.sh` checks the published APKs.
 const _on = bool.fromEnvironment('CRASH_TEST');
 
+/// Its reports say so, and aren't taken for a person's.
+const crashTestBuild = _on;
+
+/// Linux: where reports go instead, one relay for each test that runs.
+final crashTestRelay = _on
+    ? Platform.environment['CINEMAKOM_CRASH_RELAY']
+    : null;
+
+/// Linux: no daily limits, for a test that crashes the app many times.
+final crashTestUnlimited =
+    _on && Platform.environment.containsKey('CINEMAKOM_CRASH_UNLIMITED');
+
 final _wanted =
-    '${Process.runSync('getprop', ['debug.cinemakom.crash']).stdout}'
+    (Platform.isAndroid
+            ? '${Process.runSync('getprop', ['debug.cinemakom.crash']).stdout}'
+            : Platform.environment['CINEMAKOM_CRASH'] ?? '')
         .trim()
         .split(':');
 
 /// Crashes the app if [step] is the one asked for, with
 /// `adb shell setprop debug.cinemakom.crash platform:throw` (or `:signal`, a
 /// native crash, `:kill` or `:freeze`). Android's steps are in `CrashTest.kt`.
+/// On Linux it's the environment's `CINEMAKOM_CRASH`, and the steps before
+/// Dart are in `crash_catcher.cc`.
 void crashTestAt(String step) {
   if (!_on || _wanted.first != step) return;
   switch (_wanted.last) {

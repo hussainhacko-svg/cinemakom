@@ -403,3 +403,19 @@ after its check (H). Everything else is upstream's:
      deletes no range and goes on where it stopped (`_joined`,
      `_recheckRanges`). `join_busy_test`, `downloads_full_disk_test`.
   Marked `Cinemakom`.
+
+## sentry_native 0.17.8
+
+Sentry's library for native crashes, for Linux (docs/CRASHES.md §6.10). From
+the release's `sentry-native.zip`
+([getsentry/sentry-native](https://github.com/getsentry/sentry-native), MIT,
+`LICENSE`; SHA-256
+`3040e052b657edbb69401b00b21b31d381d7fbfce33576bd22f3e32f58d89401`), which has
+libunwind 1.8.3 in `vendor/libunwind` (MIT, `COPYING`). Not a pub package:
+`linux/CMakeLists.txt` builds it into the app's own program, with its `inproc`
+catcher and no network.
+
+**Nothing is changed**, only left out: `external/` (Crashpad and Breakpad,
+which copy the app's memory into a report), the tests, the examples, the
+Android part and the change log. To update it, replace the folder with the
+new release's, leave the same out, and run `tool/linux_crash_test.py`.

@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, exit;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +10,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'app/app.dart';
 import 'app/widgets/broken_part.dart';
 import 'core/diagnostics/crash_reports.dart';
+import 'core/diagnostics/desktop_reports.dart';
 import 'core/diagnostics/diagnostics.dart';
 import 'core/diagnostics/event_log.dart';
 import 'core/diagnostics/start_record.dart';
@@ -21,14 +22,25 @@ import 'core/platform/window_memory.dart';
 import 'core/player/media_kit_engine.dart';
 import 'core/storage/legacy_files.dart';
 import 'core/storage/preferences.dart';
+import 'features/recovery/recovery_app.dart';
 import 'tv/tv_app.dart';
 
 /// Android passes the start record's path in [args], and whether crash
-/// reports are on (docs/CRASHES.md §5.1).
+/// reports are on (docs/CRASHES.md §5.1). Linux passes the path, and
+/// `--recovery` when the last two starts ended badly (§6.10).
 Future<void> main([List<String> args = const []]) async {
   final record = StartRecord.instance = StartRecord.fromArgs(args);
-  CrashReports.instance = CrashReports.fromArgs(args);
+  final desktop = DesktopReports.of(record.path);
+  CrashReports.instance = desktop == null
+      ? CrashReports.fromArgs(args)
+      : CrashReports.onDesktop(desktop);
   installErrorCapture();
+  if (desktop != null && args.contains('--recovery')) {
+    // No step: this start mustn't count as one of the app's.
+    WidgetsFlutterBinding.ensureInitialized();
+    return runApp(RecoveryApp(reports: desktop, version: desktop.version));
+  }
+  unawaited(desktop?.begin());
   try {
     record.step(StartStep.dart);
     await _start(record);
@@ -36,6 +48,9 @@ Future<void> main([List<String> args = const []]) async {
     // The app will never draw: the next start must know.
     record.failed(e, stack);
     CrashReports.instance.send(e, stack, fatal: true);
+    // The window only shows with the first frame: without one the app would
+    // stay running, unseen, and keep the next start from opening.
+    if (desktop != null) exit(1);
     rethrow;
   }
 }
@@ -78,7 +93,10 @@ Future<void> _start(StartRecord record) async {
         ? 'desktop'
         : 'phone',
   );
-  if (record.lastStart case final last?) logEvent('app', 'last start: $last');
+  if (record.lastStart ?? CrashReports.instance.desktop?.lastStart
+      case final last?) {
+    logEvent('app', 'last start: $last');
+  }
   BrokenPart.install();
   registerFontLicenses();
 

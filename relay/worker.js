@@ -137,6 +137,9 @@ const cleanEvent = only({
     language: text(2, /^(ar|en)$/),
     commit: text(40, /^[0-9a-f]+$/),
     low_ram: text(3, /^yes$/),
+    // Linux: GNOME, and i915+nvidia.
+    desktop: word,
+    gpu: word,
   }),
   contexts: only({
     device: only({

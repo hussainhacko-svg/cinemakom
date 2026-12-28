@@ -390,5 +390,14 @@
   "tvKeyboardSystemDetail": "للكتابة بالصوت",
   "tvKeySpace": "مسافة",
   "tvKeyDelete": "حذف حرف",
-  "tvKeyClear": "مسح"
+  "tvKeyClear": "مسح",
+  "recoveryTitle": "أُغلق سينماكم بشكل غير متوقع",
+  "recoverySafe": "مكتبتك وتنزيلاتك بأمان.",
+  "recoverySend": "إرسال تقرير",
+  "recoveryTryAgain": "المحاولة مجددًا",
+  "recoverySending": "جارٍ الإرسال…",
+  "recoverySent": "أُرسل. شكرًا لك.",
+  "recoveryLater": "لا يوجد اتصال. سيُرسل لاحقًا.",
+  "recoveryNotSent": "لا يوجد اتصال. حاول مجددًا عندما تكون متصلًا.",
+  "recoveryNewest": "أحدث إصدار على cinemakom.com"
 }

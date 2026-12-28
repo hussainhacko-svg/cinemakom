@@ -285,7 +285,7 @@ The phone and tablet ran the build before two small fixes, to a trace and to the
 - **On GitHub:** the secret `SENTRY_AUTH_TOKEN` (an organization token named for GitHub's releases, tried with a real upload before it was saved) and the variables `SENTRY_ORG` and `SENTRY_PROJECT`. If it leaks, delete it in Sentry (Settings → Organization Tokens) and save a new one.
 - **Not tested:** the workflow on GitHub.
 
-### 6.8 The texts, drafts (C9)
+### 6.8 The texts (C9, the owner approved them 2026-12-28)
 
 They go out in the release that turns reports on, not before. Already changed, as it's true either way: the Activity log's note says *this log* never leaves the device.
 

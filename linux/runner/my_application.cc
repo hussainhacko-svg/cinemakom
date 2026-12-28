@@ -1,12 +1,18 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <unistd.h>
 
+#include "crash_catcher.h"
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  // The app's last two starts ended badly: the recovery screen opens
+  // instead (docs/CRASHES.md §6.10).
+  gboolean recovery;
+  FlMethodChannel* recovery_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -14,6 +20,24 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+// The recovery screen's Try again: this process starts over as a new one.
+// In its place and not beside it: the AppImage stays mounted for this
+// process, and only one Cinemakom may run.
+static void try_again_cb(FlMethodChannel* channel, FlMethodCall* call,
+                         gpointer user_data) {
+  if (g_strcmp0(fl_method_call_get_name(call), "tryAgain") != 0) {
+    fl_method_call_respond_not_implemented(call, nullptr);
+    return;
+  }
+  crash_catcher_stop();
+  g_setenv("CINEMAKOM_TRY_AGAIN", "1", TRUE);
+  g_unsetenv("FLUTTER_LINUX_RENDERER");
+  g_autofree gchar* exe = g_file_read_link("/proc/self/exe", nullptr);
+  if (exe != nullptr) execl(exe, exe, nullptr);
+  // It couldn't: closed, a person can open it themselves.
+  _exit(1);
 }
 
 // Implements GApplication::activate. In release builds the app is unique
@@ -54,9 +78,12 @@ static void my_application_activate(GApplication* application) {
     gtk_window_set_icon_from_file(window, icon, nullptr);
   }
 
+  crash_catcher_step(self->recovery ? "recovery" : "engine");
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
+  // Drawing without the graphics card is Skia's: Impeller's text ends the app.
+  if (self->recovery) fl_dart_project_set_enable_impeller(project, FALSE);
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
@@ -73,7 +100,18 @@ static void my_application_activate(GApplication* application) {
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
 
-  fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  if (self->recovery) {
+    // A plugin may be what crashes, and this screen needs none.
+    g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+    self->recovery_channel = fl_method_channel_new(
+        fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+        APPLICATION_ID "/recovery", FL_METHOD_CODEC(codec));
+    fl_method_channel_set_method_call_handler(self->recovery_channel,
+                                              try_again_cb, self, nullptr);
+  } else {
+    crash_catcher_step("plugins");
+    fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  }
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -101,18 +139,32 @@ static gboolean my_application_local_command_line(GApplication* application,
 
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
+  MyApplication* self = MY_APPLICATION(application);
 
-  // Perform any actions required at application startup.
+  // Only the first Cinemakom gets here, not one that hands over to it, and
+  // GTK isn't up yet.
+  const gboolean try_again = g_getenv("CINEMAKOM_TRY_AGAIN") != nullptr;
+  g_unsetenv("CINEMAKOM_TRY_AGAIN");
+  self->recovery = crash_catcher_start(try_again);
+  // Drawn without the graphics card: its driver may be what crashes.
+  if (self->recovery) g_setenv("FLUTTER_LINUX_RENDERER", "software", TRUE);
+
+  g_autoptr(GStrvBuilder) arguments = g_strv_builder_new();
+  g_strv_builder_add_many(
+      arguments,
+      g_strconcat("--start-record=", crash_catcher_record_path(), nullptr),
+      self->recovery ? "--recovery" : "--no-recovery", nullptr);
+  g_strv_builder_addv(arguments, const_cast<const char**>(
+                                     self->dart_entrypoint_arguments));
+  g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  self->dart_entrypoint_arguments = g_strv_builder_end(arguments);
 
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
 }
 
 // Implements GApplication::shutdown.
 static void my_application_shutdown(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application shutdown.
+  crash_catcher_stop();
 
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
@@ -121,6 +173,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_object(&self->recovery_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 
