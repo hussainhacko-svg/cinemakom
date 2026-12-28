@@ -1,6 +1,6 @@
 # Faster, smaller and cleaner: the plan
 
-> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Z2 is done**, the website included. **Z3 is done** but for one look on Windows. **Next: Z4.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
+> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Z2 is done**, the website included. **Z3 is done** but for one look on Windows. **Z4 is done** but for seven updates that were too new. **Next: what's left of Z5 and Z6 needs the TCL, so Z7.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
 
 **The goal:** the app starts faster, runs smoother and is easier to work on, and each platform's build holds only what that platform uses. Android 7 is no longer supported: **3.1.1 is its last version** (the owner, 2026-12-28).
 
@@ -154,9 +154,10 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 - Left alone: `hls1.4.10.js` (0.11 MB zipped: removing it means keeping our own copy of media_kit), and `jni` on desktop (it comes with `path_provider`).
 
 ### Z4: Dependencies
-- [ ] `mocktail` removed: nothing uses it. Every other direct dependency is used.
-- [ ] The packages used in one place (`qr_flutter`, `package_info_plus`, `device_info_plus`, `http`, `file`) looked at one by one, and replaced only where our own code would be smaller and just as safe.
-- [ ] Minor updates in small groups, the tests between them.
+- [x] `mocktail` removed: nothing used it. Every other direct dependency is used. *2026-12-28*
+- [x] The packages used in one place (`qr_flutter`, `package_info_plus`, `device_info_plus`, `http`, `file`) looked at one by one, and replaced only where our own code would be smaller and just as safe. *2026-12-28: `device_info_plus` is gone (one line of the activity log: `app_info.dart`; not yet seen on Windows), and so is `qr_flutter` (`tv_qr_code.dart` draws what `qr` makes, read back with zbarimg from 720p to 4K). The others stay: `flutter_cache_manager` needs `http` and `file` anyway, and `wakelock_plus` needs `package_info_plus`.*
+- [x] Minor updates in small groups, the tests between them. *2026-12-28, two groups, 20 packages: the Flutter team's, the image cache and the code generator; then `sqflite`, `jni` and `native_toolchain_c`. The full suite passed after each. The smoke test passed on the tablet, and 14 cold starts of each build on the PC were the same (the first frame 268 → 276 ms, Home's content 443 → 436).*
+  - Held back, out for less than a week (28 December): `dio` 5.12.0 (that day; its timeout fix is for streams read slowly, and the app reads only their headers), `sqlite3` 3.9.4, `archive`, `image`, `xml`, `petitparser` and `safe_local_storage`.
 - Not touched: `background_downloader` (our patches A–AM sit on 9.6.8; the update is a task of its own, `third_party/README.md`), `nativeapi` (follows window_manager) and Flutter itself.
 
 ### Z5: Start-up
