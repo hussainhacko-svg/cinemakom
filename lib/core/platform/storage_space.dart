@@ -118,7 +118,7 @@ Future<String?> androidPublicMoviesDir() async {
 }
 
 /// Whether the app can write to public `Movies/` on Android (always true on
-/// API 29+, checks `WRITE_EXTERNAL_STORAGE` on API 24–28).
+/// API 29+, checks `WRITE_EXTERNAL_STORAGE` on API 26–28).
 Future<bool> hasLegacyStoragePermission() async {
   if (!isAndroid) return false;
   try {

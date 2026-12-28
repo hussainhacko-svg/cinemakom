@@ -13,7 +13,7 @@ import java.io.IOException
 /**
  * The `.nomedia` file that keeps the download folder (`Movies/Cinemakom`)
  * out of the gallery, video apps and media pickers (docs/DOWNLOADS.md
- * §5.6a). Android 7–10 let the app write it itself. From Android 11, scoped
+ * §5.6a). Android 8–10 let the app write it itself. From Android 11, scoped
  * storage refuses an app's non-media file in `Movies/` ("Operation not
  * permitted", 2026-12-08, Android 15), so it goes through the documents
  * provider, with the user's grant for that one folder.

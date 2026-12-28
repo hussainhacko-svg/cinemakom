@@ -43,10 +43,12 @@ Or take the file from the [latest release](https://github.com/sharon-xa/cinemako
 
 | Your device | File to download |
 |---|---|
-| Android phone or tablet | `…-android-arm64-v8a.apk` |
-| Android TV, Google TV, or an old 32-bit phone | `…-android-armeabi-v7a.apk` |
+| Android phone or tablet (Android 8 or newer) | `…-android-arm64-v8a.apk` |
+| Android TV or Google TV (Android 8 or newer), or an old 32-bit phone | `…-android-armeabi-v7a.apk` |
 | Windows (64-bit) | `…-windows-x64-setup.exe` |
 | Linux (64-bit) | [one command](#linux), or `…-linux-x64.AppImage` |
+
+On Android 7, use [3.1.1](https://github.com/sharon-xa/cinemakom/releases/tag/v3.1.1): it's the last version that works there, and the app will still tell you about newer ones, which won't install.
 
 There's no app for iPhone, iPad, Mac or Apple TV: on those, use the web version at [watch.cinemakom.com](https://watch.cinemakom.com) in the browser (like the apps, it works only on Earthlink).
 

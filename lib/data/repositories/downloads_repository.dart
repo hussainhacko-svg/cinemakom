@@ -1507,7 +1507,7 @@ class DownloadsRepository {
     required VideoSource source,
     int? bytes,
   }) async {
-    // Android 7–9 asks for shared storage first (§5.6), and Android 13+ for
+    // Android 8–9 asks for shared storage first (§5.6), and Android 13+ for
     // notifications, outside the queue: a dialog waits for the user, and
     // engine events must not.
     await _downloader.askForStorage();

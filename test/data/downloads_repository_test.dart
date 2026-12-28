@@ -2670,7 +2670,7 @@ void main() {
       expect(env.downloader.enqueued, hasLength(2));
     });
 
-    test('Android 7-9: a download asks for shared storage first', () async {
+    test('Android 8-9: a download asks for shared storage first', () async {
       await env.start();
       await env.repo.download(movie, source: v720);
       expect(env.downloader.storageAsks, 1);

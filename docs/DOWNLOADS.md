@@ -195,7 +195,7 @@ How saved bytes survive trouble:
 |---|---|---|
 | Android 11+ | `Android/data/<pkg>/files/.partial` (markers for downloads in ranges, whose bytes are already beside the destination, §13.24) | `/storage/emulated/0/Movies/Cinemakom/<Title>/…`, written by path (scoped storage lets an app create media files in `Movies/`), then indexed by MediaStore |
 | Android 10 | same | same, with `requestLegacyExternalStorage` |
-| Android 7–9 | same | same, after asking for `WRITE_EXTERNAL_STORAGE` (`Downloader.askForStorage`); refused: the app folder. Untested on a device |
+| Android 8–9 | same | same, after asking for `WRITE_EXTERNAL_STORAGE` (`Downloader.askForStorage`); refused: the app folder. *Both answers checked on an Android 8.0 emulator, 2026-12-28: each film finished in the right place and verified* |
 | Linux, Windows | `<folder>/.partial` | `~/Videos/Cinemakom` (XDG) or the chosen folder |
 
 - **Android 11+ refuses any file in `Movies/` whose extension isn't a video's** (EPERM), so a range file ends in the video's own extension (§13.16) and `.nomedia` needs a grant (§5.6a).
@@ -210,7 +210,7 @@ How saved bytes survive trouble:
 
 **How:** an empty `.nomedia` in `Movies/Cinemakom` makes MediaStore give every file under it `media_type=0`, so galleries and pickers don't list them; a rescan right after (`NoMedia.rescan`) shows the change at once. File managers still list them, and so does a player set to ignore `.nomedia`.
 
-**Who may write it:** Android 7–10: the app, by path. **Android 11+: not the app** (`Operation not permitted`), so it goes through the documents provider with the user's grant for the folder (`ACTION_OPEN_DOCUMENT_TREE`, kept with `takePersistableUriPermission`). A dialog first walks through Android's folder screen in three steps, with Android's own button words.
+**Who may write it:** Android 8–10: the app, by path. **Android 11+: not the app** (`Operation not permitted`), so it goes through the documents provider with the user's grant for the folder (`ACTION_OPEN_DOCUMENT_TREE`, kept with `takePersistableUriPermission`). A dialog first walks through Android's folder screen in three steps, with Android's own button words.
 
 **Rules:**
 - The setting is saved **only once the folder is as asked**. A refusal, another folder or a failure leaves it and says why, with Try again (`GalleryChange`, `gallery_flow.dart`).
@@ -218,7 +218,7 @@ How saved bytes survive trouble:
 - On Android 11+ without the grant, Show asks for the folder too: the app may not see a `.nomedia` it didn't write. This is the reinstall case: Auto Backup brings the setting back (PLAN.md §8, item 6) but not the grant.
 - One change at a time, in the order asked (`_galleryChain`); each is logged (`gallery hide: changed`, `… needs-access`, `… wrong-folder`).
 
-**Checked on the phone** (release APK, Android 15): hide, show, a new download while hidden, play, Open with, the system picker, both languages. Not on a device: Android 7–10, a refused or wrong folder (tests cover both), a tablet.
+**Checked on the phone** (release APK, Android 15): hide, show, a new download while hidden, play, Open with, the system picker, both languages. Not on a device: Android 8–10, a refused or wrong folder (tests cover both), a tablet.
 
 ### 5.6b Downloads from before a reinstall (Android 11+) *(2026-12-28)*
 

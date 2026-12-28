@@ -48,11 +48,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.github.sharon_xa.cinemakom"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Android 8. 3.1.1 is the last version for Android 7 (docs/OPTIMIZATION.md Z2).
+        minSdk = 26
         targetSdk = flutter.targetSdkVersion
         // The build number plus 5000, the same for every APK of a release
         // (force-version-code-ignoring-abi in gradle.properties). Up to

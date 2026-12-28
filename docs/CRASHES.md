@@ -48,7 +48,7 @@ Why: a user's app closed 2–3 seconds after opening and we never learned the ca
 
 ### What Android can tell us
 
-| | Android 7–10 | Android 11 | Android 12 and later |
+| | Android 8–10 | Android 11 | Android 12 and later |
 |---|---|---|---|
 | Kotlin/Java exception | our handler: full trace | same | same |
 | Native crash | signal handler in the app: trace of the crashed thread | same, plus the reason from the system | same, plus the system's own record (tombstone) with every thread |
@@ -124,7 +124,7 @@ The app contains only a public address and a meaningless key. The real key is a 
 - **Try again** starts normally. If that start fails, recovery comes back straight away.
 - It never deletes or resets anything.
 - **How it opens** (C5, `Recovery.kt`, `RecoveryScreen.kt`): in the same activity, on every Android version. Flutter asks `MainActivity` for its engine after Android's own part of `onCreate` and before it loads any native code; `MainActivity` refuses, and shows the plain views. Icons and notification taps aren't touched, so the plan's `AppComponentFactory` and starter activity weren't needed. It relies on `FlutterActivity` ignoring every later call while it isn't attached: after a Flutter upgrade run `tool/recovery_test.py`.
-- **What counts is read from the start records**, and from the system for what the app can't write down itself: `ApplicationExitInfo` on Android 11+ (native crash, ANR), Sentry's crash marker on 7–10. So on Android 7–10 a **native** crash counts only when reports are on, and an ANR never does.
+- **What counts is read from the start records**, and from the system for what the app can't write down itself: `ApplicationExitInfo` on Android 11+ (native crash, ANR), Sentry's crash marker on 8–10. So on Android 8–10 a **native** crash counts only when reports are on, and an ANR never does.
 - **Without an address** (every release so far) the screen has only Try again.
 - **Send report** with reports on sends what waits. With reports off it sends that one crash, past the daily limit, then everything goes back to off.
 - **Linux** (Windows later): the same screen in Flutter, drawn without the graphics card and with no plugins, before mpv, the database and Home (§6.10).
@@ -280,6 +280,8 @@ The phone and tablet ran the build before two small fixes, to a trace and to the
 - **Found and fixed:** after a touch, with the buttons below a small screen, Android 9 sent the remote's keys nowhere.
 - Before Android 9 the system's own "keeps stopping" notice can lie over the screen; it closes with a tap.
 
+**On Android 8.0 (2026-12-28),** the oldest version since Android 7 was dropped, on a rooted emulator with `minSdk 26`: the start record (94 checks), the reports (14) and the recovery screen (12) all passed.
+
 ### 6.6 The relay (C6, online 2026-12-28)
 
 `relay/worker.js` is one file without dependencies. `node --test relay/` has 15 tests, and `tool/crash_reports_test.py --relay` sent every kind of crash from the emulators through it: all arrived intact, and a Java crash sent twice arrived once.
@@ -374,7 +376,7 @@ A build made with a special flag has a crash menu and can crash by itself at a c
 | No network, then network | the same report, late, once |
 | Low-memory kill on screen (Android 11+) | the reason |
 
-Run on emulators with Android 7, 9, 11, 12 and 14 and on the owner's phone, then on the TV. The owner sees the report that arrived for each. Emulators here are x86, so **only the real TV proves 32-bit ARM**.
+Run on emulators with Android 8, 9, 11, 12 and 14 (Android 7 was dropped on 2026-12-28) and on the owner's phone, then on the TV. The owner sees the report that arrived for each. Emulators here are x86, so **only the real TV proves 32-bit ARM**.
 
 ### 7.1 On the owner's phone and tablet (2026-12-28)
 

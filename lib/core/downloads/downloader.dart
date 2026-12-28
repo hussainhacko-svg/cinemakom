@@ -237,7 +237,7 @@ abstract interface class Downloader {
   Future<void> askToNotify();
 
   /// Asks for permission to write to shared storage where one is needed
-  /// (`WRITE_EXTERNAL_STORAGE` on Android 7–9, docs/DOWNLOADS.md §5.6).
+  /// (`WRITE_EXTERNAL_STORAGE` on Android 8–9, docs/DOWNLOADS.md §5.6).
   /// Elsewhere it does nothing.
   Future<void> askForStorage();
 
