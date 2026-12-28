@@ -5,11 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
+import '../../../core/storage/preferences.dart';
 
 /// Plain subtitles, drawn by Flutter (PLAYER.md §7.2): cream text with a
-/// dark outline (no shadows, DESIGN.md §1), IBM Plex Sans / IBM Plex Sans
-/// Arabic. It sits near the bottom and [lifted] moves it above the
-/// controls. Styled tracks are drawn by libass instead, so [lines] is empty
+/// dark outline (no shadows, DESIGN.md §1) or in a dark box, IBM Plex Sans /
+/// IBM Plex Sans Arabic. It sits at [position] and [lifted] moves it above
+/// the controls. Styled tracks are drawn by libass instead, so [lines] is empty
 /// for them.
 class SubtitleLayer extends StatelessWidget {
   const SubtitleLayer({
@@ -19,6 +20,9 @@ class SubtitleLayer extends StatelessWidget {
     this.scale = 1,
     this.liftedBy = 120,
     this.direction,
+    this.background = SubtitleBackground.outline,
+    this.position = SubtitlePosition.normal,
+    this.aspectRatio,
   });
 
   final ValueListenable<List<String>> lines;
@@ -34,6 +38,15 @@ class SubtitleLayer extends StatelessWidget {
   /// The direction every line gets (the menu's Direction); `null` is each
   /// line's own, from its script.
   final TextDirection? direction;
+  final SubtitleBackground background;
+  final SubtitlePosition position;
+
+  /// The picture's width over its height when all of it is shown; `null`
+  /// when it covers the screen (Fill, Stretch) or isn't known yet.
+  final double? aspectRatio;
+
+  /// How much of the picture the box behind the lines hides.
+  static const double boxOpacity = 0.8;
 
   /// 5% of the height of a 16:9 picture that fits [screen], so the text is
   /// the same part of the picture on a phone, a TV and any monitor, and a
@@ -43,9 +56,36 @@ class SubtitleLayer extends StatelessWidget {
       math.max(math.min(screen.height, screen.width * 9 / 16) * 0.05, 16) *
       scale;
 
+  /// How far above the bottom of [screen] the lines end. Low and Normal are
+  /// 2% and 6% of the height of a 16:9 picture that fits it, so they look
+  /// alike on every screen. High is a fifth of the picture up from its own
+  /// bottom edge ([aspectRatio]), not from the black bar's: that clears two
+  /// lines that are part of it.
+  static double bottomFor(
+    Size screen,
+    SubtitlePosition position, {
+    double? aspectRatio,
+  }) {
+    final height = math.min(screen.height, screen.width * 9 / 16);
+    switch (position) {
+      case SubtitlePosition.low:
+        return math.max(height * 0.02, MarqueeSpace.s);
+      case SubtitlePosition.normal:
+        return math.max(height * 0.06, MarqueeSpace.xxxl);
+      case SubtitlePosition.high:
+        final picture = aspectRatio == null || aspectRatio <= 0
+            ? screen.height
+            : math.min(screen.height, screen.width / aspectRatio);
+        return (screen.height - picture) / 2 + picture * 0.2;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final fontSize = fontSizeFor(MediaQuery.sizeOf(context), scale);
+    final screen = MediaQuery.sizeOf(context);
+    final fontSize = fontSizeFor(screen, scale);
+    final bottom = bottomFor(screen, position, aspectRatio: aspectRatio);
+    final box = background == SubtitleBackground.box;
     final base = MarqueeText.of(context).body
         .copyWith(fontSize: fontSize, height: 1.3, fontWeight: FontWeight.w500);
     return IgnorePointer(
@@ -56,19 +96,41 @@ class SubtitleLayer extends StatelessWidget {
           MarqueeSpace.xxl,
           0,
           MarqueeSpace.xxl,
-          lifted ? liftedBy : MarqueeSpace.xxxl,
+          lifted ? math.max(liftedBy, bottom) : bottom,
         ),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: ValueListenableBuilder<List<String>>(
             valueListenable: lines,
-            builder: (context, lines, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final line in lines)
-                  _Line(line, style: base, direction: direction),
-              ],
-            ),
+            builder: (context, lines, _) {
+              if (lines.isEmpty) return const SizedBox.shrink();
+              final text = Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final line in lines)
+                    _Line(
+                      line,
+                      style: base,
+                      direction: direction,
+                      outlined: !box,
+                    ),
+                ],
+              );
+              if (!box) return text;
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  color: MarqueeColors.night.withValues(alpha: boxOpacity),
+                  borderRadius: const BorderRadius.all(MarqueeRadius.thumb),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: fontSize * 0.4,
+                    vertical: fontSize * 0.1,
+                  ),
+                  child: text,
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -77,10 +139,16 @@ class SubtitleLayer extends StatelessWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line(this.text, {required this.style, this.direction});
+  const _Line(
+    this.text, {
+    required this.style,
+    required this.outlined,
+    this.direction,
+  });
 
   final String text;
   final TextStyle style;
+  final bool outlined;
   final TextDirection? direction;
 
   @override
@@ -88,6 +156,13 @@ class _Line extends StatelessWidget {
     final direction =
         this.direction ??
         (MarqueeText.hasArabic(text) ? TextDirection.rtl : TextDirection.ltr);
+    final fill = Text(
+      text,
+      textAlign: TextAlign.center,
+      textDirection: direction,
+      style: style.copyWith(color: MarqueeColors.cream),
+    );
+    if (!outlined) return fill;
     final outline = style.copyWith(
       foreground: Paint()
         ..style = PaintingStyle.stroke
@@ -103,12 +178,7 @@ class _Line extends StatelessWidget {
           textDirection: direction,
           style: outline,
         ),
-        Text(
-          text,
-          textAlign: TextAlign.center,
-          textDirection: direction,
-          style: style.copyWith(color: MarqueeColors.cream),
-        ),
+        fill,
       ],
     );
   }

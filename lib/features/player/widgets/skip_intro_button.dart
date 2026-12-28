@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'controls_overlay.dart' show PlayerButtonLook, playerButtonStyle;
@@ -18,6 +20,31 @@ class SkipIntroButton extends StatelessWidget {
   final bool visible;
   final VoidCallback onPressed;
 
+  static TextStyle _style(BuildContext context) =>
+      MarqueeText.of(context).label.copyWith(fontSize: 15);
+
+  static double _end(double width) =>
+      width >= 600 ? MarqueeSpace.xxxl : MarqueeSpace.l;
+
+  /// The width it takes at the end side, with a gap: a note at the same
+  /// height stays out of it. Half the screen at most.
+  static double roomFor(BuildContext context) {
+    final label = TextPainter(
+      text: TextSpan(
+        text: AppLocalizations.of(context).playerSkipIntro,
+        style: _style(context),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = MediaQuery.sizeOf(context).width;
+    // Its padding, the gap and icon beside the label, and the gap before it.
+    final room =
+        _end(width) + 2 * MarqueeSpace.l + label.width + 28 + MarqueeSpace.m;
+    label.dispose();
+    return math.min(room, width / 2);
+  }
+
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
@@ -25,10 +52,7 @@ class SkipIntroButton extends StatelessWidget {
       child: Align(
         alignment: AlignmentDirectional.bottomEnd,
         child: Padding(
-          padding: EdgeInsetsDirectional.only(
-            end: width >= 600 ? MarqueeSpace.xxxl : MarqueeSpace.l,
-            bottom: 72,
-          ),
+          padding: EdgeInsetsDirectional.only(end: _end(width), bottom: 72),
           child: IgnorePointer(
             ignoring: !visible,
             child: AnimatedOpacity(
@@ -50,8 +74,7 @@ class SkipIntroButton extends StatelessWidget {
                     padding: const EdgeInsetsDirectional.symmetric(
                       horizontal: MarqueeSpace.l,
                     ),
-                    textStyle: MarqueeText.of(context).label
-                        .copyWith(fontSize: 15),
+                    textStyle: _style(context),
                   ),
                   PlayerButtonLook.outlined,
                 ),

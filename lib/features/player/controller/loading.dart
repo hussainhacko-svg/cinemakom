@@ -39,6 +39,7 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
       clearSeekPreview: true,
       clearResumedFrom: true,
       subtitleFailed: false,
+      clearMissingSubtitle: true,
       subtitleDelay: _delayFor(state.subtitle),
       duration: Duration.zero,
       playing: false,
@@ -127,6 +128,17 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
     final subtitle =
         (chosen == null ? null : carryOver(options, chosen)) ??
         pickSubtitle(options, settings.defaultSubtitle);
+    final missing = missingSubtitle(
+      options,
+      subtitle,
+      picked: chosen,
+      preference: settings.defaultSubtitle,
+      spoken: loadedDetails == null
+          ? null
+          : [for (final l in loadedDetails.audioLanguages) ?l.en],
+    );
+    // Once for a series that never has it, and again if it comes and goes.
+    if (missing == null) _missingSaid = null;
 
     state = state.copyWith(
       episode:
@@ -141,6 +153,7 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
       quality: quality,
       subtitles: options,
       subtitle: subtitle,
+      missingSubtitle: missing == _missingSaid ? null : missing,
       subtitleDirection: _directionFor(subtitle),
       subtitleDelay: _delayFor(subtitle),
       seekPreview: loadedPreview,

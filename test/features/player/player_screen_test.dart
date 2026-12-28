@@ -29,6 +29,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../fixture.dart';
 import '../../helpers/app_harness.dart';
 import '../../repositories/fake_api_client.dart';
 import 'fake_engine.dart';
@@ -293,11 +294,36 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Show subtitles later'));
     await tester.pump();
-    expect(find.text('+1.5 s'), findsOneWidget);
-    expect(engine.subtitleDelay, const Duration(milliseconds: 1500));
+    expect(find.text('+0.3 s'), findsOneWidget);
+    expect(engine.subtitleDelay, const Duration(milliseconds: 300));
     await tester.tap(find.byTooltip('Show subtitles earlier'));
     await tester.pump();
-    expect(find.text('+1 s'), findsOneWidget);
+    expect(find.text('+0.2 s'), findsOneWidget);
+    // Held, it repeats, and letting go isn't one more.
+    final held = await tester.startGesture(
+      tester.getCenter(find.byTooltip('Show subtitles later')),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('+0.5 s'), findsOneWidget);
+    await held.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.subtitleDelay, const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('Show subtitles later'));
+    await tester.pump();
+    expect(engine.subtitleDelay, const Duration(milliseconds: 600));
+    // Scrolling the menu from the button doesn't.
+    final scroll = await tester.startGesture(
+      tester.getCenter(find.byTooltip('Show subtitles later')),
+    );
+    await scroll.moveBy(const Offset(0, -30));
+    await tester.pump(const Duration(seconds: 2));
+    await scroll.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.subtitleDelay, const Duration(milliseconds: 600));
+    await tester.ensureVisible(find.byTooltip('Bigger subtitles'));
+    await tester.pump();
 
     // Size is the Settings value, and the Flutter layer follows it.
     expect(find.descendant(of: menu, matching: find.text('Medium')), findsOne);
@@ -315,6 +341,20 @@ void main() {
     expect(store.values[PreferenceKeys.subtitleSize], 'large');
     expect(engine.subtitleScale, 1.2);
     expect(tester.widget<SubtitleLayer>(find.byType(SubtitleLayer)).scale, 1.2);
+
+    // Background and Position are Settings' too, seen at once.
+    for (final choice in ['Box', 'High']) {
+      final pill = find.descendant(of: menu, matching: find.text(choice));
+      await tester.ensureVisible(pill);
+      await tester.pump();
+      await tester.tap(pill);
+      await tester.pump();
+    }
+    expect(store.values[PreferenceKeys.subtitleBackground], 'box');
+    expect(store.values[PreferenceKeys.subtitlePosition], 'high');
+    final layer = tester.widget<SubtitleLayer>(find.byType(SubtitleLayer));
+    expect(layer.background, SubtitleBackground.box);
+    expect(layer.position, SubtitlePosition.high);
 
     // Direction: every line that way, as the file has it.
     engine.emitSubtitleText(['.مرحبا']);
@@ -352,6 +392,47 @@ void main() {
     expect(menu, findsNothing);
     expect(engine.subtitles.last!.language, 'en');
     expect(find.text('English'), findsOneWidget);
+  });
+
+  testWidgets('says when the default subtitle language is missing', (
+    tester,
+  ) async {
+    final files = {...fixture('subtitles_movie') as Map<String, dynamic>};
+    files
+      ..remove('arTranslationFile')
+      ..remove('arTranslationFilePath')
+      ..['translations'] = [
+        for (final t in files['translations'] as List)
+          if ((t as Map)['name'] != 'arabic') t,
+      ];
+    final engine = FakeEngine();
+    await pumpApp(
+      tester,
+      engine: engine,
+      api: fixtureApi([FakeApiClient.path('translationFiles/', files)]),
+      width: 844,
+      height: 390,
+    );
+    await openMovie(tester);
+    final note = find.text('No Arabic subtitles. Available: English');
+    expect(note, findsNothing, reason: 'not over the loader');
+    engine.emitReady();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(note, findsOneWidget);
+    // Beside Skip intro, which this film has from its first second.
+    final box = find
+        .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
+        .first;
+    final skip = find.widgetWithText(OutlinedButton, 'Skip intro');
+    expect(
+      tester.getRect(box).overlaps(tester.getRect(skip)),
+      isFalse,
+      reason: '${tester.getRect(box)} ${tester.getRect(skip)}',
+    );
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(note, findsNothing);
   });
 
   testWidgets('the fit chip cycles with a short note', (tester) async {
@@ -1046,6 +1127,15 @@ void main() {
         await key(tester, LogicalKeyboardKey.bracketLeft);
         expect(engine.rate, 0.75);
 
+        await key(tester, LogicalKeyboardKey.keyH);
+        await key(tester, LogicalKeyboardKey.keyH);
+        expect(engine.subtitleDelay, const Duration(milliseconds: 200));
+        expect(find.text('+0.2 s'), findsOneWidget);
+        for (var i = 0; i < 3; i++) {
+          await key(tester, LogicalKeyboardKey.keyG);
+        }
+        expect(engine.subtitleDelay, const Duration(milliseconds: -100));
+
         await key(tester, LogicalKeyboardKey.digit5);
         expect(engine.seeks.last, const Duration(hours: 1));
       } finally {
@@ -1202,6 +1292,9 @@ void main() {
         // Physical [ -> Arabic ج (U+062C): slower.
         await pressArabic(PhysicalKeyboardKey.bracketLeft, 0x062C);
         expect(engine.rate, 1.0);
+        // Physical H -> Arabic ا (U+0627): subtitles later.
+        await pressArabic(PhysicalKeyboardKey.keyH, 0x0627);
+        expect(engine.subtitleDelay, const Duration(milliseconds: 100));
         // Physical 5 -> Arabic-Indic ٥ (U+0665): jump to 50%.
         await pressArabic(PhysicalKeyboardKey.digit5, 0x0665);
         expect(engine.seeks.last, const Duration(hours: 1));

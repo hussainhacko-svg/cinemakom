@@ -21,6 +21,15 @@ mixin _Subtitles on _PlayerCore {
   final _delays = <String, Duration>{};
   String? _delaysOf;
 
+  /// The language the player last said is missing.
+  String? _missingSaid;
+
+  /// The player told the user about [PlayerState.missingSubtitle].
+  void missingSubtitleSaid() {
+    _missingSaid = state.missingSubtitle;
+    state = state.copyWith(clearMissingSubtitle: true);
+  }
+
   /// Reads what was picked before for this title (the track, the
   /// directions) and for [videoId] (the delays). What was picked in this
   /// session wins.
@@ -184,6 +193,7 @@ mixin _Subtitles on _PlayerCore {
       subtitleDirection: _directionFor(option),
       subtitleDelay: _delayFor(option),
       subtitleFailed: false,
+      clearMissingSubtitle: true,
     );
     await _applySubtitle();
   }

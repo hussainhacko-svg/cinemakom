@@ -268,6 +268,19 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _showToast(Icons.speed, speedLabel(next));
   }
 
+  /// G and H: Sync without the menu, and without the controls, which would
+  /// cover the picture and move the lines being timed.
+  void _syncBy(Duration step) {
+    controller.noteActivity();
+    if (playerState.subtitle.isOff) return;
+    unawaited(controller.nudgeSubtitleDelay(step));
+    _showToast(
+      Icons.subtitles_outlined,
+      AppLocalizations.of(context)
+          .playerSyncSeconds(delayLabel(playerState.subtitleDelay)),
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Controls lock (PLAYER.md §9.1)
 
@@ -397,7 +410,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         margin: EdgeInsetsDirectional.fromSTEB(
           side,
           0,
-          side,
+          // An intro often starts with the video, as the note about missing
+          // subtitles does.
+          SkipIntroButton.roomFor(context),
           ControlsOverlay.noteClearance(context),
         ),
       ),
@@ -443,8 +458,10 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(playerControllerProvider(request));
-    final subtitleScale = ref.watch(
-      settingsProvider.select((s) => s.subtitleSize.scale),
+    final (subtitleScale, subtitleBackground, subtitlePosition) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.subtitleSize.scale, s.subtitleBackground, s.subtitlePosition),
+      ),
     );
     final toast = _toast;
     _listen(l10n);
@@ -488,6 +505,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
             onMute: _toggleMute,
             onFullScreen: _toggleFullScreen,
             onSpeed: _speedStep,
+            onSync: _syncBy,
             onEscape: _escape,
           ),
           child: Focus(
@@ -510,6 +528,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                     lifted: _visible,
                     scale: subtitleScale,
                     direction: state.subtitleDirection.forced,
+                    background: subtitleBackground,
+                    position: subtitlePosition,
+                    aspectRatio: state.fit == VideoFit.fit
+                        ? state.aspectRatio
+                        : null,
                   ),
                   // Wraps the controls: the scrim takes every hit, so a tap
                   // detector under it would never fire. Buttons inside still

@@ -121,6 +121,14 @@ class SettingsScreen extends ConsumerWidget {
       for (final s in SubtitleSize.values)
         Choice(s, subtitleSizeLabel(l10n, s)),
     ];
+    final backgrounds = [
+      for (final b in SubtitleBackground.values)
+        Choice(b, subtitleBackgroundLabel(l10n, b)),
+    ];
+    final positions = [
+      for (final p in SubtitlePosition.values)
+        Choice(p, subtitlePositionLabel(l10n, p)),
+    ];
     final skipTitle = isDesktop
         ? l10n.settingsArrowKeysSkip
         : l10n.settingsDoubleTapSkip;
@@ -216,6 +224,29 @@ class SettingsScreen extends ConsumerWidget {
                     sizes,
                     settings.subtitleSize,
                     notifier.setSubtitleSize,
+                  ),
+                ),
+                SettingsRow(
+                  label: l10n.settingsSubtitleBackground,
+                  value: subtitleBackgroundLabel(
+                    l10n,
+                    settings.subtitleBackground,
+                  ),
+                  onTap: () => pick(
+                    l10n.settingsSubtitleBackground,
+                    backgrounds,
+                    settings.subtitleBackground,
+                    notifier.setSubtitleBackground,
+                  ),
+                ),
+                SettingsRow(
+                  label: l10n.settingsSubtitlePosition,
+                  value: subtitlePositionLabel(l10n, settings.subtitlePosition),
+                  onTap: () => pick(
+                    l10n.settingsSubtitlePosition,
+                    positions,
+                    settings.subtitlePosition,
+                    notifier.setSubtitlePosition,
                   ),
                 ),
                 // One setting, named after what the device has: the double tap

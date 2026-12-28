@@ -1118,6 +1118,26 @@
   "@playerSubtitlesFailed": {
     "description": "The subtitle file failed; the video goes on"
   },
+  "playerNoSubtitles": "This video has no subtitles.",
+  "@playerNoSubtitles": {
+    "description": "Player note: the default subtitle language is missing and there are no others"
+  },
+  "playerSubtitleMissing": "No {language} subtitles. Available: {others}",
+  "@playerSubtitleMissing": {
+    "description": "Player note: the default subtitle language is missing. language: 'Arabic'; others: 'English'",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      },
+      "others": {
+        "type": "String"
+      }
+    }
+  },
+  "listSeparator": ", ",
+  "@listSeparator": {
+    "description": "Between the items of a list in a sentence"
+  },
   "nextEpisode": "Next episode",
   "@nextEpisode": {
     "description": "Player button"
@@ -1174,6 +1194,14 @@
   "@settingsSubtitleSize": {
     "description": "Settings row: how big subtitles are drawn"
   },
+  "settingsSubtitleBackground": "Subtitle background",
+  "@settingsSubtitleBackground": {
+    "description": "Settings row: what keeps subtitles readable"
+  },
+  "settingsSubtitlePosition": "Subtitle position",
+  "@settingsSubtitlePosition": {
+    "description": "Settings row: how high subtitles sit"
+  },
   "subtitleSizeExtraSmall": "Extra small",
   "@subtitleSizeExtraSmall": {
     "description": "Subtitle size choice"
@@ -1193,6 +1221,26 @@
   "subtitleSizeExtraLarge": "Extra large",
   "@subtitleSizeExtraLarge": {
     "description": "Subtitle size choice"
+  },
+  "subtitleBackgroundOutline": "Outline",
+  "@subtitleBackgroundOutline": {
+    "description": "Subtitle background choice (the default): a dark outline around the letters"
+  },
+  "subtitleBackgroundBox": "Box",
+  "@subtitleBackgroundBox": {
+    "description": "Subtitle background choice: a dark box behind the lines"
+  },
+  "subtitlePositionLow": "Low",
+  "@subtitlePositionLow": {
+    "description": "Subtitle position choice: close to the bottom edge"
+  },
+  "subtitlePositionNormal": "Normal",
+  "@subtitlePositionNormal": {
+    "description": "Subtitle position choice (the default)"
+  },
+  "subtitlePositionHigh": "High",
+  "@subtitlePositionHigh": {
+    "description": "Subtitle position choice: above text that is part of the picture"
   },
   "settingsDoubleTapSkip": "Double-tap to skip",
   "@settingsDoubleTapSkip": {
@@ -1214,6 +1262,14 @@
   "playerSubtitleSize": "Size",
   "@playerSubtitleSize": {
     "description": "Subtitle menu: the size row"
+  },
+  "playerSubtitleBackground": "Background",
+  "@playerSubtitleBackground": {
+    "description": "Subtitle menu: Outline or Box"
+  },
+  "playerSubtitlePosition": "Position",
+  "@playerSubtitlePosition": {
+    "description": "Subtitle menu: Low, Normal or High"
   },
   "playerSizeSmaller": "Smaller subtitles",
   "@playerSizeSmaller": {
@@ -1245,11 +1301,11 @@
   },
   "playerSyncEarlier": "Show subtitles earlier",
   "@playerSyncEarlier": {
-    "description": "Subtitle menu: -0.5 s button"
+    "description": "Subtitle menu: -0.1 s button"
   },
   "playerSyncLater": "Show subtitles later",
   "@playerSyncLater": {
-    "description": "Subtitle menu: +0.5 s button"
+    "description": "Subtitle menu: +0.1 s button"
   },
   "playerSyncReset": "Reset",
   "@playerSyncReset": {

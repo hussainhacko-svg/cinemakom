@@ -6,10 +6,12 @@ import 'package:flutter/widgets.dart';
 import '../../app/layout_key.dart';
 import '../../core/platform/platform_info.dart';
 import 'player_controller.dart';
+import 'sync_hold.dart';
 
 /// The keys of PLAYER.md §9.2, the same in both languages (including when
-/// the OS keyboard layout is Arabic). Each but Esc also counts as
-/// [onInput]. [skipSeconds] is read at the press, so it's always what
+/// the OS keyboard layout is Arabic). Each but Esc, G and H
+/// also counts as [onInput]: Sync ([onSync]) is judged without the controls
+/// over the picture. [skipSeconds] is read at the press, so it's always what
 /// Settings says now.
 Map<ShortcutActivator, VoidCallback> playerShortcuts({
   required PlayerController controller,
@@ -19,6 +21,7 @@ Map<ShortcutActivator, VoidCallback> playerShortcuts({
   required VoidCallback onMute,
   required VoidCallback onFullScreen,
   required void Function(int step) onSpeed,
+  required void Function(Duration step) onSync,
   required VoidCallback onEscape,
 }) {
   VoidCallback key(void Function() action) => () {
@@ -59,6 +62,11 @@ Map<ShortcutActivator, VoidCallback> playerShortcuts({
     const LayoutKey(LogicalKeyboardKey.keyC, PhysicalKeyboardKey.keyC): key(
       () => unawaited(controller.nextSubtitle()),
     ),
+    // VLC's keys. The keyboard's own repeat makes a held key go faster.
+    const LayoutKey(LogicalKeyboardKey.keyG, PhysicalKeyboardKey.keyG): () =>
+        onSync(-SyncHold.step),
+    const LayoutKey(LogicalKeyboardKey.keyH, PhysicalKeyboardKey.keyH): () =>
+        onSync(SyncHold.step),
     const LayoutKey(
       LogicalKeyboardKey.bracketLeft,
       PhysicalKeyboardKey.bracketLeft,

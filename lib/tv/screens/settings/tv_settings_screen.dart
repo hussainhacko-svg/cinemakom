@@ -178,6 +178,35 @@ class TvSettingsScreen extends ConsumerWidget {
                         notifier.setSubtitleSize,
                       ),
                     ),
+                    settingsRow(
+                      l10n.settingsSubtitleBackground,
+                      subtitleBackgroundLabel(
+                        l10n,
+                        settings.subtitleBackground,
+                      ),
+                      () => pick(
+                        l10n.settingsSubtitleBackground,
+                        [
+                          for (final b in SubtitleBackground.values)
+                            TvChoice(b, subtitleBackgroundLabel(l10n, b)),
+                        ],
+                        settings.subtitleBackground,
+                        notifier.setSubtitleBackground,
+                      ),
+                    ),
+                    settingsRow(
+                      l10n.settingsSubtitlePosition,
+                      subtitlePositionLabel(l10n, settings.subtitlePosition),
+                      () => pick(
+                        l10n.settingsSubtitlePosition,
+                        [
+                          for (final p in SubtitlePosition.values)
+                            TvChoice(p, subtitlePositionLabel(l10n, p)),
+                        ],
+                        settings.subtitlePosition,
+                        notifier.setSubtitlePosition,
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     _Heading(l10n.settingsHelp),
                     // One row, so the focus stays on it when a check finds

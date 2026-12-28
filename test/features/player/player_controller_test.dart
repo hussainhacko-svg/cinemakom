@@ -1334,6 +1334,42 @@ void main() {
     });
   });
 
+  test('a missing language is said once, until a video has it again', () {
+    fakeAsync((async) {
+      // Episodes 2, 3 and 5 have no Arabic.
+      var ids = const <String>[];
+      Object? files(ApiRequest r) {
+        final json = {...fixture('subtitles_movie') as Map<String, dynamic>};
+        final id = r.path.split('/').last;
+        if (!const [1, 2, 4].contains(ids.indexOf(id))) return json;
+        json['translations'] = [
+          for (final t in json['translations'] as List)
+            if ((t as Map)['name'] != 'arabic') t,
+        ];
+        return json
+          ..remove('arTranslationFile')
+          ..remove('arTranslationFilePath');
+      }
+
+      final env = start(
+        async,
+        request: const PlaybackRequest(
+          item: MediaItem(id: '4328', kind: VideoKind.series),
+        ),
+        routes: [((r) => r.path.contains('translationFiles/'), files)],
+      );
+      ids = [for (final e in env.state.episodes) e.id];
+      final said = <String?>[];
+      for (final (i, episode) in env.state.episodes.take(5).indexed) {
+        if (i > 0) env.controller.playEpisode(episode);
+        env.flush();
+        said.add(env.state.missingSubtitle);
+        if (said.last != null) env.controller.missingSubtitleSaid();
+      }
+      expect(said, [null, 'ar', null, null, 'ar']);
+    });
+  });
+
   group('subtitle choices are remembered', () {
     const series = PlaybackRequest(
       item: MediaItem(

@@ -287,8 +287,27 @@ void main() {
     await tv.focusLabel('Show subtitles later');
     await tv.ok();
     await tv.ok();
-    expect(engine.subtitleDelay, const Duration(seconds: 1));
-    expect(find.text('+1 s'), findsOneWidget);
+    expect(engine.subtitleDelay, const Duration(milliseconds: 200));
+    expect(find.text('+0.2 s'), findsOneWidget);
+    // OK held repeats, and letting go isn't one more.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('+0.5 s'), findsOneWidget);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.subtitleDelay, const Duration(milliseconds: 500));
+    // An arrow while OK is down stops it.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tv.focused, 'Show subtitles earlier');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(engine.subtitleDelay, const Duration(milliseconds: 500));
+    await tv.right();
     // Reset is reachable now, and puts it back.
     await tv.right();
     expect(tv.focused, 'Reset');
@@ -320,7 +339,24 @@ void main() {
     await tv.ok();
     expect(tv.focused, 'Direction, Auto');
 
-    await tv.focusLabel('Off');
+    // So do Background and Position, Settings' own values.
+    await tv.down();
+    expect(tv.focused, 'Background, Outline');
+    await tv.ok();
+    expect(tv.focused, 'Background, Box');
+    await tv.down();
+    expect(tv.focused, 'Position, Normal');
+    await tv.ok();
+    expect(tv.focused, 'Position, High');
+    final layer = tester.widget<SubtitleLayer>(find.byType(SubtitleLayer));
+    expect(layer.background, SubtitleBackground.box);
+    expect(layer.position, SubtitlePosition.high);
+
+    // Back up through every row to Off: each shows whole.
+    for (var i = 0; i < 12 && tv.focused != 'Off'; i++) {
+      await tv.up();
+    }
+    expect(tv.focused, 'Off');
     await tv.ok();
     expect(find.text('SUBTITLES'), findsNothing);
     expect(engine.subtitles.last, isNull);

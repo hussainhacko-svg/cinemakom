@@ -57,12 +57,16 @@ String speedLabel(double speed) {
 String subtitleLabel(AppLocalizations l10n, SubtitleOption option) {
   if (option.isOff) return l10n.subtitleOff;
   if (option.isStyled) return l10n.subtitleStyledArabic;
-  return switch (option.languageCode) {
-    'ar' => l10n.subtitleArabic,
-    'en' => l10n.subtitleEnglish,
-    final code => code?.toUpperCase() ?? l10n.subtitleOff,
-  };
+  final code = option.languageCode;
+  return code == null ? l10n.subtitleOff : subtitleLanguageLabel(l10n, code);
 }
+
+String subtitleLanguageLabel(AppLocalizations l10n, String code) =>
+    switch (code) {
+      'ar' => l10n.subtitleArabic,
+      'en' => l10n.subtitleEnglish,
+      _ => code.toUpperCase(),
+    };
 
 /// "Auto", "Right to left", "Left to right".
 String subtitleDirectionLabel(

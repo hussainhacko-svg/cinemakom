@@ -168,6 +168,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Large'), findsOneWidget);
       expect(store.values[PreferenceKeys.subtitleSize], 'large');
+
+      await tester.scrollUntilVisible(find.text('Subtitle position'), 100);
+      await tester.tap(find.text('Subtitle background'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Box'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Subtitle position'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Low'));
+      await tester.pumpAndSettle();
+      expect(store.values[PreferenceKeys.subtitleBackground], 'box');
+      expect(store.values[PreferenceKeys.subtitlePosition], 'low');
     });
 
     // docs/DOWNLOADS.md §13.31.
@@ -273,6 +285,7 @@ void main() {
         await pumpApp(tester, store: store, noMedia: noMedia);
         await openSettings(tester);
         await tester.scrollUntilVisible(find.text('Show downloads'), 200);
+        await tester.pumpAndSettle();
         return (store, noMedia);
       }
 
@@ -367,6 +380,7 @@ void main() {
       await pumpApp(tester, store: store, noMedia: noMedia);
       await openSettings(tester);
       await tester.scrollUntilVisible(find.text('Hide downloads'), 200);
+      await tester.pumpAndSettle();
 
       noMedia.answer = 'cancelled';
       await tester.tap(find.text('Gallery and video apps'));

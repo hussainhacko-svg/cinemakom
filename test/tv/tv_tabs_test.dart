@@ -765,20 +765,19 @@ void main() {
         for (var i = 0; i < 6; i++) {
           await tv.up();
         }
-        expect(tv.focused, startsWith('Subtitle size'));
+        expect(tv.focused, startsWith('Subtitle position'));
         final before = offset();
         final markBefore = tester.getRect(find.text('Cinemakom 1.0.0'));
         await tv.ok();
         await tv.back();
-        expect(tv.focused, startsWith('Subtitle size'));
+        expect(tv.focused, startsWith('Subtitle position'));
         expect(offset(), before);
         expect(tester.getRect(find.text('Cinemakom 1.0.0')), markBefore);
         // Back up from the end: every row shows as it's focused (the ring
         // check in each press), up to the first.
-        await tv.up();
-        await tv.up();
-        await tv.up();
-        await tv.up();
+        for (var i = 0; i < 6; i++) {
+          await tv.up();
+        }
         expect(tv.focused, startsWith('Language'));
       },
     );

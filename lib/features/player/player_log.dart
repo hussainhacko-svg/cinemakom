@@ -37,6 +37,10 @@ String? describePlayerChange(PlayerState? before, PlayerState after) {
   if (after.subtitleFailed && !before.subtitleFailed) {
     parts.add('subtitle failed');
   }
+  if (after.missingSubtitle != null &&
+      after.missingSubtitle != before.missingSubtitle) {
+    parts.add('no ${after.missingSubtitle} subtitles');
+  }
   diff('speed', before.speed, after.speed);
   diff('fit', before.fit.name, after.fit.name);
   diff('up next', before.upNext.name, after.upNext.name);

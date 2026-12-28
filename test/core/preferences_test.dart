@@ -91,6 +91,8 @@ void main() {
       await notifier.setDefaultQuality(PreferredQuality.p720);
       await notifier.setDefaultSubtitle(SubtitlePreference.english);
       await notifier.setSubtitleSize(SubtitleSize.small);
+      await notifier.setSubtitleBackground(SubtitleBackground.box);
+      await notifier.setSubtitlePosition(SubtitlePosition.low);
       await notifier.setSkipStep(SkipStep.s60);
       await notifier.setScreenRotation(ScreenRotation.portrait);
       await notifier.setDownloadsInGallery(DownloadsInGallery.hide);
@@ -104,6 +106,8 @@ void main() {
           defaultQuality: PreferredQuality.p720,
           defaultSubtitle: SubtitlePreference.english,
           subtitleSize: SubtitleSize.small,
+          subtitleBackground: SubtitleBackground.box,
+          subtitlePosition: SubtitlePosition.low,
           skipStep: SkipStep.s60,
           screenRotation: ScreenRotation.portrait,
           downloadsInGallery: DownloadsInGallery.hide,
@@ -116,6 +120,8 @@ void main() {
         PreferenceKeys.defaultQuality: 720,
         PreferenceKeys.defaultSubtitle: 'english',
         PreferenceKeys.subtitleSize: 'small',
+        PreferenceKeys.subtitleBackground: 'box',
+        PreferenceKeys.subtitlePosition: 'low',
         PreferenceKeys.skipStep: 60,
         PreferenceKeys.screenRotation: 'portrait',
         PreferenceKeys.downloadsInGallery: 'hide',

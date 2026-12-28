@@ -39,7 +39,7 @@ Start a movie from Details (Play), and an episode from a series.
 ## 4. Player: panels
 
 - [x] **Subtitles** chip: a panel at the end edge over the still-playing video, opened on the current track (✓). Rows: Off, Arabic, English (Off is first; the artboard had it last: say which you prefer).
-- [x] With a track on: **Sync** −, the value, +, Reset. Each press moves 0.5 s and the panel stays open; Reset is skipped at 0. Picking a track closes the panel.
+- [x] With a track on: **Sync** −, the value, +, Reset. Each press moves 0.1 s (0.5 s when this was checked) and the panel stays open; Reset is skipped at 0. Picking a track closes the panel.
 - [x] **Quality**, **Speed**, **Fit** panels open on the current choice; picking one applies it (quality keeps the position) and focus returns to that chip, which shows the new value.
 - [x] **Back** closes any panel, focus back on its chip.
 - [ ] **(AR)** The panels come from the left, and the text reads right to left.

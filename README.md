@@ -170,6 +170,7 @@ These work in the player on Windows and Linux. You can also click the video to p
 | F or double-click | Full screen |
 | M | Mute |
 | C | Next subtitle choice |
+| G / H | Subtitles earlier or later (hold to go on) |
 | S | Skip intro |
 | N | Next episode |
 | [ / ] | Slower or faster |

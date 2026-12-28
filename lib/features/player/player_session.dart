@@ -11,6 +11,7 @@ import '../../core/player/audio_focus.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import 'player_controller.dart';
+import 'player_labels.dart' show subtitleLabel, subtitleLanguageLabel;
 import 'player_state.dart';
 import 'quality.dart';
 import 'widgets/seek_preview_frame.dart';
@@ -118,6 +119,7 @@ mixin PlayerSession<W extends ConsumerStatefulWidget> on ConsumerState<W> {
         if (failed) showNote(l10n.playerSubtitlesFailed);
       })
       ..listen(provider.select((s) => s.phase), (_, phase) {
+        if (phase == PlayerPhase.ready) _sayMissingSubtitle(l10n);
         // "Resuming from …" stays 5 s once the video plays.
         if (phase == PlayerPhase.ready && playerState.resumedFrom != null) {
           _resumedTimer?.cancel();
@@ -126,6 +128,25 @@ mixin PlayerSession<W extends ConsumerStatefulWidget> on ConsumerState<W> {
           });
         }
       });
+  }
+
+  /// "No Arabic subtitles. Available: English", once the video plays.
+  void _sayMissingSubtitle(AppLocalizations l10n) {
+    final missing = playerState.missingSubtitle;
+    if (missing == null) return;
+    final others = [
+      for (final o in playerState.subtitles)
+        if (!o.isOff) subtitleLabel(l10n, o),
+    ];
+    controller.missingSubtitleSaid();
+    showNote(
+      others.isEmpty
+          ? l10n.playerNoSubtitles
+          : l10n.playerSubtitleMissing(
+              subtitleLanguageLabel(l10n, missing),
+              others.join(l10n.listSeparator),
+            ),
+    );
   }
 
   /// The sprite sheet under the playhead and the next one, so the first

@@ -64,6 +64,7 @@ class PlayerState {
     this.subtitleDelay = Duration.zero,
     this.subtitleDirection = SubtitleDirection.auto,
     this.subtitleFailed = false,
+    this.missingSubtitle,
     this.speed = 1,
     this.fit = VideoFit.fit,
     this.phase = PlayerPhase.loading,
@@ -117,6 +118,11 @@ class PlayerState {
 
   /// The chosen subtitle file couldn't be loaded (playback goes on).
   final bool subtitleFailed;
+
+  /// The language that was wanted (picked before, or Settings') when this
+  /// video doesn't have it and shows no subtitles instead: the player says
+  /// so once it plays ([PlayerController.missingSubtitleSaid]).
+  final String? missingSubtitle;
   final double speed;
   final VideoFit fit;
   final PlayerPhase phase;
@@ -195,6 +201,8 @@ class PlayerState {
     Duration? subtitleDelay,
     SubtitleDirection? subtitleDirection,
     bool? subtitleFailed,
+    String? missingSubtitle,
+    bool clearMissingSubtitle = false,
     double? speed,
     VideoFit? fit,
     PlayerPhase? phase,
@@ -233,6 +241,9 @@ class PlayerState {
     subtitleDelay: subtitleDelay ?? this.subtitleDelay,
     subtitleDirection: subtitleDirection ?? this.subtitleDirection,
     subtitleFailed: subtitleFailed ?? this.subtitleFailed,
+    missingSubtitle: clearMissingSubtitle
+        ? null
+        : (missingSubtitle ?? this.missingSubtitle),
     speed: speed ?? this.speed,
     fit: fit ?? this.fit,
     phase: phase ?? this.phase,

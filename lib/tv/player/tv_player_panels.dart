@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,13 +15,16 @@ import '../../features/details/details_providers.dart';
 import '../../features/details/episode_view.dart';
 import '../../features/player/player_controller.dart';
 import '../../features/player/player_labels.dart';
-import '../../features/settings/settings_labels.dart' show subtitleSizeLabel;
+import '../../features/player/sync_hold.dart';
+import '../../features/settings/settings_labels.dart'
+    show subtitleBackgroundLabel, subtitlePositionLabel, subtitleSizeLabel;
 import '../focus/tv_focusable.dart';
 import '../focus/tv_panel.dart';
 import '../focus/tv_zone.dart';
 import '../screens/details/tv_episodes.dart';
 import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
+import '../tv_keys.dart';
 import '../widgets/tv_focus_look.dart';
 import '../widgets/tv_list_row.dart';
 
@@ -31,14 +35,12 @@ const double tvPlayerScrim = 0.5;
 /// The pickers' width (the Subtitles design).
 const double tvPlayerPanelWidth = 360;
 
-/// One Sync step (PLAYER.md §7.2).
-const _syncStep = Duration(milliseconds: 500);
-
 /// Subtitles (the TV Subtitles design, plus Sync, owner's choice 2026-11-20):
 /// one row per track with the current one checked, then with a track on a
 /// Size row (−, the size, +; the Settings value, seen on the video at once),
-/// a Sync row (−, the delay, +, Reset) and Direction, whose OK steps through
-/// its choices. It follows the session live: these change in place and the
+/// a Sync row (−, the delay, +, Reset; − and + repeat while OK is held) and
+/// Direction, Background and Position, whose OK steps through their choices
+/// (a styled track has only Direction). It follows the session live: these change in place and the
 /// panel stays; picking a track closes it. Returns true when a track was
 /// picked.
 Future<bool?> showTvSubtitlePanel(
@@ -48,15 +50,13 @@ Future<bool?> showTvSubtitlePanel(
   context,
   width: tvPlayerPanelWidth,
   scrim: tvPlayerScrim,
-  builder: (context, scroll) =>
-      _SubtitlePanel(request: request, scroll: scroll),
+  builder: (_, _) => _SubtitlePanel(request: request),
 );
 
 class _SubtitlePanel extends ConsumerWidget {
-  const _SubtitlePanel({required this.request, required this.scroll});
+  const _SubtitlePanel({required this.request});
 
   final PlaybackRequest request;
-  final ScrollController scroll;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,186 +68,215 @@ class _SubtitlePanel extends ConsumerWidget {
     final options = state.subtitles;
     final current = options.indexOf(state.subtitle);
     final delay = state.subtitleDelay;
-    final size = ref.watch(settingsProvider.select((s) => s.subtitleSize));
+    final (size, background, position) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.subtitleSize, s.subtitleBackground, s.subtitlePosition),
+      ),
+    );
+    final settings = ref.read(settingsProvider.notifier);
     // At the last size a button does nothing, but keeps the focus.
     void resize(int by) {
       if (size.step(by) case final to?) {
-        ref.read(settingsProvider.notifier).setSubtitleSize(to);
+        settings.setSubtitleSize(to);
       }
     }
 
+    /// A row whose OK steps through its choices.
+    Widget choice(int index, String label, String value, VoidCallback next) =>
+        TvListRow(index: index, label: label, value: value, onSelect: next);
+
     final title = l10n.playerSubtitles;
-    // The tracks take what they need, Sync follows them, and "Back closes"
-    // stays at the bottom.
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(text.arabic ? title : title.toUpperCase(), style: text.panelTitle),
-        const SizedBox(height: 22),
-        Flexible(
-          child: TvZone.column(
-            order: 0,
-            initial: true,
-            initialIndex: current < 0 ? 0 : current,
-            keyline: 0,
-            child: ListView.separated(
-              controller: scroll,
-              shrinkWrap: true,
-              // Room for the rows' ring, which the list clips.
-              padding: const EdgeInsets.symmetric(
-                vertical: 4,
-                horizontal: TvFocusStyle.ring,
-              ),
-              itemCount: options.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, i) => TvListRow(
-                index: i,
-                label: subtitleLabel(l10n, options[i]),
-                selected: i == current,
-                onSelect: () {
-                  controller.selectSubtitle(options[i]);
-                  Navigator.of(context).pop(true);
-                },
-              ),
-            ),
-          ),
-        ),
-        if (!state.subtitle.isOff) ...[
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.playerSubtitleSize,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.caption.withWeight(FontWeight.w600),
-                ),
-              ),
-              // Smaller on the left in both languages, like Sync below it.
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: TvZone.row(
-                  order: 1,
-                  keyline: 0,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _StepButton(
-                        index: 0,
-                        icon: Icons.remove,
-                        label: l10n.playerSizeSmaller,
-                        atEnd: size.step(-1) == null,
-                        onSelect: () => resize(-1),
-                      ),
-                      SizedBox(
-                        width: 104,
-                        child: Text(
-                          subtitleSizeLabel(l10n, size),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          textDirection: Directionality.of(context),
-                          style: text.label,
-                        ),
-                      ),
-                      _StepButton(
-                        index: 1,
-                        icon: Icons.add,
-                        label: l10n.playerSizeBigger,
-                        atEnd: size.step(1) == null,
-                        onSelect: () => resize(1),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            l10n.playerSubtitleSync,
-            style: text.caption.withWeight(FontWeight.w600),
-          ),
-          const SizedBox(height: 10),
-          // A number line: earlier on the left in both languages, like the
-          // seek bar (PLAYER.md §2).
-          Directionality(
-            textDirection: TextDirection.ltr,
-            child: TvZone.row(
-              order: 2,
-              keyline: 0,
-              child: Row(
-                children: [
-                  _StepButton(
-                    index: 0,
-                    icon: Icons.remove,
-                    label: l10n.playerSyncEarlier,
-                    onSelect: () => controller.nudgeSubtitleDelay(-_syncStep),
-                  ),
-                  SizedBox(
-                    width: 64,
-                    child: Text(
-                      l10n.playerSyncSeconds(delayLabel(delay)),
-                      textAlign: TextAlign.center,
-                      textDirection: Directionality.of(context),
-                      style: text.label.copyWith(
-                        color: delay == Duration.zero
-                            ? MarqueeColors.cream
-                            : MarqueeColors.bulb,
-                      ),
-                    ),
-                  ),
-                  _StepButton(
-                    index: 1,
-                    icon: Icons.add,
-                    label: l10n.playerSyncLater,
-                    onSelect: () => controller.nudgeSubtitleDelay(_syncStep),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: _TextButton(
-                        index: 2,
-                        label: l10n.playerSyncReset,
-                        enabled: delay != Duration.zero,
-                        onSelect: () =>
-                            controller.setSubtitleDelay(Duration.zero),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          TvZone.column(
-            order: 3,
-            keyline: 0,
-            child: Padding(
-              // In line with the tracks, which leave room for their ring.
-              padding: const EdgeInsets.symmetric(
-                horizontal: TvFocusStyle.ring,
-              ),
-              child: TvListRow(
-                index: 0,
-                label: l10n.playerSubtitleDirection,
-                value: subtitleDirectionLabel(l10n, state.subtitleDirection),
-                onSelect: controller.nextSubtitleDirection,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
+    final heading = text.caption.withWeight(FontWeight.w600);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(text.arabic ? title : title.toUpperCase(), style: text.panelTitle),
+        const SizedBox(height: 18),
+        // One list: the tracks, then what changes in place. Not the panel's
+        // own scroll view (`TvScreen`), which would bring each row to the
+        // top: this one moves only as far as it must.
         Expanded(
-          child: Align(alignment: Alignment.topCenter, child: content),
+          child: SingleChildScrollView(
+            // Room for the buttons' ring, which the list clips.
+            padding: const EdgeInsets.symmetric(
+              vertical: 4,
+              horizontal: TvFocusStyle.buttonOutset,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TvZone.column(
+                  order: 0,
+                  initial: true,
+                  initialIndex: current < 0 ? 0 : current,
+                  keyline: 0,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, option) in options.indexed) ...[
+                        if (i > 0) const SizedBox(height: 8),
+                        TvListRow(
+                          index: i,
+                          label: subtitleLabel(l10n, option),
+                          selected: i == current,
+                          onSelect: () {
+                            controller.selectSubtitle(option);
+                            Navigator.of(context).pop(true);
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (!state.subtitle.isOff) ...[
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.playerSubtitleSize,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: heading,
+                        ),
+                      ),
+                      // Smaller on the left in both languages, like Sync
+                      // below it.
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: TvZone.row(
+                          order: 1,
+                          keyline: 0,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _StepButton(
+                                index: 0,
+                                icon: Icons.remove,
+                                label: l10n.playerSizeSmaller,
+                                atEnd: size.step(-1) == null,
+                                onSelect: () => resize(-1),
+                              ),
+                              SizedBox(
+                                width: 104,
+                                child: Text(
+                                  subtitleSizeLabel(l10n, size),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  textDirection: Directionality.of(context),
+                                  style: text.label,
+                                ),
+                              ),
+                              _StepButton(
+                                index: 1,
+                                icon: Icons.add,
+                                label: l10n.playerSizeBigger,
+                                atEnd: size.step(1) == null,
+                                onSelect: () => resize(1),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(l10n.playerSubtitleSync, style: heading),
+                  const SizedBox(height: 10),
+                  // A number line: earlier on the left in both languages,
+                  // like the seek bar (PLAYER.md §2).
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: TvZone.row(
+                      order: 2,
+                      keyline: 0,
+                      child: Row(
+                        children: [
+                          _SyncButton(
+                            index: 0,
+                            icon: Icons.remove,
+                            label: l10n.playerSyncEarlier,
+                            later: false,
+                            onStep: controller.nudgeSubtitleDelay,
+                          ),
+                          SizedBox(
+                            width: 72,
+                            child: Text(
+                              l10n.playerSyncSeconds(delayLabel(delay)),
+                              textAlign: TextAlign.center,
+                              textDirection: Directionality.of(context),
+                              style: text.label.copyWith(
+                                color: delay == Duration.zero
+                                    ? MarqueeColors.cream
+                                    : MarqueeColors.bulb,
+                              ),
+                            ),
+                          ),
+                          _SyncButton(
+                            index: 1,
+                            icon: Icons.add,
+                            label: l10n.playerSyncLater,
+                            later: true,
+                            onStep: controller.nudgeSubtitleDelay,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: _TextButton(
+                                index: 2,
+                                label: l10n.playerSyncReset,
+                                enabled: delay != Duration.zero,
+                                onSelect: () =>
+                                    controller.setSubtitleDelay(Duration.zero),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TvZone.column(
+                    order: 3,
+                    keyline: 0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        choice(
+                          0,
+                          l10n.playerSubtitleDirection,
+                          subtitleDirectionLabel(l10n, state.subtitleDirection),
+                          controller.nextSubtitleDirection,
+                        ),
+                        // Styled tracks bring their own.
+                        if (!state.subtitle.isStyled) ...[
+                          const SizedBox(height: 8),
+                          choice(
+                            1,
+                            l10n.playerSubtitleBackground,
+                            subtitleBackgroundLabel(l10n, background),
+                            () =>
+                                settings.setSubtitleBackground(background.next),
+                          ),
+                          const SizedBox(height: 8),
+                          choice(
+                            2,
+                            l10n.playerSubtitlePosition,
+                            subtitlePositionLabel(l10n, position),
+                            () => settings.setSubtitlePosition(position.next),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
+        const SizedBox(height: 10),
         Text(l10n.tvBackCloses, style: text.caption),
       ],
     );
@@ -263,6 +292,7 @@ class _StepButton extends StatelessWidget {
     required this.label,
     required this.onSelect,
     this.atEnd = false,
+    this.onKey,
   });
 
   final int index;
@@ -270,11 +300,13 @@ class _StepButton extends StatelessWidget {
   final String label;
   final bool atEnd;
   final VoidCallback onSelect;
+  final KeyEventResult Function(KeyEvent event)? onKey;
 
   @override
   Widget build(BuildContext context) => TvFocusable(
     index: index,
     label: label,
+    onKey: onKey,
     onSelect: onSelect,
     builder: (context, focused) => TvRing(
       on: focused,
@@ -297,6 +329,65 @@ class _StepButton extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// − or + of Sync: a press is one step, as on any button; held, it repeats
+/// ([SyncHold]).
+class _SyncButton extends StatefulWidget {
+  const _SyncButton({
+    required this.index,
+    required this.icon,
+    required this.label,
+    required this.later,
+    required this.onStep,
+  });
+
+  final int index;
+  final IconData icon;
+  final String label;
+  final bool later;
+  final void Function(Duration step) onStep;
+
+  @override
+  State<_SyncButton> createState() => _SyncButtonState();
+}
+
+class _SyncButtonState extends State<_SyncButton> {
+  late final _hold = SyncHold((step) => widget.onStep(step));
+
+  KeyEventResult _onKey(KeyEvent event) {
+    if (!tvSelectKeys.contains(event.logicalKey)) {
+      // An arrow moves the focus away, and OK comes up somewhere else.
+      if (event is KeyDownEvent) _hold.stop();
+      return KeyEventResult.ignored;
+    }
+    switch (event) {
+      case KeyDownEvent():
+        _hold.start(later: widget.later);
+      case KeyUpEvent():
+        // Letting go of a held button isn't a press too.
+        if (_hold.stop()) return KeyEventResult.handled;
+      case KeyRepeatEvent():
+        break;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  void dispose() {
+    _hold.stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _StepButton(
+    index: widget.index,
+    icon: widget.icon,
+    label: widget.label,
+    onKey: _onKey,
+    onSelect: () =>
+        widget.onStep(widget.later ? SyncHold.step : -SyncHold.step),
   );
 }
 

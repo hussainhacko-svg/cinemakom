@@ -78,6 +78,7 @@ const _sharedFiles = {
   'lib/features/player/player_session.dart', // both screens' life cycle
   'lib/features/player/quality.dart',
   'lib/features/player/subtitles.dart',
+  'lib/features/player/sync_hold.dart', // a held Sync button
   'lib/features/player/subtitle_direction.dart',
   'lib/features/player/up_next.dart',
   'lib/features/player/player_labels.dart', // clock, speed, fit, subtitles

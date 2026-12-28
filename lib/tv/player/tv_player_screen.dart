@@ -385,8 +385,10 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(playerControllerProvider(request));
-    final subtitleScale = ref.watch(
-      settingsProvider.select((s) => s.subtitleSize.scale),
+    final (subtitleScale, subtitleBackground, subtitlePosition) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.subtitleSize.scale, s.subtitleBackground, s.subtitlePosition),
+      ),
     );
     _listen(l10n);
 
@@ -440,6 +442,11 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen>
                 liftedBy: tvAboveBar + 8,
                 scale: subtitleScale,
                 direction: state.subtitleDirection.forced,
+                background: subtitleBackground,
+                position: subtitlePosition,
+                aspectRatio: state.fit == VideoFit.fit
+                    ? state.aspectRatio
+                    : null,
               ),
               if (watching)
                 TvZone.row(

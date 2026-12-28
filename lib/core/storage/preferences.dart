@@ -70,6 +70,30 @@ enum SubtitleSize {
   }
 }
 
+/// What keeps plain subtitles readable over the picture (PLAYER.md §7.2).
+enum SubtitleBackground {
+  /// A dark outline around the letters.
+  outline,
+
+  /// A dark box behind the lines, for bright scenes and over text that is
+  /// part of the picture.
+  box;
+
+  SubtitleBackground get next => values[(index + 1) % values.length];
+}
+
+/// Where plain subtitles sit (`SubtitleLayer.bottomFor`).
+enum SubtitlePosition {
+  /// Close to the bottom edge: in the black bar under a wide film.
+  low,
+  normal,
+
+  /// Above subtitles and signs that are part of the picture.
+  high;
+
+  SubtitlePosition get next => values[(index + 1) % values.length];
+}
+
 /// How far a double tap on a side of the video (phones and tablets,
 /// PLAYER.md §9.1) and the player's ← and → keys (§9.2) skip. The ±10 s
 /// buttons and Shift with an arrow (60 s) don't follow it.
@@ -134,6 +158,8 @@ class AppSettings {
     this.defaultQuality = PreferredQuality.p2160,
     this.defaultSubtitle = SubtitlePreference.arabic,
     this.subtitleSize = SubtitleSize.medium,
+    this.subtitleBackground = SubtitleBackground.outline,
+    this.subtitlePosition = SubtitlePosition.normal,
     this.skipStep = SkipStep.s10,
     this.screenRotation = ScreenRotation.auto,
     this.downloadFolder,
@@ -149,6 +175,8 @@ class AppSettings {
   final PreferredQuality defaultQuality;
   final SubtitlePreference defaultSubtitle;
   final SubtitleSize subtitleSize;
+  final SubtitleBackground subtitleBackground;
+  final SubtitlePosition subtitlePosition;
 
   /// Phones, tablets and desktop: the TV's remote has its own steps
   /// (docs/TV.md §8).
@@ -192,6 +220,8 @@ class AppSettings {
     PreferredQuality? defaultQuality,
     SubtitlePreference? defaultSubtitle,
     SubtitleSize? subtitleSize,
+    SubtitleBackground? subtitleBackground,
+    SubtitlePosition? subtitlePosition,
     SkipStep? skipStep,
     ScreenRotation? screenRotation,
     String? downloadFolder,
@@ -206,6 +236,8 @@ class AppSettings {
     defaultQuality: defaultQuality ?? this.defaultQuality,
     defaultSubtitle: defaultSubtitle ?? this.defaultSubtitle,
     subtitleSize: subtitleSize ?? this.subtitleSize,
+    subtitleBackground: subtitleBackground ?? this.subtitleBackground,
+    subtitlePosition: subtitlePosition ?? this.subtitlePosition,
     skipStep: skipStep ?? this.skipStep,
     screenRotation: screenRotation ?? this.screenRotation,
     downloadFolder: downloadFolder ?? this.downloadFolder,
@@ -224,6 +256,8 @@ class AppSettings {
       other.defaultQuality == defaultQuality &&
       other.defaultSubtitle == defaultSubtitle &&
       other.subtitleSize == subtitleSize &&
+      other.subtitleBackground == subtitleBackground &&
+      other.subtitlePosition == subtitlePosition &&
       other.skipStep == skipStep &&
       other.screenRotation == screenRotation &&
       other.downloadFolder == downloadFolder &&
@@ -240,6 +274,8 @@ class AppSettings {
     defaultQuality,
     defaultSubtitle,
     subtitleSize,
+    subtitleBackground,
+    subtitlePosition,
     skipStep,
     screenRotation,
     downloadFolder,
@@ -380,6 +416,8 @@ abstract final class PreferenceKeys {
   static const defaultQuality = 'defaultQuality';
   static const defaultSubtitle = 'defaultSubtitle';
   static const subtitleSize = 'subtitleSize';
+  static const subtitleBackground = 'subtitleBackground';
+  static const subtitlePosition = 'subtitlePosition';
 
   /// Seconds ([SkipStep]).
   static const skipStep = 'skipStep';
@@ -440,6 +478,8 @@ abstract final class PreferenceKeys {
     defaultQuality,
     defaultSubtitle,
     subtitleSize,
+    subtitleBackground,
+    subtitlePosition,
     skipStep,
     screenRotation,
     playerVolume,
@@ -480,6 +520,16 @@ AppSettings readSettings(PreferenceStore store) {
           PreferenceKeys.subtitleSize,
         )] ??
         defaults.subtitleSize,
+    subtitleBackground:
+        SubtitleBackground.values.asNameMap()[store.getString(
+          PreferenceKeys.subtitleBackground,
+        )] ??
+        defaults.subtitleBackground,
+    subtitlePosition:
+        SubtitlePosition.values.asNameMap()[store.getString(
+          PreferenceKeys.subtitlePosition,
+        )] ??
+        defaults.subtitlePosition,
     skipStep:
         SkipStep.fromSeconds(store.getInt(PreferenceKeys.skipStep)) ??
         defaults.skipStep,
@@ -586,6 +636,16 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setSubtitleSize(SubtitleSize size) async {
     state = state.copyWith(subtitleSize: size);
     await _store.setString(PreferenceKeys.subtitleSize, size.name);
+  }
+
+  Future<void> setSubtitleBackground(SubtitleBackground background) async {
+    state = state.copyWith(subtitleBackground: background);
+    await _store.setString(PreferenceKeys.subtitleBackground, background.name);
+  }
+
+  Future<void> setSubtitlePosition(SubtitlePosition position) async {
+    state = state.copyWith(subtitlePosition: position);
+    await _store.setString(PreferenceKeys.subtitlePosition, position.name);
   }
 
   Future<void> setSkipStep(SkipStep skip) async {

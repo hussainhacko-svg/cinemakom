@@ -68,6 +68,39 @@ SubtitleOption pickSubtitle(
   );
 }
 
+/// The language that was wanted when [subtitle], what a video opens with, is
+/// Off only because the video doesn't have it: the kind [picked] before, else
+/// Settings' [preference]. `null` when there's nothing to say.
+///
+/// Arabic is the default, and an Arabic film has no Arabic subtitles for a
+/// good reason: nothing is said there, nor for a video without any subtitles
+/// while it isn't known what is [spoken] in it (`null`).
+String? missingSubtitle(
+  List<SubtitleOption> options,
+  SubtitleOption subtitle, {
+  required String? picked,
+  required SubtitlePreference preference,
+  required List<String>? spoken,
+}) {
+  if (!subtitle.isOff) return null;
+  final wanted = switch (picked) {
+    'off' => null,
+    final key? => key.split('/').first,
+    null => switch (preference) {
+      SubtitlePreference.arabic => 'ar',
+      SubtitlePreference.english => 'en',
+      SubtitlePreference.off => null,
+    },
+  };
+  if (wanted == 'ar') {
+    if (spoken == null && options.length < 2) return null;
+    if (spoken?.any((s) => s.toLowerCase().contains('arabic')) ?? false) {
+      return null;
+    }
+  }
+  return wanted;
+}
+
 /// The one of [options] that is the kind picked before
 /// ([SubtitleOption.key]), when this video has it.
 SubtitleOption? carryOver(List<SubtitleOption> options, String picked) =>

@@ -25,6 +25,19 @@ String subtitleSizeLabel(AppLocalizations l10n, SubtitleSize s) => switch (s) {
   SubtitleSize.extraLarge => l10n.subtitleSizeExtraLarge,
 };
 
+String subtitleBackgroundLabel(AppLocalizations l10n, SubtitleBackground b) =>
+    switch (b) {
+      SubtitleBackground.outline => l10n.subtitleBackgroundOutline,
+      SubtitleBackground.box => l10n.subtitleBackgroundBox,
+    };
+
+String subtitlePositionLabel(AppLocalizations l10n, SubtitlePosition p) =>
+    switch (p) {
+      SubtitlePosition.low => l10n.subtitlePositionLow,
+      SubtitlePosition.normal => l10n.subtitlePositionNormal,
+      SubtitlePosition.high => l10n.subtitlePositionHigh,
+    };
+
 String skipStepLabel(AppLocalizations l10n, SkipStep s) =>
     l10n.skipStepSeconds(s.seconds);
 
