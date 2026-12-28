@@ -44,7 +44,7 @@ fvm flutter create --project-name cinemakom --org io.github.sharon_xa --platform
 | Downloads | Android DownloadManager | **background_downloader** | Android, Windows, Linux. Custom headers, pause/resume, progress and notifications |
 | Localization | Inline ar/en strings | **flutter_localizations + intl (ARB files)** | English is the default. Arabic is fully supported, and the layout must work in RTL |
 | Paths | Android external storage | **path_provider** | |
-| Player extras | Android APIs | `screen_brightness`, `volume_controller` (mobile), `wakelock_plus`, `window_manager` (desktop fullscreen) | |
+| Player extras | Android APIs | `screen_brightness_android`, our own `device_controls.dart` for the volume (mobile), `wakelock_plus`, `window_manager` (desktop fullscreen) | |
 | Material / Cupertino | `package:flutter/material.dart` | **material_ui**, **cupertino_ui** | Flutter 3.47+ moved Material and Cupertino out of the SDK. Import `package:material_ui/material_ui.dart`. `GlobalMaterialLocalizations` / `GlobalCupertinoLocalizations` now come from these packages, not `flutter_localizations` |
 | Lints and tests | — | `flutter_lints` (or `very_good_analysis`), `flutter_test`, `mocktail`, `integration_test` | |
 

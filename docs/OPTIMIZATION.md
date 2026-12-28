@@ -1,6 +1,6 @@
 # Faster, smaller and cleaner: the plan
 
-> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Z2 is done** but for publishing the website's texts. **Next: Z3.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
+> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Z2 is done**, the website included. **Z3 is done** but for one look on Windows. **Next: Z4.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
 
 **The goal:** the app starts faster, runs smoother and is easier to work on, and each platform's build holds only what that platform uses. Android 7 is no longer supported: **3.1.1 is its last version** (the owner, 2026-12-28).
 
@@ -129,7 +129,7 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 ### Z2: Android 8 and newer
 - [x] `minSdk = 26` in `android/app/build.gradle.kts`, with the template's leftover TODO comments removed *(2026-12-28)*.
 - [x] The old launcher icons (`mipmap-*dpi`) dropped through `tool/brand/generate.py`, and `drawable-v21`, a copy of `drawable`'s launch background *(2026-12-28)*. Android 8 and newer already took the adaptive icon at every density (`aapt2 dump badging`), and an Android 8 TV shows the same banner and icon with and without them.
-- [ ] The website keeps a link to 3.1.1 for Android 7, and says that newer versions need Android 8. 3.1.1 will still tell those users about new versions, which won't install: it reads only the version number, and an installed app can't be changed. *Written and checked 2026-12-28 in the website's repo, not published: it's true before the next release too, so it can go online any time.*
+- [x] The website keeps a link to 3.1.1 for Android 7, and says that newer versions need Android 8. 3.1.1 will still tell those users about new versions, which won't install: it reads only the version number, and an installed app can't be changed. *2026-12-28: live on cinemakom.com.*
 - [x] README, CRASHES.md, DOWNLOADS.md §5.6 and the code comments say Android 8 *(2026-12-28)*. The release notes are written with the release: the sentences are in Z8.
 - [x] A start on an Android 8 emulator, and `tool/recovery_test.py` there *(2026-12-28, Android 8.0)*: Home came with its content; recovery 12 checks, `start_record_test.py` as root 94, `crash_reports_test.py` 14, none failed. Downloads too, with the storage permission given and refused (DOWNLOADS.md §5.6).
 - `WRITE_EXTERNAL_STORAGE` stays: Android 8 and 9 need it. `third_party/background_downloader` keeps its own `minSdk`, to stay close to upstream.
@@ -138,18 +138,19 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 ### Z3: Only what each platform needs
 **Android**
 - [x] `cnativeapi` left out with the package's own setting in `pubspec.yaml` (`hooks: user_defines: cnativeapi: skip_platforms: [android]`). Only `full_screen.dart` uses it, on desktop. *2026-12-28: the arm64 APK went from 31.43 to 29.94 MB (−1.49); Linux keeps it.*
-- [ ] `app_icon_256.png` only on Linux (`platforms:` on the asset).
-- [ ] `file_selector` through its Linux and Windows packages, once it's confirmed that Android never opens it.
-- [ ] ExoPlayer's HLS, DASH, RTSP and SmoothStreaming parts left out of `third_party/video_player_android`, which is our own copy now, once it's confirmed that Cinemana only serves MP4. Measured with `tool/build_sizes.py`.
+- [x] `app_icon_256.png` only on Linux (`platforms:` on the asset). *2026-12-28*
+- [x] `file_selector` through its Linux and Windows packages (`lib/core/platform/file_dialogs.dart`). *2026-12-28: Android never opened it: all three places are behind `isDesktop`.*
+- [x] ExoPlayer's HLS, DASH, RTSP and SmoothStreaming parts left out of `third_party/video_player_android`, which is our own copy now: Cinemana only serves MP4 (API.md §3). *2026-12-28: with the three items around it, the arm64 APK went from 28.17 to 27.90 MB. Checked on the tablet: a film plays, and so do the brightness and volume swipes.*
 
 **Windows and Linux**
-- [ ] `isTv` is a constant `false` off Android, so the TV interface is left out unless `CINEMAKOM_TV=true`. Checked by looking for `TvApp` in `libapp.so`.
-- [ ] `screen_brightness` through its Android package alone.
-- [ ] `volume_controller` and `share_plus` replaced by a few lines of our own Kotlin. Both come as one package for all platforms, so they can't be left out of desktop any other way. Only the phone's gestures and the log's Share button use them.
-- [ ] Windows: ANGLE's `zlib.dll` left out, if a trial shows it's never loaded.
+- [x] `isTv` is a constant `false` off Android, so the TV interface is left out. *2026-12-28: `libapp.so` on Linux went from 12.09 to 11.42 MB. The `CINEMAKOM_TV` define, which showed it in a Linux window, is gone too (the owner: desktop doesn't need it); `tv_screenshots_test` and the widget tests start `TvApp` themselves.*
+- [x] `screen_brightness` through its Android package alone. *2026-12-28*
+- [x] `volume_controller` and `share_plus` replaced by a few lines of our own Kotlin (`lib/core/platform/device_controls.dart`, `MainActivity.kt`). Both come as one package for all platforms, so they can't be left out of desktop any other way. Only the phone's gestures and the log's Share button use them. *2026-12-28: the whole Linux bundle went from 36.80 to 36.08 MB. The app that gets the log may read that one file and nothing else. Found on the way: the volume was read once, as the player opened, so a swipe after headphones connected or a volume key started from the wrong level; it's read as the finger lands now.*
+- [ ] Windows: ANGLE's `zlib.dll` left out (0.2 MB). *Built 2026-12-28: no other file of ANGLE imports or names it, and it can't even load on most PCs (it's a debug build that needs Visual Studio's debug runtime); PACKAGING.md §4 saw it never loaded. Left: a Windows build that plays a film without it.*
 
 **All**
-- [ ] A check in the release workflow and `tool/build_all.sh` that fails when one of these comes back, like `tool/check_version_codes.sh`.
+- [x] A check in the release workflow and `tool/build_all.sh` that fails when one of these comes back: `tool/check_contents.py`. *2026-12-28: it names every one of them in the builds from before Z3, and nothing in the new ones. Its Windows part hasn't run on a real build yet.*
+- The start is no faster or slower for it: 18 cold starts of each build in turn, medians before → after (ms): the first frame 246 → 246 on the tablet and 275 → 274 on the PC, Home's content 432 → 452 and 438 → 435 (the network is in that one). Z3 made the app smaller, not faster.
 - Left alone: `hls1.4.10.js` (0.11 MB zipped: removing it means keeping our own copy of media_kit), and `jni` on desktop (it comes with `path_provider`).
 
 ### Z4: Dependencies
@@ -232,7 +233,7 @@ Open, with what happens if nothing else is said:
 | A refactor breaks something no test covers | Moves only, small commits, the player and downloads also checked by hand |
 | A faster start skips a crash record | The four crash test tools run after Z5 |
 | A video opened before mpv is ready | Opening waits for it; tested by opening one straight after the start |
-| The TV interface can't be tested on Linux any more | `CINEMAKOM_TV=true` keeps it in that build; `tv_screenshots_test` proves it |
+| The TV interface can't be tested on Linux any more | `tv_screenshots_test` and the widget tests start it themselves, on Linux too |
 | Android 7 users are offered versions they can't install | 3.1.1 stays downloadable, and the website says so (Z2) |
 | The next release holds a lot at once: `main`'s waiting changes and all of this | Z0's marked commit, small commits, and a pre-release (`-rc.1`) before the final one |
 | The patched video player falls behind upstream | Listed in `third_party/README.md` like the others, and kept only if the gain is clear |

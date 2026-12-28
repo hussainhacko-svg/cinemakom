@@ -41,7 +41,7 @@ These are the targets. Every milestone below is checked against them.
 | Default quality and subtitles | `settingsProvider` (`PreferredQuality.height` = `VideoSource.height`) | |
 | Shared headers | `ApiClient.defaultHeaders` | Passed to `Media(httpHeaders:)`. Never copied |
 | Status page | `StatusRepository.cinemanaHealth()`, `ErrorView` / `errorMessage` | |
-| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_linux and media_kit_libs_windows_video (never `media_kit_libs_video`: it puts mpv in the Android APK too), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness, volume_controller, window_manager 0.7.2 | `MediaKit.ensureInitialized()` already runs in `main.dart`, on desktop only |
+| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_linux and media_kit_libs_windows_video (never `media_kit_libs_video`: it puts mpv in the Android APK too), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness_android, window_manager 0.7.2 | `MediaKit.ensureInitialized()` already runs in `main.dart`, on desktop only |
 | Where Play plugs in | `details_screen.dart`, `home_hero.dart`, `episode_list.dart` | Wired in M2 through `openPlayer` |
 
 **media_kit facts this plan relies on** (read from the package source):
@@ -264,8 +264,8 @@ Every error message goes in the ARB files.
 |---|---|
 | Tap | Show or hide the controls |
 | Double-tap left / right third | Back / forward 10 s, or what Settings → Double-tap to skip says (5, 10, 15, 20, 30 or 60 s; *2026-12-28*). The ±10 s buttons don't follow it. Repeated taps add up ("+30 s") with a ripple on that side |
-| Vertical drag, left half | Brightness (app-level, through `screen_brightness`, restored on exit) |
-| Vertical drag, right half | Volume (system volume through `volume_controller`, without the system slider) |
+| Vertical drag, left half | Brightness (app-level, through `screen_brightness_android`, restored on exit) |
+| Vertical drag, right half | Volume (system volume through `lib/core/platform/device_controls.dart`, without the system slider; read as the finger lands) |
 
   - Drags start 24 dp from the screen edges, so the system back gesture and notification shade still work.
   - The brightness and volume levels show as a slim vertical bar (`bulb` on `velvet`) with an icon.
