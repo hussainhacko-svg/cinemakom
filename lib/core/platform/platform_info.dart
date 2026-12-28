@@ -48,27 +48,33 @@ bool get isLowRamDevice =>
 /// Platform checks used across the app. Use these instead of `dart:io`
 /// `Platform` so the logic stays testable via [debugDefaultTargetPlatformOverride]
 /// and [debugIsTvOverride].
-bool get isDesktop =>
-    switch (defaultTargetPlatform) {
-      TargetPlatform.linux || TargetPlatform.windows => true,
-      _ => false,
-    } &&
-    !kIsWeb;
+///
+/// The pragma makes them constants in release and profile builds, so code
+/// behind `if (isDesktop)` isn't in the APK, nor Android's in the desktop
+/// apps (docs/OPTIMIZATION.md Z3). Such a getter may only use constants and
+/// others like it.
+@pragma('vm:platform-const-if', !kDebugMode)
+bool get isDesktop => isLinux || isWindows;
 
+@pragma('vm:platform-const-if', !kDebugMode)
 bool get isLinux => defaultTargetPlatform == TargetPlatform.linux && !kIsWeb;
 
+@pragma('vm:platform-const-if', !kDebugMode)
 bool get isWindows =>
     defaultTargetPlatform == TargetPlatform.windows && !kIsWeb;
 
 /// Phones, tablets and TVs: only Android (no Apple platforms, decision
 /// 2026-11-22).
+@pragma('vm:platform-const-if', !kDebugMode)
 bool get isMobile => isAndroid;
 
+@pragma('vm:platform-const-if', !kDebugMode)
 bool get isAndroid =>
     defaultTargetPlatform == TargetPlatform.android && !kIsWeb;
 
-/// True when running on Android TV / Google TV.
-bool get isTv => (debugIsTvOverride ?? _isTv) && !kIsWeb;
+/// True when running on Android TV / Google TV. Always false on desktop, so
+/// the TV UI isn't in those builds unless [forceTvUi].
+bool get isTv => isAndroid && (debugIsTvOverride ?? _isTv);
 
 /// `--dart-define=CINEMAKOM_TV=true` shows the TV UI on any platform, so it
 /// can be built and tested on Linux (docs/TV.md §4.1).
@@ -76,7 +82,7 @@ const forceTvUi = bool.fromEnvironment('CINEMAKOM_TV');
 
 /// Whether `main` starts the TV UI (`lib/tv`) instead of the phone and
 /// desktop one. Only `main` reads it: the phone UI never checks for TV.
-bool get useTvUi => isTv || forceTvUi;
+bool get useTvUi => forceTvUi || isTv;
 
 /// True on touch phones and tablets (Android, not Android TV).
 bool get isTouchMobile => isMobile && !isTv;
