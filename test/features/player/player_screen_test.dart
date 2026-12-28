@@ -35,15 +35,27 @@ import '../../repositories/fake_api_client.dart';
 import 'fake_engine.dart';
 
 /// Details of the fixture movie, then Play.
-Future<void> openMovie(WidgetTester tester) async {
+Future<void> openMovie(WidgetTester tester, {String play = 'Play'}) async {
   ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
       .read(routerProvider)
       .push('/home/title/3119279');
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Play'));
+  await tester.tap(find.text(play));
   // The player shows a BulbLoader while it opens: no pumpAndSettle.
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
+}
+
+FakeApiClient _withoutArabicSubtitles() {
+  final files = {...fixture('subtitles_movie') as Map<String, dynamic>};
+  files
+    ..remove('arTranslationFile')
+    ..remove('arTranslationFilePath')
+    ..['translations'] = [
+      for (final t in files['translations'] as List)
+        if ((t as Map)['name'] != 'arabic') t,
+    ];
+  return fixtureApi([FakeApiClient.path('translationFiles/', files)]);
 }
 
 /// Friends Season 2 Episode 1 (the fixture has six episodes, one per
@@ -397,19 +409,11 @@ void main() {
   testWidgets('says when the default subtitle language is missing', (
     tester,
   ) async {
-    final files = {...fixture('subtitles_movie') as Map<String, dynamic>};
-    files
-      ..remove('arTranslationFile')
-      ..remove('arTranslationFilePath')
-      ..['translations'] = [
-        for (final t in files['translations'] as List)
-          if ((t as Map)['name'] != 'arabic') t,
-      ];
     final engine = FakeEngine();
     await pumpApp(
       tester,
       engine: engine,
-      api: fixtureApi([FakeApiClient.path('translationFiles/', files)]),
+      api: _withoutArabicSubtitles(),
       width: 844,
       height: 390,
     );
@@ -433,6 +437,37 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(note, findsNothing);
+  });
+
+  testWidgets('in Arabic, the note is beside Skip intro too', (tester) async {
+    final engine = FakeEngine();
+    await pumpApp(
+      tester,
+      engine: engine,
+      api: _withoutArabicSubtitles(),
+      store: MemoryPreferenceStore({PreferenceKeys.language: 'ar'}),
+      width: 844,
+      height: 390,
+    );
+    await openMovie(tester, play: 'تشغيل');
+    engine.emitReady();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final note = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(SnackBar),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    final skip = tester.getRect(
+      find.widgetWithText(OutlinedButton, 'تخطَّ المقدمة'),
+    );
+    expect(skip.center.dx, lessThan(422), reason: 'at the end side: $skip');
+    expect(note.left, greaterThanOrEqualTo(skip.right), reason: '$note $skip');
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the fit chip cycles with a short note', (tester) async {

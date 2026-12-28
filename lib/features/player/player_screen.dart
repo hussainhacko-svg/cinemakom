@@ -407,6 +407,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(text),
+        // Resolved here: SnackBar takes a directional margin as
+        // left-to-right in Arabic too.
         margin: EdgeInsetsDirectional.fromSTEB(
           side,
           0,
@@ -414,7 +416,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           // subtitles does.
           SkipIntroButton.roomFor(context),
           ControlsOverlay.noteClearance(context),
-        ),
+        ).resolve(Directionality.of(context)),
       ),
     );
   }
