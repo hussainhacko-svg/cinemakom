@@ -106,6 +106,10 @@ endif()
 list(FILTER PLUGIN_BUNDLED_LIBRARIES EXCLUDE REGEX "libmpv-2\\.dll$")
 list(APPEND PLUGIN_BUNDLED_LIBRARIES "${CINEMAKOM_LIBMPV_DLL}")
 
+# Nothing loads ANGLE's zlib.dll: a debug build, it needs Visual Studio's own
+# debug runtime, which other PCs don't have (docs/OPTIMIZATION.md Z3).
+list(FILTER PLUGIN_BUNDLED_LIBRARIES EXCLUDE REGEX "[/\\\\]zlib\\.dll$")
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can
