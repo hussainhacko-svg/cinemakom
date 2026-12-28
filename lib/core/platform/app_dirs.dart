@@ -27,6 +27,7 @@ class AppDirs {
     required this.cache,
     required this.state,
     required this.videos,
+    this.downloads,
   });
 
   /// The library database.
@@ -40,6 +41,10 @@ class AppDirs {
 
   /// The user's videos folder; downloads go in `Cinemakom` in it.
   final String videos;
+
+  /// The user's Downloads folder, where a Save dialog starts. Null if it
+  /// isn't known.
+  final String? downloads;
 
   static AppDirs? _current;
 
@@ -72,17 +77,23 @@ Future<void> initAppDirs() async {
     } else if (isWindows) {
       // %LOCALAPPDATA%\io.github.sharon_xa\Cinemakom (Runner.rc's names).
       final local = (await getApplicationCacheDirectory()).path;
-      String? videos;
-      try {
-        videos = await PathProviderWindows().getPath(_videosFolderId);
-      } on Object catch (e) {
-        logEvent('app', "can't find the Videos folder: $e");
+      Future<String?> known(String name, String id) async {
+        // Null only on Windows: the package's stub elsewhere never is.
+        Future<String?> ask() => PathProviderWindows().getPath(id);
+        try {
+          final path = await ask();
+          return path == null || path.isEmpty ? null : path;
+        } on Object catch (e) {
+          logEvent('app', "can't find the $name folder: $e");
+          return null;
+        }
       }
+
+      final videos = await known('Videos', _videosFolderId);
       AppDirs._current = windowsAppDirs(
         local: local,
-        videos: videos == null || videos.isEmpty
-            ? p.join(env['USERPROFILE'] ?? local, 'Videos')
-            : videos,
+        videos: videos ?? p.join(env['USERPROFILE'] ?? local, 'Videos'),
+        downloads: await known('Downloads', _downloadsFolderId),
       );
     }
     logEvent('app', 'folders: ${AppDirs._current}');
@@ -94,6 +105,9 @@ Future<void> initAppDirs() async {
 /// FOLDERID_Videos: the Videos known folder, wherever the user moved it.
 /// (`WindowsKnownFolder.Videos` is only defined on Windows builds.)
 const _videosFolderId = '{18989B1D-99B5-455B-841C-AB7C74E4DDFC}';
+
+/// FOLDERID_Downloads, the same way.
+const _downloadsFolderId = '{374DE290-123F-4565-9164-39C4925E467B}';
 
 /// The folders on Linux, by the XDG Base Directory and user-dirs specs.
 /// [userDirs] is the text of `$XDG_CONFIG_HOME/user-dirs.dirs`, if any.
@@ -119,18 +133,29 @@ AppDirs linuxAppDirs({
     home: home,
     userDirs: userDirs,
   ),
+  downloads: xdgUserDir(
+    'DOWNLOAD',
+    fallback: 'Downloads',
+    env: env,
+    home: home,
+    userDirs: userDirs,
+  ),
 );
 
 /// The folders on Windows: everything in [local] (the app's Local AppData
 /// folder, not synced between PCs), downloads in [videos] (the Videos known
 /// folder, wherever the user moved it).
-AppDirs windowsAppDirs({required String local, required String videos}) =>
-    AppDirs(
-      data: local,
-      cache: p.windows.join(local, 'cache'),
-      state: local,
-      videos: videos,
-    );
+AppDirs windowsAppDirs({
+  required String local,
+  required String videos,
+  String? downloads,
+}) => AppDirs(
+  data: local,
+  cache: p.windows.join(local, 'cache'),
+  state: local,
+  videos: videos,
+  downloads: downloads,
+);
 
 /// `$name` if it's an absolute path, else `~/<fallback>`. The spec says a
 /// relative value is invalid and must be ignored.

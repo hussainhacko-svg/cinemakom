@@ -71,6 +71,8 @@ dependencies:
   file_selector_linux: ^0.9.4
   file_selector_windows: ^0.9.3
   file_selector_platform_interface: ^2.7.0
+  # The desktop's own file picker on Linux (portal_file_dialogs.dart).
+  dbus: ^0.8.1
   package_info_plus: ^10.2.2
   device_info_plus: ^13.3.0
   qr_flutter: ^4.1.0
