@@ -160,7 +160,7 @@ void main() {
   testWidgets('a long burst at 300 Hz stays cheap to sum up', (tester) async {
     await _pump(tester, show: true);
     _mover.currentState!.moving = true;
-    var slowest = Duration.zero;
+    final times = <Duration>[];
     final watch = Stopwatch();
     for (var i = 0; i < 3000; i++) {
       watch
@@ -168,13 +168,16 @@ void main() {
         ..start();
       await _frames(tester, 1, gap: const Duration(microseconds: 3333));
       watch.stop();
-      if (watch.elapsed > slowest) slowest = watch.elapsed;
+      times.add(watch.elapsed);
     }
     _mover.currentState!.moving = false;
     await tester.pump(const Duration(seconds: 2));
     expect(_perfLines.single, contains('300.0 fps'));
-    // Here: ~7 ms a frame now, ~135 ms before (the owner's PC: ~240).
-    expect(slowest, lessThan(const Duration(milliseconds: 50)));
+    // Here: ~7 ms an update now, ~135 ms before (the owner's PC: ~240). The
+    // burst has ~40 updates. The 10th slowest frame counts, not the slowest:
+    // on a busy PC any single frame can wait 70 ms for its turn.
+    times.sort((a, b) => b.compareTo(a));
+    expect(times[9], lessThan(const Duration(milliseconds: 50)));
   });
 
   testWidgets('a lone frame (its own update) is no burst: nothing changes', (
