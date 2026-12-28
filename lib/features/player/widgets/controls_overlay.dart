@@ -49,7 +49,7 @@ class ControlsOverlay extends StatelessWidget {
   /// Loading or buffering: the play button makes room for the loader.
   final bool busy;
 
-  /// Faded out (or fading): the clocks stand still.
+  /// Faded out (or fading): the clocks and the seek bar stand still.
   final bool hidden;
   final VoidCallback onBack;
   final MenuOpener onSubtitles;
@@ -238,8 +238,14 @@ class ControlsOverlay extends StatelessWidget {
                 const SizedBox(width: MarqueeSpace.m),
                 Expanded(
                   child: SeekBar(
-                    position: controller.position,
-                    buffered: controller.buffered,
+                    // Hidden, it stands still like the clocks: a redraw
+                    // nobody sees still presents the whole window.
+                    position: hidden
+                        ? AlwaysStoppedAnimation(controller.position.value)
+                        : controller.position,
+                    buffered: hidden
+                        ? AlwaysStoppedAnimation(controller.buffered.value)
+                        : controller.buffered,
                     duration: state.duration,
                     onSeek: controller.seek,
                     onScrub: onScrub,

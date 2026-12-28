@@ -47,7 +47,8 @@ class TvPlayerOverlay extends StatelessWidget {
   final PlayerController controller;
   final TvScrub scrub;
 
-  /// Whether they show: the bar's bubble only does then.
+  /// Whether they show: only then does the bar have its bubble, and do the
+  /// clocks and the bar follow the video ([_position]).
   final bool visible;
 
   /// What stands above the bar.
@@ -62,6 +63,15 @@ class TvPlayerOverlay extends StatelessWidget {
   final VoidCallback onEpisodes;
   final KeyEventResult Function(KeyEvent event) onBarKey;
   final VoidCallback onBarOk;
+
+  /// Hidden, they stand still: a redraw nobody sees still presents the whole
+  /// window over the film, up to ten times a second (docs/TV.md §9).
+  ValueListenable<Duration> get _position => visible
+      ? controller.position
+      : AlwaysStoppedAnimation(controller.position.value);
+  ValueListenable<Duration> get _buffered => visible
+      ? controller.buffered
+      : AlwaysStoppedAnimation(controller.buffered.value);
 
   @override
   Widget build(BuildContext context) {
@@ -211,16 +221,12 @@ class TvPlayerOverlay extends StatelessWidget {
               textDirection: TextDirection.ltr,
               child: Row(
                 children: [
-                  _Clock(
-                    position: controller.position,
-                    scrub: scrub,
-                    style: timeStyle,
-                  ),
+                  _Clock(position: _position, scrub: scrub, style: timeStyle),
                   const SizedBox(width: 16),
                   Expanded(child: _seekBar(l10n)),
                   const SizedBox(width: 16),
                   _Clock(
-                    position: controller.position,
+                    position: _position,
                     scrub: scrub,
                     remainingOf: state.duration,
                     style: timeStyle.copyWith(color: MarqueeColors.creamSoft),
@@ -320,8 +326,8 @@ class TvPlayerOverlay extends StatelessWidget {
       onKey: onBarKey,
       onSelect: onBarOk,
       builder: (context, focused) => TvSeekBar(
-        position: controller.position,
-        buffered: controller.buffered,
+        position: _position,
+        buffered: _buffered,
         duration: state.duration,
         scrub: scrub,
         preview: state.seekPreview,
