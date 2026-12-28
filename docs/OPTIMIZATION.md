@@ -207,7 +207,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 ### Z7: Refactor
 Moves only, in small commits. The same tests pass before and after each, and nothing a user sees changes.
 - [x] `tv_player_screen.dart` (1,252 lines), `player_controller.dart` (1,194), `player_screen.dart` (1,114). *2026-12-28: 557, 457 and 651 lines. What both player screens do is in `player_session.dart`, once; the controller's loading, recovery, subtitles and Up next are parts of it in `controller/` (PLAYER.md §4).*
-- [ ] `download_actions.dart` (852), `downloads_screen.dart` (779), `details_screen.dart` (757).
+- [x] `download_actions.dart` (852), `downloads_screen.dart` (779), `details_screen.dart` (757). *2026-12-28: 366, 393 and 214 lines. A download's menu, its details, its buttons, a saved series' page and the details header are files of their own, and the note at the bottom of the screen is `say()` everywhere.*
 - [ ] Code that nothing uses any more, and comments that no longer match the code.
 - [x] `tool/api_contract_check.dart` runs again with `dart run`: since the crash reports (`489ebb1`) `ApiClient` imported Flutter through `crash_reports.dart`. *2026-12-28: `lib/core/network` leaves its notes through `report_notes.dart`, which has no Flutter, and `test/tool/dart_tools_test.dart` fails when a tool in `tool/` needs it again.*
 - [ ] **Last:** `downloads_repository.dart` (3,307 lines), split by job (states, retries, the network, the check). Only after the sign-offs still open in DOWNLOADS_TEST_PLAN.md, and with the whole suite of DOWNLOADS.md §9 in 4 ranges and in 1, on every platform.
