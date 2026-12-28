@@ -1,18 +1,17 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../app/l10n/app_localizations.dart';
-import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/media_text.dart';
 import '../focus/tv_panel.dart';
 import '../focus/tv_zone.dart';
 import '../theme/tv_text.dart';
 import 'tv_button.dart';
+import 'tv_qr_code.dart';
 
 /// One code in a [showTvQrPanel]: what scanning it does ([label], "By
 /// email"), the [data] it holds, and a short form to type instead
 /// ([short], "support@cinemakom.com").
-typedef TvQrCode = ({String label, String data, String short});
+typedef TvQrEntry = ({String label, String data, String short});
 
 /// A side panel of QR codes to scan with a phone: TVs rarely have a mail app
 /// or a browser, so links open on the phone instead. The [title], "Scan with
@@ -21,7 +20,7 @@ typedef TvQrCode = ({String label, String data, String short});
 Future<void> showTvQrPanel(
   BuildContext context, {
   required String title,
-  required List<TvQrCode> codes,
+  required List<TvQrEntry> codes,
   String? note,
 }) => showTvSidePanel<void>(
   context,
@@ -46,23 +45,7 @@ Future<void> showTvQrPanel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Dark on light, with a quiet edge: what phone cameras
-                    // read best.
-                    QrImageView(
-                      data: code.data,
-                      size: 150,
-                      padding: const EdgeInsets.all(10),
-                      backgroundColor: MarqueeColors.cream,
-                      eyeStyle: const QrEyeStyle(
-                        eyeShape: QrEyeShape.square,
-                        color: MarqueeColors.night,
-                      ),
-                      dataModuleStyle: const QrDataModuleStyle(
-                        dataModuleShape: QrDataModuleShape.square,
-                        color: MarqueeColors.night,
-                      ),
-                      semanticsLabel: code.label,
-                    ),
+                    TvQrCode(data: code.data, label: code.label, size: 150),
                     const SizedBox(height: 12),
                     Text(code.label, style: text.label),
                     const SizedBox(height: 4),

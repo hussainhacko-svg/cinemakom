@@ -74,7 +74,8 @@ dependencies:
   # The desktop's own file picker on Linux (portal_file_dialogs.dart).
   dbus: ^0.8.1
   package_info_plus: ^10.2.2
-  qr_flutter: ^4.1.0
+  # The TV's QR codes (lib/tv/widgets/tv_qr_code.dart draws them).
+  qr: ^4.0.1
   file: ^7.0.1
   path_provider_windows: ^2.3.0
   flutter_cache_manager: ^3.5.0
