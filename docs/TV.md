@@ -89,7 +89,7 @@ lib/tv/
   widgets/                 # TvTabBar, TvPosterCard, TvWideCard, TvRow, TvGrid, TvButton, TvChip, TvListRow,
                            # TvSidePanel, TvChoicePanel, TvErrorView, TvEmpty
   screens/                 # welcome, home, search, library, downloads, settings, details, genre, list, person
-  player/                  # tv_player_screen.dart, tv_controls.dart, tv_seek_bar.dart, panels
+  player/                  # the screen (keys, panels), its overlay (the controls), cards (Up next, the failure), controls (chips, pills), seek, panels
 ```
 
 ### 4.3 Boundaries
@@ -317,7 +317,7 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
 - The controls hide after 5 s without a key. Back hides them first; a second Back leaves.
 - Errors, "Still watching?", Up next and the end screen show focused buttons (Try again, Back, Play next). Focus is never left on a hidden control (R5).
 
-*Built (TV-4, code 2026-11-20; not yet checked on the TV):* `lib/tv/player` (`tv_player_screen.dart`, `tv_player_controls.dart`, `tv_seek.dart`, `tv_player_panels.dart`), from the Controls, Watching and Subtitles artboards. How it works:
+*Built (TV-4, code 2026-11-20; not yet checked on the TV):* `lib/tv/player` (`tv_player_screen.dart`, `tv_player_overlay.dart`, `tv_player_cards.dart`, `tv_player_controls.dart`, `tv_seek.dart`, `tv_player_panels.dart`), from the Controls, Watching and Subtitles artboards. How it works:
 - **Focus:** with the controls hidden, the video itself is one focusable item ("Video"); it reads the arrows through `TvFocusable.onKey`. The controls are rebuilt each time they show, and Play/Pause takes focus with `TvFocusable.autofocus`. While an autofocus is pending, nothing else moves focus (`tvAutofocusPending`). Hidden controls are inside `ExcludeFocus` (R5).
 - **Seeking:** `TvScrub` holds the target; the video moves 600 ms after the last key, or on OK. A held key steps 10 s, then 30 s after 2 s, then 60 s after 5 s; a new press starts again at 10 s. Back cancels a seek in progress. OK on the seek bar with no seek in progress plays or pauses.
 - **Shared with the phone:** the labels moved to `lib/features/player/player_labels.dart` (`formatClock`, `speedLabel`, `fitLabel`, `subtitleLabel`, `delayLabel`). `SeekPreviewFrame` and `SubtitleLayer` are shared too (the layer got `liftedBy`, because the TV's bottom controls are taller).

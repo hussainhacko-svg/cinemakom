@@ -72,8 +72,12 @@ lib/
     repositories/
       library_repository.dart   # watch_history: save, read, latest per series (favorites in Phase 5)
   features/player/
-    player_screen.dart          # route page: Video + overlay layers, lifecycle (orientation, wakelock, fullscreen)
-    player_controller.dart      # PlayerController (Riverpod Notifier): the playback session
+    player_screen.dart          # route page: Video + overlay layers, orientation, full screen, the lock, the menus
+    player_session.dart         # what this screen and the TV's both do: progress saved in the background, audio focus, wakelock, notes
+    player_keys.dart            # the desktop keys (§9.2)
+    player_controller.dart      # PlayerController (Riverpod Notifier): the playback session, what the engine reports, the intents
+    controller/                 # its other parts: core (shared state), loading, recovery, subtitles, up_next (with Skip intro)
+    player_engine_providers.dart # which engine, and reading a subtitle file
     player_state.dart           # immutable PlayerState (source, quality, subtitle, speed, fit, status, error…)
     quality.dart                # pickQuality(): closest to the preference
     subtitles.dart              # subtitle choices and the default pick
@@ -83,13 +87,14 @@ lib/
       controls_overlay.dart     # scrim, top bar, centre buttons, bottom bar, auto-hide
       seek_bar.dart             # played / buffered / thumb, LTR, scrub with preview
       seek_preview_frame.dart   # one sprite cell, drawn with drawImageRect
-      chip_menus.dart           # subtitles, quality, speed, fit: sheet below 600 dp, popover from 600 dp
+      chip_menus.dart           # the menus' sheet (below 600 dp) and popover, and the subtitle menu
+      player_menus.dart         # quality, speed, fit, More
+      player_notices.dart       # the loader, Resuming from, short notes, the failure, Unlock
       subtitle_layer.dart       # Flutter-drawn plain subtitles (size setting, lifts above the controls)
       skip_intro_button.dart
       up_next_card.dart
       episodes_panel.dart       # series: pick another episode without leaving the player
       gesture_layer.dart        # mobile: taps, double-tap seek, swipes, lock
-      shortcuts.dart            # desktop: Shortcuts/Actions and mouse handling
 ```
 
 **Rules**

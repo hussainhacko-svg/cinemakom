@@ -17,6 +17,7 @@ import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/player/player_controller.dart';
+import 'package:cinemakom/features/player/player_engine_providers.dart';
 import 'package:cinemakom/features/player/player_state.dart';
 import 'package:cinemakom/features/player/subtitle_direction.dart';
 import 'package:cinemakom/features/player/subtitles.dart';
