@@ -1,6 +1,6 @@
 # Faster, smaller and cleaner: the plan
 
-> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Next: Z2.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
+> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Z2 is done** but for publishing the website's texts. **Next: Z3.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
 
 **The goal:** the app starts faster, runs smoother and is easier to work on, and each platform's build holds only what that platform uses. Android 7 is no longer supported: **3.1.1 is its last version** (the owner, 2026-12-28).
 
@@ -127,13 +127,13 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 - [ ] A trace of each slow spot, with its cause written here (§2.1). Z5 and Z6 are adjusted to what it shows. *Done: the start, a new Home row, opening a title, seeks (2026-12-28). Left: TV genre pages (the TCL).*
 
 ### Z2: Android 8 and newer
-- [ ] `minSdk = 26` in `android/app/build.gradle.kts`, with the template's leftover TODO comments removed.
-- [ ] The old launcher icons (`mipmap-*dpi`) dropped through `tool/brand/generate.py`, never by hand, after checking that TV launchers don't use them.
-- [ ] The website keeps a link to 3.1.1 for Android 7, and says that newer versions need Android 8. 3.1.1 will still tell those users about new versions, which won't install: it reads only the version number, and an installed app can't be changed.
-- [ ] README, release notes, CRASHES.md, DOWNLOADS.md §5.6 and the code comments say Android 8.
-- [ ] A start on an Android 8 emulator, and `tool/recovery_test.py` there.
+- [x] `minSdk = 26` in `android/app/build.gradle.kts`, with the template's leftover TODO comments removed *(2026-12-28)*.
+- [x] The old launcher icons (`mipmap-*dpi`) dropped through `tool/brand/generate.py`, and `drawable-v21`, a copy of `drawable`'s launch background *(2026-12-28)*. Android 8 and newer already took the adaptive icon at every density (`aapt2 dump badging`), and an Android 8 TV shows the same banner and icon with and without them.
+- [ ] The website keeps a link to 3.1.1 for Android 7, and says that newer versions need Android 8. 3.1.1 will still tell those users about new versions, which won't install: it reads only the version number, and an installed app can't be changed. *Written and checked 2026-12-28 in the website's repo, not published: it's true before the next release too, so it can go online any time.*
+- [x] README, CRASHES.md, DOWNLOADS.md §5.6 and the code comments say Android 8 *(2026-12-28)*. The release notes are written with the release: the sentences are in Z8.
+- [x] A start on an Android 8 emulator, and `tool/recovery_test.py` there *(2026-12-28, Android 8.0)*: Home came with its content; recovery 12 checks, `start_record_test.py` as root 94, `crash_reports_test.py` 14, none failed. Downloads too, with the storage permission given and refused (DOWNLOADS.md §5.6).
 - `WRITE_EXTERNAL_STORAGE` stays: Android 8 and 9 need it. `third_party/background_downloader` keeps its own `minSdk`, to stay close to upstream.
-- Expect little speed or size from this. The gain is one Android version less to support and test.
+- Little speed or size came from this, as expected: about 0.03 MB. The gain is one Android version less to support and test.
 
 ### Z3: Only what each platform needs
 **Android**
@@ -176,7 +176,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 
   On Android the first frame is later because it's Home now; before, it was the splash. What's left is Cinemana's answer itself. Going under it would mean showing the last start's Home from the disk first, and that's the owner's decision.
 - [ ] **TV:** whatever Z1 shows.
-- [x] `tool/start_record_test.py`, `tool/crash_reports_test.py`, `tool/recovery_test.py` and `tool/linux_crash_test.py` pass again *(2026-12-28: the phone and the tablet, without root, and the laptop)*. *Left: an Android device with root (an emulator), where the first one also reads the records themselves.*
+- [x] `tool/start_record_test.py`, `tool/crash_reports_test.py`, `tool/recovery_test.py` and `tool/linux_crash_test.py` pass again *(2026-12-28: the phone and the tablet, without root, and the laptop)*. *And on an Android 8 emulator with root, where the first one also reads the records themselves (Z2).*
 
 ### Z6: Performance
 - [ ] **The TV player:** a smaller start buffer (`bufferForPlaybackMs`) and seeking to the nearest keyframe (`SeekParameters`), each measured with and without in one install, from the local stream, with `tool/tv_cadence.sh`. The seeks are built (below) and only need measuring on the TV. The buffer goes in our copy, `third_party/video_player_android`.
@@ -214,6 +214,9 @@ Moves only, in small commits. The same tests pass before and after each, and not
 - [ ] `tool/update_test.py` and `tool/android_smoke.py`: an update from 3.1.1 keeps the library, settings and downloads.
 - [ ] The checks that were already waiting for the next release: the TV ones on the TCL, Windows crash reports (CRASHES.md C10, C11), and a trial of the release workflow.
 - [ ] The owner's check on the phone, the TV, the desktop PC, the laptop and Windows.
+- [ ] The release notes say, at the top:
+  - *Cinemakom now needs Android 8 or newer. On Android 7, stay on [3.1.1](https://github.com/sharon-xa/cinemakom/releases/tag/v3.1.1): it's the last version that works there. It may still tell you about newer versions, but they won't install.*
+  - *يحتاج سينماكم الآن أندرويد 8 أو أحدث. على أندرويد 7 ابقَ على [3.1.1](https://github.com/sharon-xa/cinemakom/releases/tag/v3.1.1)، فهو آخر إصدار يعمل عليه. قد يخبرك بإصدارات أحدث، لكنها لن تُثبَّت.*
 
 ## 5. The owner's decisions
 
