@@ -69,16 +69,5 @@ protected constructor(@JvmField protected val assetUrl: String?) {
       return HttpVideoAsset(
           remoteUrl, streamingFormat, HashMap<String, String>(httpHeaders), userAgent)
     }
-
-    /**
-     * Returns an asset from a RTSP URL.
-     *
-     * @param rtspUrl remote asset, beginning with `rtsp://`.
-     * @return the asset.
-     */
-    fun fromRtspUrl(rtspUrl: String): VideoAsset {
-      require(rtspUrl.startsWith("rtsp://")) { "rtspUrl must start with 'rtsp://'" }
-      return RtspVideoAsset(rtspUrl)
-    }
   }
 }

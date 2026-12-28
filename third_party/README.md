@@ -422,9 +422,13 @@ From pub.dev ([flutter/packages](https://github.com/flutter/packages), BSD-3,
   seek that needn't be exact (`ExoPlayerEngine.seek`), and that one seek uses
   `SeekParameters.CLOSEST_SYNC`; every other one is exact, as upstream.
   Files: `VideoPlayer.kt`, `VideoPlayerPlugin.kt`.
+- **No HLS, DASH, RTSP or SmoothStreaming** (docs/OPTIMIZATION.md Z3): their
+  four Media3 libraries are left out, since every Cinemana stream is a plain
+  MP4. Files: `build.gradle.kts`, `VideoPlayerPlugin.kt`, `VideoAsset.kt`, and
+  `RtspVideoAsset.kt` is gone.
 
 **To update:** copy the new version over this one (without `example/`,
-`test/`, `pigeons/` and `android/src/test/`), re-apply the change, and run the
+`test/`, `pigeons/` and `android/src/test/`), re-apply the changes, and run the
 memory test's `seeks` on a phone. After moving the package, delete
 `build/video_player_android` once, or Kotlin's old state breaks the build.
 

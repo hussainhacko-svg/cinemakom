@@ -168,8 +168,6 @@ class VideoPlayerPlugin
     val uri = options.uri
     if (uri.startsWith("asset:")) {
       return VideoAsset.fromAssetUrl(uri)
-    } else if (uri.startsWith("rtsp:")) {
-      return VideoAsset.fromRtspUrl(uri)
     } else {
       val streamingFormat =
           when (options.formatHint) {
