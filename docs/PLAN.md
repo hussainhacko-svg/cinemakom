@@ -104,7 +104,7 @@ lib/
       status_repository.dart    # cinemanaHealth(): public status page, asked only after API calls fail
       library_repository.dart   # favorites + continue watching (drift)
       download_store.dart       # the drift downloads table (MemoryDownloadStore for tests)
-      downloads_repository.dart # queue, subtitles, events, fresh-URL resume, offline lookups
+      downloads_repository.dart # queue, subtitles, events, fresh-URL resume, offline lookups; its parts by job in downloads/
   features/
     home/  search/  genre/  details/  browse/ ("See all")  onboarding/ (language picker)  settings/
     player/                     # player_screen, player_controller (session, recovery), player_state,

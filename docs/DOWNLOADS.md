@@ -293,7 +293,12 @@ lib/core/network/
   api_client.dart                  # probeStream, contentLength
   cdn.dart                         # node URLs and their order §13.2 rule 14
 lib/data/repositories/
-  downloads_repository.dart        # state rules §5.2, retry §5.5, reconcile §5.4, the check
+  downloads_repository.dart        # what the screens read, start and dispose; the rest is its parts:
+  downloads/core.dart              # what every part shares: the queue, the settings, what this session knows
+    starting, resuming, deleting   # what the user does; resuming is Pause, Resume, Retry and Download again
+    events, reconciling            # what the engine reports §5.2, and every row re-checked §5.4
+    failing, waiting               # the retries §5.5; the network and Cinemana away and back
+    checking, probe, extras, gallery  # the check §13.9; the node and size; subtitles and posters; §5.6a
   downloads_janitor.dart           # cleanup §5.7
   download_store.dart              # the rows §5.3
   download_paths.dart              # folders and names §5.6, moving Phase 6 downloads
