@@ -10,9 +10,12 @@ set -euo pipefail
 ADB="${ADB:-$HOME/Android/Sdk/platform-tools/adb} -s $1"
 L=$($ADB shell dumpsys SurfaceFlinger --list | grep 'cinemakom.*\](BLAST)' | head -1)
 [ -n "$L" ] || { echo "Cinemakom isn't on screen" >&2; exit 1; }
+# Impeller has threads of its own. A TV must say Skia, in a release build too.
+PID=$($ADB shell pidof "$(sed -E 's/.*\[([^/]*)\/.*/\1/' <<<"$L")")
+$ADB shell ps -T -p "$PID" | grep -q Iplr && R=Impeller || R=Skia
 $ADB shell "dumpsys SurfaceFlinger --latency-clear '$L'" >/dev/null
 sleep 4
-$ADB shell "dumpsys SurfaceFlinger --latency '$L'" | awk -v name="${2:-frames}" '
+$ADB shell "dumpsys SurfaceFlinger --latency '$L'" | awk -v name="${2:-frames}, $R" '
 NR == 1 { period = $1; next }
 $2 != 0 && $2 < 9e18 { t[n++] = $2 }
 END {

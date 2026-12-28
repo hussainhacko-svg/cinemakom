@@ -231,7 +231,9 @@ How saved bytes survive trouble:
 - Not allowed: online it streams, and playing doesn't ask again until the app restarts. Offline it says why and asks each time. Open with and Delete aren't done, and Delete keeps the row.
 - **TV:** Play never asks, it streams. **Delete** asks (`tvDeleteDownloads`): a panel says why, then Android's folder screen. Some TVs have none, so when the folder isn't allowed a second panel says the video can't be deleted from there and offers Keep it or **Remove from the list**, which leaves the video on the TV (`delete(leaveFile: true)`).
 
-**Checked on the phone** (release APK, Android 15): an episode without its owner asked, played from the device once allowed (0.07 MB of network in 8 s) with its subtitles. A downloaded movie whose owner was taken away: Open with offered the players the document's link (none was opened), and Delete removed the video, its subtitles and its folder. *Not on a device yet:* the tablet, and all of it on a TV.
+**Checked on the phone** (release APK, Android 15): an episode without its owner asked, played from the device once allowed (0.07 MB of network in 8 s) with its subtitles. A downloaded movie whose owner was taken away: Open with offered the players the document's link (none was opened), and Delete removed the video, its subtitles and its folder. *Not on a device yet:* the tablet.
+
+**Checked on the TCL TV** *(2026-12-29, Android 14)*: it has no folder screen, only Google TV's stub that says no app can do this. So after Continue comes the second panel at once, and Remove from the list takes the row away and leaves the video.
 
 **To try it, or to repair a phone, through adb:** `content update --uri content://media/external/file/<id> --bind owner_package_name:n:` takes a file away from the app, and `owner_package_name:s:<package>` gives it back. A subtitle has no row until `content call --uri content://media --method scan_file --arg <path>`.
 

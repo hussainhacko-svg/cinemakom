@@ -31,7 +31,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.embedding.engine.FlutterShellArgs
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -84,12 +83,13 @@ open class MainActivity : FlutterActivity() {
     // TVs draw with Skia, not Impeller: on the TCL (MediaTek MT5896) Impeller
     // on Vulkan showed a 4K video frame too long every 1-2 s, Skia almost
     // never; 1080p was smooth on both (docs/TV.md §9, 2026-11-21). Flutter
-    // plans to remove this opt-out: re-measure with tool/tv_cadence.sh when
-    // upgrading Flutter. Phones keep Impeller.
-    override fun getFlutterShellArgs(): FlutterShellArgs =
-        super.getFlutterShellArgs().apply {
-            if (isTv) add(FlutterShellArgs.ARG_DISABLE_IMPELLER)
-        }
+    // plans to remove this opt-out: re-measure with tool/tv_cadence.sh, which
+    // names the renderer, when upgrading Flutter. Phones keep Impeller.
+    // Not getFlutterShellArgs: Flutter 3.50 looks that override up by name,
+    // R8 renames it, and release builds drew with Impeller.
+    override fun getFlutterEngineFlags(): List<String> =
+        super.getFlutterEngineFlags() +
+            if (isTv) listOf("--enable-impeller=false") else emptyList()
 
     /** Called just before Flutter makes its engine; `null` lets it. */
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
