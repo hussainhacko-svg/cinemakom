@@ -3,22 +3,17 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
-import '../../app/widgets/media_image.dart';
-import '../../core/platform/platform_info.dart';
-import '../../core/player/audio_focus.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import '../../features/player/player_controller.dart';
 import '../../features/player/player_labels.dart';
+import '../../features/player/player_session.dart';
 import '../../features/player/player_state.dart';
-import '../../features/player/quality.dart';
 import '../../features/player/up_next.dart';
-import '../../features/player/widgets/seek_preview_frame.dart';
 import '../../features/player/widgets/subtitle_layer.dart';
 import '../focus/tv_back.dart';
 import '../focus/tv_focusable.dart';
@@ -63,10 +58,9 @@ class TvPlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<TvPlayerScreen> createState() => _TvPlayerScreenState();
 }
 
-class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
-  static const _bufferingDelay = Duration(milliseconds: 300);
+class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen>
+    with PlayerSession {
   static const _noteFor = Duration(seconds: 4);
-  static const _resumedFor = Duration(seconds: 5);
 
   bool _visible = true;
 
@@ -74,62 +68,34 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
   /// so Play/Pause takes the focus again.
   int _shows = 0;
   bool _panelOpen = false;
-  bool _showBuffering = false;
   String? _note;
   Timer? _hideTimer;
-  Timer? _bufferingTimer;
   Timer? _noteTimer;
-  Timer? _resumedTimer;
-  AudioFocus? _audio;
 
   late final TvScrub _scrub = TvScrub(
     onCommit: (to) {
-      unawaited(_controller.seek(to));
+      unawaited(controller.seek(to));
       _scheduleHide();
     },
   );
 
-  PlayerController get _controller =>
-      ref.read(playerControllerProvider(widget.request).notifier);
-  PlayerState get _state => ref.read(playerControllerProvider(widget.request));
-
-  /// Kept for dispose, where `ref` can't be used.
-  late final PlayerController _session;
-  late final AppLifecycleListener _lifecycle;
+  @override
+  PlaybackRequest get request => widget.request;
 
   @override
   void initState() {
     super.initState();
-    _session = _controller;
-    // Progress survives the app being closed in the background.
-    _lifecycle = AppLifecycleListener(
-      onInactive: () => _session.saveProgress(),
-      onHide: () => _session.saveProgress(),
-    );
-    if (isMobile) {
-      _audio = AudioFocus(
-        onPause: () => _session.pause(),
-        onResume: () => _session.play(),
-      );
-      unawaited(_audio!.start());
-    }
     TvMedia.handler = _media;
     HardwareKeyboard.instance.addHandler(_anyKey);
   }
 
   @override
   void dispose() {
-    _session.saveProgress();
-    _lifecycle.dispose();
     if (TvMedia.handler == _media) TvMedia.handler = null;
     HardwareKeyboard.instance.removeHandler(_anyKey);
     _hideTimer?.cancel();
-    _bufferingTimer?.cancel();
     _noteTimer?.cancel();
-    _resumedTimer?.cancel();
     _scrub.dispose();
-    unawaited(_audio?.dispose());
-    unawaited(_wakelock(on: false));
     super.dispose();
   }
 
@@ -140,7 +106,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
   /// controls stay a while longer.
   bool _anyKey(KeyEvent event) {
     if (event is KeyDownEvent && mounted) {
-      _session.noteActivity();
+      controller.noteActivity();
       if (_visible) _scheduleHide();
     }
     return false;
@@ -163,9 +129,9 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
 
   void _scheduleHide() {
     _hideTimer?.cancel();
-    if (!_state.playing || _panelOpen || _scrub.active) return;
+    if (!playerState.playing || _panelOpen || _scrub.active) return;
     _hideTimer = Timer(TvPlayerScreen.hideAfter, () {
-      if (mounted && _state.playing && !_panelOpen && !_scrub.active) {
+      if (mounted && playerState.playing && !_panelOpen && !_scrub.active) {
         _hide();
       }
     });
@@ -179,7 +145,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
       _scheduleHide();
       return true;
     }
-    if (_visible && _state.phase != PlayerPhase.failed) {
+    if (_visible && playerState.phase != PlayerPhase.failed) {
       _hide();
       return true;
     }
@@ -194,22 +160,22 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
   void _media(TvMediaKey key) {
     switch (key) {
       case TvMediaKey.playPause:
-        unawaited(_controller.togglePlay());
+        unawaited(controller.togglePlay());
       case TvMediaKey.play:
-        unawaited(_controller.play());
+        unawaited(controller.play());
       case TvMediaKey.pause:
-        unawaited(_controller.pause());
+        unawaited(controller.pause());
       case TvMediaKey.rewind:
         _seekStep(forward: false, repeat: false);
       case TvMediaKey.fastForward:
         _seekStep(forward: true, repeat: false);
       case TvMediaKey.next:
-        if (_state.nextEpisode != null) unawaited(_controller.playNext());
+        if (playerState.nextEpisode != null) unawaited(controller.playNext());
     }
   }
 
   void _seekStep({required bool forward, required bool repeat}) {
-    final state = _state;
+    final state = playerState;
     if (state.duration <= Duration.zero || state.phase == PlayerPhase.failed) {
       return;
     }
@@ -217,7 +183,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
     _scrub.step(
       forward: forward,
       repeat: repeat,
-      position: _controller.position.value,
+      position: controller.position.value,
       duration: state.duration,
     );
   }
@@ -265,7 +231,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
   /// and shows the controls.
   void _watchingOk() {
     if (_scrub.active) return _scrub.commit();
-    unawaited(_controller.togglePlay());
+    unawaited(controller.togglePlay());
     _show();
   }
 
@@ -296,7 +262,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
   /// OK on the seek bar: plays from the target, else plays or pauses.
   void _barOk() {
     if (_scrub.active) return _scrub.commit();
-    unawaited(_controller.togglePlay());
+    unawaited(controller.togglePlay());
   }
 
   // ---------------------------------------------------------------------------
@@ -311,10 +277,10 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
   }
 
   Future<void> _subtitles() =>
-      _panel(() => showTvSubtitlePanel(context, widget.request));
+      _panel(() => showTvSubtitlePanel(context, request));
 
   Future<void> _quality(AppLocalizations l10n) => _panel(() async {
-    final state = _state;
+    final state = playerState;
     final picked = await showTvChoicePanel<VideoSource>(
       context,
       title: l10n.playerQuality,
@@ -330,7 +296,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
           ),
       ],
     );
-    if (picked != null) await _controller.selectQuality(picked);
+    if (picked != null) await controller.selectQuality(picked);
   });
 
   Future<void> _speed(AppLocalizations l10n) => _panel(() async {
@@ -339,10 +305,10 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
       title: l10n.playerSpeed,
       width: tvPlayerPanelWidth,
       scrim: tvPlayerScrim,
-      selected: _state.speed,
+      selected: playerState.speed,
       choices: [for (final s in playerSpeeds) TvChoice(s, speedLabel(s))],
     );
-    if (picked != null) await _controller.setSpeed(picked);
+    if (picked != null) await controller.setSpeed(picked);
   });
 
   Future<void> _fit(AppLocalizations l10n) => _panel(() async {
@@ -351,30 +317,31 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
       title: l10n.playerScreenFit,
       width: tvPlayerPanelWidth,
       scrim: tvPlayerScrim,
-      selected: _state.fit,
+      selected: playerState.fit,
       choices: [
         for (final f in VideoFit.values) TvChoice(f, fitLabel(l10n, f)),
       ],
     );
-    if (picked != null) _controller.setFit(picked);
+    if (picked != null) controller.setFit(picked);
   });
 
   Future<void> _episodes() => _panel(() async {
-    final state = _state;
+    final state = playerState;
     final picked = await showTvEpisodesPanel(
       context,
-      request: widget.request,
+      request: request,
       currentId: state.videoId,
       episodes: state.episodes,
     );
-    if (picked != null && picked.id != _state.videoId) {
-      await _controller.playEpisode(picked);
+    if (picked != null && picked.id != playerState.videoId) {
+      await controller.playEpisode(picked);
     }
   });
 
   // ---------------------------------------------------------------------------
 
-  void _showNote(String text) {
+  @override
+  void showNote(String text) {
     _noteTimer?.cancel();
     setState(() => _note = text);
     _noteTimer = Timer(_noteFor, () {
@@ -382,31 +349,19 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
     });
   }
 
+  @override
+  void onPlaying(bool playing) {
+    if (playing) {
+      _scheduleHide();
+    } else {
+      _show();
+    }
+  }
+
   void _listen(AppLocalizations l10n) {
-    final provider = playerControllerProvider(widget.request);
+    listenToSession(l10n);
+    final provider = playerControllerProvider(request);
     ref
-      ..listen(provider.select((s) => s.playing), (_, playing) {
-        unawaited(_wakelock(on: playing));
-        _audio?.playing(playing);
-        if (playing) {
-          _scheduleHide();
-        } else {
-          _show();
-        }
-      })
-      ..listen(provider.select((s) => s.buffering), (_, buffering) {
-        _bufferingTimer?.cancel();
-        if (!buffering) {
-          if (_showBuffering) setState(() => _showBuffering = false);
-          return;
-        }
-        // Short stalls don't flash the loader.
-        _bufferingTimer = Timer(_bufferingDelay, () {
-          if (mounted && _state.buffering) {
-            setState(() => _showBuffering = true);
-          }
-        });
-      })
       ..listen(provider.select((s) => s.upNext), (_, upNext) {
         // "Still watching?" needs an answer: the controls, with Play now
         // focused.
@@ -417,62 +372,22 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
           });
         }
       })
-      ..listen(provider.select((s) => s.seekPreview), (_, preview) {
-        if (preview != null) _prefetch(preview);
-      })
-      ..listen(provider.select((s) => s.loweredFrom), (_, from) {
-        final to = _state.quality;
-        if (from == null || to == null) return;
-        _showNote(
-          (_state.loweredWhy == QualityDrop.stream
-              ? l10n.playerQualityFailed
-              : l10n.playerQualityLowered)(
-            qualityChipLabel(from),
-            qualityChipLabel(to),
-          ),
-        );
-      })
-      ..listen(provider.select((s) => s.subtitleFailed), (_, failed) {
-        if (failed) _showNote(l10n.playerSubtitlesFailed);
-      })
       ..listen(provider.select((s) => s.phase), (_, phase) {
         if (phase == PlayerPhase.failed) {
           _scrub.cancel();
           _hide();
         }
         if (phase == PlayerPhase.ended) _show();
-        // "Resuming from …" stays 5 s once the video plays.
-        if (phase == PlayerPhase.ready && _state.resumedFrom != null) {
-          _resumedTimer?.cancel();
-          _resumedTimer = Timer(_resumedFor, () {
-            if (mounted) _controller.dismissResumed();
-          });
-        }
       });
-  }
-
-  /// The sprite sheet under the playhead and the next one, so the first
-  /// seek shows frames at once (PLAYER.md §7.8).
-  void _prefetch(SeekPreview preview) {
-    if (!ref.read(networkImagesProvider)) return;
-    final urls = preview.sheetUrls;
-    final here = preview.frameAt(_controller.position.value)?.url;
-    final from = here == null ? 0 : urls.indexOf(here).clamp(0, urls.length);
-    for (final url in urls.skip(from).take(2)) {
-      unawaited(
-        precacheImage(seekSheetImage(url), context, onError: (_, _) {}),
-      );
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final state = ref.watch(playerControllerProvider(widget.request));
+    final state = ref.watch(playerControllerProvider(request));
     final subtitleScale = ref.watch(
       settingsProvider.select((s) => s.subtitleSize.scale),
     );
-    final controller = _controller;
     _listen(l10n);
 
     final phase = state.phase;
@@ -481,7 +396,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
         !failed &&
         (phase == PlayerPhase.loading ||
             phase == PlayerPhase.recovering ||
-            (_showBuffering && state.buffering));
+            (showBuffering && state.buffering));
     final next = state.nextEpisode;
     // On TV the card waits for the countdown (the last 10 s, or the end of
     // the file), so it doesn't cover the credits' last minutes; the earlier
@@ -555,7 +470,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
                   child: KeyedSubtree(
                     key: ValueKey(_shows),
                     child: TvPlayerOverlay(
-                      request: widget.request,
+                      request: request,
                       state: state,
                       controller: controller,
                       scrub: _scrub,
@@ -589,7 +504,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
                 TvUpNextCard(
                   order: 1,
                   next: next,
-                  posterUrl: widget.request.item.posterUrl,
+                  posterUrl: request.item.posterUrl,
                   upNext: state.upNext,
                   skips: state.skipsToNext,
                   autofocus: true,
@@ -638,15 +553,5 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen> {
         ),
       ),
     );
-  }
-}
-
-/// Keeps the screen on while playing. A missing plugin (tests, Linux) just
-/// means no wakelock.
-Future<void> _wakelock({required bool on}) async {
-  try {
-    await (on ? WakelockPlus.enable() : WakelockPlus.disable());
-  } on Object {
-    // Not available here.
   }
 }

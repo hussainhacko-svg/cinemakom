@@ -74,6 +74,7 @@ const _sharedFiles = {
   'lib/features/details/play_target.dart', // Play or Resume
   'lib/features/player/player_controller.dart',
   'lib/features/player/player_state.dart',
+  'lib/features/player/player_session.dart', // both screens' life cycle
   'lib/features/player/quality.dart',
   'lib/features/player/subtitles.dart',
   'lib/features/player/subtitle_direction.dart',

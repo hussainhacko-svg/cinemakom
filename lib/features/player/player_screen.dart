@@ -6,23 +6,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
-import '../../app/widgets/media_image.dart' show networkImagesProvider;
 import '../../core/platform/full_screen.dart';
 import '../../core/platform/orientation.dart';
 import '../../core/platform/platform_info.dart';
-import '../../core/player/audio_focus.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
 import 'player_controller.dart';
 import 'player_keys.dart';
 import 'player_labels.dart';
+import 'player_session.dart';
 import 'player_state.dart';
-import 'quality.dart';
 import 'widgets/chip_menus.dart';
 import 'up_next.dart';
 import 'widgets/controls_overlay.dart';
@@ -30,7 +27,6 @@ import 'widgets/episodes_panel.dart';
 import 'widgets/gesture_layer.dart';
 import 'widgets/player_menus.dart';
 import 'widgets/player_notices.dart';
-import 'widgets/seek_preview_frame.dart';
 import 'widgets/skip_intro_button.dart';
 import 'widgets/subtitle_layer.dart';
 import 'widgets/up_next_card.dart';
@@ -47,24 +43,19 @@ class PlayerScreen extends ConsumerStatefulWidget {
   ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends ConsumerState<PlayerScreen> {
+class _PlayerScreenState extends ConsumerState<PlayerScreen>
+    with PlayerSession {
   static const _hideAfter = Duration(seconds: 3);
-  static const _bufferingDelay = Duration(milliseconds: 300);
   static const _toastFor = Duration(milliseconds: 1200);
-  static const _resumedFor = Duration(seconds: 5);
 
   bool _visible = true;
   bool _menuOpen = false;
   bool _scrubbing = false;
-  bool _showBuffering = false;
 
   /// The controls lock (phones): touches do nothing but show [PlayerUnlock].
   bool _locked = false;
   bool _unlockShown = false;
   Timer? _unlockTimer;
-
-  /// Calls, other apps and unplugged headphones pause playback (phones).
-  AudioFocus? _audio;
 
   /// Desktop full screen, and whether the window was already full screen
   /// when the player opened (it's left that way on exit).
@@ -75,9 +66,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// The last click on the video, to spot a double click.
   DateTime? _lastClick;
   Timer? _hideTimer;
-  Timer? _bufferingTimer;
   Timer? _toastTimer;
-  Timer? _resumedTimer;
 
   /// A note that waits for "Resuming from" to go (they'd share a place).
   String? _pendingNote;
@@ -89,37 +78,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// A short note in the middle of the screen ("Fill" after the fit chip).
   ({IconData icon, String label})? _toast;
 
-  PlayerController get _controller =>
-      ref.read(playerControllerProvider(widget.request).notifier);
-
-  /// Kept for dispose, where `ref` can't be used.
-  late final PlayerController _session;
-  late final AppLifecycleListener _lifecycle;
-
   /// The browsing orientation to return to (Settings can't change while
   /// the player is open).
   late final ScreenRotation _rotation;
-  PlayerState get _state => ref.read(playerControllerProvider(widget.request));
+
+  @override
+  PlaybackRequest get request => widget.request;
 
   @override
   void initState() {
     super.initState();
-    _session = _controller;
     _window = ref.read(fullScreenProvider);
     _wasFullScreen = isDesktop && _window.isOn;
     _fullScreen = _wasFullScreen;
     _rotation = ref.read(settingsProvider).screenRotation;
-    // Progress survives the app being killed in the background.
-    _lifecycle = AppLifecycleListener(
-      onInactive: () => _session.saveProgress(),
-      onHide: () => _session.saveProgress(),
-    );
     if (isMobile) {
-      _audio = AudioFocus(
-        onPause: () => _session.pause(),
-        onResume: () => _session.play(),
-      );
-      unawaited(_audio!.start());
       // Either landscape side; Android only flips between them when
       // the device's auto-rotate allows it.
       setPlayerOrientation();
@@ -129,17 +102,11 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   @override
   void dispose() {
-    _session.saveProgress();
     if (_fullScreen != _wasFullScreen) _window.set(_wasFullScreen);
-    _lifecycle.dispose();
     _hideTimer?.cancel();
-    _bufferingTimer?.cancel();
     _toastTimer?.cancel();
-    _resumedTimer?.cancel();
     _aloneTimer?.cancel();
     _unlockTimer?.cancel();
-    unawaited(_audio?.dispose());
-    unawaited(_wakelock(on: false));
     if (isMobile) {
       setBrowseOrientation(_rotation);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -158,7 +125,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     if (alone == _videoAlone) return;
     _videoAlone = alone;
     _aloneTimer?.cancel();
-    final engine = _controller.engine;
+    final engine = controller.engine;
     if (!alone) {
       unawaited(engine.setVideoAlone(false));
       return;
@@ -175,9 +142,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   void _scheduleHide() {
     _hideTimer?.cancel();
-    if (!_state.playing || _menuOpen || _scrubbing) return;
+    if (!playerState.playing || _menuOpen || _scrubbing) return;
     _hideTimer = Timer(_hideAfter, () {
-      if (mounted && _state.playing && !_menuOpen && !_scrubbing) {
+      if (mounted && playerState.playing && !_menuOpen && !_scrubbing) {
         setState(() => _visible = false);
       }
     });
@@ -185,13 +152,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// A tap, a key or the mouse: someone is watching (PLAYER.md §7.7).
   void _input() {
-    _controller.noteActivity();
+    controller.noteActivity();
     _show();
   }
 
   /// A tap on the video: hides the controls (paused too), or brings them back.
   void _toggle() {
-    _controller.noteActivity();
+    controller.noteActivity();
     if (_visible) {
       _hide();
     } else {
@@ -221,7 +188,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// Keeps the controls up while [show]'s menu or panel is open.
   Future<T?> _open<T>(Future<T?> Function() show) async {
-    _controller.noteActivity();
+    controller.noteActivity();
     _menuOpen = true;
     _show();
     final picked = await show();
@@ -260,7 +227,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final now = DateTime.now();
     final last = _lastClick;
     _lastClick = now;
-    unawaited(_controller.togglePlay());
+    unawaited(controller.togglePlay());
     if (last != null && now.difference(last) < kDoubleTapTimeout) {
       _lastClick = null;
       _toggleFullScreen();
@@ -268,18 +235,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   }
 
   Future<void> _volumeBy(double delta) async {
-    await _controller.changeVolume(delta);
+    await controller.changeVolume(delta);
     _showVolume();
   }
 
   Future<void> _toggleMute() async {
-    await _controller.toggleMute();
+    await controller.toggleMute();
     _showVolume();
   }
 
   void _showVolume() {
     if (!mounted) return;
-    final s = _state;
+    final s = playerState;
     final silent = s.muted || s.volume == 0;
     _showToast(
       silent ? Icons.volume_off_outlined : Icons.volume_up_outlined,
@@ -291,13 +258,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   /// [ and ]: one step through the speed menu's choices.
   Future<void> _speedStep(int step) async {
-    final i = playerSpeeds.indexOf(_state.speed);
+    final i = playerSpeeds.indexOf(playerState.speed);
     final next =
         playerSpeeds[((i < 0 ? 2 : i) + step).clamp(
           0,
           playerSpeeds.length - 1,
         )];
-    await _controller.setSpeed(next);
+    await controller.setSpeed(next);
     _showToast(Icons.speed, speedLabel(next));
   }
 
@@ -336,12 +303,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final picked = await _open(
       () => showEpisodesPanel(
         context,
-        seriesId: widget.request.item.seriesId,
-        current: _state.episode,
+        seriesId: request.item.seriesId,
+        current: playerState.episode,
       ),
     );
-    if (picked != null && picked.id != _state.videoId) {
-      await _controller.playEpisode(picked);
+    if (picked != null && picked.id != playerState.videoId) {
+      await controller.playEpisode(picked);
     }
   }
 
@@ -358,31 +325,37 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
 
   void _subtitleMenu(Rect anchor) => _menu<bool>(
     anchor,
-    (_) => SubtitleMenu(request: widget.request),
+    (_) => SubtitleMenu(request: request),
     width: SubtitleMenu.popoverWidth,
   );
 
   Future<void> _qualityMenu(Rect anchor) async {
-    if (_state.quality == null) return;
+    if (playerState.quality == null) return;
     final picked = await _menu<VideoSource>(
       anchor,
-      (_) => QualityMenu(state: _state),
+      (_) => QualityMenu(state: playerState),
     );
-    if (picked != null) await _controller.selectQuality(picked);
+    if (picked != null) await controller.selectQuality(picked);
   }
 
   Future<void> _speedMenu(Rect anchor) async {
-    final picked = await _menu<double>(anchor, (_) => SpeedMenu(state: _state));
-    if (picked != null) await _controller.setSpeed(picked);
+    final picked = await _menu<double>(
+      anchor,
+      (_) => SpeedMenu(state: playerState),
+    );
+    if (picked != null) await controller.setSpeed(picked);
   }
 
   Future<void> _fitMenu(Rect anchor) async {
-    final picked = await _menu<VideoFit>(anchor, (_) => FitMenu(state: _state));
-    if (picked != null) _controller.setFit(picked);
+    final picked = await _menu<VideoFit>(
+      anchor,
+      (_) => FitMenu(state: playerState),
+    );
+    if (picked != null) controller.setFit(picked);
   }
 
   void _cycleFit(AppLocalizations l10n) {
-    final fit = _controller.cycleFit();
+    final fit = controller.cycleFit();
     _showToast(fitIcon(fit), fitLabel(l10n, fit));
     _show();
   }
@@ -390,7 +363,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// Narrow screens: one menu with each chip and its value; a pick opens
   /// that chip's menu in the same place.
   Future<void> _moreMenu(Rect anchor) async {
-    final state = _state;
+    final state = playerState;
     final picked = await _menu<ChipMenu>(anchor, (_) => MoreMenu(state: state));
     if (!mounted || picked == null) return;
     switch (picked) {
@@ -411,8 +384,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   /// bar: the app's floating snackbar sits on it otherwise. "Resuming from"
   /// sits there too for its few seconds, so the note waits for it: stacked,
   /// the two covered the play button on a phone held sideways.
-  void _showNote(String text) {
-    if (_state.resumedFrom != null) {
+  @override
+  void showNote(String text) {
+    if (playerState.resumedFrom != null) {
       _pendingNote = text;
       return;
     }
@@ -430,49 +404,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     );
   }
 
+  @override
+  void onPlaying(bool playing) {
+    if (playing) {
+      _scheduleHide();
+    } else {
+      _show();
+    }
+  }
+
   void _listen(AppLocalizations l10n) {
-    final provider = playerControllerProvider(widget.request);
+    listenToSession(l10n);
+    final provider = playerControllerProvider(request);
     ref
-      ..listen(provider.select((s) => s.playing), (_, playing) {
-        unawaited(_wakelock(on: playing));
-        _audio?.playing(playing);
-        if (playing) {
-          _scheduleHide();
-        } else {
-          _show();
-        }
-      })
-      ..listen(provider.select((s) => s.buffering), (_, buffering) {
-        _bufferingTimer?.cancel();
-        if (!buffering) {
-          if (_showBuffering) setState(() => _showBuffering = false);
-          return;
-        }
-        // Short stalls don't flash the loader.
-        _bufferingTimer = Timer(_bufferingDelay, () {
-          if (mounted && _state.buffering) {
-            setState(() => _showBuffering = true);
-          }
-        });
-      })
       ..listen(provider.select((s) => s.upNext), (_, upNext) {
         // "Still watching?" needs an answer.
         if (upNext == UpNext.stillWatching) _unlock();
-      })
-      ..listen(provider.select((s) => s.seekPreview), (_, preview) {
-        if (preview != null) _prefetch(preview);
-      })
-      ..listen(provider.select((s) => s.loweredFrom), (_, from) {
-        final to = _state.quality;
-        if (from == null || to == null) return;
-        _showNote(
-          (_state.loweredWhy == QualityDrop.stream
-              ? l10n.playerQualityFailed
-              : l10n.playerQualityLowered)(
-            qualityChipLabel(from),
-            qualityChipLabel(to),
-          ),
-        );
       })
       // A new episode: the last one's note is no news (before the
       // next listener: a new episode also clears resumedFrom).
@@ -481,11 +428,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         if (from != null) return;
         final note = _pendingNote;
         _pendingNote = null;
-        if (note != null) _showNote(note);
-      })
-      ..listen(provider.select((s) => s.subtitleFailed), (_, failed) {
-        if (!failed) return;
-        _showNote(l10n.playerSubtitlesFailed);
+        if (note != null) showNote(note);
       })
       ..listen(provider.select((s) => s.phase), (_, phase) {
         if (phase == PlayerPhase.failed || phase == PlayerPhase.ended) {
@@ -493,38 +436,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           _unlock();
           _show();
         }
-        // "Resuming from …" stays 5 s once the video plays.
-        if (phase == PlayerPhase.ready && _state.resumedFrom != null) {
-          _resumedTimer?.cancel();
-          _resumedTimer = Timer(_resumedFor, () {
-            if (mounted) _controller.dismissResumed();
-          });
-        }
       });
-  }
-
-  /// The sprite sheet under the playhead and the next one, so the first
-  /// scrub shows frames at once (PLAYER.md §7.8).
-  void _prefetch(SeekPreview preview) {
-    if (!ref.read(networkImagesProvider)) return;
-    final urls = preview.sheetUrls;
-    final here = preview.frameAt(_controller.position.value)?.url;
-    final from = here == null ? 0 : urls.indexOf(here).clamp(0, urls.length);
-    for (final url in urls.skip(from).take(2)) {
-      unawaited(
-        precacheImage(seekSheetImage(url), context, onError: (_, _) {}),
-      );
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final state = ref.watch(playerControllerProvider(widget.request));
+    final state = ref.watch(playerControllerProvider(request));
     final subtitleScale = ref.watch(
       settingsProvider.select((s) => s.subtitleSize.scale),
     );
-    final controller = _controller;
     final toast = _toast;
     _listen(l10n);
 
@@ -532,7 +453,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
     final busy =
         phase == PlayerPhase.loading ||
         phase == PlayerPhase.recovering ||
-        (_showBuffering && state.buffering);
+        (showBuffering && state.buffering);
     final failed = phase == PlayerPhase.failed;
     _syncVideoAlone(
       !_visible &&
@@ -613,9 +534,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                           onSpeed: _speedMenu,
                           onFit: () => _cycleFit(l10n),
                           onMore: _moreMenu,
-                          onEpisodes: widget.request.isSeries
-                              ? _episodesPanel
-                              : null,
+                          onEpisodes: request.isSeries ? _episodesPanel : null,
                           trailing: [
                             if (isMobile)
                               PlayerChipIcon(
@@ -670,7 +589,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       when state.upNext != UpNext.none && !failed && !_locked)
                     UpNextCard(
                       next: next,
-                      posterUrl: widget.request.item.posterUrl,
+                      posterUrl: request.item.posterUrl,
                       upNext: state.upNext,
                       skips: state.skipsToNext,
                       onPlayNow: controller.playNext,
@@ -683,8 +602,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                     SkipIntroButton(
                       visible: state.introPinned || _visible,
                       onPressed: () {
-                        _controller.noteActivity();
-                        _controller.skipIntro();
+                        controller.noteActivity();
+                        controller.skipIntro();
                       },
                     ),
                   if (toast != null && !busy && !failed)
@@ -706,7 +625,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   Widget _gestures(AppLocalizations l10n, PlayerState state, Widget controls) =>
       isMobile
       ? GestureLayer(
-          controller: _controller,
+          controller: controller,
           state: state,
           locked: _locked,
           seekStep: ref.watch(
@@ -729,14 +648,4 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
             child: controls,
           ),
         );
-}
-
-/// Keeps the screen on while playing. A missing plugin (tests, odd
-/// platforms) just means no wakelock.
-Future<void> _wakelock({required bool on}) async {
-  try {
-    await (on ? WakelockPlus.enable() : WakelockPlus.disable());
-  } on Object {
-    // Not available here.
-  }
 }
