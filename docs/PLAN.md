@@ -46,7 +46,7 @@ fvm flutter create --project-name cinemakom --org io.github.sharon_xa --platform
 | Paths | Android external storage | **path_provider** | |
 | Player extras | Android APIs | `screen_brightness_android`, our own `device_controls.dart` for the volume (mobile), `wakelock_plus`, `window_manager` (desktop fullscreen) | |
 | Material / Cupertino | `package:flutter/material.dart` | **material_ui**, **cupertino_ui** | Flutter 3.47+ moved Material and Cupertino out of the SDK. Import `package:material_ui/material_ui.dart`. `GlobalMaterialLocalizations` / `GlobalCupertinoLocalizations` now come from these packages, not `flutter_localizations` |
-| Lints and tests | — | `flutter_lints` (or `very_good_analysis`), `flutter_test`, `mocktail`, `integration_test` | |
+| Lints and tests | — | `flutter_lints` (or `very_good_analysis`), `flutter_test`, `integration_test` | |
 
 ---
 
