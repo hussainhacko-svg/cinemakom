@@ -58,7 +58,7 @@ object CrashEvents {
     /**
      * Puts what really went wrong last, which names the report, when Android
      * wrapped it ("Unable to start activity"). Sentry does this itself, but
-     * not on Android 7. Theirs is last already: nothing changes.
+     * not on Android 8. Theirs is last already: nothing changes.
      */
     fun causeLast(exceptions: List<SentryException>): List<SentryException> {
         val last = exceptions.lastOrNull() ?: return exceptions
