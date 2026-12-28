@@ -180,11 +180,14 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
-# nativeapi's library (1.5 MB) is only for the desktop window (full_screen.dart).
+# nativeapi's library is only for the desktop window (full_screen.dart), so only
+# those parts are built: all of it is 2.8 MB, with a screen recorder and more.
+# tool/check_nativeapi.py finds a function the app calls that isn't in it.
 hooks:
   user_defines:
     cnativeapi:
       skip_platforms: [android]
+      include_modules: [application, window_manager, display_manager]
 
 # media_kit_video with Cinemakom's Linux render change, background_downloader
 # with its Android resume fix, video_player_android with seeks to a keyframe
