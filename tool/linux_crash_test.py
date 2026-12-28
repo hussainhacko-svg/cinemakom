@@ -308,7 +308,8 @@ class Computer:
                 process.wait(5)
             except subprocess.TimeoutExpired:
                 process.kill()
-        shutil.rmtree(self.dir, ignore_errors=True)
+        # Again if the app was still writing as it closed.
+        self.wait(lambda: shutil.rmtree(self.dir, ignore_errors=True) or not os.path.exists(self.dir), 5)
 
 
 def exception(event):
