@@ -178,9 +178,16 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 
   *Exact jumps can't be made faster by settings:* Media3's scrubbing mode (a higher codec rate, no flushes) and its decode-only flag were within 5% of plain exact seeks on both. The decoder already runs flat out. Desktop (mpv) stays exact everywhere: it decodes fast enough.
 - [x] **Home isn't rebuilt when a page covers or uncovers it**, on phones, desktop and TV *(2026-12-28)*. There were three causes: Home and its hero read `TickerMode.valuesOf` (now `ShownListener`), the TV's `TvScreen` rebuilt every page's content when its route changed (now a small widget of its own listens), and opening a title or a list called `GoRouterState.of` with the page's context, which tied the page to its route from then on (now `tabRoot`). Measured with `tool/ui_trace.py`, one title opened and closed: Home was built twice, 14–23 ms on the tablet and 16 on the phone; now never. `test/features/home/home_covered_test.dart` counts the rebuilds.
-- [x] **120 Hz on the tablet: not possible from the app** *(2026-12-28)*. While Cinemakom is in front, Honor's software narrows the display's allowed range to 60–90 Hz (`displayManagerPolicy` in `dumpsys SurfaceFlinger`; on the launcher it's 60–120). Nine ways of asking were tried in one build: the display mode, the window's rate, the surface's rate, the view's rate and its High category, the power-saving switch off, and mixes of them. All got 90, and so did a plain Android list without Flutter in the same app, so it isn't Flutter either. Settings on the tablet has a hidden page for the rate per app (`HighRefreshCustomActivity`), which only the system can open. On the phone the display mode (what the app does today) or the window's rate gives 120, and everything else 60. Nothing changed.
-- [ ] **A new Home row spread over more than one frame**, or made cheaper (13–14 ms on the phone).
-- [ ] **Opening a title** (what's left of it) and **TV genre pages**, by what their traces show.
+- [x] **120 Hz on the tablet: not possible from the app** *(2026-12-28)*. While Cinemakom is in front, Honor's software narrows the display's allowed range to 60–90 Hz (`displayManagerPolicy` in `dumpsys SurfaceFlinger`; on the launcher it's 60–120). Nine ways of asking were tried in one build: the display mode, the window's rate, the surface's rate, the view's rate and its High category, the power-saving switch off, and mixes of them. All got 90, and so did a plain Android list without Flutter in the same app, so it isn't Flutter either. The tablet's Settings has a page that looks meant for this (`HighRefreshCustomActivity`), but only the system can open it, so what it offers isn't known. On the phone the display mode (what the app does today) or the window's rate gives 120, and everything else 60. Nothing changed.
+- [x] **A new Home row spread over more than one frame** *(2026-12-28)*: a `MediaRow` that comes in, or gets its titles, while the page scrolls builds two cards a frame (`RowFill`), the rest standing as the loading row's placeholders for a few frames, mostly still below the screen. A page that stands still builds its rows whole. UI frames over budget while Home scrolls, 3 runs each way in turns (`scroll_perf_test.dart`):
+
+  | | Before | After |
+  |---|---|---|
+  | Phone (8.3 ms) | 36 of 2,693 (1.3%), p99 8.6–8.9 ms | **10 of 2,740 (0.4%)**, p99 5.7–6.1 ms |
+  | Tablet (16.7 ms) | 50 of 1,506 (3.3%), p99 17.9–18.6 ms | **3 of 1,508 (0.2%)**, p99 7.9–8.8 ms |
+
+  The TV's rows (`TvPosterRow`) are their own and wait for the TCL.
+- [ ] **Opening a title** (what's left of it: the page itself, one or two frames, 1% on the phone and 2% on the tablet; Home behind it is no longer built) and **TV genre pages**, by what their traces show.
 - [ ] **4K on a weak Windows PC**, once there is one to measure on.
 
 ### Z7: Refactor

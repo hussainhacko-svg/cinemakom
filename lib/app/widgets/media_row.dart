@@ -9,6 +9,7 @@ import '../shell/app_shell.dart';
 import '../theme/marquee_colors.dart';
 import 'error_view.dart';
 import 'poster_card.dart';
+import 'row_fill.dart';
 import 'row_scroller.dart';
 import 'section_header.dart';
 
@@ -20,7 +21,7 @@ double rowPosterWidth(BuildContext context) =>
 ///
 /// It shows [items]; while [loading] with nothing to show, plain `booth`
 /// blocks; on [error], a compact retry. An empty, finished row hides itself.
-class MediaRow extends StatelessWidget {
+class MediaRow extends StatefulWidget {
   const MediaRow({
     super.key,
     required this.title,
@@ -49,13 +50,55 @@ class MediaRow extends StatelessWidget {
   final VoidCallback? onSeeAll;
 
   @override
+  State<MediaRow> createState() => _MediaRowState();
+}
+
+class _MediaRowState extends State<MediaRow> {
+  final _fill = RowFill();
+  bool _began = false;
+
+  /// New cards while the page scrolls come in over a few frames.
+  void _fillIfScrolling() {
+    final page = Scrollable.maybeOf(context)?.position;
+    if (page?.isScrollingNotifier.value ?? false) _fill.start();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_began) return;
+    _began = true;
+    _fillIfScrolling();
+  }
+
+  @override
+  void didUpdateWidget(MediaRow old) {
+    super.didUpdateWidget(old);
+    if (old.items.isEmpty && widget.items.isNotEmpty) _fillIfScrolling();
+  }
+
+  @override
+  void dispose() {
+    _fill.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final error = this.error;
+    final MediaRow(
+      :title,
+      :items,
+      :loading,
+      :error,
+      :onRetry,
+      :onSeeAll,
+      :card,
+    ) = widget;
     if (items.isEmpty && !loading && error == null) {
       return const SizedBox.shrink();
     }
     final gutter =
-        this.gutter ?? MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
+        widget.gutter ?? MarqueeSpace.gutter(MediaQuery.sizeOf(context).width);
     final width = rowPosterWidth(context);
     final height = PosterCard.heightFor(
       width,
@@ -94,11 +137,17 @@ class MediaRow extends StatelessWidget {
               width: width,
               child: placeholders
                   ? const _PosterPlaceholder()
-                  : card?.call(context, i) ??
-                        PosterCard(
-                          item: items[i],
-                          onTap: () => openTitle(context, items[i]),
-                        ),
+                  : RowFillCard(
+                      fill: _fill,
+                      index: i,
+                      placeholder: const _PosterPlaceholder(),
+                      builder: (context) =>
+                          card?.call(context, i) ??
+                          PosterCard(
+                            item: items[i],
+                            onTap: () => openTitle(context, items[i]),
+                          ),
+                    ),
             ),
           ),
         ),
