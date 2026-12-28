@@ -174,8 +174,15 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
+# nativeapi's library (1.5 MB) is only for the desktop window (full_screen.dart).
+hooks:
+  user_defines:
+    cnativeapi:
+      skip_platforms: [android]
+
 # media_kit_video with Cinemakom's Linux render change, background_downloader
-# with its Android resume fix (third_party/README.md).
+# with its Android resume fix, video_player_android with seeks to a keyframe
+# (third_party/README.md).
 dependency_overrides:
   background_downloader:
     path: third_party/background_downloader

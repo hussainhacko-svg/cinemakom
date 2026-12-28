@@ -75,7 +75,7 @@ Everything is on `3257c3d` plus Z1's own additions. The builds and raw numbers a
 | A title opened and closed | 1.2% / 0.1% | 2.4% / 0% | not measured |
 | 4K playing, controls, scrubbing, menu | 0–0.5% / 0.2–2.1% | within 16.7 ms | not measured |
 
-- **The tablet gives our app 90 Hz, not 120.** Its refresh rate is set to 120 (the owner), and under a real finger's scroll its launcher and Settings run at 120, but Cinemakom at 90, though the window asks for the 120 Hz mode. Untouched, everything there drops to 60. The cause isn't known yet: Flutter's own surface asks for no rate of its own (`requestedFrameRate: 0.00 Hz, HighHint`), so that's the first thing to try (Z6).
+- **The tablet gives our app 90 Hz, not 120.** Its refresh rate is set to 120 (the owner), and under a real finger's scroll its launcher and Settings run at 120, but Cinemakom at 90, though the window asks for the 120 Hz mode. Untouched, everything there drops to 60. **It's the tablet's own limit, and the app can't lift it** (Z6).
 - **The scrolling test has no finger**, so the tablet runs it at 60 Hz. The test now reports the rate it ran at; judged against 8.3 ms the tablet looked four times worse than it is. With real swipes (`adb shell input swipe`), none of its 169 Home frames took 9 ms or more.
 - **What the slow frames do** (the phone, `tool/ui_trace.py`): the worst, 13–14 ms, lays out a whole new Home row (`RenderSliverList`, then a list with all its posters) in one frame.
 - **Opening or closing a title rebuilds all of Home behind it** (the tablet: 13 of the 21 ms of the slowest frame). `HomeScreen.didChangeDependencies` reads `TickerMode.valuesOf(context)`, so the whole page depends on being shown or hidden, only to reset `_wasOffline`. The TV's Home does the same (`tv_home_screen.dart`). The title page's own episodes and rows come after that (10–14 ms).
@@ -137,7 +137,7 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 
 ### Z3: Only what each platform needs
 **Android**
-- [ ] `cnativeapi` left out with the package's own setting in `pubspec.yaml` (`hooks: user_defines: cnativeapi: skip_platforms: [android]`). Only `full_screen.dart` uses it, on desktop.
+- [x] `cnativeapi` left out with the package's own setting in `pubspec.yaml` (`hooks: user_defines: cnativeapi: skip_platforms: [android]`). Only `full_screen.dart` uses it, on desktop. *2026-12-28: the arm64 APK went from 31.43 to 29.94 MB (−1.49); Linux keeps it.*
 - [ ] `app_icon_256.png` only on Linux (`platforms:` on the asset).
 - [ ] `file_selector` through its Linux and Windows packages, once it's confirmed that Android never opens it.
 
@@ -178,7 +178,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 
   *Exact jumps can't be made faster by settings:* Media3's scrubbing mode (a higher codec rate, no flushes) and its decode-only flag were within 5% of plain exact seeks on both. The decoder already runs flat out. Desktop (mpv) stays exact everywhere: it decodes fast enough.
 - [x] **Home isn't rebuilt when a page covers or uncovers it**, on phones, desktop and TV *(2026-12-28)*. There were three causes: Home and its hero read `TickerMode.valuesOf` (now `ShownListener`), the TV's `TvScreen` rebuilt every page's content when its route changed (now a small widget of its own listens), and opening a title or a list called `GoRouterState.of` with the page's context, which tied the page to its route from then on (now `tabRoot`). Measured with `tool/ui_trace.py`, one title opened and closed: Home was built twice, 14–23 ms on the tablet and 16 on the phone; now never. `test/features/home/home_covered_test.dart` counts the rebuilds.
-- [ ] **120 Hz on the tablet** (§2.1): find out why it gives our app 90, and ask for the rate in the way it listens to. Checked on the phone too, which must keep its 120.
+- [x] **120 Hz on the tablet: not possible from the app** *(2026-12-28)*. While Cinemakom is in front, Honor's software narrows the display's allowed range to 60–90 Hz (`displayManagerPolicy` in `dumpsys SurfaceFlinger`; on the launcher it's 60–120). Nine ways of asking were tried in one build: the display mode, the window's rate, the surface's rate, the view's rate and its High category, the power-saving switch off, and mixes of them. All got 90, and so did a plain Android list without Flutter in the same app, so it isn't Flutter either. Settings on the tablet has a hidden page for the rate per app (`HighRefreshCustomActivity`), which only the system can open. On the phone the display mode (what the app does today) or the window's rate gives 120, and everything else 60. Nothing changed.
 - [ ] **A new Home row spread over more than one frame**, or made cheaper (13–14 ms on the phone).
 - [ ] **Opening a title** (what's left of it) and **TV genre pages**, by what their traces show.
 - [ ] **4K on a weak Windows PC**, once there is one to measure on.
