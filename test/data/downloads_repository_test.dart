@@ -34,7 +34,15 @@ import '../helpers/fake_downloader.dart';
 import '../helpers/fake_file_check.dart';
 import '../helpers/fake_no_media_folder.dart';
 import '../helpers/fake_reachability.dart';
+import '../helpers/fake_time.dart';
 import '../repositories/fake_api_client.dart';
+
+/// Every test here runs in fake time, its setUp too: the waits below are
+/// exact and take none.
+void test(Object description, FutureOr<void> Function() body, {Object? skip}) =>
+    testInFakeTime(description, body, skip: skip);
+
+void setUp(void Function() body) => setUpInFakeTime(body);
 
 const movie = MediaItem(
   id: '3119279',
@@ -107,7 +115,7 @@ class Env {
       connectivity: connectivity,
       styledSubtitles: false,
       clock: clock ?? () => DateTime(2026, 11, 19, 12, tick++),
-      elapsed: elapsed,
+      elapsed: elapsed ?? fakeElapsed,
       userPauseGrace: userPauseGrace,
       quietLimit: quietLimit,
       quietOnReturn: quietOnReturn,
@@ -160,7 +168,7 @@ class Env {
     ),
   );
 
-  /// Lets queued event handling run.
+  /// Lets everything already under way finish.
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
 
