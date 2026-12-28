@@ -33,20 +33,27 @@ import '../../widgets/tv_play_or_say.dart';
 import '../../widgets/tv_row.dart';
 import 'tv_episodes.dart';
 
-/// Whether a link can open on this TV (a trailer needs the YouTube app):
-/// Trailer is hidden when nothing can (docs/TV.md §7.3).
+/// Whether a trailer can open on this TV, which needs the YouTube app:
+/// Trailer is hidden when nothing can (docs/TV.md §7.3). Some trailers are
+/// pages on IMDb, and a TV has no browser, but Google TV claims every link
+/// and then says "You don't have an app that can do this".
 final _canOpenProvider = FutureProvider.autoDispose.family<bool, String>((
   ref,
   url,
 ) async {
   final uri = Uri.tryParse(url);
-  if (uri == null) return false;
+  if (uri == null || !_isYouTube(uri)) return false;
   try {
     return await canLaunchUrl(uri);
   } on Object {
     return false;
   }
 });
+
+bool _isYouTube(Uri uri) =>
+    uri.host == 'youtu.be' ||
+    uri.host == 'youtube.com' ||
+    uri.host.endsWith('.youtube.com');
 
 /// A title's page on TV (docs/TV.md §7.3, the TV Details design): the
 /// poster beside the title, meta, synopsis and the actions (zone 0, where

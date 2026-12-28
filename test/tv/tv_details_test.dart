@@ -78,6 +78,7 @@ Future<TvDriver> _pumpDetails(
   FakeDownloader? downloader,
   int? freeSpace,
   MemoryLibraryRepository? library,
+  String? trailer,
 }) async {
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform,
@@ -97,6 +98,11 @@ Future<TvDriver> _pumpDetails(
     api: fixtureApi([
       ..._downloadRoutes,
       if (episodes != null) FakeApiClient.path('videoSeason/', episodes),
+      if (trailer != null)
+        FakeApiClient.path('allVideoInfo/', {
+          ...fixture('video_info_movie')! as Map,
+          'trailer': trailer,
+        }),
     ]),
   );
   ProviderScope.containerOf(tester.element(find.byType(TvApp)))
@@ -266,6 +272,27 @@ void main() {
     expect(find.text('Clear progress'), findsNothing);
     expect(find.text('Play'), findsOneWidget);
     expect(tv.focused, anyOf('Favorite', 'Trailer'));
+  });
+
+  testWidgets('Trailer shows for a YouTube link only', (tester) async {
+    // As on Google TV, where a stub claims every link.
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(channel, (call) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    for (final (link, shown) in [
+      ('https://www.youtube.com/watch?v=abc', true),
+      ('https://youtu.be/abc', true),
+      ('https://www.imdb.com/video/vi1295501081', false),
+    ]) {
+      await _pumpDetails(tester, id: '3119279', trailer: link);
+      expect(
+        find.text('Trailer'),
+        shown ? findsOneWidget : findsNothing,
+        reason: link,
+      );
+    }
   });
 
   testWidgets('Download season, above the episodes, queues the season picked', (

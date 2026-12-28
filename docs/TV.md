@@ -244,7 +244,7 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
 - Genres are part of the meta line, not focusable (one less zone). The IMDb link isn't shown: TVs have no browser.
 - Movies: Download in the actions row. Series: **Download season 3** is the first row of the episodes pane (TV-3, after the TCL check); each episode has its own button.
 - **Clear progress** (2026-12-13, the owner): an episode that was watched, even partly, has a round ↺ button between its play cell and its download button, and a movie has **Clear progress** after Favorite. OK asks first, opened on "Keep it": the TV has no message with Undo, as the phone does. The page stays on the season, and focus goes to the download button beside it. Only on Details: the Library's rows have Details one press away, and the player's Episodes panel has no second cell. (`lib/tv/widgets/tv_clear_progress.dart`.)
-- Trailer opens the YouTube app on the TV (`url_launcher` with the YouTube TV intent). If no app can take it, the button isn't shown.
+- Trailer opens the YouTube app on the TV (`url_launcher` with the YouTube TV intent). If no app can take it, the button isn't shown. Nor for a trailer that isn't on YouTube (some are IMDb pages): Google TV claims every link, then only says that no app can open it *(2026-12-29)*.
 - **Without Cinemana** (docs/OFFLINE.md §4.7, *2026-12-13*): the message in the synopsis' place, a series' downloaded episodes alone (no Download season), Play on the first of them or where it was left. When Cinemana is back, the episodes shown stay until the focus leaves them.
 - Initial focus: Play/Resume. Opening from Continue watching opens on that episode's season and block.
 - *Built (TV-3):* `lib/tv/screens/details`. The episode selection (season, blocks of 50, the anchor episode) is `episode_view.dart` and the Play/Resume target `play_target.dart`, both shared with the phone. The two panes are 360 dp tall and scroll by themselves; their zones align the whole split under the EPISODES heading (`TvZone(pageWhole: true)`). A series downloads a season from its episodes pane: "Download season 3" is the pane's first row, one Up from the first episode (in the actions row it could only be reached by going up through the seasons, which picked Season 1; found on the TCL). The panes leave 8 dp beside their lists for the focus ring, which the lists clip. Cast photos are 96 dp circles that grow on focus; a person opens `lib/tv/screens/person` (photo, name, role · count, a 6-column grid).
@@ -395,7 +395,7 @@ The step-by-step check for TV-4 and TV-5 is [`TV_CHECK.md`](TV_CHECK.md).
 - Player: OK, Left/Right held, the seek bar with previews, every chip panel, the episodes panel, skip intro, up next, Back; 1080p and 4K; subtitle size readable from the sofa.
 - Search with the TV keyboard, in Arabic too; open a result and come back.
 - Library: remove from Continue watching; Favorites.
-- Details: Clear progress on a watched episode and a watched movie (§7.3; built 2026-12-13, seen only on Linux at the TV's size).
+- Details: Clear progress on a watched episode and a watched movie (§7.3; a movie checked on the TCL 2026-12-29, an episode only on Linux at the TV's size).
 - Settings: switch to Arabic and check every screen in RTL.
 - Offline: unplug the network, play a download, see the error screens' Try again.
 - Holding an arrow along a long row and down Home stays smooth.
