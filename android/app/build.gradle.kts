@@ -52,14 +52,17 @@ android {
         // Android 8. 3.1.1 is the last version for Android 7 (docs/OPTIMIZATION.md Z2).
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
-        // The build number plus 5000, the same for every APK of a release
+        // The build number plus 5100, the same for every APK of a release
         // (force-version-code-ignoring-abi in gradle.properties). Up to
         // 3.1.1 Flutter added 1000, 2000 or 4000 by CPU type, so Android
         // refused to go from the arm64 APK to the 32-bit one as a downgrade.
-        // Never lower the 5000: a code at or under 4018 (3.1.1's x86_64 APK)
-        // can't install over what people have. tool/check_version_codes.sh
-        // checks the built APKs.
-        versionCode = 5000 + flutter.versionCode
+        // Never lower the 5100: a code under an installed one can't install
+        // over it. Published APKs go up to 4018 (3.1.1's x86_64), test builds
+        // on our own devices up to 5022. In a release the build number is the
+        // release workflow's run number, which starts again at 1 if its file
+        // is renamed: raise the 5100 then. tool/check_version_codes.sh checks
+        // the built APKs, against the last release's too.
+        versionCode = 5100 + flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["appLabel"] = "Cinemakom"
         buildConfigField("String", "CRASH_REPORTS", "\"$crashReports\"")

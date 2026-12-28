@@ -112,8 +112,11 @@ jobs:
           done
       - name: Check the version codes
         # The same in every APK and above every older release's, or people
-        # can't update or change APK without uninstalling.
-        run: tool/check_version_codes.sh dist/*.apk
+        # can't update or change APK without uninstalling. The number comes
+        # from this workflow's run count, which a new file name starts again.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tool/check_version_codes.sh --published dist/*.apk
       - name: Check no crash test is in them
         # docs/CRASHES.md §7: test builds can crash themselves on purpose.
         run: tool/check_no_crash_test.sh dist/*.apk
