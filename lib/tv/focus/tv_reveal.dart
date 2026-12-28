@@ -3,16 +3,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/tv_space.dart';
+import 'tv_glide.dart';
 import 'tv_nav.dart';
 import 'tv_scopes.dart';
 
 /// Scrolling follows focus (docs/TV.md §5.1 R10).
 abstract final class TvReveal {
-  /// Set while an arrow is held (key repeat): the next reveal jumps instead
-  /// of animating, so holding Right through 100 posters doesn't queue 100
-  /// animations.
-  static bool jump = false;
-
   /// True while an arrow is held (from its first repeat until it comes up),
   /// so artwork can wait instead of loading every card the key passes over
   /// (`TvImage`, docs/MEMORY.md finding 20). A repeat that stops without a
@@ -47,9 +43,7 @@ const _endSnap = 120.0;
 /// - any other vertical scroll view (a column that scrolls by itself) only as
 ///   far as needed.
 void tvReveal(BuildContext item, TvNavZone zone, int index) {
-  final animate =
-      !TvReveal.jump && !(MediaQuery.maybeDisableAnimationsOf(item) ?? false);
-  TvReveal.jump = false;
+  final animate = !(MediaQuery.maybeDisableAnimationsOf(item) ?? false);
   final itemBox = item.findRenderObject();
   if (itemBox is! RenderBox || !itemBox.attached) return;
   final page = TvPageScope.maybeOf(item);
@@ -173,15 +167,7 @@ double? _minimal(
 }
 
 void _scrollTo(ScrollPosition position, double target, bool animate) {
+  if (animate) return TvGlide.to(position, target);
   final to = target.clamp(position.minScrollExtent, position.maxScrollExtent);
-  if ((to - position.pixels).abs() < 0.5) return;
-  if (animate) {
-    position.animateTo(
-      to,
-      duration: TvFocusStyle.duration,
-      curve: TvFocusStyle.curve,
-    );
-  } else {
-    position.jumpTo(to);
-  }
+  if ((to - position.pixels).abs() >= 0.5) position.jumpTo(to);
 }

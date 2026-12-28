@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/tv_space.dart';
 import 'tv_back.dart';
+import 'tv_glide.dart';
 import 'tv_nav.dart';
 import 'tv_scopes.dart';
 
@@ -127,11 +128,7 @@ class _TvScreenState extends State<TvScreen> implements TvPage {
     if (MediaQuery.disableAnimationsOf(context)) {
       scroll.jumpTo(0);
     } else {
-      scroll.animateTo(
-        0,
-        duration: TvFocusStyle.duration,
-        curve: TvFocusStyle.curve,
-      );
+      TvGlide.to(scroll.position, 0);
     }
   }
 

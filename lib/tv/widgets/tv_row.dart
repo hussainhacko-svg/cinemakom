@@ -5,7 +5,6 @@ import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/row_fill.dart';
 import '../../data/models/media_item.dart';
-import '../focus/tv_reveal.dart';
 import '../focus/tv_zone.dart';
 import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
@@ -90,11 +89,9 @@ class _TvPosterRowState extends State<TvPosterRow> {
   final _fill = RowFill();
   bool _began = false;
 
-  /// A held arrow moves the page by jumps, which don't count as scrolling.
   void _fillIfMoving() {
     final page = Scrollable.maybeOf(context)?.position;
-    if (page == null) return;
-    if (TvReveal.held.value || page.isScrollingNotifier.value) _fill.start();
+    if (page?.isScrollingNotifier.value ?? false) _fill.start();
   }
 
   @override

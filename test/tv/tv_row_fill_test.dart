@@ -117,8 +117,8 @@ void main() {
     expect(tv.focused, 'R2 C0');
   });
 
-  testWidgets('Down held: the page jumps, its rows still come in by twos, '
-      'and focus skips none', (tester) async {
+  testWidgets('Down held: the page glides, its rows come in by twos, focus '
+      'skips none and stays on screen', (tester) async {
     final tv = await _pump(tester);
     final whole = _cards(0);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
@@ -126,10 +126,15 @@ void main() {
     final seen = [tv.focused];
     final firsts = <int>[];
     var known = _next();
-    for (var i = 0; i < _rows; i++) {
-      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+    for (var i = 0; i < 200 && tv.focused != 'R${_rows - 1} C0'; i++) {
+      // A remote repeats every 50 ms, three frames
+      if (i % 3 == 0) {
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+      }
       await tester.pump(const Duration(milliseconds: 16));
       seen.add(tv.focused);
+      final card = FocusManager.instance.primaryFocus!.rect;
+      expect(card.top, lessThan(540 - 60), reason: tv.focused);
       final next = _next();
       if (next > known) firsts.add(_cards(next - 1));
       known = next;

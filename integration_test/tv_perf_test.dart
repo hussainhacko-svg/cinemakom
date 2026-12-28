@@ -10,6 +10,7 @@
 //
 // `flutter drive` reinstalls the app, which wipes its data on the TV.
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
@@ -22,7 +23,9 @@ import 'package:cinemakom/features/player/player_state.dart';
 import 'package:cinemakom/main.dart' show noRetry;
 import 'package:cinemakom/tv/tv_app.dart';
 import 'package:cinemakom/tv/tv_router.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -60,6 +63,81 @@ PhysicalKeyboardKey physical(LogicalKeyboardKey key) => switch (key) {
 /// The stream quality to play: 2160 (the worst case), or 1080 to compare
 /// (`--dart-define=PERF_QUALITY=1080`).
 const quality = int.fromEnvironment('PERF_QUALITY', defaultValue: 2160);
+
+/// Only one part of the test, about a minute (`--dart-define=PERF_PART=`):
+/// `genre` holds Down through a genre's grid; `feel` is how the lists move
+/// when arrows are pressed and held on Home and in a genre ([_Motion]).
+/// Empty: the rest.
+const part = String.fromEnvironment('PERF_PART');
+
+/// Where a list was in every frame while keys were pressed: a list that
+/// leaps from card to card can have perfect frame times (docs/TV.md §9).
+class _Motion {
+  _Motion(this.position);
+
+  final ScrollPosition position;
+  final _at = <(Duration, double)>[];
+  final _delays = <int>[];
+  Stopwatch? _press;
+  double _from = 0;
+  bool _on = true;
+
+  void start() {
+    SchedulerBinding.instance.addPersistentFrameCallback((time) {
+      if (!_on || !position.hasPixels) return;
+      final now = position.pixels;
+      _at.add((SchedulerBinding.instance.currentFrameTimeStamp, now));
+      final press = _press;
+      if (press != null && (now - _from).abs() >= 1) {
+        _delays.add(press.elapsedMilliseconds);
+        _press = null;
+      }
+    });
+  }
+
+  /// A key goes down now: how long until a frame has the list elsewhere?
+  void pressed() {
+    if (_press != null) return;
+    _from = position.pixels;
+    _press = Stopwatch()..start();
+  }
+
+  Map<String, Object> stop() {
+    _on = false;
+    final steps = <double>[];
+    final gaps = <int>[];
+    for (var i = 1; i < _at.length; i++) {
+      steps.add((_at[i].$2 - _at[i - 1].$2).abs());
+      gaps.add((_at[i].$1 - _at[i - 1].$1).inMicroseconds);
+    }
+    final first = steps.indexWhere((s) => s >= 0.5);
+    final last = steps.lastIndexWhere((s) => s >= 0.5);
+    if (first < 0) return {'moved': false};
+    final moving = steps.sublist(first, last + 1);
+    var uneven = 0.0;
+    for (var i = 1; i < moving.length; i++) {
+      uneven += (moving[i] - moving[i - 1]).abs();
+    }
+    final way = moving.fold(0.0, (a, b) => a + b);
+    _delays.sort();
+    return {
+      'frames': moving.length,
+      // Frames the list stood still in, between its first move and its last
+      'still': moving.where((s) => s < 0.5).length,
+      'biggest_step_dp': moving.reduce(math.max).round(),
+      // How much the speed changes from frame to frame: 0 is even, 2 is a
+      // leap and a stop in turn
+      'uneven': double.parse((uneven / way).toStringAsFixed(2)),
+      'late_frames': gaps
+          .sublist(first, last + 1)
+          .where((g) => g > 25000)
+          .length,
+      'way_dp': way.round(),
+      if (_delays.isNotEmpty) 'delay_ms': _delays[_delays.length ~/ 2],
+      if (_delays.isNotEmpty) 'delay_worst_ms': _delays.last,
+    };
+  }
+}
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -120,6 +198,98 @@ void main() {
     );
     // Home's hero and first rows, and their artwork.
     await wait(8000);
+
+    if (part == 'feel') {
+      final report = <String, Object>{};
+      ScrollPosition around(Axis axis) {
+        var s = Scrollable.maybeOf(
+          FocusManager.instance.primaryFocus!.context!,
+        );
+        while (s != null && s.position.axis != axis) {
+          s = Scrollable.maybeOf(s.context);
+        }
+        return s!.position;
+      }
+
+      Future<void> measure(
+        String name,
+        LogicalKeyboardKey key, {
+        int taps = 0,
+        int every = 180,
+        int repeats = 0,
+      }) async {
+        final axis =
+            key == LogicalKeyboardKey.arrowDown ||
+                key == LogicalKeyboardKey.arrowUp
+            ? Axis.vertical
+            : Axis.horizontal;
+        final motion = _Motion(around(axis))..start();
+        await binding.watchPerformance(() async {
+          for (var i = 0; i < taps; i++) {
+            motion.pressed();
+            await simulateKeyDownEvent(key, physicalKey: physical(key));
+            await wait(60);
+            await simulateKeyUpEvent(key, physicalKey: physical(key));
+            await wait(every - 60);
+          }
+          if (repeats > 0) {
+            motion.pressed();
+            await hold(key, repeats: repeats);
+          }
+          await wait(600);
+        }, reportKey: name);
+        report[name] = motion.stop();
+        // ignore: avoid_print
+        print('FEEL $name ${report[name]}');
+        await wait(1200);
+      }
+
+      const right = LogicalKeyboardKey.arrowRight;
+      const down = LogicalKeyboardKey.arrowDown;
+      const up = LogicalKeyboardKey.arrowUp;
+      await measure('home_first_down', down, taps: 1);
+      await press(down);
+      await measure('row_taps', right, taps: 10);
+      await measure('row_hold', right, repeats: 20);
+      await measure('home_taps_down', down, taps: 8, every: 300);
+      await measure('home_hold_down', down, repeats: 30);
+      await measure('home_hold_up', up, repeats: 40);
+      ProviderScope.containerOf(tester.element(find.byType(TvApp)))
+          .read(tvRouterProvider)
+          .push('/home/genre/84');
+      await wait(5000);
+      await measure('genre_taps', down, taps: 10, every: 300);
+      await measure('genre_hold', down, repeats: 40);
+      await measure('genre_hold_up', up, repeats: 50);
+      binding.reportData = {
+        ...?binding.reportData,
+        'frame_hz': 60,
+        'feel': report,
+      };
+      return;
+    }
+    if (part == 'genre') {
+      ProviderScope.containerOf(tester.element(find.byType(TvApp)))
+          .read(tvRouterProvider)
+          .push('/home/genre/84');
+      await wait(5000);
+      // One row at a time, each new to the page, then held.
+      await binding.watchPerformance(
+        () => press(LogicalKeyboardKey.arrowDown, times: 25),
+        reportKey: 'genre_down',
+      );
+      await binding.watchPerformance(
+        () => hold(LogicalKeyboardKey.arrowDown, repeats: 60),
+        reportKey: 'genre_hold_down',
+      );
+      // Rows seen before, their posters still in memory or on disk.
+      await binding.watchPerformance(
+        () => hold(LogicalKeyboardKey.arrowUp, repeats: 100),
+        reportKey: 'genre_hold_up',
+      );
+      binding.reportData = {...?binding.reportData, 'frame_hz': 60};
+      return;
+    }
 
     // Down to the first poster row, then along it and back.
     await press(LogicalKeyboardKey.arrowDown, times: 2);

@@ -202,6 +202,14 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
   | Tablet (16.7 ms) | 50 of 1,506 (3.3%), p99 17.9–18.6 ms | **3 of 1,508 (0.2%)**, p99 7.9–8.8 ms |
 
   **The TV's rows** (`TvPosterRow`) do the same *(2026-12-28)*. Down through Home on the TCL, 4 runs before and 2 after, in turns: UI frames over 16.7 ms **46 of 721 → 0 of 353**, p99 23.5–25.6 → 10.5–11.3 ms.
+- [x] **The TV's lists glide** *(2026-12-28)*. The owner: the TV app doesn't feel good. A press started a new short animation and a held arrow jumped a card at a time, so lists stopped and started. Now one spring (`TvGlide`, TV.md R10). On the TCL, two runs each in turns (`tv_perf_test.dart`, `PERF_PART=feel`):
+
+  | | Before | After |
+  |---|---|---|
+  | Six presses of Down on Home: frames that stood still | 55 of 96, 53 of 97 | **4 of 114, 2 of 118** |
+  | Down held on Home: the biggest step | 610, 305 dp | **93 dp** |
+  | Down held in a genre: frames that stood still | 59 of 86, 59 of 85 | **1 of 99, 0 of 94** |
+  | From the key to the first movement, typical | 41–96 ms | **20–40 ms** |
 - [ ] **Opening a title** (what's left of it: the page itself, one or two frames, 1% on the phone and 2% on the tablet; Home behind it is no longer built) and **TV genre pages**, by what their traces show.
 - [ ] **4K on a weak Windows PC**, once there is one to measure on.
 
