@@ -112,6 +112,7 @@ Use it sparingly. It is never a divider between every section.
   | Component | Hovered | Pressed | Keyboard focus |
   |---|---|---|---|
   | Poster card, hero banner, credit photo | 2 px `velvetStrong` ring on the image, title (credits: name) in `bulb` | ring in `dust` | 2 px `bulb` ring |
+  | Details title (a click copies it) | text in `bulb` | text in `dust` | 2 px `bulb` ring outside |
   | Primary button (Play) | `bulbBright` | `bulbDeep` | 2 px `cream` ring outside the pill |
   | Outlined button | `cream` border, `booth` fill | `boothRaised` fill | 2 px `bulb` ring outside |
   | Chip (genres on Details, filter chips) | `cream` border, `booth` fill (selected: `boothRaised`) | `boothRaised` (selected: `velvet`) | 2 px `bulb` ring |
@@ -183,6 +184,7 @@ Drawn on the canvas's "App screens" page (*decisions 2026-11-19*). Every tab scr
 - **Genre:** back button and genre name, a Movies | Series segmented control, a sort button ("Recently added ▾") at the end, language chips (the genre × language filter), then the 3-column grid with infinite scroll.
 - **Details:** a **full page** pushed inside the current tab, so the nav stays visible. It is not a bottom sheet, because related titles and people open further pages and back must step through them.
   - Back button, then the poster (128 × 192) beside the title, meta, audio language and the external link. The poster is aligned to the top, so a long title grows downwards beside it; the title (`WordFitTitle`) steps its size down rather than break a word in half.
+  - **Copying** (*2026-12-28*, the owner; phones and computers, not the TV): a tap or click on the title copies it as it's written (not the uppercase on screen), and holding the synopsis copies all of it, also when only four lines show. A snackbar says "Title copied" or "Description copied".
   - Primary button (Play, or "Resume · S2 E5 · 14 min left"), then Favorite and Trailer as secondary pills.
   - **When it can't be loaded** (docs/OFFLINE.md §4.7): one message with Try again under the actions (on TV in the synopsis' place), a series' downloaded episodes, and no More like this or empty About panel. The message's button goes under the text when the text is bigger than 1.4×.
   - Synopsis, genre chips (each opens the genre page), the season chips and episode rows (§5), Cast and crew, More like this.

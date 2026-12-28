@@ -153,6 +153,7 @@ Product rules (AGENTS.md): **zero censorship** (always the unrestricted level, n
 - [x] **Details** (a full page inside the current tab on every platform, two columns on desktop): poster, synopsis, year, duration, genres, audio languages, trailer (`trailerYoutubeId`), external link, season and episode picker. Add to favorites, download.
   - *Done in Phase 3 except:* Play (Phase 4), Favorite (Phase 5) and Download (Phase 6). Until Phase 4, Play is shown disabled and the hero's Play opens the details.
   - Label the external link "IMDb" only when `imdbUrlIsImdb`; anime links go to MyAnimeList.
+  - A tap on the title copies it, and holding the synopsis copies that (2026-12-28; not on the TV).
   - *Decision (2026-11-19):* Details is a page, not a bottom sheet, so related titles and actor pages can stack and the back gesture steps through them.
   - Episodes show as "Episode N" from `Episode.numbering`: "Episodes 7 & 8" for double episodes, a "Final" badge for finales. Never use episode titles. Use the season image.
   - *Decision (2026-11-19):* **long seasons** (One Piece is one season of 1,179 episodes) are split into blocks of 50 (`episodeBlockSize`) picked with range chips, so cast and "More like this" stay in reach. The list opens on the block of the episode playing or watched last. The number column fits the widest number in the block, so 3- and 4-digit numbers stay on one line. The player's episode panel shares the list. DESIGN.md §5.

@@ -1013,6 +1013,14 @@
       }
     }
   },
+  "titleCopied": "Title copied",
+  "@titleCopied": {"description": "Title page: after a tap on the title copied it"},
+  "descriptionCopied": "Description copied",
+  "@descriptionCopied": {"description": "Title page: after holding the synopsis copied it"},
+  "copyTitleHint": "copy the title",
+  "@copyTitleHint": {"description": "Title page: a screen reader says it after 'Double tap to'"},
+  "copyDescriptionHint": "copy the description",
+  "@copyDescriptionHint": {"description": "Title page: a screen reader says it after 'Double tap and hold to'"},
   "showMore": "More",
   "@showMore": {
     "description": "Expands the synopsis"

@@ -4,6 +4,7 @@ import 'package:cinemakom/app/router.dart';
 import 'package:cinemakom/app/widgets/media_image.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
+import 'package:cinemakom/features/details/details_providers.dart';
 import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:cinemakom/features/details/widgets/about_panel.dart';
 import 'package:cinemakom/features/genre/genre_screen.dart';
@@ -11,6 +12,7 @@ import 'package:cinemakom/features/home/home_providers.dart';
 import 'package:cinemakom/features/home/widgets/home_hero.dart';
 import 'package:cinemakom/features/search/search_screen.dart';
 import 'package:cinemakom/features/staff/staff_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -212,6 +214,58 @@ void main() {
       expect(find.text('EVE OF DESTRUCTION'), findsOneWidget);
       expect(find.byType(Wrap), findsWidgets);
     });
+
+    for (final platform in [TargetPlatform.android, TargetPlatform.linux]) {
+      testWidgets(
+        'a tap copies the title, holding the synopsis copies all of it',
+        (tester) async {
+          String? copied;
+          final messenger = tester.binding.defaultBinaryMessenger;
+          messenger.setMockMethodCallHandler(SystemChannels.platform, (
+            call,
+          ) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = (call.arguments as Map)['text'] as String?;
+            }
+            return null;
+          });
+          addTearDown(
+            () => messenger.setMockMethodCallHandler(
+              SystemChannels.platform,
+              null,
+            ),
+          );
+          await pumpApp(tester);
+          await push(tester, '/home/title/3119279');
+
+          await tester.tap(find.text('EVE OF DESTRUCTION'));
+          await tester.pumpAndSettle();
+          // As it's written, not the uppercase on screen.
+          expect(copied, 'Eve of Destruction');
+          expect(find.text('Title copied'), findsOneWidget);
+
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(DetailsScreen)),
+          );
+          final synopsis = container
+              .read(detailsProvider('3119279'))
+              .value!
+              .item
+              .description
+              .resolve(arabic: false)!;
+          copied = null;
+          await tester.tap(find.text(synopsis));
+          await tester.pumpAndSettle();
+          expect(copied, isNull, reason: 'only holding copies it');
+          await tester.longPress(find.text(synopsis));
+          await tester.pumpAndSettle();
+          expect(copied, synopsis);
+          expect(find.text('Description copied'), findsOneWidget);
+          expect(find.text('Title copied'), findsNothing);
+        },
+        variant: TargetPlatformVariant.only(platform),
+      );
+    }
 
     // DESIGN.md §8: a wide window's header grows and gets an About panel.
     testWidgets('a wide window shows the About panel; a phone doesn\'t', (

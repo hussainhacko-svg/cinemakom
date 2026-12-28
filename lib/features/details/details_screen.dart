@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -257,9 +258,9 @@ class _Header extends ConsumerWidget {
     // [cinema]: the wide header's larger sizes, with audio in the About
     // panel instead.
     List<Widget> titleBlock({required bool cinema}) => [
-      // A long word steps the size down instead of breaking in half.
-      WordFitTitle(
-        arabicTitle ? title : title.toUpperCase(),
+      _CopyTitle(
+        title,
+        shown: arabicTitle ? title : title.toUpperCase(),
         style: cinema
             ? text.displayWideFor(title)
             : text.displayLargeFor(title),
@@ -442,7 +443,65 @@ Future<void> _open(String url) async {
   if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
-/// The synopsis, four lines until expanded.
+/// Copies [text] and says so with [message].
+Future<void> _copy(BuildContext context, String text, String message) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// The page's title; a tap copies [title] as it's written, not the
+/// uppercase [shown].
+class _CopyTitle extends StatelessWidget {
+  const _CopyTitle(this.title, {required this.shown, required this.style});
+
+  final String title;
+  final String shown;
+  final TextStyle style;
+
+  static const _radius = BorderRadius.all(MarqueeRadius.card);
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Semantics(
+      container: true,
+      onTapHint: l10n.copyTitleHint,
+      child: Pressable(
+        onTap: () => _copy(context, title, l10n.titleCopied),
+        label: title,
+        borderRadius: _radius,
+        builder: (context, s) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          // Outside, clear of the letters.
+          decoration: BoxDecoration(
+            borderRadius: _radius,
+            border: s.focused
+                ? Border.all(
+                    color: MarqueeColors.bulb,
+                    width: 2,
+                    strokeAlign: BorderSide.strokeAlignOutside,
+                  )
+                : null,
+          ),
+          // A long word steps the size down instead of breaking in half.
+          child: WordFitTitle(
+            shown,
+            style: s.pressed
+                ? style.copyWith(color: MarqueeColors.dust)
+                : s.hovered
+                ? style.copyWith(color: MarqueeColors.bulb)
+                : style,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The synopsis, four lines until expanded. Holding it copies all of it.
 class _Synopsis extends StatefulWidget {
   const _Synopsis(this.text, {required this.style});
 
@@ -473,11 +532,24 @@ class _SynopsisState extends State<_Synopsis> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              widget.text,
-              style: style,
-              maxLines: _expanded ? null : _lines,
-              overflow: _expanded ? null : TextOverflow.ellipsis,
+            Semantics(
+              container: true,
+              onLongPressHint: l10n.copyDescriptionHint,
+              child: Pressable(
+                onTap: null,
+                onLongPress: () =>
+                    _copy(context, widget.text, l10n.descriptionCopied),
+                borderRadius: const BorderRadius.all(MarqueeRadius.card),
+                // A tap does nothing, so Tab has no reason to stop here.
+                focusable: false,
+                ownNode: false,
+                builder: (context, _) => Text(
+                  widget.text,
+                  style: style,
+                  maxLines: _expanded ? null : _lines,
+                  overflow: _expanded ? null : TextOverflow.ellipsis,
+                ),
+              ),
             ),
             if (overflows)
               TextButton(
