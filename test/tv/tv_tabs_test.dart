@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
-import 'package:cinemakom/tv/widgets/tv_qr_code.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:cinemakom/core/diagnostics/crash_reports.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
@@ -815,7 +815,7 @@ void main() {
       await tv.focusLabel('Report a bug');
       await tv.ok();
       expect(find.text("Scan with your phone's camera"), findsOneWidget);
-      expect(find.byType(TvQrCode), findsNWidgets(2));
+      expect(find.byType(QrImageView), findsNWidgets(2));
       expect(find.text('support@cinemakom.com'), findsOneWidget);
       expect(tv.focused, 'OK');
       await tv.back();
@@ -823,7 +823,7 @@ void main() {
       await tv.down();
       expect(tv.focused, 'Cinemakom on GitHub');
       await tv.ok();
-      expect(find.byType(TvQrCode), findsOneWidget);
+      expect(find.byType(QrImageView), findsOneWidget);
       await tv.ok();
       expect(tv.focused, 'Cinemakom on GitHub');
     });

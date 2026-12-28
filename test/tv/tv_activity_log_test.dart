@@ -6,7 +6,7 @@ import 'package:cinemakom/tv/screens/settings/tv_activity_log_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:cinemakom/tv/widgets/tv_qr_code.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/fake_log_actions.dart';
@@ -73,14 +73,14 @@ void main() {
     final (tv, actions) = await _open(tester);
     await tv.ok();
     expect(actions.served, hasLength(1));
-    final qr = tester.widget<TvQrCode>(find.byType(TvQrCode));
-    expect(qr.label, 'Activity log');
+    final qr = tester.widget<QrImageView>(find.byType(QrImageView));
+    expect(qr.semanticsLabel, 'Activity log');
     expect(find.textContaining('same Wi-Fi'), findsOneWidget);
     expect(find.text('192.168.1.5:41234'), findsOneWidget);
     expect(actions.closes, 0);
 
     await tv.back();
-    expect(find.byType(TvQrCode), findsNothing);
+    expect(find.byType(QrImageView), findsNothing);
     expect(actions.closes, 1, reason: 'closed with the panel');
     expect(tv.focused, 'Open it on your phone');
   });
@@ -98,7 +98,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     await tester.pumpAndSettle();
-    expect(find.byType(TvQrCode), findsOneWidget);
+    expect(find.byType(QrImageView), findsOneWidget);
     expect(tv.focused, 'OK');
     EventLog.instance.record('player', 'while the panel is open');
     await tester.pumpAndSettle();
@@ -115,11 +115,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
     expect(actions.served, hasLength(1));
-    expect(find.byType(TvQrCode), findsOneWidget);
+    expect(find.byType(QrImageView), findsOneWidget);
     expect(tv.focused, 'OK');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byType(TvQrCode), findsNothing);
+    expect(find.byType(QrImageView), findsNothing);
     expect(tv.focused, 'Open it on your phone');
   });
 
@@ -143,7 +143,7 @@ void main() {
     final (tv, actions) = await _open(tester);
     actions.network = false;
     await tv.ok();
-    expect(find.byType(TvQrCode), findsNothing);
+    expect(find.byType(QrImageView), findsNothing);
     expect(find.textContaining('Connect the TV to Wi-Fi'), findsOneWidget);
   });
 
