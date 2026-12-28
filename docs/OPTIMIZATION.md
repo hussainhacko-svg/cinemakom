@@ -1,6 +1,6 @@
 # Faster, smaller and cleaner: the plan
 
-> **Status (2026-12-28):** a plan, waiting for the owner's go. Nothing is built. Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
+> **Status (2026-12-28):** Z1 has begun: the baseline of this PC, the phone and the tablet is in §2.1. Left in Z1: the TCL, the laptop, Windows, memory, and the player's start and seeks. Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
 
 **The goal:** the app starts faster, runs smoother and is easier to work on, and each platform's build holds only what that platform uses. Android 7 is no longer supported: **3.1.1 is its last version** (the owner, 2026-12-28).
 
@@ -41,6 +41,45 @@ The Linux bundle is 36 MB (AppImage 26 MB). It holds the whole TV interface (`li
 - **4K on weak Windows PCs:** reported as possible, never reproduced (PACKAGING.md §4).
 - **Linux's 60 fps limit** is Flutter's own timer. It needs our own engine build and stays a separate decision (DESKTOP.md §8.11).
 
+### 2.1 The baseline (Z1, 2026-12-28)
+
+Everything is on `3257c3d` plus Z1's own additions. The builds and raw numbers are in `build/baseline/` on this PC (not in git; `flutter clean` deletes them).
+
+**Size of the release APKs:** arm64 29.70 MB, 32-bit 27.21 MB, x86_64 30.95 MB. In the arm64 APK `libcnativeapi.so` takes 1.48 MB, uncompressed, so leaving it out makes the download that much smaller. The Linux bundle is 36.84 MB.
+
+**Start-up** (cold, release builds, the median in ms after the process began, `tool/start_times.py`):
+
+| | This PC (20 starts) | Phone (14) | Tablet (14) |
+|---|---|---|---|
+| Before the process | 83 | 102 | 136 |
+| Android's part or the runner, until Dart | 172 | 86 | 126 |
+| `run` (the app is built) | 224 | 125 | 178 |
+| First frame | 284 | 156 | 190 |
+| Home is built, its requests leave | 236 | 141 | 212 |
+| **Home shows content** | **532** | **369** | **438** |
+| First picture | 536 | 389 | 458 |
+
+- **The biggest part is the wait for Home's first answer:** 295 ms here, 228 on the phone, 226 on the tablet. That's 52–62% of the time to content.
+- **Much of it is opening the connection.** From this PC the banner request takes 156–336 ms (74 KB), and 54–217 ms of that passes before the request can even leave (DNS, TCP, TLS). Opening it on `main`'s first line, beside the rest of the start, would overlap up to 55 ms (phone), 64 ms (this PC) or 86 ms (tablet). The request itself could leave then too, once the language is known.
+- **On Android and TVs the first frame can be the splash**, because the settings open after `runApp`. So the first frame alone says little: judge by `content`.
+- **On Linux**, 105 ms pass between the engine and the plugins. Not explained yet: `perf` needs `kernel.perf_event_paranoid` lowered first (the owner).
+- `videoGroups` is 516 KB of JSON and takes 505–674 ms from here: the rows come well after the hero.
+
+**Frame times** (profile builds; over budget, UI / raster):
+
+| | Phone, 120 Hz | Tablet, 60 Hz in this test | This PC, 60 Hz |
+|---|---|---|---|
+| Home scrolled | 1.0% / 0.9% | 2.8% / 0% | 0 / 0 |
+| A long grid flung | 0.7% / 1.6% | 0.5% / 0% | 0 / 0 |
+| A title opened and closed | 1.2% / 0.1% | 2.4% / 0% | not measured |
+| 4K playing, controls, scrubbing, menu | 0–0.5% / 0.2–2.1% | within 16.7 ms | not measured |
+
+- **The tablet gives our app 90 Hz, not 120.** Its refresh rate is set to 120 (the owner), and under a real finger's scroll its launcher and Settings run at 120, but Cinemakom at 90, though the window asks for the 120 Hz mode. Untouched, everything there drops to 60. The cause isn't known yet: Flutter's own surface asks for no rate of its own (`requestedFrameRate: 0.00 Hz, HighHint`), so that's the first thing to try (Z6).
+- **The scrolling test has no finger**, so the tablet runs it at 60 Hz. The test now reports the rate it ran at; judged against 8.3 ms the tablet looked four times worse than it is. With real swipes (`adb shell input swipe`), none of its 169 Home frames took 9 ms or more.
+- **What the slow frames do** (the phone, `tool/ui_trace.py`): the worst, 13–14 ms, lays out a whole new Home row (`RenderSliverList`, then a list with all its posters) in one frame.
+- **Opening or closing a title rebuilds all of Home behind it** (the tablet: 13 of the 21 ms of the slowest frame). `HomeScreen.didChangeDependencies` reads `TickerMode.valuesOf(context)`, so the whole page depends on being shown or hidden, only to reset `_wasOffline`. The TV's Home does the same (`tv_home_screen.dart`). The title page's own episodes and rows come after that (10–14 ms).
+- This PC ran on an invisible sway screen, so real monitors still count as measured in DESKTOP.md.
+
 ## 3. The profiling tools
 
 No single tool replaces Flutter DevTools, because only it understands widgets and Dart code. The others show what it can't.
@@ -49,9 +88,11 @@ No single tool replaces Flutter DevTools, because only it understands widgets an
 |---|---|---|
 | [Flutter DevTools](https://docs.flutter.dev/tools/devtools/performance) | slow frames, rebuilds, Dart CPU and memory, app size | comes with our Flutter (2.61) |
 | `tool/ui_trace.py` | the same data from a script: slow frames and what ran in them | in the repo |
-| **Perfetto** | Android as a whole: start-up, threads, video decoding, dropped frames | on the tablet; the Python package to read traces is missing here |
+| **Perfetto** | Android as a whole: start-up, threads, video decoding, dropped frames | on the phone and tablet; read traces here with `uv run --no-project --with perfetto python` |
 | simpleperf | native and Java CPU on Android | in the NDK |
-| **perf + Hotspot** | native CPU on Linux (engine, mpv, our C++) | **to install:** `sudo pacman -S perf hotspot` |
+| `tool/start_times.py` | cold starts step by step, until Home shows content | in the repo (Z1) |
+| `tool/build_sizes.py` | what a build is made of, and what changed between two | in the repo (Z1) |
+| **perf + Hotspot** | native CPU on Linux (engine, mpv, our C++) | both installed; before use: `sudo sysctl kernel.perf_event_paranoid=1` (until the next reboot) |
 | heaptrack | native memory on Linux | installed |
 
 The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_perf_test`, `desktop_perf_test`, `player_perf_test`, `memory_test` and `tool/tv_cadence.sh`.
@@ -60,15 +101,15 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 
 ### Z0: Before starting
 - **No release first** (the owner, 2026-12-28). What's waiting on `main` goes out together with this work, in the next release.
-- [ ] The commit this work starts from is noted here, so a later problem can be placed: before it (what was already on `main`) or after it.
-- [ ] AGENTS.md points to this file.
+- [x] The commit this work starts from: **`5f5810e`** (2026-12-28). A later problem is either before it (what was already on `main`) or after it.
+- [x] AGENTS.md points to this file. *(2026-12-28)*
 
 ### Z1: The baseline
-- [ ] The tools of §3 installed.
-- [ ] A script that writes one release build's sizes by part, for the APKs, the AppImage and the Windows folder.
-- [ ] Start-up by step on release builds, cold, the median of at least 14 starts. `StartRecord` already writes a time for every step. One is missing: **Home shows content**.
-- [ ] The same on the phone, the tablet, the TCL, this PC, the laptop and Windows.
-- [ ] The frame-time, memory and player tests once on each device, as the "before" row.
+- [x] The tools of §3 installed. *(2026-12-28)*
+- [x] A script that writes one release build's sizes by part: `tool/build_sizes.py`, for an APK, the Linux bundle or the Windows folder. *(2026-12-28)*
+- [x] Start-up by step on release builds, cold, the median of at least 14 starts. The app now also notes when **Home shows content** and its first picture, and writes all the times in one line of the activity log (`start`), which can be read on a release build of any device. They aren't steps of the start record: a crash report's last step stays the part that was running. *(2026-12-28)*
+- [ ] The same on every device: this PC, the phone and the tablet are done *(2026-12-28)*. *Left: the TCL, the laptop, Windows (its times count from `main`; the script doesn't start the app there yet).*
+- [ ] The frame-time, memory and player tests once on each device, as the "before" row. *Frame times: this PC, the phone and the tablet done (2026-12-28). Left: the TCL, memory, the player's start and seeks.*
 - [ ] A trace of each slow spot, with its cause written here. Z5 and Z6 are adjusted to what it shows.
 
 ### Z2: Android 8 and newer
@@ -115,7 +156,10 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 ### Z6: Performance
 - [ ] **The TV player:** a smaller start buffer (`bufferForPlaybackMs`) and seeking to the nearest keyframe (`SeekParameters`), each measured with and without in one install, from the local stream, with `tool/tv_cadence.sh`. `video_player_android` 2.13.0 exposes neither, so this needs a patched copy in `third_party/`. Seeking to a keyframe lands a few seconds off: the owner decides after trying it.
 - [ ] **The phone's −30 s seek** (about 2 s), with the same settings.
-- [ ] **Opening a title** and **TV genre pages**, by what their traces show.
+- [ ] **Home isn't rebuilt when a page covers or uncovers it**, on phones, desktop and TV (§2.1): only what needs to know listens.
+- [ ] **120 Hz on the tablet** (§2.1): find out why it gives our app 90, and ask for the rate in the way it listens to. Checked on the phone too, which must keep its 120.
+- [ ] **A new Home row spread over more than one frame**, or made cheaper (13–14 ms on the phone).
+- [ ] **Opening a title** (what's left of it) and **TV genre pages**, by what their traces show.
 - [ ] **4K on a weak Windows PC**, once there is one to measure on.
 
 ### Z7: Refactor

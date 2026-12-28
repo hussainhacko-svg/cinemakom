@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'crash_test.dart';
+import 'event_log.dart';
 
 /// The steps of a start that Dart writes, in about this order
 /// (docs/CRASHES.md §5.1). Android's come before them.
@@ -19,6 +20,21 @@ enum StartStep {
   healthy('healthy');
 
   const StartStep(this.word);
+
+  final String word;
+}
+
+/// What the user waits for after the steps: for the times only
+/// ([StartRecord.shows]), never in the file, so the last step in a report
+/// stays the one that was running.
+enum StartMoment {
+  /// Home's hero has its titles, or it's the Offline Home.
+  content('content'),
+
+  /// The first picture is on screen too.
+  picture('picture');
+
+  const StartMoment(this.word);
 
   final String word;
 }
@@ -58,12 +74,61 @@ class StartRecord {
 
   final _done = <StartStep>{};
 
+  /// When each step and moment came, in ms since 1970, in order.
+  final _times = <(String, int)>[];
+
   /// [step] begins. Only its first time counts: Home is made again whenever
   /// its tab is.
   void step(StartStep step) {
     if (!_done.add(step)) return;
+    if (step == StartStep.healthy) {
+      // Nothing to show for 30 s (the language question, no connection).
+      _logTimes();
+    } else {
+      _time(step.word);
+    }
     _write('step', step.word);
     crashTestAt(step.word);
+  }
+
+  /// Whether [moment] has come in this start.
+  bool has(StartMoment moment) => _times.any((t) => t.$1 == moment.word);
+
+  /// [moment] is on screen. The last one logs the start's times.
+  void shows(StartMoment moment) {
+    if (has(moment)) return;
+    _time(moment.word);
+    if (moment == StartMoment.picture) _logTimes();
+  }
+
+  void _time(String word) =>
+      _times.add((word, DateTime.now().millisecondsSinceEpoch));
+
+  bool _logged = false;
+
+  /// One line in the activity log, `start`: how long after the process
+  /// began each step came, in ms, and when that was (`tool/start_times.py`
+  /// reads it, docs/OPTIMIZATION.md Z1). Where there's no file (Windows),
+  /// counted from `main`.
+  void _logTimes() {
+    if (_logged) return;
+    _logged = true;
+    final all = [...startTimesBefore(_readFile()), ..._times];
+    if (all.isEmpty) return;
+    final zero = all.first.$2;
+    logEvent(
+      'start',
+      '${all.map((t) => '${t.$1} ${t.$2 - zero}').join(' · ')} '
+          '(ms from $zero)',
+    );
+  }
+
+  List<String> _readFile() {
+    try {
+      return path == null ? const [] : File(path!).readAsLinesSync();
+    } on Object {
+      return const [];
+    }
   }
 
   /// [part] failed and the app goes on without it.
@@ -124,4 +189,20 @@ class StartRecord {
       // The record must never be the thing that breaks the start.
     }
   }
+}
+
+/// The steps the platform wrote in [lines] before Dart's, and when. Android
+/// can open the app again in a process that still runs: then only those
+/// since the last `activity`.
+List<(String, int)> startTimesBefore(List<String> lines) {
+  final steps = <(String, int)>[];
+  for (final line in lines) {
+    final match = RegExp(r'^(\d+) step (\S+)$').firstMatch(line);
+    if (match == null) continue;
+    final word = match[2]!;
+    if (word == 'activity' && steps.any((s) => s.$1 == word)) steps.clear();
+    steps.add((word, int.parse(match[1]!)));
+  }
+  final dart = steps.indexWhere((s) => s.$1 == StartStep.dart.word);
+  return dart < 0 ? steps : steps.sublist(0, dart);
 }

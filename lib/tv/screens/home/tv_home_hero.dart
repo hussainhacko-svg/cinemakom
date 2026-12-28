@@ -8,6 +8,7 @@ import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/error_view.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../core/diagnostics/start_watch.dart';
 import '../../../core/network/reachability_providers.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
@@ -162,6 +163,7 @@ class _TvHomeHeroState extends ConsumerState<TvHomeHero> {
         ),
       );
     }
+    homeShowsContent();
     final i = _index % banners.length;
     final item = banners[i];
     return Focus(

@@ -12,6 +12,7 @@ import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../app/widgets/pressable.dart';
 import '../../../app/widgets/row_scroller.dart';
+import '../../../core/diagnostics/start_watch.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
 import '../../../data/repositories/library_repository.dart';
@@ -222,6 +223,7 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
         if (items.isEmpty && !banners.isLoading) {
           return const SizedBox.shrink();
         }
+        if (items.isNotEmpty) homeShowsContent();
         final index = items.isEmpty ? 0 : _index.clamp(0, items.length - 1);
         final wide = box.maxWidth - 2 * gutter >= _sideBySide;
         final content = box.maxWidth - 2 * gutter;

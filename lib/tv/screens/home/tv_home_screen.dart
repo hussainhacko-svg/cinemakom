@@ -6,6 +6,7 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/navigation_args.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../core/diagnostics/start_record.dart';
+import '../../../core/diagnostics/start_watch.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/reachability_providers.dart';
 import '../../../data/models/catalog_models.dart';
@@ -63,7 +64,10 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final offline = ref.watch(offlineHomeProvider);
-    if (offline) _wasOffline = true;
+    if (offline) {
+      _wasOffline = true;
+      homeShowsContent();
+    }
     // Read only for the Offline Home: its rows aren't Home's.
     final saved = _wasOffline ? ref.watch(savedTitlesProvider) : null;
     final l10n = AppLocalizations.of(context);

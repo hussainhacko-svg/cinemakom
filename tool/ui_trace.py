@@ -9,9 +9,15 @@ the VM service address it prints (http:// becomes ws://, with /ws added).
 For SECONDS it records the timeline (widget builds and layouts on) and CPU
 samples while you reproduce the problem, then lists the UI frames of MIN_MS
 or more (default 30) and, for the four slowest, the longest spans inside,
-long spans on other threads, and the functions sampled most. A frame
+which widget they were in (the tree), long spans on other threads, and the functions sampled most. A frame
 missing here while the screen stalled was a pause (nothing asked for a
 frame), not a slow frame. Needs: pip install websocket-client.
+
+On Android, install the profile APK and start it with
+`adb shell am start --ez enable-dart-profiling true -n <package>/io.github.sharon_xa.cinemakom.MainActivity`
+(without the extra there are no CPU samples), take the address from logcat
+and `adb forward` its port. `uv run --with websocket-client python` saves
+the install.
 """
 import collections
 import json
@@ -83,6 +89,15 @@ def main():
               'longest inside (total ms):')
         for nm, d in total.most_common(25):
             print(f'   {d / 1000:8.1f}  {nm}')
+        print('   the tree, spans of 1.5 ms or more:')
+        within, lines = [], 0
+        for s in sorted(inside, key=lambda s: (s[2], -s[3])):
+            while within and s[2] >= within[-1][2] + within[-1][3]:
+                within.pop()
+            within.append(s)
+            if s[3] >= 1500 and not s[1].startswith('_') and lines < 60:
+                print(f"     {'.' * len(within)} {s[3] / 1000:.1f} {s[1]}")
+                lines += 1
         other = [s for s in spans if s[0] != tid and s[2] < ts + dur
                  and s[2] + s[3] > ts and s[3] > 5000]
         for s in sorted(other, key=lambda s: -s[3])[:5]:
