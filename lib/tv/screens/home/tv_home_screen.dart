@@ -5,6 +5,7 @@ import '../../../app/catalog_providers.dart';
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/navigation_args.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../app/widgets/shown_listener.dart';
 import '../../../core/diagnostics/start_record.dart';
 import '../../../core/diagnostics/start_watch.dart';
 import '../../../core/network/api_endpoints.dart';
@@ -42,7 +43,8 @@ class TvHomeScreen extends ConsumerStatefulWidget {
   ConsumerState<TvHomeScreen> createState() => _TvHomeScreenState();
 }
 
-class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
+class _TvHomeScreenState extends ConsumerState<TvHomeScreen>
+    with ShownListener {
   /// Cinemana came back while this was the Offline Home: its downloads stay,
   /// in the same order, until Home is left, so they don't go from under the
   /// focus.
@@ -55,10 +57,9 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void shownChanged() {
     // Another tab, or a page over this one.
-    if (!TickerMode.valuesOf(context).enabled) _wasOffline = false;
+    if (!shown && _wasOffline) setState(() => _wasOffline = false);
   }
 
   @override

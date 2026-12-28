@@ -8,6 +8,7 @@ import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/error_view.dart';
 import '../../../app/widgets/media_text.dart';
+import '../../../app/widgets/shown_listener.dart';
 import '../../../core/diagnostics/start_watch.dart';
 import '../../../core/network/reachability_providers.dart';
 import '../../../data/models/media_item.dart';
@@ -43,13 +44,12 @@ class TvHomeHero extends ConsumerStatefulWidget {
   ConsumerState<TvHomeHero> createState() => _TvHomeHeroState();
 }
 
-class _TvHomeHeroState extends ConsumerState<TvHomeHero> {
+class _TvHomeHeroState extends ConsumerState<TvHomeHero> with ShownListener {
   static const _advanceAfter = Duration(seconds: 10);
 
   int _index = 0;
   Timer? _timer;
   bool _held = false;
-  bool _shown = true;
   bool _still = false;
 
   @override
@@ -59,9 +59,11 @@ class _TvHomeHeroState extends ConsumerState<TvHomeHero> {
   }
 
   @override
+  void shownChanged() => _restart();
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _shown = TickerMode.valuesOf(context).enabled;
     _still = MediaQuery.disableAnimationsOf(context);
     _restart();
   }
@@ -77,7 +79,7 @@ class _TvHomeHeroState extends ConsumerState<TvHomeHero> {
   void _restart() {
     _timer?.cancel();
     _timer = null;
-    if (!_shown || _still || _held || _count < 2) return;
+    if (!shown || _still || _held || _count < 2) return;
     _timer = Timer(_advanceAfter, () {
       if (mounted) _step(1);
     });

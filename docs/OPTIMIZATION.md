@@ -170,7 +170,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 ### Z6: Performance
 - [ ] **The TV player:** a smaller start buffer (`bufferForPlaybackMs`) and seeking to the nearest keyframe (`SeekParameters`), each measured with and without in one install, from the local stream, with `tool/tv_cadence.sh`. `video_player_android` 2.13.0 exposes neither, so this needs a patched copy in `third_party/`. Seeking to a keyframe lands a few seconds off: the owner decides after trying it.
 - [ ] **The phone's and tablet's seeks** (+10 s takes 2.7–2.9 s, −30 s 1.5 s, §2.1), with the same settings.
-- [ ] **Home isn't rebuilt when a page covers or uncovers it**, on phones, desktop and TV (§2.1): only what needs to know listens.
+- [x] **Home isn't rebuilt when a page covers or uncovers it**, on phones, desktop and TV *(2026-12-28)*. There were three causes: Home and its hero read `TickerMode.valuesOf` (now `ShownListener`), the TV's `TvScreen` rebuilt every page's content when its route changed (now a small widget of its own listens), and opening a title or a list called `GoRouterState.of` with the page's context, which tied the page to its route from then on (now `tabRoot`). Measured with `tool/ui_trace.py`, one title opened and closed: Home was built twice, 14–23 ms on the tablet and 16 on the phone; now never. `test/features/home/home_covered_test.dart` counts the rebuilds.
 - [ ] **120 Hz on the tablet** (§2.1): find out why it gives our app 90, and ask for the rate in the way it listens to. Checked on the phone too, which must keep its 120.
 - [ ] **A new Home row spread over more than one frame**, or made cheaper (13–14 ms on the phone).
 - [ ] **Opening a title** (what's left of it) and **TV genre pages**, by what their traces show.

@@ -2,16 +2,17 @@
 """The slow UI frames of a profile build and what ran in them, from its VM
 service (docs/DESKTOP.md §8.11, §8.13).
 
-  python tool/ui_trace.py ws://127.0.0.1:PORT/TOKEN=/ws SECONDS [MIN_MS]
+  python tool/ui_trace.py ws://127.0.0.1:PORT/TOKEN=/ws SECONDS [MIN_MS [WIDGET...]]
 
 Start the app with `fvm flutter run --profile -d <linux|windows>` and pass
 the VM service address it prints (http:// becomes ws://, with /ws added).
 For SECONDS it records the timeline (widget builds and layouts on) and CPU
 samples while you reproduce the problem, then lists the UI frames of MIN_MS
 or more (default 30) and, for the four slowest, the longest spans inside,
-which widget they were in (the tree), long spans on other threads, and the functions sampled most. A frame
-missing here while the screen stalled was a pause (nothing asked for a
-frame), not a slow frame. Needs: pip install websocket-client.
+which widget they were in (the tree), long spans on other threads, and the
+functions sampled most. For each WIDGET (a class name) it also counts its
+builds over the whole recording. A frame missing here while the screen
+stalled was a pause (nothing asked for a frame), not a slow frame. Needs: pip install websocket-client.
 
 On Android, install the profile APK and start it with
 `adb shell am start --ez enable-dart-profiling true -n <package>/io.github.sharon_xa.cinemakom.MainActivity`
@@ -78,6 +79,10 @@ def main():
     slow = sorted([s for s in ui if s[3] / 1000 >= min_ms], key=lambda s: -s[3])
     print(f'{len(ui)} UI frames, {len(slow)} of {min_ms} ms or more:',
           [round(s[3] / 1000) for s in slow[:20]])
+    for name in sys.argv[4:]:
+        built = [s[3] / 1000 for s in spans if s[1] == name]
+        print(f'{name}: built {len(built)} times, {sum(built):.0f} ms, '
+              f'longest {max(built, default=0):.1f} ms')
 
     for tid, name, ts, dur in slow[:4]:
         inside = [s for s in spans if s[0] == tid and s[2] >= ts

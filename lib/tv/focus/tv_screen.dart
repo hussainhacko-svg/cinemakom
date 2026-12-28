@@ -66,13 +66,9 @@ class _TvScreenState extends State<TvScreen> implements TvPage {
   @override
   void recoverFocus() => _scheduleFocus();
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Depends on the route: rebuilt when it's current again after a pop.
-    _active =
-        (ModalRoute.of(context)?.isCurrent ?? true) &&
-        TickerMode.valuesOf(context).enabled;
+  /// This page came on screen or was covered ([_ActiveListener]).
+  void _activeChanged(bool active) {
+    _active = active;
     final parent = TvGroupScope.maybeOf(context);
     if (parent != _parent || !_root.attached) {
       _parent?.remove(_root);
@@ -151,12 +147,43 @@ class _TvScreenState extends State<TvScreen> implements TvPage {
   @override
   Widget build(BuildContext context) {
     _root.rtl = Directionality.of(context) == TextDirection.rtl;
-    return TvPageScope(
-      page: this,
-      child: TvGroupScope(
-        group: _root,
-        child: TvBack(onBack: _back, child: widget.builder(context, scroll)),
+    return _ActiveListener(
+      onChanged: _activeChanged,
+      child: TvPageScope(
+        page: this,
+        child: TvGroupScope(
+          group: _root,
+          child: TvBack(onBack: _back, child: widget.builder(context, scroll)),
+        ),
       ),
     );
   }
+}
+
+/// Tells its screen whether it's the page on screen: at first, and when a
+/// page covers it or it's current again after a pop. A widget of its own, so
+/// only it depends on the route: the screen's content isn't rebuilt
+/// (docs/OPTIMIZATION.md §2.1).
+class _ActiveListener extends StatefulWidget {
+  const _ActiveListener({required this.onChanged, required this.child});
+
+  final ValueChanged<bool> onChanged;
+  final Widget child;
+
+  @override
+  State<_ActiveListener> createState() => _ActiveListenerState();
+}
+
+class _ActiveListenerState extends State<_ActiveListener> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.onChanged(
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+          TickerMode.valuesOf(context).enabled,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

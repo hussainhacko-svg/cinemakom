@@ -12,6 +12,7 @@ import '../../../app/widgets/media_image.dart';
 import '../../../app/widgets/media_text.dart';
 import '../../../app/widgets/pressable.dart';
 import '../../../app/widgets/row_scroller.dart';
+import '../../../app/widgets/shown_listener.dart';
 import '../../../core/diagnostics/start_watch.dart';
 import '../../../data/models/media_item.dart';
 import '../../../data/models/playback_request.dart';
@@ -89,7 +90,7 @@ class HomeHero extends ConsumerStatefulWidget {
   ConsumerState<HomeHero> createState() => _HomeHeroState();
 }
 
-class _HomeHeroState extends ConsumerState<HomeHero> {
+class _HomeHeroState extends ConsumerState<HomeHero> with ShownListener {
   var _pages = PageController(
     viewportFraction: _peekFraction,
     initialPage: _loopBase,
@@ -102,7 +103,6 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
   bool _hoverHeld = false;
   bool _focusHeld = false;
   bool get _held => _pressHeld || _hoverHeld || _focusHeld;
-  bool _shown = true;
   bool _still = false;
 
   @override
@@ -116,10 +116,11 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
   }
 
   @override
+  void shownChanged() => _restartTimer();
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Offstage tabs and routes under a full-screen one have tickers off.
-    _shown = TickerMode.valuesOf(context).enabled;
     _still = MediaQuery.disableAnimationsOf(context);
     _restartTimer();
   }
@@ -136,7 +137,7 @@ class _HomeHeroState extends ConsumerState<HomeHero> {
   void _restartTimer() {
     _timer?.cancel();
     _timer = null;
-    if (!_shown || _still || _held || _count < 2) return;
+    if (!shown || _still || _held || _count < 2) return;
     _timer = Timer(_advanceAfter, () {
       if (!mounted || !_pages.hasClients) return;
       // Always forward: after the last banner the first comes in next.
