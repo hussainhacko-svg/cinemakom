@@ -3,9 +3,9 @@ import 'dart:io' as io;
 import 'package:file/file.dart' show File;
 import 'package:file/local.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
-import 'package:http/io_client.dart';
 import 'package:path/path.dart' as p;
 
+import '../network/background_fetcher.dart';
 import '../platform/app_dirs.dart';
 
 /// The posters' disk cache, for every `CachedNetworkImage` and
@@ -58,12 +58,8 @@ BaseCacheManager _create() {
   final dirs = AppDirs.current;
   final files = debugImageCacheFiles ?? imageCacheFiles;
   final fetches = _CountingFileService(
-    HttpFileService(
-      // On the wrong network a host never answers: the default waits minutes
-      httpClient: IOClient(
-        io.HttpClient()..connectionTimeout = const Duration(seconds: 10),
-      ),
-    ),
+    // On the wrong network a host never answers: the default waits minutes
+    BackgroundFetcher(connectionTimeout: const Duration(seconds: 10)),
   )..concurrentFetches = debugImageFetches ?? imageFetches;
   // Android: the package's own key, folder and index, so the posters already
   // cached stay.

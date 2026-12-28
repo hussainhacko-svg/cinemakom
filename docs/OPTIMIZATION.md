@@ -210,6 +210,15 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
   | Down held on Home: the biggest step | 610, 305 dp | **93 dp** |
   | Down held in a genre: frames that stood still | 59 of 86, 59 of 85 | **1 of 99, 0 of 94** |
   | From the key to the first movement, typical | 41–96 ms | **20–40 ms** |
+- [x] **Posters download on an isolate of their own** (`BackgroundFetcher`), on every platform *(2026-12-28)*. With an arrow held on the TV's Home, the main thread, which answers the remote and builds every frame, spent 0.7 s on frames and over 2 s on everything else, mostly images arriving (decryption, parsing, a write for every chunk); most late frames began after that (`tool/tv_motion.py`). An image now arrives there once, whole. The real app on the TCL, fresh data each time, two runs each in turns:
+
+  | | Before | After |
+  |---|---|---|
+  | Six presses of Down: other work on the main thread | 1,889, 2,061 ms | **767, 725 ms** |
+  | Down held 2 s: the same | 2,355, 2,528 ms | **1,046, 1,035 ms** |
+  | Down held 2 s: frames shown at 60 fps | 89, 90% | **95, 97%** |
+  | Up held 2 s: other work | 2,186, 2,506 ms | **686, 532 ms** |
+  | Up held 2 s: frames shown at 60 fps | 90, 85% | **92, 93%** |
 - [ ] **Opening a title** (what's left of it: the page itself, one or two frames, 1% on the phone and 2% on the tablet; Home behind it is no longer built) and **TV genre pages**, by what their traces show.
 - [ ] **4K on a weak Windows PC**, once there is one to measure on.
 
