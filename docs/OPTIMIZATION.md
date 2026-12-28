@@ -201,7 +201,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
   | Phone (8.3 ms) | 36 of 2,693 (1.3%), p99 8.6–8.9 ms | **10 of 2,740 (0.4%)**, p99 5.7–6.1 ms |
   | Tablet (16.7 ms) | 50 of 1,506 (3.3%), p99 17.9–18.6 ms | **3 of 1,508 (0.2%)**, p99 7.9–8.8 ms |
 
-  The TV's rows (`TvPosterRow`) are their own and wait for the TCL.
+  **The TV's rows** (`TvPosterRow`) do the same *(2026-12-28)*. Down through Home on the TCL, 4 runs before and 2 after, in turns: UI frames over 16.7 ms **46 of 721 → 0 of 353**, p99 23.5–25.6 → 10.5–11.3 ms.
 - [ ] **Opening a title** (what's left of it: the page itself, one or two frames, 1% on the phone and 2% on the tablet; Home behind it is no longer built) and **TV genre pages**, by what their traces show.
 - [ ] **4K on a weak Windows PC**, once there is one to measure on.
 
@@ -209,7 +209,7 @@ Every part keeps its `StartRecord` step and stays inside `_attempt`.
 Moves only, in small commits. The same tests pass before and after each, and nothing a user sees changes.
 - [x] `tv_player_screen.dart` (1,252 lines), `player_controller.dart` (1,194), `player_screen.dart` (1,114). *2026-12-28: 557, 457 and 651 lines. What both player screens do is in `player_session.dart`, once; the controller's loading, recovery, subtitles and Up next are parts of it in `controller/` (PLAYER.md §4).*
 - [x] `download_actions.dart` (852), `downloads_screen.dart` (779), `details_screen.dart` (757). *2026-12-28: 366, 393 and 214 lines. A download's menu, its details, its buttons, a saved series' page and the details header are files of their own, and the note at the bottom of the screen is `say()` everywhere.*
-- [x] Code that nothing uses any more, and comments that no longer match the code. *2026-12-28: five leftovers and one unused limit, found by looking up every declared name: two page-size constants, `anchorBlockOf`, `pickClosestQuality` (`pickQuality` does it), `trailerYoutubeId` and `usedBytes`. Every name and file the comments mention still exists. No unused strings, files or assets.*
+- [x] Code that nothing uses any more, and comments that no longer match the code. *2026-12-28: what was left over, found by looking up every declared name: two page-size constants, `anchorBlockOf`, `pickClosestQuality` (`pickQuality` does it), `trailerYoutubeId` with its parser, and `usedBytes`. Every name and file the comments mention still exists. No unused strings, files or assets.*
 - [x] `tool/api_contract_check.dart` runs again with `dart run`: since the crash reports (`489ebb1`) `ApiClient` imported Flutter through `crash_reports.dart`. *2026-12-28: `lib/core/network` leaves its notes through `report_notes.dart`, which has no Flutter, and `test/tool/dart_tools_test.dart` fails when a tool in `tool/` needs it again.*
 - [ ] **Last:** `downloads_repository.dart` (3,307 lines), split by job (states, retries, the network, the check). Only after the sign-offs still open in DOWNLOADS_TEST_PLAN.md, and with the whole suite of DOWNLOADS.md §9 in 4 ranges and in 1, on every platform.
 - The section numbers in DOWNLOADS.md stay: the code cites them.

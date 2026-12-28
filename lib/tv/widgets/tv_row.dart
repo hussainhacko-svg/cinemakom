@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/error_view.dart';
+import '../../app/widgets/row_fill.dart';
 import '../../data/models/media_item.dart';
+import '../focus/tv_reveal.dart';
 import '../focus/tv_zone.dart';
 import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
@@ -39,7 +41,11 @@ class TvSectionTitle extends StatelessWidget {
 /// [onSeeAll] is set. Loading shows `booth` blocks (not focusable, R5); a
 /// failed load shows the error with Try again in place of the cards; an
 /// empty row shows nothing.
-class TvPosterRow extends StatelessWidget {
+///
+/// A row that comes in while the page moves gets its cards over a few frames
+/// ([RowFill]): whole, it took 24 ms on the TCL. The first two are there at
+/// once, so focus always has where to land.
+class TvPosterRow extends StatefulWidget {
   const TvPosterRow({
     super.key,
     required this.order,
@@ -77,7 +83,54 @@ class TvPosterRow extends StatelessWidget {
       TvPoster.growRoom + TvPoster.cardHeight + TvSpace.safeV / 3;
 
   @override
+  State<TvPosterRow> createState() => _TvPosterRowState();
+}
+
+class _TvPosterRowState extends State<TvPosterRow> {
+  final _fill = RowFill();
+  bool _began = false;
+
+  /// A held arrow moves the page by jumps, which don't count as scrolling.
+  void _fillIfMoving() {
+    final page = Scrollable.maybeOf(context)?.position;
+    if (page == null) return;
+    if (TvReveal.held.value || page.isScrollingNotifier.value) _fill.start();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_began) return;
+    _began = true;
+    _fillIfMoving();
+  }
+
+  @override
+  void didUpdateWidget(TvPosterRow old) {
+    super.didUpdateWidget(old);
+    if (old.items.isEmpty && widget.items.isNotEmpty) _fillIfMoving();
+  }
+
+  @override
+  void dispose() {
+    _fill.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final TvPosterRow(
+      :order,
+      :title,
+      :items,
+      :onOpen,
+      :onSeeAll,
+      :loading,
+      :error,
+      :onRetry,
+      :initial,
+      :withTop,
+    ) = widget;
     if (items.isEmpty && !loading && error == null) {
       return const SizedBox.shrink();
     }
@@ -96,7 +149,7 @@ class TvPosterRow extends StatelessWidget {
           children: [
             Flexible(
               child: ErrorText(
-                error!,
+                error,
                 style: text.body.copyWith(color: MarqueeColors.dust),
               ),
             ),
@@ -113,7 +166,7 @@ class TvPosterRow extends StatelessWidget {
           ? 7
           : items.length + (onSeeAll != null ? 1 : 0);
       body = SizedBox(
-        height: height,
+        height: TvPosterRow.height,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsetsDirectional.fromSTEB(
@@ -126,15 +179,22 @@ class TvPosterRow extends StatelessWidget {
           itemCount: count,
           itemBuilder: (context, i) {
             if (items.isEmpty) return const TvPosterPlaceholder();
-            final card = i < items.length
-                ? this.card?.call(i) ??
-                      TvPosterCard(
-                        index: i,
-                        item: items[i],
-                        onSelect: () => onOpen(items[i]),
-                      )
-                : TvSeeAllCard(index: i, onSelect: onSeeAll!);
-            return Align(alignment: AlignmentDirectional.topStart, child: card);
+            return RowFillCard(
+              fill: _fill,
+              index: i,
+              placeholder: const TvPosterPlaceholder(),
+              builder: (context) => Align(
+                alignment: AlignmentDirectional.topStart,
+                child: i < items.length
+                    ? widget.card?.call(i) ??
+                          TvPosterCard(
+                            index: i,
+                            item: items[i],
+                            onSelect: () => onOpen(items[i]),
+                          )
+                    : TvSeeAllCard(index: i, onSelect: onSeeAll!),
+              ),
+            );
           },
         ),
       );

@@ -67,6 +67,7 @@ const _sharedFiles = {
   'lib/app/widgets/bulb_loader.dart',
   'lib/app/widgets/error_view.dart', // errorMessage
   'lib/app/widgets/media_text.dart', // context.joinMeta / context.isolate
+  'lib/app/widgets/row_fill.dart', // a new row's cards, a few a frame
   'lib/app/widgets/shown_listener.dart',
   'lib/features/home/widgets/hero_title.dart', // the fitting, at TV size
   'lib/features/search/search_history.dart',
