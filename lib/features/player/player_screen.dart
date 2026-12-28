@@ -528,6 +528,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   SubtitleLayer(
                     lines: controller.subtitleLines,
                     lifted: _visible,
+                    liftedWithin: ControlsOverlay.subtitleRoom(context),
                     scale: subtitleScale,
                     direction: state.subtitleDirection.forced,
                     background: subtitleBackground,

@@ -87,6 +87,27 @@ class ControlsOverlay extends StatelessWidget {
   static double noteClearance(BuildContext context) =>
       MarqueeSpace.s + _line(context) + MarqueeSpace.m;
 
+  /// The play button's size.
+  static const _playSize = 76.0;
+
+  /// Where subtitles fit while the controls show, as distances from the
+  /// bottom: from above the seek bar up to the play button, which is
+  /// centred between the two bars.
+  static ({double bottom, double top}) subtitleRoom(BuildContext context) {
+    final safe = MediaQuery.paddingOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    // The title, and an episode's line under it.
+    final titles = scaler.scale(18) * 1.3 + scaler.scale(12) * 1.35;
+    final topBar = MarqueeSpace.m + (titles > 44 ? titles : 44);
+    final bottomBar = MarqueeSpace.s + _line(context);
+    final between =
+        MediaQuery.sizeOf(context).height - safe.vertical - topBar - bottomBar;
+    return (
+      bottom: safe.bottom + noteClearance(context),
+      top: safe.bottom + bottomBar + (between - _playSize) / 2,
+    );
+  }
+
   /// A row of 44 dp buttons, or a line of label text if that's taller.
   static double _line(BuildContext context) {
     final text = MediaQuery.textScalerOf(context).scale(14) * 1.2;
@@ -186,7 +207,7 @@ class ControlsOverlay extends StatelessWidget {
           ),
           const SizedBox(width: 56),
           SizedBox.square(
-            dimension: 76,
+            dimension: _playSize,
             child: busy
                 ? null
                 : IconButton(
@@ -197,7 +218,7 @@ class ControlsOverlay extends StatelessWidget {
                         backgroundColor: MarqueeColors.bulb,
                         foregroundColor: MarqueeColors.onBulb,
                         hoverColor: MarqueeColors.bulbBright,
-                        fixedSize: const Size.square(76),
+                        fixedSize: const Size.square(_playSize),
                       ),
                       PlayerButtonLook.primary,
                     ),

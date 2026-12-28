@@ -19,6 +19,7 @@ class SubtitleLayer extends StatelessWidget {
     required this.lifted,
     this.scale = 1,
     this.liftedBy = 120,
+    this.liftedWithin,
     this.direction,
     this.background = SubtitleBackground.outline,
     this.position = SubtitlePosition.normal,
@@ -34,6 +35,11 @@ class SubtitleLayer extends StatelessWidget {
   /// How far above the bottom [lifted] puts the lines: clear of the
   /// controls (the TV's bottom controls are taller).
   final double liftedBy;
+
+  /// The room the lifted lines have, as distances from the bottom: above
+  /// the seek bar and under the play button. On a phone held sideways it's
+  /// too little for [liftedBy], so they sit lower, where two lines fit.
+  final ({double bottom, double top})? liftedWithin;
 
   /// The direction every line gets (the menu's Direction); `null` is each
   /// line's own, from its script.
@@ -80,14 +86,33 @@ class SubtitleLayer extends StatelessWidget {
     }
   }
 
+  static const double _lineHeight = 1.3;
+
+  /// The box's padding above and under the lines, in font sizes.
+  static const double _boxPadding = 0.1;
+
+  /// How far above the bottom the lines end while [lifted]. It's the same
+  /// for one line and two, or they'd jump as the lines change.
+  double _liftedBottom(double bottom, double textSize) {
+    final lift = math.max(liftedBy, bottom);
+    final room = liftedWithin;
+    if (room == null) return lift;
+    final twoLines = textSize * 2 * (_lineHeight + _boxPadding);
+    final highest = room.top - MarqueeSpace.s - twoLines;
+    return math.min(lift, math.max(highest, room.bottom));
+  }
+
   @override
   Widget build(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
     final fontSize = fontSizeFor(screen, scale);
     final bottom = bottomFor(screen, position, aspectRatio: aspectRatio);
     final box = background == SubtitleBackground.box;
-    final base = MarqueeText.of(context).body
-        .copyWith(fontSize: fontSize, height: 1.3, fontWeight: FontWeight.w500);
+    final base = MarqueeText.of(context).body.copyWith(
+      fontSize: fontSize,
+      height: _lineHeight,
+      fontWeight: FontWeight.w500,
+    );
     return IgnorePointer(
       child: AnimatedPadding(
         duration: const Duration(milliseconds: 150),
@@ -96,7 +121,12 @@ class SubtitleLayer extends StatelessWidget {
           MarqueeSpace.xxl,
           0,
           MarqueeSpace.xxl,
-          lifted ? math.max(liftedBy, bottom) : bottom,
+          lifted
+              ? _liftedBottom(
+                  bottom,
+                  MediaQuery.textScalerOf(context).scale(fontSize),
+                )
+              : bottom,
         ),
         child: Align(
           alignment: Alignment.bottomCenter,
@@ -125,7 +155,7 @@ class SubtitleLayer extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: fontSize * 0.4,
-                    vertical: fontSize * 0.1,
+                    vertical: fontSize * _boxPadding,
                   ),
                   child: text,
                 ),

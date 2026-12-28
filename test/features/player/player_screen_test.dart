@@ -470,6 +470,51 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  // A phone on its side, a taller one with bigger text, a tablet.
+  for (final (width, height, textScale) in [
+    (804.0, 360.0, 1.0),
+    (844.0, 390.0, 1.3),
+    (1280.0, 800.0, 1.0),
+  ]) {
+    testWidgets('with the controls up, subtitles are between the seek bar and '
+        'the play button at $width × $height, text × $textScale', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final engine = FakeEngine();
+      await pumpApp(tester, engine: engine, width: width, height: height);
+      await openMovie(tester);
+      engine
+        ..emitReady()
+        ..emitSubtitleText(['One line', 'and a second']);
+      await tester.pump();
+      final settings = ProviderScope.containerOf(
+        tester.element(find.byType(SubtitleLayer)),
+      ).read(settingsProvider.notifier);
+      await settings.setSubtitleBackground(SubtitleBackground.box);
+      for (final position in SubtitlePosition.values) {
+        for (final size in [SubtitleSize.medium, SubtitleSize.large]) {
+          await settings.setSubtitlePosition(position);
+          await settings.setSubtitleSize(size);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 200));
+          final lines = tester.getRect(
+            find.descendant(
+              of: find.byType(SubtitleLayer),
+              matching: find.byType(DecoratedBox),
+            ),
+          );
+          final play = tester.getRect(find.byTooltip('Pause'));
+          final seek = tester.getRect(find.byType(SeekBar));
+          final reason = '$position $size: $play $lines $seek';
+          expect(lines.top, greaterThanOrEqualTo(play.bottom), reason: reason);
+          expect(lines.bottom, lessThanOrEqualTo(seek.top), reason: reason);
+        }
+      }
+    });
+  }
+
   testWidgets('the fit chip cycles with a short note', (tester) async {
     final engine = FakeEngine();
     await pumpApp(tester, engine: engine, width: 844, height: 390);
