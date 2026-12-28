@@ -1,6 +1,6 @@
 # Faster, smaller and cleaner: the plan
 
-> **Status (2026-12-28):** Z1 has begun: the baseline of the laptop, the desktop PC, the phone and the tablet is in §2.1. Left in Z1: the TCL and Windows. Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
+> **Status (2026-12-28):** Z1 is done but for the TCL and Windows, which aren't available now (§2.1 has the baseline). What it found on the phone, the tablet and the laptop is fixed and measured: the start (Z5), Home's rows, Home behind a title, long seeks (Z6), and `cnativeapi` off Android (Z3). The tablet's 90 Hz can't be changed. **Next: Z2.** Milestones Z0–Z8 are checkboxes: tick each as it's done, with the date and the numbers.
 
 **The goal:** the app starts faster, runs smoother and is easier to work on, and each platform's build holds only what that platform uses. Android 7 is no longer supported: **3.1.1 is its last version** (the owner, 2026-12-28).
 
@@ -140,6 +140,7 @@ The finished app is still judged by the tests we have: `scroll_perf_test`, `tv_p
 - [x] `cnativeapi` left out with the package's own setting in `pubspec.yaml` (`hooks: user_defines: cnativeapi: skip_platforms: [android]`). Only `full_screen.dart` uses it, on desktop. *2026-12-28: the arm64 APK went from 31.43 to 29.94 MB (−1.49); Linux keeps it.*
 - [ ] `app_icon_256.png` only on Linux (`platforms:` on the asset).
 - [ ] `file_selector` through its Linux and Windows packages, once it's confirmed that Android never opens it.
+- [ ] ExoPlayer's HLS, DASH, RTSP and SmoothStreaming parts left out of `third_party/video_player_android`, which is our own copy now, once it's confirmed that Cinemana only serves MP4. Measured with `tool/build_sizes.py`.
 
 **Windows and Linux**
 - [ ] `isTv` is a constant `false` off Android, so the TV interface is left out unless `CINEMAKOM_TV=true`. Checked by looking for `TvApp` in `libapp.so`.
@@ -217,7 +218,7 @@ Moves only, in small commits. The same tests pass before and after each, and not
 ## 5. The owner's decisions
 
 Open, with what happens if nothing else is said:
-1. **Home at start-up:** loaded fresh each time, as today. Showing the last saved Home at once would feel faster, but OFFLINE.md's decision 1 ruled out a saved Home for offline, so it isn't assumed here.
+1. **Home at start-up:** loaded fresh each time, as today. Showing the last saved Home at once would feel faster, but OFFLINE.md's decision 1 ruled out a saved Home for offline, so it isn't assumed here. Asked again on 2026-12-28, now that the rest of the start is done (Z5); no answer yet.
 2. **The x86_64 APK:** kept, for emulators and Chromebooks.
 3. **The downloads refactor:** only the file is split. The download engine isn't touched.
 
