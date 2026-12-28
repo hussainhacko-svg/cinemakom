@@ -161,7 +161,7 @@ Each step has its own tests and commit. Nothing is pushed or released without th
 - [x] **C4 Privacy and limits** (2026-12-27, §6.4). The allowed list, fixed-word events, limits, the off switch. *Test:* reports built from data full of fake titles, searches, paths, tokens and IDs contain none of them.
 - [x] **C5 Recovery on Android** (2026-12-27, §6.5; a real TV's remote in C11), phone and TV, both languages, remote keys, 2× text size.
 - [x] **C6 The relay.** *Online at `reports.cinemakom.com` since 2026-12-28, with the owner's yes (§6.6).* Its code, its tests, and its own copy of the allowed list. Runs on this PC first. **Deployed only after the owner's yes.**
-- [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); and with the real Sentry (§6.9); left: its token in GitHub's secrets, and one run there. Linux and Windows with C10.*
+- [ ] **C7 Symbols** in the release workflow, with the check that fails without them. *Android's written and tested on this PC 2026-12-28 (§6.7); and with the real Sentry (§6.9), its token in GitHub's secrets since the same day; left: one run there. Linux and Windows with C10.*
 - [ ] **C8 The proof** (§7), over Earthlink.
 - [ ] **C9 Texts** (drafts in §6.8). AGENTS.md, README, the app's strings in both languages, code comments, the release notes; the website in its own repo.
 - [ ] **C10 Linux and Windows:** catching, the recovery screen, symbols, the same proof. *This doesn't hold up an Android release.*
@@ -282,6 +282,7 @@ The phone and tablet ran the build before two small fixes, to a trace and to the
 - **`tool/crash_symbols.py pack`** runs in the release workflow after the build and fails unless the mapping and symbols are exactly those APKs'. The zip (39 MB) stays with the workflow run for 90 days, the most GitHub allows.
 - **`tool/crash_symbols.py upload`** runs only once `CRASH_REPORTS` at the top of `release.yml` has the relay's address, and fails the release without the secret `SENTRY_AUTH_TOKEN` and the variables `SENTRY_ORG` and `SENTRY_PROJECT`. It uses one fixed sentry-cli, checked by SHA-256, whose `--uuid` is hidden in its help: check it at an update.
 - **Tested:** the tablet's real reports read with a packed zip: `ao.a0:81` became `CrashTest.at (CrashTest.kt:31)`, and all 34 native addresses in Flutter's and our library got a function name. Another build's APK was refused. The upload ran against a stand-in on this PC.
+- **On GitHub:** the secret `SENTRY_AUTH_TOKEN` (an organization token named for GitHub's releases, tried with a real upload before it was saved) and the variables `SENTRY_ORG` and `SENTRY_PROJECT`. If it leaks, delete it in Sentry (Settings → Organization Tokens) and save a new one.
 - **Not tested:** the workflow on GitHub.
 
 ### 6.8 The texts, drafts (C9)
