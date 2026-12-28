@@ -330,11 +330,17 @@ The organization is in the EU region (`de.sentry.io`), with one project, `cinema
 
 **Readable traces.** `tool/build_appimage.sh --symbols <folder>` packs the function names of exactly the libraries in the AppImage, matched by build ID, and fails when one is missing: our program, the Dart code (`--save-debugging-info`), the plugins, mpv, FFmpeg (now built with `--disable-stripping`; the copy that ships is stripped) and the rest. The release workflow does that and uploads it as for Android. **Flutter publishes no symbols of its Linux engine**, so its functions stay addresses; `libcnativeapi.so` too.
 
-**`tool/linux_crash_test.py`** runs the real app on invisible screens with folders of its own, and its reports go through the relay's code on this PC.
+**`tool/linux_crash_test.py`** runs the real app on invisible screens with folders of its own, and its reports go through the relay's code on this PC. `--symbols` adds crashes inside mpv and FFmpeg: while a video plays, it overwrites the start of one function in the app's memory, and checks that the report names that function. `--desktop` runs it all in GNOME 46 (Ubuntu 24.04), KDE's KWin 6.8 (Fedora) or Hyprland 0.57 (Arch), each in a container.
 
 **Proved:** every part of it passes on the AppImage. With `--live` its nine crashes went through the relay online: all nine were in Sentry, without a city or a private path, our C++, plugin and Dart functions by name, Dart's with file and line. The system's own libraries (GTK, libc) differ on every distribution and stay addresses. Start-up, 24 starts each, taking turns: 332 ms to the window with it, 331 without. The AppImage grew by 0.3 MB since December 13.
 
-**Not proved:** a crash inside mpv or FFmpeg, and any desktop but sway (GNOME, KDE, Hyprland).
+**On the four desktops** (sway, GNOME, KDE, Hyprland) all 34 checks pass, the recovery screen by keyboard and a 4K video included.
+
+**Crashes inside FFmpeg (decoding, reading the file) and mpv (its core, drawing)** arrive with the whole trace, down to the start of their thread, and Sentry names each after the function that broke. The system may write its own dump of the app first, which takes seconds on a busy PC: opening the app again meanwhile does nothing, as with any program that opens only once.
+
+**Found on the way:** on a computer without a system bus (WSL, a container) every start had an error nobody caught, which would have been a report a day from each (patch AM in `third_party/README.md`).
+
+**Not proved:** an AMD or NVIDIA graphics card (this PC's is Intel), and a whole GNOME or KDE session, with its panels and settings.
 
 ## 7. The proof
 
