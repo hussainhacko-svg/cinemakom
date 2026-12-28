@@ -22,7 +22,7 @@ Bug reports and pull requests are welcome. To report a bug, see [Help](README.md
 fvm install                  # installs the pinned Flutter
 fvm flutter pub get          # also generates the localization classes
 fvm flutter run -d linux     # the quickest way to see the app
-fvm flutter run -d linux --dart-define=CINEMAKOM_TV=true   # the TV interface in a 960×540 window: arrows, Enter = OK, Esc = Back
+fvm flutter test integration_test/tv_screenshots_test.dart -d linux   # pictures of the TV interface, in build/screenshots
 fvm flutter run -d <android-device-id>                     # `fvm flutter devices` lists them
 ```
 The Android emulator shows no video at all, so test playback on a real device.

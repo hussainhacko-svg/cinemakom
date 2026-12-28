@@ -203,14 +203,7 @@ void main() {
     // As `main` does: on Android, ask whether this is a TV (its own UI).
     await initPlatformInfo();
     sizeImageCache();
-    final tv = useTvUi;
-    if (tv && !isAndroid) {
-      // A desktop dry run of the TV UI gets the TV's 960 × 540 dp canvas.
-      tester.view
-        ..physicalSize = const Size(1920, 1080)
-        ..devicePixelRatio = 2;
-      addTearDown(tester.view.reset);
-    }
+    final tv = isTv;
     final heap = await _DartHeap.connect();
     // Desktop: under build/, not the temp folder (RAM on many Linuxes).
     // Absolute: the downloader reads a relative folder from `/`.

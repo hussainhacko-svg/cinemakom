@@ -47,7 +47,7 @@ void main() {
         if (_isPhoneUi(file))
           for (final (i, line) in File(file).readAsLinesSync().indexed)
             if (!line.trimLeft().startsWith('//') &&
-                RegExp(r'\b(isTv|useTvUi|forceTvUi)\b').hasMatch(line))
+                RegExp(r'\bisTv\b').hasMatch(line))
               '$file:${i + 1}',
     ];
     expect(checks, isEmpty, reason: 'Platform behaviour uses isTouchMobile.');

@@ -73,9 +73,9 @@ The first attempt (2026-11-20, reverted the same day) patched the phone and desk
 ### 4.1 Entry
 ```dart
 // main.dart
-runApp(ProviderScope(retry: noRetry, child: useTvUi ? const TvApp() : const CinemakomApp()));
+runApp(ProviderScope(retry: noRetry, child: isTv ? const TvApp() : const CinemakomApp()));
 ```
-- `useTvUi` = `isTv || const bool.fromEnvironment('CINEMAKOM_TV')`. The define lets us **build the TV UI on Linux**: `fvm flutter run -d linux --dart-define=CINEMAKOM_TV=true` opens a 960 × 540 window (window_manager). The keyboard stands in for the remote: arrows, Enter = OK, Esc/Backspace = Back, Space = play/pause.
+- `isTv` asks Android once at the start. On desktop it's a constant `false`, so the TV UI isn't in those builds (2026-12-28, docs/OPTIMIZATION.md Z3; until then a define showed it in a Linux window). To see it without a TV: `tv_screenshots_test.dart` on Linux, which starts `TvApp` itself. The keyboard stands in for the remote there: arrows, Enter = OK, Esc/Backspace = Back, Space = play/pause.
 - `TvApp` is its own `MaterialApp.router` with `tvRouterProvider`, `buildMarqueeTvTheme()`, the same l10n and locale handling, and the first-launch language step. The settings, preferences and database are the same, so switching UIs on one device keeps history, favorites and downloads.
 
 ### 4.2 Folders

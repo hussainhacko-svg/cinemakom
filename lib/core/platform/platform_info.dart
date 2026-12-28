@@ -72,17 +72,10 @@ bool get isMobile => isAndroid;
 bool get isAndroid =>
     defaultTargetPlatform == TargetPlatform.android && !kIsWeb;
 
-/// True when running on Android TV / Google TV. Always false on desktop, so
-/// the TV UI isn't in those builds unless [forceTvUi].
+/// True when running on Android TV / Google TV: `main` then starts the TV UI
+/// (`lib/tv`). Always false on desktop, so that UI isn't in those builds. The
+/// phone UI never checks it.
 bool get isTv => isAndroid && (debugIsTvOverride ?? _isTv);
-
-/// `--dart-define=CINEMAKOM_TV=true` shows the TV UI on any platform, so it
-/// can be built and tested on Linux (docs/TV.md §4.1).
-const forceTvUi = bool.fromEnvironment('CINEMAKOM_TV');
-
-/// Whether `main` starts the TV UI (`lib/tv`) instead of the phone and
-/// desktop one. Only `main` reads it: the phone UI never checks for TV.
-bool get useTvUi => forceTvUi || isTv;
 
 /// True on touch phones and tablets (Android, not Android TV).
 bool get isTouchMobile => isMobile && !isTv;

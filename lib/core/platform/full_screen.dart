@@ -63,19 +63,6 @@ class _WindowFullScreen implements FullScreen {
   }
 }
 
-/// Sizes the desktop window's content to [size] (logical pixels) and centres
-/// it. Used for the TV UI on Linux, which is drawn at 960 × 540 like a TV
-/// (docs/TV.md §6.1). Does nothing where there's no native window.
-void setWindowContentSize(Size size) {
-  try {
-    WindowManager.instance.getCurrent()
-      ?..contentSize = size.toNative()
-      ..center();
-  } on Object {
-    // No native window library here (a phone, tests).
-  }
-}
-
 /// The app's window for [WindowMemory], or null where there's no native
 /// window library (a phone, tests).
 AppWindow? currentAppWindow() {

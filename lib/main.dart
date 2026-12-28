@@ -96,7 +96,7 @@ Future<void> _start(StartRecord record) async {
   // meanwhile goes in after it.
   unawaited(
     startDiagnostics(
-      ui: useTvUi
+      ui: isTv
           ? 'tv'
           : isDesktop
           ? 'desktop'
@@ -119,9 +119,6 @@ Future<void> _start(StartRecord record) async {
     });
   }
 
-  // The TV has its own UI (docs/TV.md). On Linux the define shows it in a
-  // window the size Android TV draws apps at.
-  if (useTvUi && isDesktop) setWindowContentSize(const Size(960, 540));
   // The settings open before the app is built: its first frame is Home, not
   // a splash, and the desktop window comes back as it was before that frame
   // shows it (docs/DESKTOP.md §5.6).
@@ -140,7 +137,7 @@ Future<void> _start(StartRecord record) async {
         ..invalidate(appStartupProvider);
       rethrow;
     }
-    if (isDesktop && !useTvUi) {
+    if (isDesktop) {
       rememberWindow(container.read(preferenceStoreProvider).requireValue);
     }
   });
@@ -149,7 +146,8 @@ Future<void> _start(StartRecord record) async {
   runApp(
     UncontrolledProviderScope(
       container: container,
-      child: useTvUi ? const TvApp() : const CinemakomApp(),
+      // The TV has its own UI (docs/TV.md).
+      child: isTv ? const TvApp() : const CinemakomApp(),
     ),
   );
   unawaited(
