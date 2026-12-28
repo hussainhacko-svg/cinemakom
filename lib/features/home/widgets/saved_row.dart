@@ -5,8 +5,8 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/navigation.dart';
 import '../../../app/widgets/media_row.dart';
 import '../../../app/widgets/poster_card.dart';
-import '../../downloads/download_actions.dart';
 import '../../downloads/download_flow.dart';
+import '../../downloads/download_menu.dart';
 import '../../downloads/play_or_say.dart';
 
 /// "On this device": what still plays without Cinemana (docs/OFFLINE.md

@@ -15,7 +15,7 @@ import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/details/widgets/episode_list.dart';
-import 'package:cinemakom/features/downloads/download_actions.dart';
+import 'package:cinemakom/features/downloads/widgets/download_buttons.dart';
 import 'package:cinemakom/features/library/widgets/continue_card.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:cinemakom/features/player/widgets/up_next_card.dart';

@@ -17,7 +17,9 @@ import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
+import '../downloads/download_menu.dart';
 import '../downloads/play_or_say.dart';
+import '../downloads/widgets/download_buttons.dart';
 import '../library/clear_progress.dart';
 import 'play_target.dart';
 
