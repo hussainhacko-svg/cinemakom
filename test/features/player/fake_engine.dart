@@ -128,6 +128,8 @@ class FakeEngine implements PlayerEngine {
   Future<void> seek(Duration position, {bool exact = true}) async {
     seeks.add(position);
     lastSeekExact = exact;
+    // After the caller, as the real engines: a seek may come from a position.
+    await null;
     emitPosition(position);
   }
 

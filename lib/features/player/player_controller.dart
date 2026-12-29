@@ -102,6 +102,13 @@ class PlayerController extends _PlayerCore
   /// 2026-12-28).
   static const exactSeekUpTo = Duration(seconds: 60);
 
+  /// The longest intro a video opens past ([_startPastIntro]). A longer range
+  /// waits for the file's length, which says whether anything follows it.
+  static const _introToOpenPast = Duration(minutes: 5);
+
+  /// A file opened from here on has [_landing] until it gets there.
+  static const _landingFrom = Duration(seconds: 10);
+
   /// See [_landing].
   static const _landingFloor = Duration(seconds: 2);
 
@@ -216,9 +223,9 @@ class PlayerController extends _PlayerCore
       state = state.copyWith(phase: PlayerPhase.ready);
     }
     if (state.phase == PlayerPhase.ready) {
+      _resumeAt = p;
       _updateUpNext();
       _updateIntro();
-      _resumeAt = p;
       final recoveredAt = _recoveredAt;
       if (recoveredAt != null && p - recoveredAt >= recoveredAfter) {
         _attempt = 0;
@@ -298,7 +305,7 @@ class PlayerController extends _PlayerCore
     }
     if (state.phase == PlayerPhase.ended) {
       state = state.copyWith(phase: PlayerPhase.ready);
-      await seek(Duration.zero);
+      await _seekToStart();
     }
     await engine.play();
   }
@@ -311,10 +318,30 @@ class PlayerController extends _PlayerCore
     saveProgress();
   }
 
-  /// [exact] for a jump of any length that has to land on [to].
+  /// The user's own jump. [exact] for one of any length that has to land on
+  /// [to].
+  Future<void> seek(Duration to, {bool exact = false}) {
+    noteActivity();
+    if (to < position.value) _keepIntroAt(to);
+    return _seekTo(to, exact: exact);
+  }
+
+  /// From the beginning, as if just opened: its intro skips by itself again.
+  Future<void> _seekToStart() {
+    noteActivity();
+    _introsKept.clear();
+    return _seekTo(Duration.zero);
+  }
+
   @override
-  Future<void> seek(Duration to, {bool exact = false}) async {
+  Future<void> _seekTo(Duration to, {bool exact = false}) async {
     _log('seek to ${formatClock(to)}');
+    // Straight to its end: one jump, one wait.
+    if (_introToSkip(to) case final intro?) {
+      _introsKept.add(intro);
+      _log('past the intro, to ${formatClock(intro.end)}');
+      return _seekTo(intro.end, exact: true);
+    }
     final duration = state.duration;
     final clamped = to < Duration.zero
         ? Duration.zero
@@ -327,7 +354,6 @@ class PlayerController extends _PlayerCore
     if (state.phase == PlayerPhase.ended && clamped < duration) {
       state = state.copyWith(phase: PlayerPhase.ready);
     }
-    noteActivity();
     // The very end stays the end.
     await engine.seek(clamped, exact: exact || near || clamped == duration);
     saveProgress();
@@ -338,7 +364,7 @@ class PlayerController extends _PlayerCore
   /// From the beginning, after an automatic resume.
   Future<void> startOver() async {
     state = state.copyWith(clearResumedFrom: true);
-    await seek(Duration.zero);
+    await _seekToStart();
   }
 
   /// Hides "Resuming from …".

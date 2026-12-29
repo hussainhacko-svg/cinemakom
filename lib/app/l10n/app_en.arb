@@ -1254,6 +1254,14 @@
   "@settingsRemoteSkip": {
     "description": "Settings row (TV): how far the remote's Left and Right skip in the player"
   },
+  "settingsSkipIntros": "Skip intros automatically",
+  "@settingsSkipIntros": {
+    "description": "Settings → Playback: whether an intro is skipped without pressing Skip intro"
+  },
+  "settingsSkipIntrosOn": "On",
+  "@settingsSkipIntrosOn": {"description": "Settings → Playback → Skip intros automatically: on"},
+  "settingsSkipIntrosOff": "Off",
+  "@settingsSkipIntrosOff": {"description": "Settings → Playback → Skip intros automatically: off"},
   "skipStepSeconds": "{count, plural, =1{1 second} other{{count} seconds}}",
   "@skipStepSeconds": {
     "description": "Choice for the double tap, the arrow keys or the remote: 5, 10, 15, 20, 30 or 60 seconds",

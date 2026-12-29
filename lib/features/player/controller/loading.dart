@@ -25,6 +25,8 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
     _countdown = null;
     _introTimer?.cancel();
     _introsPinned.clear();
+    // Trying the same video again keeps an intro the user went back to.
+    if (videoId != state.videoId) _introsKept.clear();
     _resumeAt = start ?? Duration.zero;
     position.value = _resumeAt;
     buffered.value = Duration.zero;
@@ -160,6 +162,7 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
       resumedFrom: resumeAt,
     );
     if (local != null) unawaited(_fillIn(session));
+    _startPastIntro();
     await _openCurrent(session, start: _resumeAt);
   }
 
@@ -223,7 +226,7 @@ mixin _Loading on _PlayerCore, _Subtitles, _UpNext, _Recovery {
     if (source == null) return;
     final open = ++_opens;
     _stallTicks = 0;
-    _landing = start >= const Duration(seconds: 10);
+    _landing = start >= PlayerController._landingFrom;
     final served = await _servedUrl(source);
     if (!_isCurrent(session) || open != _opens) return;
     if (served == null) {

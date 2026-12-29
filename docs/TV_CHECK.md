@@ -101,8 +101,9 @@ Start a movie from Details (Play), and an episode from a series.
 - [x] **Language → العربية**: the app flips to RTL at once and focus stays on the Language row. Then do the **(AR)** checks above, and switch back.
 - [x] **Report a bug** (new): a panel with two QR codes, By email and On GitHub, OK focused. Scan each with your phone: the email opens addressed to support@cinemakom.com (me@sharon-xa.com before 3.0.2) with the questions and the TV's model filled in; GitHub opens the bug form with the version and device filled in. **Cinemakom on GitHub**: one code, the project page. Back returns to the row, and the rows below stay on screen.
 - [x] **About and licenses**: a list of packages; OK shows a licence, Up/Down scroll it, Back closes.
-- [ ] **Left and Right skip** (new, 2026-12-29): pick 30 seconds, then in a film Right jumps 30 s and a held Right speeds up. The −10 and +10 buttons stay 10 s.
-- [ ] **Download speed** (new, 2026-12-29): with Light, then with Fast, a new download runs and finishes.
+- [ ] **Left and Right skip** (new, 2026-12-29): pick 30 seconds, then in a film Right jumps 30 s and a held Right speeds up. The −10 and +10 buttons stay 10 s. *Checked through adb 2026-12-29: 30 s each press. Left: a held Right.*
+- [x] **Skip intros automatically** (new, 2026-12-29; checked through adb and the activity log, Friends S1E1–E3 and E21): On, then an episode with an intro: it's skipped with no button. Left back into it plays it, with the button. Off: the button as before.
+- [x] **Download speed** (new, 2026-12-29; checked: 97 MB in 10.5 s on Light, 5.8 s on Fast): with Light, then with Fast, a new download runs and finishes.
 
 ## 12. Everywhere
 

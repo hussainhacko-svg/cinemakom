@@ -261,6 +261,13 @@ class SettingsScreen extends ConsumerWidget {
                     notifier.setSkipStep,
                   ),
                 ),
+                SettingsRow(
+                  label: l10n.settingsSkipIntros,
+                  value: settings.skipIntros
+                      ? l10n.settingsSkipIntrosOn
+                      : l10n.settingsSkipIntrosOff,
+                  onTap: () => notifier.setSkipIntros(!settings.skipIntros),
+                ),
               ],
             ),
             if (isDesktop) ...[

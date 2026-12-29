@@ -154,11 +154,10 @@ void main() {
 
       await tester.tap(find.text('Default subtitles'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Off'));
+      await tester.tap(find.text('Off').last);
       await tester.pumpAndSettle();
 
       expect(find.text('1080p'), findsOneWidget);
-      expect(find.text('Off'), findsOneWidget);
       expect(store.values[PreferenceKeys.defaultQuality], 1080);
       expect(store.values[PreferenceKeys.defaultSubtitle], 'off');
 
@@ -190,6 +189,12 @@ void main() {
       await pumpApp(tester, store: store);
       await openSettings(tester);
       await tester.scrollUntilVisible(find.text('Download speed'), 200);
+      // Clear of the tab bar floating over the page's end.
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Download speed')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Standard'), findsOneWidget);
 
       await tester.tap(find.text('Download speed'));
@@ -216,6 +221,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('30 seconds'), findsOneWidget);
       expect(store.values[PreferenceKeys.skipStep], 30);
+    });
+
+    testWidgets('intros skip by themselves only once turned on', (
+      tester,
+    ) async {
+      final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
+      await pumpApp(tester, store: store);
+      await openSettings(tester);
+      final row = find.text('Skip intros automatically');
+      await tester.scrollUntilVisible(row, 200);
+      expect(store.values, isNot(contains(PreferenceKeys.skipIntros)));
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(store.values[PreferenceKeys.skipIntros], 1);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(store.values[PreferenceKeys.skipIntros], 0);
     });
 
     testWidgets('on computers the same setting is for the arrow keys', (

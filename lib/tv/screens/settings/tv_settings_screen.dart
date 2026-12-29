@@ -30,7 +30,7 @@ import '../../widgets/tv_update.dart';
 /// Settings on TV (docs/TV.md §7.8, the TV Settings design): one column of
 /// rows in groups (App: Language, Search keyboard; Playback: Default quality,
 /// Default subtitles, their size, background and position, how far Left and
-/// Right skip; Downloads: speed; Help: Report a bug and GitHub, which show QR
+/// Right skip, skipping intros; Downloads: speed; Help: Report a bug and GitHub, which show QR
 /// codes to scan with a phone, then Licenses), zone 0, then the mark, the
 /// app's name and the credit to Earthlink. OK opens a panel on
 /// the current value. Changing the language turns the app RTL or LTR in
@@ -221,6 +221,13 @@ class TvSettingsScreen extends ConsumerWidget {
                         settings.skipStep,
                         notifier.setSkipStep,
                       ),
+                    ),
+                    settingsRow(
+                      l10n.settingsSkipIntros,
+                      settings.skipIntros
+                          ? l10n.settingsSkipIntrosOn
+                          : l10n.settingsSkipIntrosOff,
+                      () => notifier.setSkipIntros(!settings.skipIntros),
                     ),
                     const SizedBox(height: 16),
                     _Heading(l10n.settingsDownloads),

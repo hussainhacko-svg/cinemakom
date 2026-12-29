@@ -161,6 +161,7 @@ class AppSettings {
     this.subtitleBackground = SubtitleBackground.outline,
     this.subtitlePosition = SubtitlePosition.normal,
     this.skipStep = SkipStep.s10,
+    this.skipIntros = false,
     this.screenRotation = ScreenRotation.auto,
     this.downloadFolder,
     this.downloadsInGallery = DownloadsInGallery.show,
@@ -182,6 +183,10 @@ class AppSettings {
   /// the remote's Left and Right (TV, where a held arrow speeds up from it:
   /// docs/TV.md §8) skips.
   final SkipStep skipStep;
+
+  /// Skips a title's intro by itself where Skip intro would show
+  /// (docs/PLAYER.md §7.5).
+  final bool skipIntros;
   final ScreenRotation screenRotation;
 
   /// Desktop: the folder downloads go to; `null` means the default
@@ -224,6 +229,7 @@ class AppSettings {
     SubtitleBackground? subtitleBackground,
     SubtitlePosition? subtitlePosition,
     SkipStep? skipStep,
+    bool? skipIntros,
     ScreenRotation? screenRotation,
     String? downloadFolder,
     DownloadsInGallery? downloadsInGallery,
@@ -240,6 +246,7 @@ class AppSettings {
     subtitleBackground: subtitleBackground ?? this.subtitleBackground,
     subtitlePosition: subtitlePosition ?? this.subtitlePosition,
     skipStep: skipStep ?? this.skipStep,
+    skipIntros: skipIntros ?? this.skipIntros,
     screenRotation: screenRotation ?? this.screenRotation,
     downloadFolder: downloadFolder ?? this.downloadFolder,
     downloadsInGallery: downloadsInGallery ?? this.downloadsInGallery,
@@ -260,6 +267,7 @@ class AppSettings {
       other.subtitleBackground == subtitleBackground &&
       other.subtitlePosition == subtitlePosition &&
       other.skipStep == skipStep &&
+      other.skipIntros == skipIntros &&
       other.screenRotation == screenRotation &&
       other.downloadFolder == downloadFolder &&
       other.downloadsInGallery == downloadsInGallery &&
@@ -278,6 +286,7 @@ class AppSettings {
     subtitleBackground,
     subtitlePosition,
     skipStep,
+    skipIntros,
     screenRotation,
     downloadFolder,
     downloadsInGallery,
@@ -422,6 +431,9 @@ abstract final class PreferenceKeys {
 
   /// Seconds ([SkipStep]).
   static const skipStep = 'skipStep';
+
+  /// 1 skips intros by themselves ([AppSettings.skipIntros]).
+  static const skipIntros = 'skipIntros';
   static const screenRotation = 'screenRotation';
 
   /// The player's own volume on desktop, 0–100 (PLAYER.md §9.2). Phones
@@ -482,6 +494,7 @@ abstract final class PreferenceKeys {
     subtitleBackground,
     subtitlePosition,
     skipStep,
+    skipIntros,
     screenRotation,
     playerVolume,
     searchHistory,
@@ -534,6 +547,7 @@ AppSettings readSettings(PreferenceStore store) {
     skipStep:
         SkipStep.fromSeconds(store.getInt(PreferenceKeys.skipStep)) ??
         defaults.skipStep,
+    skipIntros: store.getInt(PreferenceKeys.skipIntros) == 1,
     screenRotation:
         ScreenRotation.values.asNameMap()[store.getString(
           PreferenceKeys.screenRotation,
@@ -652,6 +666,11 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setSkipStep(SkipStep skip) async {
     state = state.copyWith(skipStep: skip);
     await _store.setInt(PreferenceKeys.skipStep, skip.seconds);
+  }
+
+  Future<void> setSkipIntros(bool skip) async {
+    state = state.copyWith(skipIntros: skip);
+    await _store.setInt(PreferenceKeys.skipIntros, skip ? 1 : 0);
   }
 
   Future<void> setScreenRotation(ScreenRotation rotation) async {

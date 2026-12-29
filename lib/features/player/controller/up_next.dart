@@ -14,6 +14,11 @@ mixin _UpNext on _PlayerCore {
   final _introsPinned = <SkipRange>{};
   Timer? _introTimer;
 
+  /// Settings → Skip intros automatically: the ranges that play all the
+  /// same, because they were skipped once or the user went back into them.
+  /// Playing up to one from before its start makes it skip again.
+  final _introsKept = <SkipRange>{};
+
   // ---------------------------------------------------------------------------
   // Skip intro (PLAYER.md §7.5)
 
@@ -21,9 +26,16 @@ mixin _UpNext on _PlayerCore {
   /// first time pins the button for [PlayerController.introPinnedFor].
   void _updateIntro() {
     final at = position.value;
+    _introsKept.removeWhere((r) => at < r.start);
     final range = state.phase == PlayerPhase.ready
         ? state.introRanges.where((r) => r.contains(at)).firstOrNull
         : null;
+    if (range != null && _introToSkip(at) != null) {
+      _log('intro skipped by itself');
+      // Not the user's jump: "Still watching?" must still come.
+      unawaited(_seekTo(at));
+      return;
+    }
     if (range == state.intro) return;
     _introTimer?.cancel();
     final pin = range != null && _introsPinned.add(range);
@@ -39,11 +51,50 @@ mixin _UpNext on _PlayerCore {
     }
   }
 
+  /// Before the file opens: an intro where it would start is never loaded, so
+  /// the video buffers once, not twice. Only where [_landing] hides the
+  /// engine's first positions, which would look like the user going back.
+  void _startPastIntro() {
+    if (!ref.read(settingsProvider).skipIntros) return;
+    final range = state.introRanges
+        .where((r) => r.contains(_resumeAt))
+        .firstOrNull;
+    if (range == null ||
+        range.end < PlayerController._landingFrom ||
+        range.length > PlayerController._introToOpenPast ||
+        !_introsKept.add(range)) {
+      return;
+    }
+    _log('opens past the intro, at ${formatClock(range.end)}');
+    _resumeAt = range.end;
+    position.value = range.end;
+  }
+
+  /// The intro at [at] that Settings skips. Never one that runs to the end
+  /// of the file: that would end the episode.
+  SkipRange? _introToSkip(Duration at) {
+    if (!ref.read(settingsProvider).skipIntros) return null;
+    return state.introRanges
+        .where(
+          (r) =>
+              r.contains(at) &&
+              !_introsKept.contains(r) &&
+              r.end < state.duration - PlayerController.endTolerance,
+        )
+        .firstOrNull;
+  }
+
+  /// The user went back to [at]: an intro there plays.
+  void _keepIntroAt(Duration at) =>
+      _introsKept.addAll(state.introRanges.where((r) => r.contains(at)));
+
   /// Jumps to the end of the intro under the playhead (Skip intro, S).
   Future<void> skipIntro() async {
     _log('skip intro');
     final range = state.intro;
-    if (range != null) await seek(range.end, exact: true);
+    if (range == null) return;
+    noteActivity();
+    await _seekTo(range.end, exact: true);
   }
 
   // ---------------------------------------------------------------------------

@@ -743,7 +743,7 @@ void main() {
       expect(tv.focused, startsWith('Default quality'));
     });
 
-    testWidgets('Left and Right skip and Download speed are saved', (
+    testWidgets('Left and Right skip, intros and Download speed are saved', (
       tester,
     ) async {
       final tv = await _openTab(tester, 4);
@@ -757,6 +757,13 @@ void main() {
       await tv.ok();
       expect(tv.focused, 'Left and Right skip, 15 seconds');
       expect(store.getInt(PreferenceKeys.skipStep), 15);
+
+      // On and off in place, without a panel.
+      await tv.down();
+      expect(tv.focused, 'Skip intros automatically, Off');
+      await tv.ok();
+      expect(tv.focused, 'Skip intros automatically, On');
+      expect(store.getInt(PreferenceKeys.skipIntros), 1);
 
       await tv.down();
       expect(tv.focused, 'Download speed, Standard');
@@ -801,7 +808,7 @@ void main() {
         expect(tester.getRect(find.text('Cinemakom 1.0.0')), markBefore);
         // Back up from the end: every row shows as it's focused (the ring
         // check in each press), up to the first.
-        for (var i = 0; i < 8; i++) {
+        for (var i = 0; i < 9; i++) {
           await tv.up();
         }
         expect(tv.focused, startsWith('Language'));

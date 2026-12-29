@@ -67,7 +67,10 @@ abstract class _PlayerCore extends Notifier<PlayerState> {
   void _fail(Object error);
   void noteActivity();
   void saveProgress();
-  Future<void> seek(Duration to, {bool exact = false});
+
+  /// Moves the playhead, whoever asked: a jump of the user's goes through
+  /// [PlayerController.seek].
+  Future<void> _seekTo(Duration to, {bool exact = false});
   Future<void> selectQuality(VideoSource source);
   Future<void> playEpisode(Episode episode);
 }

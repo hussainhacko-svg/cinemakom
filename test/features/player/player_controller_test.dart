@@ -8,6 +8,7 @@ import 'package:cinemakom/core/network/api_providers.dart';
 import 'package:cinemakom/core/network/cdn.dart';
 import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
+import 'package:cinemakom/data/models/media_details.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/models/playback_models.dart';
@@ -1634,8 +1635,12 @@ void main() {
 
     /// Friends, playing its first episode (the fixture has six, one per
     /// season).
-    Env series(FakeAsync async) {
-      final env = start(async, request: friends);
+    Env series(
+      FakeAsync async, {
+      Map<String, Object> prefs = const {},
+      List<Route> routes = const [],
+    }) {
+      final env = start(async, request: friends, prefs: prefs, routes: routes);
       env.controller.playEpisode(env.state.episodes.first);
       env.flush();
       return env;
@@ -1728,6 +1733,34 @@ void main() {
       });
     });
 
+    test('intros skipped by themselves are no input: it still asks', () {
+      fakeAsync((async) {
+        final env = series(
+          async,
+          prefs: {PreferenceKeys.skipIntros: 1},
+          routes: [
+            F.path('allVideoInfo/', {
+              ...fixture('video_info_movie')! as Map<String, Object?>,
+              'introSkipping': [
+                {'start': '60', 'end': '90', 'control_level': '3'},
+              ],
+            }),
+          ],
+        );
+        for (var i = 1; i <= autoEpisodesBeforeAsking + 1; i++) {
+          env.engine.emitReady(
+            duration: length,
+            at: const Duration(minutes: 1),
+          );
+          env.flush();
+          expect(env.engine.seeks, hasLength(i));
+          env.engine.emitPosition(last5s);
+          env.flush(upNextCountdown);
+        }
+        expect(env.state.upNext, UpNext.stillWatching);
+      });
+    });
+
     test('any input starts the count again', () {
       fakeAsync((async) {
         final env = series(async);
@@ -1759,8 +1792,9 @@ void main() {
   });
   group('Skip intro (PLAYER.md §7.5)', () {
     /// The fixture movie with a cold open (0–12 s) and an intro (230–291 s).
-    Env twoIntros(FakeAsync async) => start(
+    Env twoIntros(FakeAsync async, {bool auto = false}) => start(
       async,
+      prefs: {if (auto) PreferenceKeys.skipIntros: 1},
       routes: [
         F.path('allVideoInfo/', {
           ...fixture('video_info_movie')! as Map<String, Object?>,
@@ -1816,6 +1850,137 @@ void main() {
         env.flush();
         expect(env.engine.seeks.last, const Duration(seconds: 291));
         expect(env.engine.lastSeekExact, isTrue);
+      });
+    });
+
+    group('by itself (Settings)', () {
+      const coldEnd = Duration(milliseconds: 11900);
+      const introEnd = Duration(seconds: 291);
+
+      test('each range skips once, exactly, and shows no button', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          // The one at the start is never loaded: the file opens after it,
+          // and the engine's first 0:00 isn't the user going back.
+          expect(env.engine.opened.single.start, coldEnd);
+          env.engine
+            ..emitReady(at: Duration.zero)
+            ..emitPosition(coldEnd);
+          expect(env.state.intro, isNull);
+
+          env.engine.emitPosition(const Duration(seconds: 229));
+          env.flush();
+          expect(env.engine.seeks, isEmpty);
+          env.engine.emitPosition(const Duration(seconds: 230));
+          env.flush();
+          expect(env.engine.seeks, [introEnd]);
+          expect(env.engine.lastSeekExact, isTrue);
+          expect(env.state.intro, isNull);
+
+          // The engine still reports the old place, or lands a frame short.
+          for (final ms in [230400, 290980, 291020]) {
+            env.engine.emitPosition(Duration(milliseconds: ms));
+            env.flush();
+          }
+          expect(env.engine.seeks, hasLength(1));
+        });
+      });
+
+      test('going back into it plays it; from before it, it skips again', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(at: const Duration(seconds: 300));
+          env.controller.seek(const Duration(seconds: 240));
+          env.flush();
+          env.engine.emitPosition(const Duration(seconds: 241));
+          env.flush();
+          expect(env.engine.seeks, [const Duration(seconds: 240)]);
+          expect(env.state.intro, isNotNull, reason: 'the button is there');
+
+          env.controller.seek(const Duration(seconds: 200));
+          env.flush();
+          env.engine.emitPosition(const Duration(seconds: 231));
+          env.flush();
+          expect(env.engine.seeks.last, introEnd);
+        });
+      });
+
+      test('a jump forward into it goes straight to its end', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(at: const Duration(seconds: 200));
+          final shown = <SkipRange?>[];
+          env.c.listen(
+            playerControllerProvider(env.request).select((s) => s.intro),
+            (_, intro) => shown.add(intro),
+          );
+          env.controller.seekBy(const Duration(seconds: 40));
+          env.flush();
+          expect(env.engine.seeks, [introEnd]);
+          expect(env.engine.lastSeekExact, isTrue);
+          expect(shown, isEmpty, reason: 'the button never flashes');
+        });
+      });
+
+      test('Start over skips the one at the start', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(at: const Duration(minutes: 10));
+          env.controller.startOver();
+          env.flush();
+          expect(env.engine.seeks, [coldEnd]);
+        });
+      });
+
+      test('trying again after a failure keeps the one being watched', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(at: const Duration(seconds: 300));
+          env.controller.seek(const Duration(seconds: 240));
+          env.flush();
+          env.engine.emitPosition(const Duration(seconds: 241));
+          env.controller.retry();
+          env.flush();
+          expect(env.engine.opened.last.start, const Duration(seconds: 241));
+          env.engine.emitReady();
+          env.flush();
+          expect(env.engine.seeks, [const Duration(seconds: 240)]);
+        });
+      });
+
+      test('a short one at the start is skipped once the file is open', () {
+        fakeAsync((async) {
+          final env = start(
+            async,
+            prefs: {PreferenceKeys.skipIntros: 1},
+            routes: [
+              F.path('allVideoInfo/', {
+                ...fixture('video_info_movie')! as Map<String, Object?>,
+                'introSkipping': [
+                  {'start': '0', 'end': '6', 'control_level': '3'},
+                ],
+              }),
+            ],
+          );
+          expect(env.engine.opened.single.start, Duration.zero);
+          env.engine.emitReady(at: Duration.zero);
+          env.flush();
+          expect(env.engine.seeks, [const Duration(seconds: 6)]);
+          expect(env.state.intro, isNull);
+        });
+      });
+
+      test('one that runs to the end of the file is only offered', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(
+            duration: const Duration(seconds: 293),
+            at: const Duration(seconds: 231),
+          );
+          env.flush();
+          expect(env.engine.seeks, isEmpty);
+          expect(env.state.intro, isNotNull);
+        });
       });
     });
 
