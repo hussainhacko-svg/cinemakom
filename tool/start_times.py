@@ -17,7 +17,9 @@ running it's stopped again at the end.
 
 Linux: runs in folders of its own (a temporary HOME and XDG_*), so the
 installed app's library isn't touched, on an invisible sway screen of its own
-(needs sway). --here opens the windows on this desktop instead. The thrown
+(needs sway). --here opens the windows on this desktop instead: the real
+compositor and screen (don't touch the machine meanwhile). The app gets
+Wayland and never X11 or Xwayland, either way. The thrown
 away first start fills the image cache, so the others start as a user's do.
 """
 import argparse
@@ -101,6 +103,10 @@ class Linux:
         self.binary = os.path.abspath(binary)
         self.home = tempfile.mkdtemp(prefix="cinemakom-start-")
         self.env = {**os.environ, "HOME": self.home}
+        # Wayland alone, as the app is supported: never X11 or Xwayland, also
+        # where the session offers both (GDK_BACKEND=wayland,x11,*).
+        self.env.pop("DISPLAY", None)
+        self.env["GDK_BACKEND"] = "wayland"
         self.sway = None if here else self.screen()
         for name in ("DATA", "CACHE", "STATE", "CONFIG"):
             folder = os.path.join(self.home, name.lower())
@@ -118,7 +124,7 @@ class Linux:
     def screen(self):
         run = os.path.join(self.home, "run")
         os.mkdir(run, 0o700)
-        for name in ("WAYLAND_DISPLAY", "DISPLAY", "SWAYSOCK",
+        for name in ("WAYLAND_DISPLAY", "SWAYSOCK",
                      "HYPRLAND_INSTANCE_SIGNATURE"):
             self.env.pop(name, None)
         self.env.update(XDG_RUNTIME_DIR=run, ALSA_CONFIG_PATH="/dev/null")
