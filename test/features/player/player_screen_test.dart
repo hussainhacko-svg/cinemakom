@@ -6,6 +6,7 @@ import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
+import 'package:cinemakom/data/models/playback_models.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
@@ -15,6 +16,7 @@ import 'package:cinemakom/features/player/player_controller.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:cinemakom/features/player/widgets/chip_menus.dart';
 import 'package:cinemakom/features/player/widgets/controls_overlay.dart';
+import 'package:cinemakom/features/player/widgets/episodes_panel.dart';
 import 'package:cinemakom/features/player/widgets/gesture_layer.dart';
 import 'package:cinemakom/features/player/widgets/seek_bar.dart';
 import 'package:cinemakom/features/player/widgets/seek_preview_frame.dart';
@@ -31,6 +33,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../fixture.dart';
 import '../../helpers/app_harness.dart';
+import '../../helpers/made_up_episodes.dart';
 import '../../repositories/fake_api_client.dart';
 import 'fake_engine.dart';
 
@@ -60,18 +63,18 @@ FakeApiClient _withoutArabicSubtitles() {
 
 /// Friends Season 2 Episode 1 (the fixture has six episodes, one per
 /// season), opened straight in the player.
-Future<void> openEpisode(WidgetTester tester) async {
+Future<void> openEpisode(WidgetTester tester, {String id = '4401'}) async {
   ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
       .read(routerProvider)
       .push(
-        '/watch/4401',
-        extra: const PlaybackRequest(
-          item: MediaItem(
+        '/watch/$id',
+        extra: PlaybackRequest(
+          item: const MediaItem(
             id: '4328',
             title: LocalizedText(en: 'Friends'),
             kind: VideoKind.series,
           ),
-          episodeId: '4401',
+          episodeId: id,
         ),
       );
   await tester.pump();
@@ -853,6 +856,70 @@ void main() {
     await tester.pump();
     expect(find.text('Season 5 · Episode 1'), findsOneWidget);
   });
+
+  testWidgets('the Episodes sheet of a narrow window opens on the episode '
+      'playing', (tester) async {
+    await pumpApp(
+      tester,
+      api: fixtureApi([
+        FakeApiClient.path('videoSeason/', madeUpEpisodes(20, 26)),
+      ]),
+    );
+    showEpisodesPanel(
+      tester.element(find.byType(FloatingTabBar)),
+      seriesId: '4328',
+      current: Episode(id: '15021', season: 15, episode: 21),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('Episode 21').hitTestable(), findsOneWidget);
+  });
+
+  // A phone and a desktop window: a side panel.
+  for (final (width, height) in [(844.0, 390.0), (1280.0, 800.0)]) {
+    testWidgets('the Episodes panel opens on the episode playing '
+        '(${width.toInt()} × ${height.toInt()})', (tester) async {
+      Future<Rect> open(String id) async {
+        final engine = FakeEngine();
+        await tester.pumpWidget(const SizedBox());
+        await pumpApp(
+          tester,
+          engine: engine,
+          api: fixtureApi([
+            FakeApiClient.path('videoSeason/', madeUpEpisodes(20, 26)),
+          ]),
+          width: width,
+          height: height,
+        );
+        await openEpisode(tester, id: id);
+        engine.emitReady(duration: const Duration(minutes: 22));
+        engine.pause();
+        await tester.pump();
+        await tester.tap(find.text('Episodes'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final row = find.byWidgetPredicate((w) => w is EpisodeRow && w.current);
+        expect(row.hitTestable(), findsOneWidget);
+        return tester.getRect(row);
+      }
+
+      final row = await open('15021');
+      expect(find.text('Episode 21').hitTestable(), findsOneWidget);
+      // With episodes on both sides of it.
+      expect(row.top, greaterThan(row.height));
+      expect(row.bottom, lessThan(height - row.height));
+      // Its season is in view among the chips, once they are.
+      Scrollable.of(tester.element(find.byType(EpisodeList))).position
+          .jumpTo(0);
+      await tester.pump();
+      expect(find.text('Season 15').hitTestable(), findsOneWidget);
+
+      // The first is already in view: the season chips stay too.
+      await open('1001');
+      expect(find.text('Season 1').hitTestable(), findsOneWidget);
+    });
+  }
+
   testWidgets('Skip intro: up by itself for 8 s, then with the controls', (
     tester,
   ) async {

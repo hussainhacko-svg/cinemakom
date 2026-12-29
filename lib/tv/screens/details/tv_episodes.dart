@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +13,7 @@ import '../../../data/models/playback_request.dart';
 import '../../../data/models/watch_progress.dart';
 import '../../../features/details/episode_view.dart';
 import '../../focus/tv_focusable.dart';
+import '../../focus/tv_scopes.dart';
 import '../../focus/tv_zone.dart';
 import '../../theme/tv_space.dart';
 import '../../theme/tv_text.dart';
@@ -23,6 +26,11 @@ import '../../widgets/tv_row.dart';
 
 /// Room beside each pane's list for a focus ring, which the list clips.
 const double _ringRoom = 8;
+
+/// The rows' heights, fixed so each list can open on a row far down
+/// ([_PaneList]).
+const double _seasonHeight = 48;
+const double _episodeHeight = 60;
 
 /// One entry of the seasons column: a season, or one block of 50 of a long
 /// season ("1–50"; [block] set).
@@ -173,11 +181,15 @@ class TvEpisodes extends ConsumerWidget {
               initialIndex: selected < 0 ? 0 : selected,
               pageWhole: true,
               keyline: 0,
-              child: ListView.separated(
-                // Room for the focus ring, which the list clips.
-                padding: EdgeInsetsDirectional.fromSTEB(outer, 8, _ringRoom, 8),
+              child: _PaneList(
+                start: selected < 0 ? 0 : selected,
+                extent: (_) => _seasonHeight,
+                gap: 6,
+                padding: EdgeInsetsDirectional.only(
+                  start: outer,
+                  end: _ringRoom,
+                ),
                 itemCount: entries.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 6),
                 itemBuilder: (context, i) {
                   final e = entries[i];
                   return _SeasonEntry(
@@ -206,10 +218,16 @@ class TvEpisodes extends ConsumerWidget {
                   : (anchorAt < 0 ? 0 : anchorAt),
               pageWhole: true,
               keyline: 0,
-              child: ListView.separated(
-                padding: EdgeInsetsDirectional.fromSTEB(_ringRoom, 8, outer, 8),
+              child: _PaneList(
+                start: anchorAt < 0 ? 0 : anchorAt + above,
+                extent: (row) =>
+                    row < above ? TvSpace.minTarget : _episodeHeight,
+                gap: 8,
+                padding: EdgeInsetsDirectional.only(
+                  start: _ringRoom,
+                  end: outer,
+                ),
                 itemCount: shown.length + above,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, row) {
                   void play(Episode e) => onPlay != null
                       ? onPlay!(e)
@@ -291,6 +309,88 @@ class TvEpisodes extends ConsumerWidget {
   }
 }
 
+/// One pane's rows, opened with row [start] in the middle. The list builds
+/// only the rows near the ones on screen, and a zone can focus only a row
+/// that's built: opened at the top, the focus stopped at episode 9 with
+/// episode 21 playing.
+class _PaneList extends StatefulWidget {
+  const _PaneList({
+    required this.start,
+    required this.extent,
+    required this.gap,
+    required this.padding,
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  /// The row the zone's focus enters on.
+  final int start;
+
+  /// Each row's height.
+  final double Function(int row) extent;
+  final double gap;
+
+  /// At the sides; above and below there's room for the focus ring, which
+  /// the list clips.
+  final EdgeInsetsDirectional padding;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  State<_PaneList> createState() => _PaneListState();
+}
+
+class _PaneListState extends State<_PaneList> {
+  ScrollController? _controller;
+
+  /// Where the list is scrolled to with row [_PaneList.start] in the middle
+  /// of [height].
+  double _offset(double height) {
+    var top = _ringRoom;
+    var all = 2 * _ringRoom - widget.gap;
+    for (var i = 0; i < widget.itemCount; i++) {
+      final row = widget.extent(i) + widget.gap;
+      if (i < widget.start) top += row;
+      all += row;
+    }
+    final middle = top - (height - widget.extent(widget.start)) / 2;
+    return middle.clamp(0.0, math.max(0.0, all - height));
+  }
+
+  @override
+  void didUpdateWidget(_PaneList old) {
+    super.didUpdateWidget(old);
+    // What was watched can load after the episodes. Once the focus was here,
+    // the list stays where it was left.
+    if (old.start == widget.start) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || TvZoneScope.maybeOf(context)?.remembered != null) return;
+      final position = _controller?.position;
+      position?.jumpTo(_offset(position.viewportDimension));
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => ListView.separated(
+      controller: _controller ??= ScrollController(
+        initialScrollOffset: _offset(box.maxHeight),
+        keepScrollOffset: false,
+      ),
+      padding: widget.padding.copyWith(top: _ringRoom, bottom: _ringRoom),
+      itemCount: widget.itemCount,
+      separatorBuilder: (_, _) => SizedBox(height: widget.gap),
+      itemBuilder: widget.itemBuilder,
+    ),
+  );
+}
+
 class _SeasonEntry extends StatelessWidget {
   const _SeasonEntry({
     required this.index,
@@ -318,7 +418,7 @@ class _SeasonEntry extends StatelessWidget {
         on: focused,
         radius: 12,
         child: Container(
-          height: 48,
+          height: _seasonHeight,
           alignment: AlignmentDirectional.centerStart,
           padding: EdgeInsetsDirectional.only(start: block ? 32 : 16, end: 16),
           decoration: BoxDecoration(
@@ -390,7 +490,7 @@ class _EpisodeCell extends StatelessWidget {
         on: focused,
         radius: 12,
         child: Container(
-          height: 60,
+          height: _episodeHeight,
           padding: const EdgeInsetsDirectional.symmetric(horizontal: 14),
           decoration: BoxDecoration(
             color: focused || playing ? MarqueeColors.boothRaised : null,

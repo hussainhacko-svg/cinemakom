@@ -18,8 +18,10 @@ import 'package:cinemakom/tv/tv_router.dart';
 
 import '../features/player/fake_engine.dart';
 import '../helpers/app_harness.dart';
+import '../helpers/made_up_episodes.dart';
 import '../repositories/fake_api_client.dart';
 import 'reachability.dart';
+import 'ring_check.dart';
 import 'tv_driver.dart';
 
 // The TV player (docs/TV.md §8, TV-4) with a FakeEngine: the controls by
@@ -48,12 +50,16 @@ Future<TvDriver> _open(
   Duration duration = const Duration(hours: 2),
   bool arabic = false,
   bool pause = false,
+  List<Object?>? episodes,
 }) async {
   await tester.pumpWidget(const SizedBox());
   await pumpApp(
     tester,
     tv: true,
     engine: engine,
+    api: fixtureApi([
+      if (episodes != null) FakeApiClient.path('videoSeason/', episodes),
+    ]),
     store: MemoryPreferenceStore({
       PreferenceKeys.language: arabic ? 'ar' : 'en',
     }),
@@ -469,6 +475,53 @@ void main() {
     engine.emitReady();
     await tester.pumpAndSettle();
     expect(find.text('Season 3 · Episode 1'), findsOneWidget);
+  });
+
+  // (season, episode): the first, one in the middle, one far along both
+  // columns, the last of all.
+  for (final (season, n) in [(1, 1), (2, 21), (15, 14), (20, 26)]) {
+    testWidgets('the Episodes panel opens on season $season episode $n', (
+      tester,
+    ) async {
+      final engine = FakeEngine();
+      final tv = await _open(
+        tester,
+        engine,
+        request: PlaybackRequest(
+          item: _episode.item,
+          episodeId: '${season * 1000 + n}',
+        ),
+        episodes: madeUpEpisodes(20, 26),
+        pause: true,
+      );
+      await tv.focusLabel('Episodes');
+      await tv.ok();
+      expect(tv.focused, startsWith('Episode $n,'));
+      expect(tv.focused, contains('Playing'));
+      expectRingVisible(tester);
+      await tv.left();
+      expect(tv.focused, 'Season $season');
+      await tv.right();
+      expect(tv.focused, startsWith('Episode $n,'));
+    });
+  }
+
+  testWidgets('the Episodes panel opens on its block of a long season', (
+    tester,
+  ) async {
+    final engine = FakeEngine();
+    final tv = await _open(
+      tester,
+      engine,
+      request: PlaybackRequest(item: _episode.item, episodeId: '2130'),
+      episodes: madeUpEpisodes(1, 1179),
+      pause: true,
+    );
+    await tv.focusLabel('Episodes');
+    await tv.ok();
+    expect(tv.focused, startsWith('Episode 1130,'));
+    await tv.left();
+    expect(tv.focused, '1101–1150');
   });
 
   testWidgets('Up next waits for the last 10 s, then takes the focus', (

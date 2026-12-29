@@ -239,7 +239,7 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
  More like this  [▯][▯][▯][▯][▯] →
 ```
 - Zones: actions ⟵⟶ · the episodes **split** (seasons ↕ | episodes ↕) · cast ⟵⟶ · more like this ⟵⟶.
-- **The split:** moving onto a season shows its episodes (no OK needed); Right goes to the episodes at the remembered one (else the one playing or watched last); Left from an episode's play cell goes back to the selected season. Down from the last episode or the last season goes to Cast and crew; Up from the first goes to the actions.
+- **The split:** moving onto a season shows its episodes (no OK needed); Right goes to the episodes at the remembered one (else the one playing or watched last, however far down: each list opens scrolled to it, `_PaneList`, because a zone can focus only rows that are built, *2026-12-29*); Left from an episode's play cell goes back to the selected season. Down from the last episode or the last season goes to Cast and crew; Up from the first goes to the actions.
 - **Long seasons** (more than 50 episodes): the blocks of 50 are entries in the seasons column, under their season ("Season 1", then "1–50", "51–100", …). A one-season show like One Piece lists only the blocks. The column scrolls on its own.
 - Genres are part of the meta line, not focusable (one less zone). The IMDb link isn't shown: TVs have no browser.
 - Movies: Download in the actions row. Series: **Download season 3** is the first row of the episodes pane (TV-3, after the TCL check); each episode has its own button.
@@ -321,7 +321,7 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
 - **Focus:** with the controls hidden, the video itself is one focusable item ("Video"); it reads the arrows through `TvFocusable.onKey`. The controls are rebuilt each time they show, and Play/Pause takes focus with `TvFocusable.autofocus`. While an autofocus is pending, nothing else moves focus (`tvAutofocusPending`). Hidden controls are inside `ExcludeFocus` (R5).
 - **Seeking:** `TvScrub` holds the target; the video moves 600 ms after the last key, or on OK. A held key steps as far as Settings says (10 s by default), then 30 s after 2 s, then 60 s after 5 s, never less than the first; a new press starts again at the first. The −10 and +10 buttons stay 10 s, as on phones. Back cancels a seek in progress. OK on the seek bar with no seek in progress plays or pauses.
 - **Shared with the phone:** the labels moved to `lib/features/player/player_labels.dart` (`formatClock`, `speedLabel`, `fitLabel`, `subtitleLabel`, `delayLabel`). `SeekPreviewFrame` and `SubtitleLayer` are shared too (the layer got `liftedBy`, because the TV's bottom controls are taller).
-- **Episodes panel:** Details' `TvEpisodes` with `downloads: false`, opened on the episode playing, which is marked "Playing" on `boothRaised`. The panel is 620 wide.
+- **Episodes panel:** Details' `TvEpisodes` with `downloads: false`, opened on the episode playing, in the middle of its list (§7.3), which is marked "Playing" on `boothRaised`. The panel is 620 wide.
 
 Differences from the artboards, for the TV check:
 - The subtitles panel lists Off first (PLAYER.md §7.2's order); the artboard has it last. Sync is below the tracks (owner's choice).
