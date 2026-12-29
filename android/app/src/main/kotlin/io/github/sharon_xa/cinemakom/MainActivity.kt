@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.renderer.FlutterRenderer
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -42,6 +43,7 @@ import kotlin.math.roundToInt
  */
 open class MainActivity : FlutterActivity() {
     private val isTv: Boolean by lazy { isTvDevice() }
+    private val oldGraphics: Boolean by lazy { isOldGraphics(glEsVersion) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         CinemakomApplication.startStep(Start.ACTIVITY)
@@ -86,10 +88,12 @@ open class MainActivity : FlutterActivity() {
     // plans to remove this opt-out: re-measure with tool/tv_cadence.sh, which
     // names the renderer, when upgrading Flutter. Phones keep Impeller.
     // Not getFlutterShellArgs: Flutter 3.50 looks that override up by name,
-    // R8 renames it, and release builds drew with Impeller.
+    // R8 renames it, and release builds drew with Impeller. An old graphics
+    // chip draws with Skia too, also in a box that doesn't say it's a TV
+    // (Graphics.kt).
     override fun getFlutterEngineFlags(): List<String> =
         super.getFlutterEngineFlags() +
-            if (isTv) listOf("--enable-impeller=false") else emptyList()
+            if (isTv || oldGraphics) listOf("--enable-impeller=false") else emptyList()
 
     /** Called just before Flutter makes its engine; `null` lets it. */
     override fun provideFlutterEngine(context: Context): FlutterEngine? {
@@ -105,6 +109,11 @@ open class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         // Every plugin is made and attached in here.
         CinemakomApplication.startStep("plugins")
+        // Video through a SurfaceTexture (Graphics.kt). Flutter's own switch,
+        // named for debugging, but it does the same for old Huaweis; only
+        // video_player asks for these textures. Never with Impeller on
+        // Vulkan, which an old chip doesn't have.
+        if (oldGraphics) FlutterRenderer.debugForceSurfaceProducerGlTextures = true
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -215,7 +224,8 @@ open class MainActivity : FlutterActivity() {
                 // For the activity log's header and bug reports.
                 "deviceName" -> result.success(
                     "${Build.MANUFACTURER} ${Build.MODEL} · Android " +
-                        "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                        "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
+                        glEsName(glEsVersion),
                 )
                 "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                 // The app's memory as `dumpsys meminfo` sums it (Java heap,

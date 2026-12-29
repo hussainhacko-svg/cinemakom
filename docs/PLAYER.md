@@ -390,6 +390,13 @@ Measured with the `mpv` 0.42 command line (the same libmpv media_kit uses on Lin
 **CDN:** node `cndw2` accepts expired and forged signatures; `cndw1`, `3`–`6` answer 403. `cdn.shabakaty.com` picks the node, so expiry shows up only sometimes.
 
 **Android emulator:** video never renders, with `vo=gpu` (mpv: "Could not create EGL context for GLES 2.x") or `vo=mediacodec_embed`, with Impeller on or off, even though decoding and the clock run. On the same `Player`, every `open()` after the first also failed to bring the video output back, while a new `Player` per file played. The emulator can't be used for video.
+*(2026-12-29: that was mpv. ExoPlayer does show its picture on the Android 11 emulator, on Skia and on Impeller. It's good for checking that a path works, not for judging smoothness or a real driver.)*
+
+**Sound and subtitles but no picture on a cheap TV box** *(reported 2026-12-29: X88 Pro 13, Rockchip RK3528, Mali-450, Android 13, 2 GB, Cinemakom 3.1.1 with the TV interface; other video apps are fine there)*. The Mali-400 and 450 stop at OpenGL ES 2.0. Two things in our path can fail on such a driver without an error the player sees:
+- **Impeller.** 3.1.1 drew TVs with it by mistake (TV.md §9). On an emulator that reports ES 2.0 (`-feature -GLESDynamicVersion`) it couldn't link some of its shaders (`GL_MAX_FRAGMENT_UNIFORM_VECTORS`), though video still showed there.
+- **Frames as hardware buffers.** From Android 10 on, Flutter takes video through an `ImageReader` and imports each frame into OpenGL (`FlutterRenderer.createSurfaceProducer`). It already avoids that on old Huaweis.
+
+So a chip that stops at ES 2 (`Graphics.kt`) now gets Skia, also in a box that doesn't say it's a TV, and video through a `SurfaceTexture`. The emulator at ES 2.0 plays a film that way, with no Flutter errors. The activity log names the OpenGL version. **Not proven on the box:** no device here has such a chip, so it waits for the user's word.
 
 **Real phone with mpv (answered 2026-11-19, then replaced by decision 7):** video rendered, but 4K stuttered (§5 `framedrop`). Since 2026-12-27 the Android APK has no mpv at all: it was loaded at every start and never played (CRASHES.md §8). `recreatePerFile`, a new `Player` per file, was for Android; only the tests ask for it now.
 
