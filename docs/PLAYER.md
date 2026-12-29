@@ -201,10 +201,12 @@ Every error message goes in the ARB files.
 - The button stays visible even when the controls are hidden, and for 8 s at most per range, then folds into the controls.
 - Desktop: **S** skips. On a two-range title (cold open, then intro) each range gets its own button.
 - *Built (M6):* `PlayerState.intro` (the range under the playhead) and `introPinned` change only when the playhead enters or leaves a range, so the button costs nothing per tick. A range is pinned once per load: seeking back into it shows the button with the controls only. The Up next card wins if both would show.
-- **Skip intros automatically** *(owner, 2026-12-29)*: Settings → Playback, on every platform, off by default (`AppSettings.skipIntros`). Each range is skipped as the playhead enters it, exactly to its `end`, with no button. One where the video would start (at 0:00, or where it resumes) is never loaded: the file opens at its `end`, so it buffers once (`_startPastIntro`; one that ends before 10 s is skipped once the file is open). A jump forward into one goes straight to its `end`: one seek, not two (two took 8 s once on the TCL).
+- **Skip intros automatically** *(owner, 2026-12-29)*: Settings → Playback, on every platform, off by default (`AppSettings.skipIntros`). Each range is skipped as the playhead enters it, exactly to its `end`, with no button. One where the video would start (at 0:00, or where it resumes) is never loaded: the file opens at its `end`, so it buffers once (`_startPastIntro`; one that ends before 10 s, or a downloaded file's, whose details come after it opens, is skipped once it's open). A jump forward into one goes straight to its `end`: one seek, not two (two took 8 s once on the TCL).
   - Going back into a range plays it, with the button (`_introsKept`): the user wants to see it. Playing up to it from before its start skips it again, and so do Start over and a replay.
   - A range that ends within 5 s of the file's end is only offered: skipping it would end the episode.
   - It isn't the user's jump: it goes through `_seekTo`, not `seek`, which counts as someone being there, and "Still watching?" would never come.
+  - Quick double taps forward that reach an intro go on from its end, so they land further than the taps add up to (seen on the phone, left as it is).
+  - *Checked 2026-12-29 on release builds with Friends and the activity log:* the TCL, the owner's phone (also a downloaded episode: skipped 0.5 s after it opened) and tablet; on Linux by `integration_test/player_test.dart`. *Left:* Windows.
 
 ### 7.6 Resume and history (drift)
 - **Table `watch_history`:**
