@@ -181,6 +181,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen>
     }
     _hideTimer?.cancel();
     _scrub.step(
+      first: ref.read(settingsProvider).skipStep.duration,
       forward: forward,
       repeat: repeat,
       position: controller.position.value,

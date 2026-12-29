@@ -1250,9 +1250,13 @@
   "@settingsArrowKeysSkip": {
     "description": "Settings row (desktop): how far the left and right arrow keys skip in the player"
   },
+  "settingsRemoteSkip": "Left and Right skip",
+  "@settingsRemoteSkip": {
+    "description": "Settings row (TV): how far the remote's Left and Right skip in the player"
+  },
   "skipStepSeconds": "{count, plural, =1{1 second} other{{count} seconds}}",
   "@skipStepSeconds": {
-    "description": "Choice for the double tap or the arrow keys: 5, 10, 15, 20, 30 or 60 seconds",
+    "description": "Choice for the double tap, the arrow keys or the remote: 5, 10, 15, 20, 30 or 60 seconds",
     "placeholders": {
       "count": {
         "type": "int"

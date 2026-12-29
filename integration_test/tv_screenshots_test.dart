@@ -280,7 +280,9 @@ void main() {
       await _key(tester, _back);
       // Settings → Help → Activity log, then its QR code (the real server,
       // on this machine's Wi-Fi, closed with the panel).
-      await _key(tester, _down, times: 10);
+      await _key(tester, _down, times: 8); // Download speed
+      await _shot(tester, '$l-08b-settings-downloads', wait: 500);
+      await _key(tester, _down, times: 5);
       await _key(tester, _ok);
       await _shot(tester, '$l-09b-activity-log', wait: 1000);
       await _key(tester, _ok);

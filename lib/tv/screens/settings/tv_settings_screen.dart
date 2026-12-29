@@ -28,13 +28,15 @@ import '../../widgets/tv_shelf.dart';
 import '../../widgets/tv_update.dart';
 
 /// Settings on TV (docs/TV.md §7.8, the TV Settings design): one column of
-/// rows in groups (App: Language, Search keyboard; Playback: Default quality, Default
-/// subtitles, Subtitle size; Help: Report a bug and GitHub, which show QR
+/// rows in groups (App: Language, Search keyboard; Playback: Default quality,
+/// Default subtitles, their size, background and position, how far Left and
+/// Right skip; Downloads: speed; Help: Report a bug and GitHub, which show QR
 /// codes to scan with a phone, then Licenses), zone 0, then the mark, the
 /// app's name and the credit to Earthlink. OK opens a panel on
 /// the current value. Changing the language turns the app RTL or LTR in
-/// place, focus staying on the Language row. Screen rotation isn't here:
-/// TVs don't rotate.
+/// place, focus staying on the Language row. Not here (the owner,
+/// 2026-12-29): screen rotation, hiding downloads from the gallery, and the
+/// frame rate on screen.
 class TvSettingsScreen extends ConsumerWidget {
   const TvSettingsScreen({super.key});
 
@@ -206,6 +208,38 @@ class TvSettingsScreen extends ConsumerWidget {
                         settings.subtitlePosition,
                         notifier.setSubtitlePosition,
                       ),
+                    ),
+                    settingsRow(
+                      l10n.settingsRemoteSkip,
+                      skipStepLabel(l10n, settings.skipStep),
+                      () => pick(
+                        l10n.settingsRemoteSkip,
+                        [
+                          for (final s in SkipStep.values)
+                            TvChoice(s, skipStepLabel(l10n, s)),
+                        ],
+                        settings.skipStep,
+                        notifier.setSkipStep,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _Heading(l10n.settingsDownloads),
+                    settingsRow(
+                      l10n.settingsDownloadSpeed,
+                      connectionsName(l10n, settings.downloadConnections),
+                      () => pick(
+                        l10n.settingsDownloadSpeed,
+                        [
+                          for (final c in DownloadConnections.values)
+                            TvChoice(c, connectionsLabel(l10n, c)),
+                        ],
+                        settings.downloadConnections,
+                        notifier.setDownloadConnections,
+                      ),
+                    ),
+                    Text(
+                      l10n.settingsDownloadSpeedNote,
+                      style: MarqueeTvText.of(context).caption,
                     ),
                     const SizedBox(height: 16),
                     _Heading(l10n.settingsHelp),

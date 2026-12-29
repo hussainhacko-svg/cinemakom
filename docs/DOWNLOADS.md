@@ -622,7 +622,7 @@ The notification had no Pause (the parent never said it can resume), and its Res
 Light 2, Standard 4, Fast 6 ranges.
 - **Not 1:** another path in the engine (two downloads at a time, not written in place, nothing hashed while downloading).
 - **Not over 6:** each range is an Android job, and Android runs 8 regular jobs an app (`pkg_concurrency_limit_regular=8`).
-- **Not on the TV:** it topped out at 11–12 MB/s with 4 when this was decided (16.8 since, §13.36).
+- **On the TV too since 2026-12-29** (owner). It was left out because it topped out at 11–12 MB/s with 4 (16.8 since, §13.36), so Fast may not help there; Light does what it does anywhere, leaving more of the internet for the rest of the house. *Light and Fast haven't been run on the TV yet.*
 
 **The number belongs to the download** (`DownloadJob.ranges`), read from the setting as it starts; the engine's own state never changes. A download already there goes on with the ranges it was made with; only one that starts over gets the new number. `CINEMAKOM_DOWNLOAD_RANGES` wins over the setting. The cleanup allows for 6 a download, whatever the setting says.
 

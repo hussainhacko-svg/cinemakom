@@ -743,6 +743,32 @@ void main() {
       expect(tv.focused, startsWith('Default quality'));
     });
 
+    testWidgets('Left and Right skip and Download speed are saved', (
+      tester,
+    ) async {
+      final tv = await _openTab(tester, 4);
+      final store = ProviderScope.containerOf(
+        tester.element(find.byType(TvApp)),
+      ).read(preferenceStoreProvider).requireValue;
+      await tv.focusLabel('Left and Right skip, 10 seconds');
+      await tv.ok();
+      expect(tv.focused, '10 seconds');
+      await tv.down();
+      await tv.ok();
+      expect(tv.focused, 'Left and Right skip, 15 seconds');
+      expect(store.getInt(PreferenceKeys.skipStep), 15);
+
+      await tv.down();
+      expect(tv.focused, 'Download speed, Standard');
+      await tv.ok();
+      expect(tv.focused, 'Standard (4 connections)');
+      await tv.up();
+      await tv.ok();
+      expect(tv.focused, 'Download speed, Light');
+      await tv.down();
+      expect(tv.focused, startsWith('Check for updates'));
+    });
+
     testWidgets(
       'the end shows the name, mark and credit; panels never move the page',
       (tester) async {
@@ -765,17 +791,17 @@ void main() {
         for (var i = 0; i < 6; i++) {
           await tv.up();
         }
-        expect(tv.focused, startsWith('Subtitle position'));
+        expect(tv.focused, startsWith('Download speed'));
         final before = offset();
         final markBefore = tester.getRect(find.text('Cinemakom 1.0.0'));
         await tv.ok();
         await tv.back();
-        expect(tv.focused, startsWith('Subtitle position'));
+        expect(tv.focused, startsWith('Download speed'));
         expect(offset(), before);
         expect(tester.getRect(find.text('Cinemakom 1.0.0')), markBefore);
         // Back up from the end: every row shows as it's focused (the ring
         // check in each press), up to the first.
-        for (var i = 0; i < 6; i++) {
+        for (var i = 0; i < 8; i++) {
           await tv.up();
         }
         expect(tv.focused, startsWith('Language'));

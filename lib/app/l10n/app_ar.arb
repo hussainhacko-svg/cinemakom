@@ -275,6 +275,7 @@
   "subtitlePositionHigh": "مرتفع",
   "settingsDoubleTapSkip": "التخطي بالنقر المزدوج",
   "settingsArrowKeysSkip": "التخطي بأسهم لوحة المفاتيح",
+  "settingsRemoteSkip": "التخطي بزرّي اليمين واليسار",
   "skipStepSeconds": "{count, plural, =1{ثانية واحدة} =2{ثانيتان} few{{count} ثوانٍ} other{{count} ثانية}}",
   "playerSubtitleSize": "الحجم",
   "playerSubtitleBackground": "الخلفية",

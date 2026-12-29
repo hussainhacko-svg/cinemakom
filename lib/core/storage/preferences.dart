@@ -178,8 +178,9 @@ class AppSettings {
   final SubtitleBackground subtitleBackground;
   final SubtitlePosition subtitlePosition;
 
-  /// Phones, tablets and desktop: the TV's remote has its own steps
-  /// (docs/TV.md §8).
+  /// How far a double tap (phones and tablets), an arrow key (desktop) or
+  /// the remote's Left and Right (TV, where a held arrow speeds up from it:
+  /// docs/TV.md §8) skips.
   final SkipStep skipStep;
   final ScreenRotation screenRotation;
 
@@ -192,7 +193,7 @@ class AppSettings {
   final DownloadsInGallery downloadsInGallery;
 
   /// For downloads started from now on; the others keep the ranges they
-  /// have. Phones, tablets and desktop: the TV doesn't offer it.
+  /// have.
   final DownloadConnections downloadConnections;
 
   /// The frame rate, frame times and wheel events shown over every page

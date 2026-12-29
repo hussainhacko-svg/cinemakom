@@ -178,7 +178,8 @@ void main() {
     final scrub = TvScrub(onCommit: (_) {});
     addTearDown(scrub.dispose);
     const total = Duration(hours: 5);
-    void step({bool repeat = true}) => scrub.step(
+    void step({bool repeat = true, int first = 10}) => scrub.step(
+      first: Duration(seconds: first),
       forward: true,
       repeat: repeat,
       position: Duration.zero,
@@ -202,6 +203,32 @@ void main() {
     step(repeat: false);
     expect(scrub.target! - before, const Duration(seconds: 10));
     scrub.cancel();
+
+    // From a first step of 60 s, a held arrow never slows down.
+    step(repeat: false, first: 60);
+    for (var t = 100; t <= 2500; t += 100) {
+      await tester.pump(const Duration(milliseconds: 100));
+      step(first: 60);
+    }
+    final held = scrub.target!;
+    step(first: 60);
+    expect(scrub.target! - held, const Duration(seconds: 60));
+    scrub.cancel();
+  });
+
+  testWidgets('Left and Right skip as far as Settings says', (tester) async {
+    final engine = FakeEngine();
+    final tv = await _open(tester, engine);
+    await ProviderScope.containerOf(tester.element(find.byType(TvPlayerScreen)))
+        .read(settingsProvider.notifier)
+        .setSkipStep(SkipStep.s30);
+    await tester.pump(TvPlayerScreen.hideAfter);
+    await tester.pumpAndSettle();
+    expect(tv.focused, 'Video');
+    await tv.right();
+    expect(find.text('+0:30'), findsOneWidget);
+    await tester.pump(TvScrub.settle);
+    expect(engine.seeks.last, const Duration(minutes: 10, seconds: 30));
   });
 
   testWidgets('the seek bar scrubs; OK plays from there; Up leaves it', (
