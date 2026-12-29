@@ -46,7 +46,7 @@ Start a movie from Details (Play), and an episode from a series.
 
 ## 5. Player: series
 
-- [x] **Episodes**: a wide panel with seasons beside episodes, opened on the episode playing (`boothRaised`, "Playing" in `bulb`). Left to the seasons; moving onto a season shows its episodes; OK on an episode plays it in place (quality, subtitles and speed kept).
+- [x] **Episodes**: a wide panel with seasons beside episodes, opened on the episode playing (`boothRaised`, "Playing" in `bulb`). Left to the seasons; moving onto a season shows its episodes; OK on an episode plays it in place (quality, subtitles and speed kept). *Opened on episode 9 whatever was playing; fixed and checked through adb 2026-12-29 (Friends S1E21, in the player and on the series page).*
 - [x] A long series (One Piece): the blocks of 50 are in the seasons column, and it opens on the right block.
 - [x] **Next episode** plays the next one; it's skipped on the last episode.
 - [x] The **Up next** card appears only in the **last 10 s** (smaller since 2026-11-21: judge the look): with the controls hidden it **takes the focus** (OK plays now, Right → Hide, Up/Down show the controls). A `bulb` line fills and the next episode starts.
