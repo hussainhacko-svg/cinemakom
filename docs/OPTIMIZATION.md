@@ -62,7 +62,7 @@ Everything is on `3257c3d` plus Z1's own additions. The builds and raw numbers a
 - **The biggest part is the wait for Home's first answer:** 295 ms on the laptop, 224 on the PC, 228 on the phone, 226 on the tablet. That's 47–62% of the time to content.
 - **Much of it is opening the connection.** From the laptop the banner request takes 156–336 ms (74 KB), and 54–217 ms of that passes before the request can even leave (DNS, TCP, TLS). Opening it on `main`'s first line, beside the rest of the start, would overlap up to 55 ms (phone), 64 ms (laptop) or 86 ms (tablet). The request itself could leave then too, once the language is known.
 - **On Android and TVs the first frame can be the splash**, because the settings open after `runApp`. So the first frame alone says little: judge by `content`.
-- **On Linux, 105 ms pass between the engine and the plugins, and they aren't ours** (`perf`): GTK and Flutter load the graphics drivers and fonts there. On the desktop PC (RTX 3060 Ti) the same part takes 158 ms, most of it inside NVIDIA's driver. The laptop also has NVIDIA's driver package, without such a card, and every app tries it first: about 14 ms (14 starts each way, in turns).
+- **On Linux, 105 ms pass between the engine and the plugins, and they aren't ours** (`perf`): GTK and Flutter load the graphics drivers and fonts there. On the desktop PC (RTX 3060 Ti) the same part takes 158 ms, most of it inside NVIDIA's driver. The laptop also had NVIDIA's driver package, without such a card, and every app tried it first: about 14 ms (14 starts each way, in turns). *It was removed on 2026-12-28, after this table's laptop column and before Z5's: the laptop again, without it, is below.*
 - **On Linux, `package_info_plus` runs the program `stat` at every start** only to read our own version, and the start waits for it (about 15 of the 47 ms between `dirs` and `run`; the PC does it too). The build knows its version already.
 - `videoGroups` is 516 KB of JSON and takes 505–674 ms from the laptop: the rows come well after the hero.
 
@@ -94,6 +94,20 @@ Everything is on `3257c3d` plus Z1's own additions. The builds and raw numbers a
 - No stalls, and closing the player brought its page back in 101 ms.
 - **Wi-Fi can spoil this test.** With the film served from the laptop through `adb reverse` over Wi-Fi, the tablet's start took 4,110 ms and +10 s 2,212–5,379: the link carried 3–5 MB/s, hardly more than the film needs. So the film goes on the device (docs/MEMORY.md §4.4a). The TV's old numbers came over a faster link (~200 Mbit/s), but are worth measuring again this way.
 - Highest memory (RSS) in the test: 635 MB on the phone, 490 MB on the tablet.
+
+**The laptop again, without NVIDIA's driver** *(2026-12-29, on power, performance profile; raw numbers in `build/laptop-1229/`)*. On its real screen: Hyprland, native Wayland, 60 Hz (`tool/start_times.py linux --here`). Cold starts, the median in ms:
+
+| | Baseline build, with the driver (sway, 20) | The same build, without (sway, 21) | The same build, without (Hyprland, 15) | `e9b3689` (Hyprland, 15) |
+|---|---|---|---|---|
+| Until Dart | 172 | 158 | 163 | 160 |
+| First frame | 284 | 269 | 281 | **231** |
+| Home shows content | 532 | 468 | 473 | **420** |
+| First picture | 536 | 470 | 481 | **422** |
+
+- **The driver cost about 15 ms a start**, all between the engine and the plugins (106 → 90 ms). The rest of the 64 ms on the same build is mostly Cinemana answering faster that day (294 → 248 ms).
+- **The invisible sway screen is a fair stand-in** for starts and Flutter's frame times: `e9b3689` got 233 and 424 ms there. Not for memory after closing a video (454–528 MB there, 315–329 on Hyprland; not looked into).
+- **Frame times** (`desktop_perf_test`): no frame over 16.7 ms with or without the driver, on sway or Hyprland. The slowest on Hyprland: 10.7 ms, the long poster grid.
+- **The 4K player** (the film from the laptop itself, 3 rounds, with sound): start 116–158 ms, −10 s 154–155, −30 s 414–415, +10 s 363–364, +5 min 206–212. No dropped frames, no stalls. Hitches on screen come with the four seeks (3–4 a round); in ordinary playback only round 1 had any: 1 in the first 10 s and 2 later. On sway, without sound, two of six rounds had a slow seek (+10 s 827 and 932 ms, +5 min 3,414 once, with 14 dropped frames), cause unknown; none on Hyprland.
 
 ## 3. The profiling tools
 
