@@ -38,13 +38,7 @@ void markAppleTv() {
 /// Liquid Glass.
 Future<void> initPlatformInfo() async {
   if (isIos) {
-    try {
-      _hasLiquidGlass =
-          (await _platformChannel.invokeMethod<bool>('hasLiquidGlass')) ??
-          false;
-    } on Object {
-      _hasLiquidGlass = false;
-    }
+    _hasLiquidGlass = await _askPlatform('hasLiquidGlass');
   }
   if (!isAndroid) {
     _isTv = false;
@@ -136,5 +130,5 @@ bool get isTv => isAppleTv || isAndroid && (debugIsTvOverride ?? _isTv);
 /// Apple TV because tvOS does not guarantee permanent bulk local storage.
 bool get supportsDownloads => !isAppleTv;
 
-/// True on touch phones and tablets (Android/iOS excluding Android TV).
+/// True on touch phones and tablets (Android and iOS, never a TV).
 bool get isTouchMobile => isMobile && !isTv;
