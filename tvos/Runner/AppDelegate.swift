@@ -24,8 +24,6 @@ import UIKit
     )
     channel.setMethodCallHandler { call, result in
       switch call.method {
-      case "isTv":
-        result(true)
       case "setWakelock":
         let enabled = (call.arguments as? Bool) ?? false
         DispatchQueue.main.async {
