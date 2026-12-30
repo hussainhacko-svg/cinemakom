@@ -149,6 +149,14 @@ fvm flutter drive --profile -d linux --driver=test_driver/memory_driver.dart --t
 
 `MEMORY_STREAM` plays that URL as the title's only (4K) stream, and the player's other lookups (details, subtitles, seek previews) answer at once, since it waits for them before opening. The report's header says `local stream`. On the laptop, start then takes 542–577 ms, against ~3,700 over the CDN that night, and +5 min 104–210 ms, against ~2,300. Memory runs (`cycle`, `long`) can stay on the CDN, since the network doesn't change what is kept. A seek's time is still read every 50 ms, so 105 against 155 ms is one reading, not a difference.
 
+**On a phone, tablet or TV, put the film on the device** *(2026-12-28)*: through `adb reverse` over Wi-Fi the link can be slower than the film (the tablet: 3–5 MB/s), and then it's the Wi-Fi that's measured. 9 minutes are enough when the test starts at minute 1:
+
+```bash
+ffmpeg -i build/memory/local/endgame-4k.mp4 -c copy -t 540 -movflags +faststart build/memory/local/endgame-9.mp4   # 1.3 GB
+adb push build/memory/local/endgame-9.mp4 /data/local/tmp/endgame-4k.mp4   # USB: under a minute; delete it after
+#   --dart-define=MEMORY_SCENARIO=perf --dart-define=MEMORY_STREAM=file:///data/local/tmp/endgame-4k.mp4 --dart-define=MEMORY_START=1
+```
+
 ### 4.5 In the field
 `logEvent('memory', …)` with RSS when the player opens and 30 s after it closes, so the Activity log (Settings → Help) shows the pattern on a user's device. Twice per video, not every second.
 

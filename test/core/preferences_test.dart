@@ -13,6 +13,8 @@ void main() {
       expect(settings.defaultQuality, PreferredQuality.p2160);
       expect(settings.defaultSubtitle, SubtitlePreference.arabic);
       expect(settings.subtitleSize, SubtitleSize.medium);
+      expect(settings.skipStep, SkipStep.s10);
+      expect(settings.skipIntros, isFalse);
       expect(settings.screenRotation, ScreenRotation.auto);
       // Downloads show in the gallery until the user hides them.
       expect(settings.downloadsInGallery, DownloadsInGallery.show);
@@ -34,6 +36,8 @@ void main() {
           PreferenceKeys.defaultQuality: 1080,
           PreferenceKeys.defaultSubtitle: 'off',
           PreferenceKeys.subtitleSize: 'large',
+          PreferenceKeys.skipStep: 30,
+          PreferenceKeys.skipIntros: 1,
           PreferenceKeys.screenRotation: 'portrait',
           PreferenceKeys.downloadsInGallery: 'hide',
           PreferenceKeys.downloadConnections: 'fast',
@@ -47,6 +51,8 @@ void main() {
       expect(settings.defaultQuality, PreferredQuality.p1080);
       expect(settings.defaultSubtitle, SubtitlePreference.off);
       expect(settings.subtitleSize, SubtitleSize.large);
+      expect(settings.skipStep, SkipStep.s30);
+      expect(settings.skipIntros, isTrue);
       expect(settings.screenRotation, ScreenRotation.portrait);
     });
 
@@ -57,6 +63,8 @@ void main() {
           PreferenceKeys.defaultQuality: 1440,
           PreferenceKeys.defaultSubtitle: 42,
           PreferenceKeys.subtitleSize: 'huge',
+          PreferenceKeys.skipStep: 7,
+          PreferenceKeys.skipIntros: 'yes',
           PreferenceKeys.screenRotation: 'sideways',
           PreferenceKeys.downloadsInGallery: true,
           PreferenceKeys.downloadConnections: 8,
@@ -87,6 +95,10 @@ void main() {
       await notifier.setDefaultQuality(PreferredQuality.p720);
       await notifier.setDefaultSubtitle(SubtitlePreference.english);
       await notifier.setSubtitleSize(SubtitleSize.small);
+      await notifier.setSubtitleBackground(SubtitleBackground.box);
+      await notifier.setSubtitlePosition(SubtitlePosition.low);
+      await notifier.setSkipStep(SkipStep.s60);
+      await notifier.setSkipIntros(true);
       await notifier.setScreenRotation(ScreenRotation.portrait);
       await notifier.setDownloadsInGallery(DownloadsInGallery.hide);
       await notifier.setDownloadConnections(DownloadConnections.light);
@@ -99,6 +111,10 @@ void main() {
           defaultQuality: PreferredQuality.p720,
           defaultSubtitle: SubtitlePreference.english,
           subtitleSize: SubtitleSize.small,
+          subtitleBackground: SubtitleBackground.box,
+          subtitlePosition: SubtitlePosition.low,
+          skipStep: SkipStep.s60,
+          skipIntros: true,
           screenRotation: ScreenRotation.portrait,
           downloadsInGallery: DownloadsInGallery.hide,
           downloadConnections: DownloadConnections.light,
@@ -110,6 +126,10 @@ void main() {
         PreferenceKeys.defaultQuality: 720,
         PreferenceKeys.defaultSubtitle: 'english',
         PreferenceKeys.subtitleSize: 'small',
+        PreferenceKeys.subtitleBackground: 'box',
+        PreferenceKeys.subtitlePosition: 'low',
+        PreferenceKeys.skipStep: 60,
+        PreferenceKeys.skipIntros: 1,
         PreferenceKeys.screenRotation: 'portrait',
         PreferenceKeys.downloadsInGallery: 'hide',
         PreferenceKeys.downloadConnections: 'light',

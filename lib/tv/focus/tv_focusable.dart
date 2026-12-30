@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../tv_keys.dart';
+import 'tv_glide.dart';
 import 'tv_nav.dart';
 import 'tv_reveal.dart';
 import 'tv_scopes.dart';
@@ -170,6 +171,11 @@ class _TvFocusableState extends State<TvFocusable> implements TvItem {
         _ => null,
       };
 
+  static Axis _axis(TraversalDirection direction) => switch (direction) {
+    TraversalDirection.up || TraversalDirection.down => Axis.vertical,
+    TraversalDirection.left || TraversalDirection.right => Axis.horizontal,
+  };
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (widget.onKey?.call(event) == KeyEventResult.handled) {
       return KeyEventResult.handled;
@@ -178,8 +184,12 @@ class _TvFocusableState extends State<TvFocusable> implements TvItem {
     final direction = _direction(key);
     if (direction != null) {
       if (event is! KeyUpEvent) {
-        TvReveal.jump = event is KeyRepeatEvent;
-        if (event is KeyRepeatEvent) TvReveal.holding();
+        if (event is KeyRepeatEvent) {
+          TvReveal.holding();
+          if (TvGlide.behind(_axis(direction))) {
+            return KeyEventResult.handled;
+          }
+        }
         _zone?.move(widget.index, direction);
       } else {
         TvReveal.released();

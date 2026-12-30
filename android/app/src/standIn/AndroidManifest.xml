@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only release builds whose CRASH_REPORTS is a stand-in on this PC
+         (app/build.gradle.kts): it has no certificate, the real relay does. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

@@ -83,6 +83,39 @@ class SeriesChecks extends Table {
   Set<Column> get primaryKey => {seriesId};
 }
 
+/// What was picked in the subtitle menu for a movie or a series, for the next
+/// time it plays (PLAYER.md §7.2, *Remembered*).
+@DataClassName('SubtitleChoiceRow')
+class SubtitleChoices extends Table {
+  /// The movie, or the series.
+  TextColumn get titleId => text()();
+
+  /// The kind of track (`SubtitleOption.key`); null when only a direction
+  /// was picked.
+  TextColumn get track => text().nullable()();
+
+  /// Language code → `rtl` or `ltr`, as JSON.
+  TextColumn get directions => text().withDefault(const Constant('{}'))();
+
+  @override
+  Set<Column> get primaryKey => {titleId};
+}
+
+/// The subtitle delay of one track of one movie or episode: how far off it
+/// is belongs to that file. No row is no delay.
+@DataClassName('SubtitleDelayRow')
+class SubtitleDelays extends Table {
+  /// The movie or episode.
+  TextColumn get videoId => text()();
+
+  /// The kind of track (`SubtitleOption.key`).
+  TextColumn get track => text()();
+  IntColumn get delayMs => integer()();
+
+  @override
+  Set<Column> get primaryKey => {videoId, track};
+}
+
 /// A downloaded (or downloading) movie or episode (PLAN.md Phase 6,
 /// docs/DOWNLOADS.md §5.3). The file's place is stored the way
 /// background_downloader names it: a base directory, a folder in it, and a
@@ -168,9 +201,18 @@ class Downloads extends Table {
 }
 
 /// The app's database: watch history, favorites, titles hidden from
-/// Continue watching, downloads, and new-episode checks.
+/// Continue watching, downloads, new-episode checks, and the subtitle choices
+/// of each title.
 @DriftDatabase(
-  tables: [WatchHistory, Favorites, ContinueHidden, Downloads, SeriesChecks],
+  tables: [
+    WatchHistory,
+    Favorites,
+    ContinueHidden,
+    Downloads,
+    SeriesChecks,
+    SubtitleChoices,
+    SubtitleDelays,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
@@ -188,11 +230,12 @@ class AppDatabase extends _$AppDatabase {
 
   /// 1: watch history (Phase 4). 2: favorites and hidden Continue titles.
   /// 3: downloads. 4: downloads reliability fields (DOWNLOADS.md §5.3).
-  /// 5: new-episode checks (WATCHED.md §4) on apple, or ETag (DOWNLOADS.md
-  /// §13, F1) on main. 6: md5chksum and file check (F2) on main.
-  /// 7: unified schema (series_checks + ETag + md5chksum + file check).
+  /// 5: new-episode checks (WATCHED.md §4) on apple, or the download's ETag
+  /// (DOWNLOADS.md §13, F1) on main. 6: its checksum and check (F2) on main.
+  /// 7: all of those on apple, or subtitle choices and delays (PLAYER.md
+  /// §7.2) on main. 8: both.
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   /// Adds [column] to the downloads table, unless it's there already. An
   /// older version of the app opens a newer database and marks it with its
@@ -223,19 +266,18 @@ class AppDatabase extends _$AppDatabase {
         await _addToDownloads(m, downloads.updatedAt);
         await _addToDownloads(m, downloads.contentUri);
       }
-      if (from < 7) {
-        final hasSeriesChecks = await customSelect(
-          "SELECT 1 FROM sqlite_master WHERE type = 'table' "
-          "AND name = 'series_checks'",
-        ).get();
-        if (hasSeriesChecks.isEmpty) {
-          await m.createTable(seriesChecks);
-        }
+      // 5 to 7 meant different things on apple and main, so the number doesn't
+      // say what's there: each part is added unless it is (createTable is
+      // CREATE TABLE IF NOT EXISTS).
+      if (from < 8) {
         if (from >= 3) {
           await _addToDownloads(m, downloads.etag);
           await _addToDownloads(m, downloads.md5Checksum);
           await _addToDownloads(m, downloads.checked);
         }
+        await m.createTable(seriesChecks);
+        await m.createTable(subtitleChoices);
+        await m.createTable(subtitleDelays);
       }
     },
   );

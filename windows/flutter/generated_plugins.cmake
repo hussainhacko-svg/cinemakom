@@ -6,10 +6,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
   file_selector_windows
   media_kit_libs_windows_video
-  screen_brightness_windows
   url_launcher_windows
-  share_plus
-  volume_controller
   media_kit_video
 )
 

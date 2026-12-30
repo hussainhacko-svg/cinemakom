@@ -9,12 +9,15 @@ import '../../app/widgets/choice_picker.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
 import '../../app/widgets/media_text.dart';
+import '../../app/widgets/say.dart';
 import '../../data/models/watch_progress.dart';
 import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
+import '../downloads/download_menu.dart';
 import '../downloads/play_or_say.dart';
+import '../downloads/widgets/download_buttons.dart';
 import 'clear_progress.dart' show sayWithUndo;
 import 'library_providers.dart';
 
@@ -148,9 +151,7 @@ Future<void> _download(
     }
     if (!context.mounted) return;
     if (problem != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(problem)));
+      say(context, problem);
       return;
     }
   }

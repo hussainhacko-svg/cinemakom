@@ -597,10 +597,13 @@ Future<void> _sortContracts() async {
       ),
     ),
   );
+  // The newest titles, whatever was asked. Either answer can be a cached
+  // one, some titles older than the other.
+  final newest = {for (final m in catDesc) '${m['nb']}'};
   _ok(
     catTitle.isNotEmpty &&
-        catDesc.isNotEmpty &&
-        '${catTitle.first['nb']}' == '${catDesc.first['nb']}',
+        catTitle.where((m) => newest.contains('${m['nb']}')).length >
+            catTitle.length / 2,
     'catalog ignores title sorts (worksOnCatalog: false)',
   );
   for (final (sort, descending) in [
@@ -646,10 +649,25 @@ Future<void> _sortContracts() async {
 Future<void> _pagingContracts(List<VideoGroup> groups) async {
   stdout.writeln('paging');
   if (groups.isEmpty) return;
-  // The smallest group (the "4K" collections hold about 10 titles).
-  final group = groups.reduce(
-    (a, b) => a.items.length <= b.items.length ? a : b,
-  );
+  // The smallest group that has pages (the "4K" collections hold about 10
+  // titles). Some say they have and send none: `GroupSource.known`.
+  final bySize = groups.where((g) => g.hasPagination).toList()
+    ..sort((a, b) => a.items.length.compareTo(b.items.length));
+  VideoGroup? paged;
+  for (final g in bySize.take(5)) {
+    if (_list(await _get(ApiEndpoints.videoGroupPage(g.id))).isNotEmpty) {
+      paged = g;
+      break;
+    }
+    _warn(
+      false,
+      'group ${g.id} (${g.title.trim()}) has ${g.items.length} titles on Home '
+      'and sends no pages (handled by GroupSource)',
+    );
+  }
+  _ok(paged != null, 'a video group sends its pages');
+  if (paged == null) return;
+  final group = paged;
   var page = 0;
   var total = 0;
   List<Object?> last = const [];

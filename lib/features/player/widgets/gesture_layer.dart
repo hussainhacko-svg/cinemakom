@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:screen_brightness/screen_brightness.dart';
-import 'package:volume_controller/volume_controller.dart';
+import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 
 import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
+import '../../../core/platform/device_controls.dart';
 import '../player_controller.dart';
 import '../player_state.dart';
 
@@ -16,7 +16,7 @@ import '../player_state.dart';
 /// | Gesture | Action |
 /// |---|---|
 /// | Tap | [onTap] (show or hide the controls) |
-/// | Double-tap the left / right third | −10 s / +10 s; more taps add up |
+/// | Double-tap the left / right third | Back / forward [seekStep]; more taps add up |
 /// | Vertical drag, left / right half | Brightness / volume |
 /// | Two fingers (a pinch) | Nothing (the owner removed pinch to fill) |
 ///
@@ -29,6 +29,7 @@ class GestureLayer extends StatefulWidget {
     required this.controller,
     required this.state,
     required this.locked,
+    required this.seekStep,
     required this.onTap,
     required this.onLockedTap,
     required this.child,
@@ -37,6 +38,9 @@ class GestureLayer extends StatefulWidget {
   final PlayerController controller;
   final PlayerState state;
   final bool locked;
+
+  /// How far each double tap skips (Settings, 10 s by default).
+  final Duration seekStep;
   final VoidCallback onTap;
   final VoidCallback onLockedTap;
 
@@ -44,13 +48,12 @@ class GestureLayer extends StatefulWidget {
   final Widget child;
 
   static const edge = 24.0;
-  static const seekStep = Duration(seconds: 10);
 
   /// A second tap on the same side within this is a double tap. A single
   /// tap on a side waits this long before toggling the controls.
   static const doubleTapWindow = Duration(milliseconds: 250);
 
-  /// Taps on the same side keep adding 10 s while they come this close.
+  /// Taps on the same side keep adding [seekStep] while they come this close.
   static const streakWindow = Duration(milliseconds: 700);
 
   @override
@@ -82,7 +85,8 @@ class _GestureLayerState extends State<GestureLayer> {
   bool _levelIsBrightness = false;
   Timer? _levelHide;
 
-  // The device's levels, read up front so a swipe starts at once.
+  // The device's levels, read as a finger lands, before it's a swipe: keys
+  // and headphones change them too.
   double _brightness = 0.5;
   double _volume = 0.5;
   bool _brightnessChanged = false;
@@ -90,18 +94,26 @@ class _GestureLayerState extends State<GestureLayer> {
   @override
   void initState() {
     super.initState();
-    unawaited(_readLevels());
+    _readLevels();
   }
 
-  Future<void> _readLevels() async {
+  /// Each by itself: one that's slow to answer doesn't hold up the other.
+  void _readLevels() {
+    unawaited(_readBrightness());
+    unawaited(_readVolume());
+  }
+
+  Future<void> _readBrightness() async {
     try {
-      _brightness = await ScreenBrightness.instance.application;
+      _brightness = await ScreenBrightnessPlatform.instance.application;
     } on Object {
       // Not available (tests): start from the middle.
     }
+  }
+
+  Future<void> _readVolume() async {
     try {
-      VolumeController.instance.showSystemUI = false;
-      _volume = await VolumeController.instance.getVolume();
+      _volume = await mediaVolume();
     } on Object {
       // Not available.
     }
@@ -115,9 +127,9 @@ class _GestureLayerState extends State<GestureLayer> {
     // Brightness is the app's own, only while the player is open.
     if (_brightnessChanged) {
       unawaited(
-        ScreenBrightness.instance.resetApplicationScreenBrightness().catchError(
-          (Object _) {},
-        ),
+        ScreenBrightnessPlatform.instance
+            .resetApplicationScreenBrightness()
+            .catchError((Object _) {}),
       );
     }
     super.dispose();
@@ -150,10 +162,8 @@ class _GestureLayerState extends State<GestureLayer> {
   void _seekTap(_Side side) {
     if (_streakSide != side || _streak?.isActive != true) _streakSeconds = 0;
     _streakSide = side;
-    _streakSeconds += GestureLayer.seekStep.inSeconds;
-    final step = side == _Side.left
-        ? -GestureLayer.seekStep
-        : GestureLayer.seekStep;
+    _streakSeconds += widget.seekStep.inSeconds;
+    final step = side == _Side.left ? -widget.seekStep : widget.seekStep;
     unawaited(widget.controller.seekBy(step));
     _streak?.cancel();
     _streak = Timer(GestureLayer.streakWindow, () {
@@ -228,15 +238,13 @@ class _GestureLayerState extends State<GestureLayer> {
       _brightness = level;
       _brightnessChanged = true;
       unawaited(
-        ScreenBrightness.instance
+        ScreenBrightnessPlatform.instance
             .setApplicationScreenBrightness(level)
             .catchError((Object _) {}),
       );
     } else {
       _volume = level;
-      unawaited(
-        VolumeController.instance.setVolume(level).catchError((Object _) {}),
-      );
+      unawaited(setMediaVolume(level).catchError((Object _) {}));
     }
   }
 
@@ -257,7 +265,10 @@ class _GestureLayerState extends State<GestureLayer> {
     final level = _level;
     final streak = _streak?.isActive == true ? _streakSide : null;
     return Listener(
-      onPointerDown: (e) => _down = e.localPosition,
+      onPointerDown: (e) {
+        _down = e.localPosition;
+        if (_drag == _Drag.none) _readLevels();
+      },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapUp: _onTapUp,

@@ -77,6 +77,41 @@ void main() {
     );
   });
 
+  testWidgets('the range in view never moves the page', (tester) async {
+    await pumpApp(
+      tester,
+      // The chips are on screen, under its middle.
+      height: 800,
+      api: fixtureApi([FakeApiClient.path('videoSeason/', longSeason(1179))]),
+      library: MemoryLibraryRepository([
+        WatchProgress(
+          videoId: '901130',
+          seriesId: '4328',
+          season: 1,
+          episode: 1130,
+          position: const Duration(minutes: 12),
+          duration: const Duration(minutes: 22),
+          updatedAt: DateTime(2026, 11, 19),
+          title: const LocalizedText(en: 'Friends'),
+        ),
+      ]),
+    );
+    ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
+        .read(routerProvider)
+        .push('/home/title/4328');
+    await tester.pumpAndSettle();
+    expect(find.text('1101–1150').hitTestable(), findsOneWidget);
+    final page = tester.state<ScrollableState>(
+      find
+          .ancestor(
+            of: find.byType(EpisodeList),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(page.position.pixels, 0);
+  });
+
   testWidgets('clearing the episode watched last stays on its block', (
     tester,
   ) async {

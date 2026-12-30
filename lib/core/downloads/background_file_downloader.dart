@@ -349,7 +349,7 @@ class BackgroundFileDownloader implements Downloader {
   @override
   Future<void> askForStorage() async {
     if (!isAndroid) return;
-    // Only Android 7–9 asks (WRITE_EXTERNAL_STORAGE); later versions answer
+    // Only Android 8–9 asks (WRITE_EXTERNAL_STORAGE); later versions answer
     // granted without a dialog.
     final permissions = _fd.permissions;
     const type = PermissionType.androidSharedStorage;
@@ -913,7 +913,7 @@ class BackgroundFileDownloader implements Downloader {
   }) async {
     if (!isAndroid) return null;
     try {
-      // Android 7–9 needs the storage permission for it; later versions
+      // Android 8–9 needs the storage permission for it; later versions
       // add it through MediaStore without one.
       await askForStorage();
       return await _fd.moveFileToSharedStorage(

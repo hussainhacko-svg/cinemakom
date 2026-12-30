@@ -12,31 +12,28 @@ import '../data/models/playback_request.dart';
 // Focus comes back to the item that opened a page when it pops (R2: the
 // screen remembers where it was).
 
-String _tabRoot(BuildContext context) =>
-    '/${GoRouterState.of(context).uri.pathSegments.first}';
-
 /// [item]'s details; an episode opens its series.
 void tvOpenTitle(BuildContext context, MediaItem item) => context.push(
-  '${_tabRoot(context)}/title/${item.seriesId}',
+  '${tabRoot(context)}/title/${item.seriesId}',
   extra: TitleArgs(item),
 );
 
 void tvOpenGenre(BuildContext context, Category genre) =>
-    context.push('${_tabRoot(context)}/genre/${genre.id}', extra: genre);
+    context.push('${tabRoot(context)}/genre/${genre.id}', extra: genre);
 
 /// "See all".
 void tvOpenList(BuildContext context, MediaListArgs args) =>
-    context.push('${_tabRoot(context)}/list', extra: args);
+    context.push('${tabRoot(context)}/list', extra: args);
 
 void tvOpenPlayer(BuildContext context, PlaybackRequest request) =>
     context.push('/watch/${request.videoId}', extra: request);
 
 /// A series' downloaded episodes, which play without a connection.
 void tvOpenSavedSeries(BuildContext context, String titleId) =>
-    context.push('${_tabRoot(context)}/saved/$titleId');
+    context.push('${tabRoot(context)}/saved/$titleId');
 
 /// An actor's, director's or writer's page: their titles.
 void tvOpenPerson(BuildContext context, StaffCredit credit) => context.push(
-  '${_tabRoot(context)}/person/${credit.id}',
+  '${tabRoot(context)}/person/${credit.id}',
   extra: PersonArgs(credit),
 );

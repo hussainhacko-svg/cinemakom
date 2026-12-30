@@ -978,6 +978,16 @@
     "description": "Message when the user allowed a different folder on Android's folder screen",
     "placeholders": {"folder": {"type": "String", "example": "Movies/Cinemakom"}}
   },
+  "downloadsFolderIntro": "After Cinemakom is installed again, Android doesn't let it open the downloads it had before. Allow the {folder} folder and they work again. On the next screen:",
+  "@downloadsFolderIntro": {
+    "description": "Android, after a reinstall: why the folder screen comes next, before its steps",
+    "placeholders": {"folder": {"type": "String"}}
+  },
+  "downloadsFolderNeeded": "Not done: Android needs your OK for the {folder} folder first.",
+  "@downloadsFolderNeeded": {
+    "description": "Playing offline, opening or deleting an old download without the folder being allowed",
+    "placeholders": {"folder": {"type": "String"}}
+  },
   "galleryStillHidden": "Downloads are still hidden: the folder wasn't allowed.",
   "@galleryStillHidden": {
     "description": "Message when the user left Android's folder screen without allowing the folder, while showing downloads again"
@@ -1013,6 +1023,14 @@
       }
     }
   },
+  "titleCopied": "Title copied",
+  "@titleCopied": {"description": "Title page: after a tap on the title copied it"},
+  "descriptionCopied": "Description copied",
+  "@descriptionCopied": {"description": "Title page: after holding the synopsis copied it"},
+  "copyTitleHint": "copy the title",
+  "@copyTitleHint": {"description": "Title page: a screen reader says it after 'Double tap to'"},
+  "copyDescriptionHint": "copy the description",
+  "@copyDescriptionHint": {"description": "Title page: a screen reader says it after 'Double tap and hold to'"},
   "showMore": "More",
   "@showMore": {
     "description": "Expands the synopsis"
@@ -1100,6 +1118,26 @@
   "@playerSubtitlesFailed": {
     "description": "The subtitle file failed; the video goes on"
   },
+  "playerNoSubtitles": "This video has no subtitles.",
+  "@playerNoSubtitles": {
+    "description": "Player note: the default subtitle language is missing and there are no others"
+  },
+  "playerSubtitleMissing": "No {language} subtitles. Available: {others}",
+  "@playerSubtitleMissing": {
+    "description": "Player note: the default subtitle language is missing. language: 'Arabic'; others: 'English'",
+    "placeholders": {
+      "language": {
+        "type": "String"
+      },
+      "others": {
+        "type": "String"
+      }
+    }
+  },
+  "listSeparator": ", ",
+  "@listSeparator": {
+    "description": "Between the items of a list in a sentence"
+  },
   "nextEpisode": "Next episode",
   "@nextEpisode": {
     "description": "Player button"
@@ -1156,6 +1194,18 @@
   "@settingsSubtitleSize": {
     "description": "Settings row: how big subtitles are drawn"
   },
+  "settingsSubtitleBackground": "Subtitle background",
+  "@settingsSubtitleBackground": {
+    "description": "Settings row: what keeps subtitles readable"
+  },
+  "settingsSubtitlePosition": "Subtitle position",
+  "@settingsSubtitlePosition": {
+    "description": "Settings row: how high subtitles sit"
+  },
+  "subtitleSizeExtraSmall": "Extra small",
+  "@subtitleSizeExtraSmall": {
+    "description": "Subtitle size choice"
+  },
   "subtitleSizeSmall": "Small",
   "@subtitleSizeSmall": {
     "description": "Subtitle size choice"
@@ -1168,21 +1218,106 @@
   "@subtitleSizeLarge": {
     "description": "Subtitle size choice"
   },
+  "subtitleSizeExtraLarge": "Extra large",
+  "@subtitleSizeExtraLarge": {
+    "description": "Subtitle size choice"
+  },
+  "subtitleBackgroundOutline": "Outline",
+  "@subtitleBackgroundOutline": {
+    "description": "Subtitle background choice (the default): a dark outline around the letters"
+  },
+  "subtitleBackgroundBox": "Box",
+  "@subtitleBackgroundBox": {
+    "description": "Subtitle background choice: a dark box behind the lines"
+  },
+  "subtitlePositionLow": "Low",
+  "@subtitlePositionLow": {
+    "description": "Subtitle position choice: close to the bottom edge"
+  },
+  "subtitlePositionNormal": "Normal",
+  "@subtitlePositionNormal": {
+    "description": "Subtitle position choice (the default)"
+  },
+  "subtitlePositionHigh": "High",
+  "@subtitlePositionHigh": {
+    "description": "Subtitle position choice: above text that is part of the picture"
+  },
+  "settingsDoubleTapSkip": "Double-tap to skip",
+  "@settingsDoubleTapSkip": {
+    "description": "Settings row (phones and tablets): how far a double tap on a side of the video skips"
+  },
+  "settingsArrowKeysSkip": "Arrow keys skip",
+  "@settingsArrowKeysSkip": {
+    "description": "Settings row (desktop): how far the left and right arrow keys skip in the player"
+  },
+  "settingsRemoteSkip": "Left and Right skip",
+  "@settingsRemoteSkip": {
+    "description": "Settings row (TV): how far the remote's Left and Right skip in the player"
+  },
+  "settingsSkipIntros": "Skip intros automatically",
+  "@settingsSkipIntros": {
+    "description": "Settings → Playback: whether an intro is skipped without pressing Skip intro"
+  },
+  "settingsSkipIntrosOn": "On",
+  "@settingsSkipIntrosOn": {"description": "Settings → Playback → Skip intros automatically: on"},
+  "settingsSkipIntrosOff": "Off",
+  "@settingsSkipIntrosOff": {"description": "Settings → Playback → Skip intros automatically: off"},
+  "skipStepSeconds": "{count, plural, =1{1 second} other{{count} seconds}}",
+  "@skipStepSeconds": {
+    "description": "Choice for the double tap, the arrow keys or the remote: 5, 10, 15, 20, 30 or 60 seconds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "playerSubtitleSize": "Size",
   "@playerSubtitleSize": {
     "description": "Subtitle menu: the size row"
+  },
+  "playerSubtitleBackground": "Background",
+  "@playerSubtitleBackground": {
+    "description": "Subtitle menu: Outline or Box"
+  },
+  "playerSubtitlePosition": "Position",
+  "@playerSubtitlePosition": {
+    "description": "Subtitle menu: Low, Normal or High"
+  },
+  "playerSizeSmaller": "Smaller subtitles",
+  "@playerSizeSmaller": {
+    "description": "Subtitle menu: the − button of the size row"
+  },
+  "playerSizeBigger": "Bigger subtitles",
+  "@playerSizeBigger": {
+    "description": "Subtitle menu: the + button of the size row"
   },
   "playerSubtitleSync": "Sync",
   "@playerSubtitleSync": {
     "description": "Subtitle menu: the delay row"
   },
+  "playerSubtitleDirection": "Direction",
+  "@playerSubtitleDirection": {
+    "description": "Subtitle menu: which way the lines are laid out"
+  },
+  "playerDirectionAuto": "Auto",
+  "@playerDirectionAuto": {
+    "description": "Subtitle direction: worked out from the file"
+  },
+  "playerDirectionRtl": "Right to left",
+  "@playerDirectionRtl": {
+    "description": "Subtitle direction"
+  },
+  "playerDirectionLtr": "Left to right",
+  "@playerDirectionLtr": {
+    "description": "Subtitle direction"
+  },
   "playerSyncEarlier": "Show subtitles earlier",
   "@playerSyncEarlier": {
-    "description": "Subtitle menu: -0.5 s button"
+    "description": "Subtitle menu: -0.1 s button"
   },
   "playerSyncLater": "Show subtitles later",
   "@playerSyncLater": {
-    "description": "Subtitle menu: +0.5 s button"
+    "description": "Subtitle menu: +0.1 s button"
   },
   "playerSyncReset": "Reset",
   "@playerSyncReset": {
@@ -1390,6 +1525,23 @@
   "@tvPercent": {"description": "TV Downloads: how much of a download is done", "placeholders": {"percent": {"type": "int"}}},
   "tvCancel": "Cancel",
   "@tvCancel": {"description": "TV Downloads: cancels a download (asks first)"},
+  "tvFolderIntro": "After Cinemakom is installed again, Android doesn't let it delete the downloads it had before. On the next screen, allow the {folder} folder: Use this folder, then Allow.",
+  "@tvFolderIntro": {
+    "description": "TV, deleting a download from before a reinstall: why Android's folder screen comes next, and what to press",
+    "placeholders": {"folder": {"type": "String"}}
+  },
+  "tvFolderRefusedTitle": "Not deleted",
+  "@tvFolderRefusedTitle": {
+    "description": "TV: the folder wasn't allowed, or the TV has no screen for it"
+  },
+  "tvFolderRefused": "The folder wasn't allowed, so the video can't be deleted from here. You can take it off the list, but it stays on the TV until you delete it with a file manager.",
+  "@tvFolderRefused": {
+    "description": "TV, under Not deleted; one download or a series'"
+  },
+  "tvRemoveFromList": "Remove from the list",
+  "@tvRemoveFromList": {
+    "description": "TV: takes a download off the list and leaves its video on the TV"
+  },
   "tvDelete": "Delete",
   "@tvDelete": {"description": "TV Downloads: deletes a finished download (asks first)"},
   "tvMovie": "Movie",
@@ -1416,7 +1568,7 @@
   "@tvScanWithPhone": {"description": "TV: under a panel title; the panel shows QR codes"},
   "settingsActivityLog": "Activity log",
   "@settingsActivityLog": {"description": "Settings → Help: opens what the app did recently (the on-device log), to help find a problem"},
-  "activityLogNote": "What the app did recently, and any errors, kept on this device to help find a problem that happened once. Nothing leaves the device unless you share it.",
+  "activityLogNote": "What the app did recently, and any errors, kept on this device to help find a problem that happened once. This log never leaves the device unless you share it.",
   "@activityLogNote": {"description": "Activity log: the text under the title"},
   "activityLogShare": "Share the log",
   "@activityLogShare": {"description": "Activity log (phones): share the log file, e.g. in a chat or an email"},
@@ -1554,6 +1706,14 @@
   "@settingsCheckUpdatesOn": {"description": "Settings → Help → Check every day: on"},
   "settingsCheckUpdatesOff": "Off",
   "@settingsCheckUpdatesOff": {"description": "Settings → Help → Check every day: off"},
+  "settingsCrashReports": "Send crash reports",
+  "@settingsCrashReports": {"description": "Settings → Help: whether a report is sent when the app crashes"},
+  "settingsCrashReportsOn": "On",
+  "@settingsCrashReportsOn": {"description": "Settings → Help → Send crash reports: on"},
+  "settingsCrashReportsOff": "Off",
+  "@settingsCrashReportsOff": {"description": "Settings → Help → Send crash reports: off"},
+  "settingsCrashReportsNote": "If Cinemakom crashes, it tells the developer where it stopped, and on what device and version. Never what you watch, search for or download.",
+  "@settingsCrashReportsNote": {"description": "Under Settings → Help, explains settingsCrashReports"},
   "tvUpdateHide": "Hide",
   "@tvUpdateHide": {"description": "TV Home: closes updateAvailable until the next version"},
   "tvUpdateHow": "On this TV, open the Downloader app or the browser and type this address:",
@@ -1579,5 +1739,23 @@
   "tvKeyDelete": "Delete letter",
   "@tvKeyDelete": {"description": "TV on-screen keyboard: the backspace key's accessible name (it shows an icon)"},
   "tvKeyClear": "Clear",
-  "@tvKeyClear": {"description": "TV on-screen keyboard: empties the box"}
+  "@tvKeyClear": {"description": "TV on-screen keyboard: empties the box"},
+  "recoveryTitle": "Cinemakom closed unexpectedly",
+  "@recoveryTitle": {"description": "The recovery screen, after two crashes at the start (Linux; Android's are in res/values/strings.xml)"},
+  "recoverySafe": "Your library and downloads are safe.",
+  "@recoverySafe": {"description": "Recovery screen, under recoveryTitle"},
+  "recoverySend": "Send report",
+  "@recoverySend": {"description": "Recovery screen: sends the crash report"},
+  "recoveryTryAgain": "Try again",
+  "@recoveryTryAgain": {"description": "Recovery screen: starts the app again"},
+  "recoverySending": "Sending…",
+  "@recoverySending": {"description": "Recovery screen, after recoverySend"},
+  "recoverySent": "Sent. Thank you.",
+  "@recoverySent": {"description": "Recovery screen: the report left"},
+  "recoveryLater": "No connection. It will be sent later.",
+  "@recoveryLater": {"description": "Recovery screen: the report waits for a connection"},
+  "recoveryNotSent": "No connection. Try again when you’re online.",
+  "@recoveryNotSent": {"description": "Recovery screen: reports are off, so it doesn't wait"},
+  "recoveryNewest": "The newest version is at cinemakom.com",
+  "@recoveryNewest": {"description": "Recovery screen, at the bottom"}
 }

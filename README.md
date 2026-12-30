@@ -43,10 +43,12 @@ Or take the file from the [latest release](https://github.com/sharon-xa/cinemako
 
 | Your device | File to download |
 |---|---|
-| Android phone or tablet | `…-android-arm64-v8a.apk` |
-| Android TV, Google TV, or an old 32-bit phone | `…-android-armeabi-v7a.apk` |
+| Android phone or tablet (Android 8 or newer) | `…-android-arm64-v8a.apk` |
+| Android TV or Google TV (Android 8 or newer), or an old 32-bit phone | `…-android-armeabi-v7a.apk` |
 | Windows (64-bit) | `…-windows-x64-setup.exe` |
 | Linux (64-bit) | [one command](#linux), or `…-linux-x64.AppImage` |
+
+On Android 7, use [3.1.1](https://github.com/sharon-xa/cinemakom/releases/tag/v3.1.1): it's the last version that works there, and the app will still tell you about newer ones, which won't install.
 
 The iPhone, iPad, Mac and Apple TV apps are on the `apple` branch, to build yourself (Apple TV: [`docs/APPLE_TV.md`](docs/APPLE_TV.md)). Without building, use the web version at [watch.cinemakom.com](https://watch.cinemakom.com) in the browser (like the apps, it works only on Earthlink).
 
@@ -161,13 +163,14 @@ These work in the player on Windows and Linux. You can also click the video to p
 | Key | Action |
 |---|---|
 | Space or K | Play or pause |
-| ← / → | Back or forward 10 seconds |
+| ← / → | Back or forward 10 seconds (or 5 to 60, in Settings) |
 | Shift + ← / → | Back or forward 60 seconds |
 | ↑ / ↓ | Volume up or down |
 | 0–9 | Jump to 0–90% of the video |
 | F or double-click | Full screen |
 | M | Mute |
 | C | Next subtitle choice |
+| G / H | Subtitles earlier or later (hold to go on) |
 | S | Skip intro |
 | N | Next episode |
 | [ / ] | Slower or faster |

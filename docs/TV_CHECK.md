@@ -39,14 +39,14 @@ Start a movie from Details (Play), and an episode from a series.
 ## 4. Player: panels
 
 - [x] **Subtitles** chip: a panel at the end edge over the still-playing video, opened on the current track (✓). Rows: Off, Arabic, English (Off is first; the artboard had it last: say which you prefer).
-- [x] With a track on: **Sync** −, the value, +, Reset. Each press moves 0.5 s and the panel stays open; Reset is skipped at 0. Picking a track closes the panel.
+- [x] With a track on: **Sync** −, the value, +, Reset. Each press moves 0.1 s (0.5 s when this was checked) and the panel stays open; Reset is skipped at 0. Picking a track closes the panel.
 - [x] **Quality**, **Speed**, **Fit** panels open on the current choice; picking one applies it (quality keeps the position) and focus returns to that chip, which shows the new value.
 - [x] **Back** closes any panel, focus back on its chip.
 - [ ] **(AR)** The panels come from the left, and the text reads right to left.
 
 ## 5. Player: series
 
-- [x] **Episodes**: a wide panel with seasons beside episodes, opened on the episode playing (`boothRaised`, "Playing" in `bulb`). Left to the seasons; moving onto a season shows its episodes; OK on an episode plays it in place (quality, subtitles and speed kept).
+- [x] **Episodes**: a wide panel with seasons beside episodes, opened on the episode playing (`boothRaised`, "Playing" in `bulb`). Left to the seasons; moving onto a season shows its episodes; OK on an episode plays it in place (quality, subtitles and speed kept). *Opened on episode 9 whatever was playing; fixed and checked through adb 2026-12-29 (Friends S1E21, in the player and on the series page).*
 - [x] A long series (One Piece): the blocks of 50 are in the seasons column, and it opens on the right block.
 - [x] **Next episode** plays the next one; it's skipped on the last episode.
 - [x] The **Up next** card appears only in the **last 10 s** (smaller since 2026-11-21: judge the look): with the controls hidden it **takes the focus** (OK plays now, Right → Hide, Up/Down show the controls). A `bulb` line fills and the next episode starts.
@@ -101,6 +101,9 @@ Start a movie from Details (Play), and an episode from a series.
 - [x] **Language → العربية**: the app flips to RTL at once and focus stays on the Language row. Then do the **(AR)** checks above, and switch back.
 - [x] **Report a bug** (new): a panel with two QR codes, By email and On GitHub, OK focused. Scan each with your phone: the email opens addressed to support@cinemakom.com (me@sharon-xa.com before 3.0.2) with the questions and the TV's model filled in; GitHub opens the bug form with the version and device filled in. **Cinemakom on GitHub**: one code, the project page. Back returns to the row, and the rows below stay on screen.
 - [x] **About and licenses**: a list of packages; OK shows a licence, Up/Down scroll it, Back closes.
+- [ ] **Left and Right skip** (new, 2026-12-29): pick 30 seconds, then in a film Right jumps 30 s and a held Right speeds up. The −10 and +10 buttons stay 10 s. *Checked through adb 2026-12-29: 30 s each press. Left: a held Right.*
+- [x] **Skip intros automatically** (new, 2026-12-29; checked through adb and the activity log, Friends S1E1–E3 and E21): On, then an episode with an intro: it's skipped with no button. Left back into it plays it, with the button. Off: the button as before.
+- [x] **Download speed** (new, 2026-12-29; checked: 97 MB in 10.5 s on Light, 5.8 s on Fast): with Light, then with Fast, a new download runs and finishes.
 
 ## 12. Everywhere
 

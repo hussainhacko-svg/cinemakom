@@ -28,7 +28,7 @@ void main() {
     });
 
     test(
-      'Android API 24-28 uses Movies/Cinemakom only with storage permission',
+      'Android API 26-28 uses Movies/Cinemakom only with storage permission',
       () {
         final granted = resolvePlatformDownloadRoot(
           isDesktopPlatform: false,

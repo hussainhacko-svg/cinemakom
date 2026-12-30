@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Network
@@ -24,15 +25,17 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.util.Log
 import android.view.Display
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.embedding.engine.FlutterShellArgs
+import io.flutter.embedding.engine.renderer.FlutterRenderer
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import kotlin.math.roundToInt
 
 /**
  * The phone and tablet entry, declared portrait in the manifest. TVs launch
@@ -40,29 +43,77 @@ import java.io.File
  */
 open class MainActivity : FlutterActivity() {
     private val isTv: Boolean by lazy { isTvDevice() }
+    private val oldGraphics: Boolean by lazy { isOldGraphics(glEsVersion) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CinemakomApplication.startStep(Start.ACTIVITY)
         // A TV that opens this entry anyway (`flutter run`, a launcher that
         // lists LAUNCHER apps) gets landscape. Phones keep the manifest's
         // portrait.
         if (isTv) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
-        super.onCreate(savedInstanceState)
+        // Two bad starts: Flutter stays out (docs/CRASHES.md §5.2). It asks
+        // for its engine once Android's own part of onCreate is done and
+        // before it loads any native code; without one it isn't attached, and
+        // every later call skips it. The saved state is Flutter's.
+        recovering = CinemakomApplication.recover
+        try {
+            super.onCreate(if (recovering) null else savedInstanceState)
+        } catch (e: NoEngine) {
+            CinemakomApplication.startStep(Start.RECOVERY)
+            Log.i("cinemakom", "recovery screen")
+            RecoveryScreen(this) {
+                CinemakomApplication.recover = false
+                recreate()
+            }.show()
+            return
+        }
         requestHighestRefreshRate()
+    }
+
+    private var recovering = false
+
+    private class NoEngine : RuntimeException()
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // Flutter takes Back only while it's attached.
+        if (recovering) finish() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     // TVs draw with Skia, not Impeller: on the TCL (MediaTek MT5896) Impeller
     // on Vulkan showed a 4K video frame too long every 1-2 s, Skia almost
     // never; 1080p was smooth on both (docs/TV.md §9, 2026-11-21). Flutter
-    // plans to remove this opt-out: re-measure with tool/tv_cadence.sh when
-    // upgrading Flutter. Phones keep Impeller.
-    override fun getFlutterShellArgs(): FlutterShellArgs =
-        super.getFlutterShellArgs().apply {
-            if (isTv) add(FlutterShellArgs.ARG_DISABLE_IMPELLER)
-        }
+    // plans to remove this opt-out: re-measure with tool/tv_cadence.sh, which
+    // names the renderer, when upgrading Flutter. Phones keep Impeller.
+    // Not getFlutterShellArgs: Flutter 3.50 looks that override up by name,
+    // R8 renames it, and release builds drew with Impeller. An old graphics
+    // chip draws with Skia too, also in a box that doesn't say it's a TV
+    // (Graphics.kt).
+    override fun getFlutterEngineFlags(): List<String> =
+        super.getFlutterEngineFlags() +
+            if (isTv || oldGraphics) listOf("--enable-impeller=false") else emptyList()
+
+    /** Called just before Flutter makes its engine; `null` lets it. */
+    override fun provideFlutterEngine(context: Context): FlutterEngine? {
+        if (recovering) throw NoEngine()
+        CinemakomApplication.startStep("engine")
+        return super.provideFlutterEngine(context)
+    }
+
+    /** Never the intent's: any app could send some. */
+    override fun getDartEntrypointArgs(): List<String> =
+        CinemakomApplication.dartArgs()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        // Every plugin is made and attached in here.
+        CinemakomApplication.startStep("plugins")
+        // Video through a SurfaceTexture (Graphics.kt). Flutter's own switch,
+        // named for debugging, but it does the same for old Huaweis; only
+        // video_player asks for these textures. Never with Impeller on
+        // Vulkan, which an old chip doesn't have.
+        if (oldGraphics) FlutterRenderer.debugForceSurfaceProducerGlTextures = true
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -70,6 +121,23 @@ open class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "isTv" -> result.success(isTv)
+                "crashReportsOn" -> {
+                    CrashReports.turn(on = call.argument<Boolean>("on") == true)
+                    result.success(null)
+                }
+                "appLanguage" -> {
+                    CrashReports.setLanguage(call.argument<String>("code")!!)
+                    result.success(null)
+                }
+                "crashReport" -> {
+                    CrashReports.dartError(
+                        call.argument<String>("type")!!,
+                        call.argument<String>("stack").orEmpty(),
+                        handled = call.argument<Boolean>("handled") == true,
+                        fatal = call.argument<Boolean>("fatal") == true,
+                    )
+                    result.success(null)
+                }
                 // An Android Go class device (about 2 GB or less): the tab
                 // bar stays solid there, no liquid glass (DESIGN.md §5).
                 "isLowRamDevice" -> result.success(
@@ -123,6 +191,41 @@ open class MainActivity : FlutterActivity() {
                         call.argument<List<String>>("names").orEmpty(),
                         call.argument<Boolean>("showSubtitles") ?: true,
                     ),
+                )
+                // The player's swipe on the right half, without Android's slider
+                "mediaVolume" -> result.success(
+                    audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() /
+                        audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+                )
+                "setMediaVolume" -> {
+                    val level = call.argument<Double>("level")!!.coerceIn(0.0, 1.0)
+                    val most = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    try {
+                        audio.setStreamVolume(
+                            AudioManager.STREAM_MUSIC,
+                            (level * most).roundToInt(),
+                            0,
+                        )
+                        result.success(null)
+                    } catch (e: SecurityException) {
+                        // Do Not Disturb can refuse it.
+                        result.error("refused", null, null)
+                    }
+                }
+                "shareTextFile" -> try {
+                    shareTextFile(
+                        File(call.argument<String>("path")!!),
+                        call.argument<String>("subject")!!,
+                    )
+                    result.success(null)
+                } catch (e: Exception) {
+                    result.error("share", e.javaClass.simpleName, null)
+                }
+                // For the activity log's header and bug reports.
+                "deviceName" -> result.success(
+                    "${Build.MANUFACTURER} ${Build.MODEL} · Android " +
+                        "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
+                        glEsName(glEsVersion),
                 )
                 "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                 // The app's memory as `dumpsys meminfo` sums it (Java heap,
@@ -183,12 +286,40 @@ open class MainActivity : FlutterActivity() {
                     background(result) {
                         val answer = noMedia.set(dir, hidden)
                         if (answer == NoMedia.NEEDS_ACCESS && ask) {
-                            runOnUiThread { askForFolder(dir, hidden, result) }
+                            runOnUiThread {
+                                askForFolder(dir, result) { noMedia.set(dir, hidden) }
+                            }
                             null
                         } else {
                             answer
                         }
                     }
+                }
+                // Downloads from before a reinstall (docs/DOWNLOADS.md §5.6b)
+                "fileAccess" -> {
+                    val file = File(call.argument<String>("path")!!)
+                    background(result) { noMedia.fileAccess(file) }
+                }
+                "askForFolder" -> askForFolder(
+                    File(call.argument<String>("path")!!),
+                    result,
+                ) { NoMedia.CHANGED }
+                "deleteFile" -> {
+                    val file = File(call.argument<String>("path")!!)
+                    background(result) {
+                        if (noMedia.delete(file)) NoMedia.CHANGED else NoMedia.DENIED
+                    }
+                }
+                "readDocument" -> {
+                    val uri = Uri.parse(call.argument<String>("uri")!!)
+                    Thread({
+                        val bytes = try {
+                            contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        } catch (e: Exception) {
+                            null
+                        }
+                        runOnUiThread { result.success(bytes) }
+                    }, "cinemakom-document").start()
                 }
                 else -> result.notImplemented()
             }
@@ -197,6 +328,21 @@ open class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             CONNECTIVITY_CHANNEL,
         ).setStreamHandler(ConnectivityStreamHandler(applicationContext))
+    }
+
+    private val audio by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+
+    /** The download engine's: it covers the app's folders and the public Movies. */
+    private val fileProvider get() = "$packageName.com.bbflight.background_downloader.fileprovider"
+
+    private fun shareTextFile(file: File, subject: String) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(this, fileProvider, file))
+            .putExtra(Intent.EXTRA_SUBJECT, subject)
+            .putExtra(Intent.EXTRA_TITLE, subject)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(send, subject))
     }
 
     /**
@@ -214,9 +360,11 @@ open class MainActivity : FlutterActivity() {
         names: List<String>,
         showSubtitles: Boolean,
     ): Boolean = try {
-        // The engine's provider: it covers the public Movies folder
-        val authority = "$packageName.com.bbflight.background_downloader.fileprovider"
-        fun uriOf(file: String) = FileProvider.getUriForFile(this, authority, File(file))
+        fun uriOf(file: String): Uri = when (val access = noMedia.fileAccess(File(file))) {
+            NoMedia.DIRECT, NoMedia.DENIED ->
+                FileProvider.getUriForFile(this, fileProvider, File(file))
+            else -> Uri.parse(access)
+        }
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uriOf(path), "video/mp4")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -248,7 +396,7 @@ open class MainActivity : FlutterActivity() {
     private val noMedia by lazy { NoMedia(applicationContext) }
 
     /** The folder grant being asked for, answered in [onActivityResult]. */
-    private var pendingFolder: Triple<File, Boolean, MethodChannel.Result>? =
+    private var pendingFolder: Triple<File, MethodChannel.Result, () -> String>? =
         null
 
     /**
@@ -268,15 +416,16 @@ open class MainActivity : FlutterActivity() {
 
     /**
      * Android's folder screen, opened at [dir], so the user can let the app
-     * write `.nomedia` there (scoped storage refuses it otherwise).
+     * write `.nomedia` there and open downloads from before a reinstall
+     * (scoped storage refuses both otherwise). [then] runs once it's allowed.
      */
     private fun askForFolder(
         dir: File,
-        hidden: Boolean,
         result: MethodChannel.Result,
+        then: () -> String,
     ) {
-        pendingFolder?.third?.success(NoMedia.CANCELLED)
-        pendingFolder = Triple(dir, hidden, result)
+        pendingFolder?.second?.success(NoMedia.CANCELLED)
+        pendingFolder = Triple(dir, result, then)
         try {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
             noMedia.documentUri(dir)?.let {
@@ -299,7 +448,7 @@ open class MainActivity : FlutterActivity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != FOLDER_REQUEST) return
-        val (dir, hidden, result) = pendingFolder ?: return
+        val (dir, result, then) = pendingFolder ?: return
         pendingFolder = null
         val tree = data?.data
         if (resultCode != RESULT_OK || tree == null) {
@@ -313,16 +462,8 @@ open class MainActivity : FlutterActivity() {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
                     Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
-            noMedia.set(dir, hidden)
+            then()
         }
-    }
-
-    private fun isTvDevice(): Boolean {
-        val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-        if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
-            return true
-        }
-        return packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -499,4 +640,12 @@ private class ConnectivityStreamHandler(
     companion object {
         private const val DEBOUNCE_MS = 1500L
     }
+}
+
+fun Context.isTvDevice(): Boolean {
+    val uiMode = getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+    if (uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
+        return true
+    }
+    return packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 }

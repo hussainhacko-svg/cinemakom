@@ -1,19 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show TextDirection;
 
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/diagnostics/start_record.dart';
 import '../../core/network/api_endpoints.dart' show VideoKind;
 import '../../core/storage/database.dart';
 import '../models/localized_text.dart';
 import '../models/media_item.dart';
 import '../models/playback_models.dart' show Episode;
 import '../models/series_check.dart';
+import '../models/subtitle_choice.dart';
 import '../models/watch_progress.dart';
 
 /// The Library: watch history (what was watched and how far, PLAYER.md
-/// §7.6), titles hidden from Continue watching, and favorites.
+/// §7.6), titles hidden from Continue watching, favorites, and the subtitle
+/// choices of each title (§7.2).
 abstract interface class LibraryRepository {
   /// Saves or replaces the row for [progress.videoId].
   Future<void> save(WatchProgress progress);
@@ -90,6 +94,18 @@ abstract interface class LibraryRepository {
   /// fresh genre replaces the old pair whole, so two genres' names never
   /// mix.
   Future<void> updateTitles(Iterable<MediaItem> fresh);
+
+  /// What was picked in the subtitle menu for [titleId] (a movie or series).
+  Future<SubtitleChoice?> subtitleChoice(String titleId);
+
+  Future<void> saveSubtitleChoice(String titleId, SubtitleChoice choice);
+
+  /// The delays set for [videoId] (a movie or an episode), by track
+  /// (`SubtitleOption.key`).
+  Future<Map<String, Duration>> subtitleDelays(String videoId);
+
+  /// Zero forgets it.
+  Future<void> saveSubtitleDelay(String videoId, String track, Duration delay);
 }
 
 /// Continue watching from history [rows] (newest first): the newest row of
@@ -602,6 +618,79 @@ class DriftLibraryRepository implements LibraryRepository {
               );
         }
       });
+
+  @override
+  Future<SubtitleChoice?> subtitleChoice(String titleId) async {
+    final row = await (_db.select(
+      _db.subtitleChoices,
+    )..where((t) => t.titleId.equals(titleId))).getSingleOrNull();
+    return row == null
+        ? null
+        : SubtitleChoice(
+            track: row.track,
+            directions: _directions(row.directions),
+          );
+  }
+
+  /// Bad JSON or an unknown direction is no direction.
+  static Map<String, TextDirection> _directions(String json) {
+    try {
+      final byName = TextDirection.values.asNameMap();
+      return {
+        for (final MapEntry(:key, :value)
+            in (jsonDecode(json) as Map<String, dynamic>).entries)
+          key: ?byName[value],
+      };
+    } on Object {
+      return const {};
+    }
+  }
+
+  @override
+  Future<void> saveSubtitleChoice(String titleId, SubtitleChoice choice) => _db
+      .into(_db.subtitleChoices)
+      .insertOnConflictUpdate(
+        SubtitleChoicesCompanion.insert(
+          titleId: titleId,
+          track: Value(choice.track),
+          directions: Value(
+            jsonEncode({
+              for (final e in choice.directions.entries) e.key: e.value.name,
+            }),
+          ),
+        ),
+      );
+
+  @override
+  Future<Map<String, Duration>> subtitleDelays(String videoId) async {
+    final rows = await (_db.select(
+      _db.subtitleDelays,
+    )..where((t) => t.videoId.equals(videoId))).get();
+    return {for (final r in rows) r.track: Duration(milliseconds: r.delayMs)};
+  }
+
+  @override
+  Future<void> saveSubtitleDelay(
+    String videoId,
+    String track,
+    Duration delay,
+  ) async {
+    if (delay == Duration.zero) {
+      await (_db.delete(
+        _db.subtitleDelays,
+      )..where((t) => t.videoId.equals(videoId) & t.track.equals(track))).go();
+      return;
+    }
+    await _db
+        .into(_db.subtitleDelays)
+        .insertOnConflictUpdate(
+          SubtitleDelaysCompanion.insert(
+            videoId: videoId,
+            track: track,
+            delayMs: delay.inMilliseconds,
+          ),
+        );
+  }
 }
 
 bool _foundMore((SeriesCheck?, SeriesCheck)? change) =>
@@ -610,6 +699,7 @@ bool _foundMore((SeriesCheck?, SeriesCheck)? change) =>
 /// The database, opened once. Tests replace [libraryRepositoryProvider]
 /// instead.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
+  StartRecord.instance.step(StartStep.database);
   final db = AppDatabase();
   ref.onDispose(db.close);
   return db;
@@ -874,6 +964,36 @@ class MemoryLibraryRepository implements LibraryRepository {
       }
     }
     _changes.add(null);
+  }
+
+  final Map<String, SubtitleChoice> choices = {};
+
+  /// Video ID → track → delay.
+  final Map<String, Map<String, Duration>> delays = {};
+
+  @override
+  Future<SubtitleChoice?> subtitleChoice(String titleId) async =>
+      choices[titleId];
+
+  @override
+  Future<void> saveSubtitleChoice(
+    String titleId,
+    SubtitleChoice choice,
+  ) async => choices[titleId] = choice;
+
+  @override
+  Future<Map<String, Duration>> subtitleDelays(String videoId) async => {
+    ...?delays[videoId],
+  };
+
+  @override
+  Future<void> saveSubtitleDelay(
+    String videoId,
+    String track,
+    Duration delay,
+  ) async {
+    final of = delays[videoId] ??= {};
+    delay == Duration.zero ? of.remove(track) : of[track] = delay;
   }
 }
 

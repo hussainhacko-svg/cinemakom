@@ -14,13 +14,12 @@ import 'package:path_provider_tvos/path_provider_tvos.dart';
 
 import 'core/downloads/downloader.dart';
 import 'core/downloads/file_check.dart';
-import 'core/network/api_providers.dart';
 import 'core/platform/platform_info.dart';
 import 'core/player/av_player_engine.dart';
 import 'core/storage/database.dart';
 import 'data/repositories/downloads_repository.dart';
 import 'data/repositories/library_repository.dart';
-import 'features/player/player_controller.dart';
+import 'features/player/player_engine_providers.dart';
 import 'main.dart' show noRetry, registerFontLicenses;
 import 'tv/tv_app.dart';
 
@@ -55,10 +54,8 @@ Future<void> main() async {
         }),
         downloaderProvider.overrideWithValue(const TvosNoopDownloader()),
         playerEngineFactoryProvider.overrideWith((ref) {
-          final api = ref.read(apiClientProvider);
-          return () => AvPlayerEngine(
-            loadText: (url) => api.fetchText(url).then(_dropBom),
-          );
+          final loadText = ref.read(subtitleFileProvider);
+          return () => AvPlayerEngine(loadText: loadText);
         }),
       ],
       child: const TvApp(),
@@ -241,6 +238,3 @@ QueryExecutor _openTvosDatabase() => LazyDatabase(() async {
     File(p.join(dbDir.path, 'cinemakom.sqlite')),
   );
 });
-
-String _dropBom(String text) =>
-    text.startsWith('\uFEFF') ? text.substring(1) : text;

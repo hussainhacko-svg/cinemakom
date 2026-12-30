@@ -22,7 +22,7 @@ enum LiquidGlass {
       .setMethodCallHandler { call, result in
         switch call.method {
         case "hasLiquidGlass": result(isAvailable)
-        default: result(FlutterMethodNotImplemented)
+        default: DeviceControls.handle(call, result)
         }
       }
     registrar.register(LiquidGlassFactory(), withId: viewType)

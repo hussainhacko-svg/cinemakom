@@ -18,10 +18,28 @@ String subtitleLabel(AppLocalizations l10n, SubtitlePreference s) =>
     };
 
 String subtitleSizeLabel(AppLocalizations l10n, SubtitleSize s) => switch (s) {
+  SubtitleSize.extraSmall => l10n.subtitleSizeExtraSmall,
   SubtitleSize.small => l10n.subtitleSizeSmall,
   SubtitleSize.medium => l10n.subtitleSizeMedium,
   SubtitleSize.large => l10n.subtitleSizeLarge,
+  SubtitleSize.extraLarge => l10n.subtitleSizeExtraLarge,
 };
+
+String subtitleBackgroundLabel(AppLocalizations l10n, SubtitleBackground b) =>
+    switch (b) {
+      SubtitleBackground.outline => l10n.subtitleBackgroundOutline,
+      SubtitleBackground.box => l10n.subtitleBackgroundBox,
+    };
+
+String subtitlePositionLabel(AppLocalizations l10n, SubtitlePosition p) =>
+    switch (p) {
+      SubtitlePosition.low => l10n.subtitlePositionLow,
+      SubtitlePosition.normal => l10n.subtitlePositionNormal,
+      SubtitlePosition.high => l10n.subtitlePositionHigh,
+    };
+
+String skipStepLabel(AppLocalizations l10n, SkipStep s) =>
+    l10n.skipStepSeconds(s.seconds);
 
 String tvKeyboardLabel(AppLocalizations l10n, TvKeyboardChoice k) =>
     switch (k) {

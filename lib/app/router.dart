@@ -10,6 +10,7 @@ import '../data/models/media_item.dart';
 import '../data/models/playback_request.dart';
 import '../features/browse/media_list_screen.dart';
 import '../features/debug/debug_screen.dart';
+import '../features/downloads/saved_series_screen.dart';
 import '../features/settings/activity_log_screen.dart';
 import '../features/details/details_screen.dart';
 import '../features/downloads/downloads_screen.dart';
@@ -21,6 +22,7 @@ import '../features/player/player_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/staff/staff_screen.dart';
+import 'browse_page.dart';
 import 'navigation.dart';
 import 'shell/app_shell.dart';
 
@@ -60,15 +62,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       return atWelcome ? AppRoutes.home : null;
     },
     routes: [
-      GoRoute(
-        path: AppRoutes.welcome,
-        builder: (_, _) => const LanguageScreen(),
-      ),
+      _page(AppRoutes.welcome, (_) => const LanguageScreen()),
       // Full screen, above the tabs (openPlayer). Without its request (a
       // restored location) it plays the ID alone.
-      GoRoute(
-        path: '${AppRoutes.watch}/:id',
-        builder: (_, state) => PlayerScreen(
+      _page(
+        '${AppRoutes.watch}/:id',
+        (state) => PlayerScreen(
           request: state.extra is PlaybackRequest
               ? state.extra! as PlaybackRequest
               : PlaybackRequest(
@@ -92,13 +91,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             AppRoutes.settings,
             const SettingsScreen(),
             routes: [
-              GoRoute(
-                path: 'log',
-                builder: (_, _) => const ActivityLogScreen(),
-              ),
+              _page('log', (_) => const ActivityLogScreen()),
               // Developer-only API check, compiled out of release builds.
-              if (kDebugMode)
-                GoRoute(path: 'debug', builder: (_, _) => const DebugScreen()),
+              if (kDebugMode) _page('debug', (_) => const DebugScreen()),
             ],
           ),
         ],
@@ -110,51 +105,62 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+/// Every page is a [BrowsePage], or Android's back swipe closes it from
+/// under whatever is over it (test/app/back_gesture_test.dart).
+GoRoute _page(
+  String path,
+  Widget Function(GoRouterState state) screen, {
+  List<RouteBase> routes = const [],
+  GoRouterRedirect? redirect,
+}) => GoRoute(
+  path: path,
+  redirect: redirect,
+  routes: routes,
+  pageBuilder: (_, state) => BrowsePage(state: state, child: screen(state)),
+);
+
 StatefulShellBranch _branch(
   String path,
   Widget screen, {
   List<RouteBase> routes = const [],
-}) => StatefulShellBranch(
-  routes: [GoRoute(path: path, builder: (_, _) => screen, routes: routes)],
-);
+}) => StatefulShellBranch(routes: [_page(path, (_) => screen, routes: routes)]);
 
 /// Pages any tab can open from its lists (see navigation.dart): details,
 /// a genre, a person, a series' downloaded episodes, and "See all". They
 /// open inside that tab.
 final _browse = <RouteBase>[
-  GoRoute(
-    path: 'saved/:id',
-    builder: (_, state) =>
-        SavedSeriesScreen(titleId: state.pathParameters['id']!),
+  _page(
+    'saved/:id',
+    (state) => SavedSeriesScreen(titleId: state.pathParameters['id']!),
   ),
-  GoRoute(
-    path: 'title/:id',
-    builder: (_, state) => DetailsScreen(
+  _page(
+    'title/:id',
+    (state) => DetailsScreen(
       id: state.pathParameters['id']!,
       args: state.extra is TitleArgs ? state.extra! as TitleArgs : null,
     ),
   ),
-  GoRoute(
-    path: 'genre/:id',
-    builder: (_, state) => GenreScreen(
+  _page(
+    'genre/:id',
+    (state) => GenreScreen(
       categoryId: state.pathParameters['id']!,
       genre: state.extra is Category ? state.extra! as Category : null,
     ),
   ),
-  GoRoute(
-    path: 'person/:id',
-    builder: (_, state) => StaffScreen(
+  _page(
+    'person/:id',
+    (state) => StaffScreen(
       id: state.pathParameters['id']!,
       args: state.extra is PersonArgs ? state.extra! as PersonArgs : null,
     ),
   ),
-  GoRoute(
-    path: 'list',
+  _page(
+    'list',
     // "See all" needs the list it was opened from; without it (a restored
     // or typed location) go back to the tab.
     redirect: (_, state) => state.extra is MediaListArgs
         ? null
         : '/${state.uri.pathSegments.first}',
-    builder: (_, state) => MediaListScreen(args: state.extra! as MediaListArgs),
+    (state) => MediaListScreen(args: state.extra! as MediaListArgs),
   ),
 ];

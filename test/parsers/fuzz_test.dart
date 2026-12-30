@@ -21,6 +21,7 @@ import 'package:cinemakom/data/parsers/media_parser.dart';
 import 'package:cinemakom/data/parsers/playback_parser.dart';
 import 'package:cinemakom/data/parsers/status_parser.dart';
 import 'package:cinemakom/data/repositories/search_repository.dart';
+import 'package:cinemakom/features/player/quality.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// How many random documents each parser gets.
@@ -488,7 +489,6 @@ void main() {
           expect(r.start >= d.introRanges[i - 1].start, isTrue, reason: why);
         }
       }
-      d.trailerYoutubeId;
       d.imdbUrlIsImdb;
     },
   );
@@ -514,7 +514,7 @@ void main() {
         }
       }
       for (final h in [0, 240, 720, 1080, 2160, 99999]) {
-        final pick = pickClosestQuality(sources, h);
+        final pick = pickQuality(sources, h);
         expect(pick == null, sources.isEmpty, reason: why);
       }
     },

@@ -45,7 +45,7 @@ final _actions = <Type, Action<Intent>>{
   ),
 };
 
-/// The TV app's root (docs/TV.md §4.1), chosen in `main` when `useTvUi`:
+/// The TV app's root (docs/TV.md §4.1), chosen in `main` when `isTv`:
 /// its own router and screens on the same settings, database and providers
 /// as the phone app (so switching UIs on one device keeps everything), the
 /// TV type sizes, the remote's keys (`tvShortcuts`), the Back ladder and, in

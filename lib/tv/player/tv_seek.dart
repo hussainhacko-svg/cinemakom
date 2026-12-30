@@ -13,19 +13,17 @@ import '../theme/tv_text.dart';
 
 /// Seeking with the remote (docs/TV.md §8.1–8.2): each Left or Right moves a
 /// target, not the video; the video goes there [settle] after the last key,
-/// or at once on OK ([commit]). Held, the steps grow: 10 s, then 30 s after
-/// 2 s, then 60 s after 5 s. A fresh press starts again at 10 s.
+/// or at once on OK ([commit]). The first step is the user's (Settings → Left
+/// and Right skip, 10 s by default). Held, the steps grow: 30 s after 2 s,
+/// then 60 s after 5 s, never less than the first. A fresh press starts again
+/// at the first.
 class TvScrub extends ChangeNotifier {
   TvScrub({required this.onCommit});
 
   final void Function(Duration to) onCommit;
 
   static const settle = Duration(milliseconds: 600);
-  static const steps = [
-    Duration(seconds: 10),
-    Duration(seconds: 30),
-    Duration(seconds: 60),
-  ];
+  static const heldSteps = [Duration(seconds: 30), Duration(seconds: 60)];
   static const stageAfter = [Duration(seconds: 2), Duration(seconds: 5)];
 
   Duration? _target;
@@ -43,8 +41,9 @@ class TvScrub extends ChangeNotifier {
   bool get active => _target != null;
 
   /// One step forward or back from the target ([position] when it starts).
-  /// [repeat]: the key is held.
+  /// [first]: how far one press goes. [repeat]: the key is held.
   void step({
+    required Duration first,
     required bool forward,
     required bool repeat,
     required Duration position,
@@ -52,7 +51,8 @@ class TvScrub extends ChangeNotifier {
   }) {
     if (_target == null) _from = _target = position;
     if (!repeat) _restartHold();
-    final amount = steps[_stage];
+    final held = _stage == 0 ? first : heldSteps[_stage - 1];
+    final amount = held > first ? held : first;
     var to = _target! + (forward ? amount : -amount);
     if (to < Duration.zero) to = Duration.zero;
     if (duration > Duration.zero && to > duration) to = duration;
@@ -207,10 +207,7 @@ class _TrackPainter extends CustomPainter {
               ? palette.night.withValues(alpha: 0.6)
               : palette.velvet,
       )
-      ..drawRRect(
-        bar(_at(buffered.value)),
-        paint..color = palette.velvetStrong,
-      )
+      ..drawRRect(bar(_at(buffered.value)), paint..color = palette.velvetStrong)
       ..drawRRect(bar(_at(shown)), paint..color = palette.bulb);
     if (scrub.active) {
       final x = w * _at(scrub.from);

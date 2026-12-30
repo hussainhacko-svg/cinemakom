@@ -406,6 +406,21 @@ On this machine (NVIDIA) `nvdec`.
   AppImage catalogues. `appstreamcli validate` passes. Its OARS content
   declaration (required, empty) describes the app for a store; it isn't a
   ratings feature.
+- **The desktop's own file picker** (*2026-12-28, the owner: Omarchy's
+  didn't open*). Saving a poster or the activity log and choosing the
+  download folder ask the desktop through its portal
+  (`org.freedesktop.portal.FileChooser`,
+  `lib/core/platform/portal_file_dialogs.dart`), so each one shows its own:
+  GNOME's, KDE's, Omarchy's Folio. The picker belongs to the app's window
+  (`linux/runner/window_handle.cc`). A desktop without a portal, or one that
+  doesn't answer within 10 s, gets GTK's dialog as before. Saving starts in
+  the Downloads folder, on Windows too (`AppDirs.downloads`; not yet seen
+  there). Not `GTK_USE_PORTAL`: GTK would also ask the portal for its
+  settings at every start. *Checked: both dialogs on Omarchy (opened and
+  cancelled), and answered with Enter on the PC's Plasma 6.8 (Arch), GNOME (Ubuntu 24.04), KDE (Fedora)
+  and GNOME without a portal, with an AppImage in the containers of
+  `tool/linux_desktops` plus each desktop's portal. KDE's needs FUSE in the
+  container (`--device /dev/fuse --cap-add SYS_ADMIN`), or it starts in `/`.*
 - **To check on GNOME and KDE (Wayland; X11 isn't supported, 2026-12-06):** full screen in the
   player, fractional scaling, the screen staying on during playback, and
   hardware decoding (VA-API) with Intel, AMD and NVIDIA.

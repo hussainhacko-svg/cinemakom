@@ -8,19 +8,25 @@ import 'package:cinemakom/core/network/api_providers.dart';
 import 'package:cinemakom/core/network/cdn.dart';
 import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
+import 'package:cinemakom/data/models/media_details.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/models/playback_models.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
+import 'package:cinemakom/data/models/subtitle_choice.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/downloads_repository.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/player/player_controller.dart';
+import 'package:cinemakom/features/player/player_engine_providers.dart';
 import 'package:cinemakom/features/player/player_state.dart';
+import 'package:cinemakom/features/player/subtitle_direction.dart';
+import 'package:cinemakom/features/player/subtitles.dart';
 import 'package:cinemakom/features/player/up_next.dart';
 import 'package:cinemakom/main.dart' show noRetry;
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/painting.dart' show TextDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -127,6 +133,16 @@ Env start(
   return env;
 }
 
+/// Subtitle files that take a while to arrive.
+class _SlowFile extends FakeApiClient {
+  _SlowFile(super.routes, this.file);
+
+  final Future<String> file;
+
+  @override
+  Future<String> fetchText(String url) => file;
+}
+
 /// Downloads that are all there (the real files would need real time).
 class _Saved implements DownloadsRepository {
   _Saved(this.episodes);
@@ -138,6 +154,7 @@ class _Saved implements DownloadsRepository {
       episodes.any((e) => e.id == videoId)
       ? LocalPlayback(
           path: '/saved/$videoId.mp4',
+          link: Uri.file('/saved/$videoId.mp4'),
           quality: '720p',
           subtitles: const [],
         )
@@ -1056,6 +1073,104 @@ void main() {
     },
   );
 
+  group('the subtitle direction', () {
+    const typedLeftToRight = '1\n00:00:01,000 --> 00:00:02,000\n.عدت\n\n';
+    const inOrder = '1\n00:00:01,000 --> 00:00:02,000\nعدت.\n\n';
+    Route file(String part, Object text) =>
+        ((r) => r.path.contains(part), (_) => text);
+
+    test('Auto asks the file, and puts its lines in reading order', () {
+      fakeAsync((async) {
+        final env = start(
+          async,
+          routes: [file('_ar_transfile.srt', typedLeftToRight)],
+        );
+        env.engine.emitReady();
+        env.engine.emitSubtitleText(['.أحاول', '...نعم']);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['أحاول.', 'نعم...']);
+
+        // As the file has them, for the layer to lay out.
+        env.controller.setSubtitleDirection(SubtitleDirection.ltr);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['.أحاول', '...نعم']);
+        env.controller.setSubtitleDirection(SubtitleDirection.auto);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['أحاول.', 'نعم...']);
+      });
+    });
+
+    test('a line on screen is put right once the file is read', () {
+      fakeAsync((async) {
+        final text = Completer<String>();
+        final env = start(
+          async,
+          api: (routes) => _SlowFile(routes, text.future),
+        );
+        env.engine.emitReady();
+        env.engine.emitSubtitleText(['...نعم']);
+        expect(env.controller.subtitleLines.value, ['...نعم']);
+        text.complete(typedLeftToRight);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['نعم...']);
+      });
+    });
+
+    test('a file that can\'t be read leaves each line to itself', () {
+      fakeAsync((async) {
+        final env = start(async);
+        env.engine.emitReady();
+        env.engine.emitSubtitleText(['.أحاول', '...نعم']);
+        env.flush();
+        expect(env.controller.subtitleLines.value, ['أحاول.', '...نعم']);
+        expect(env.state.subtitleFailed, isFalse);
+      });
+    });
+
+    test('a pick holds for its language only', () {
+      fakeAsync((async) {
+        final env = start(async);
+        env.engine.emitReady();
+        SubtitleOption of(String code) =>
+            env.state.subtitles.firstWhere((o) => o.languageCode == code);
+        env.controller.setSubtitleDirection(SubtitleDirection.rtl);
+        env.controller.selectSubtitle(of('en'));
+        env.flush();
+        expect(env.state.subtitleDirection, SubtitleDirection.auto);
+        env.controller.selectSubtitle(of('ar'));
+        env.flush();
+        expect(env.state.subtitleDirection, SubtitleDirection.rtl);
+      });
+    });
+
+    test('a styled file in reading order is laid out right to left', () {
+      fakeAsync((async) {
+        for (final (text, expected) in [
+          (inOrder, TextDirection.rtl),
+          (typedLeftToRight, null),
+        ]) {
+          final env = start(
+            async,
+            routes: [
+              F.fixtureAt('translationFiles/', 'subtitles_special'),
+              file('.ass', text),
+            ],
+          );
+          env.engine.emitReady();
+          expect(env.engine.styledDirection, isNull);
+          env.controller.selectSubtitle(
+            env.state.subtitles.firstWhere((o) => o.isStyled),
+          );
+          env.flush();
+          expect(env.engine.styledDirection, expected);
+          env.controller.setSubtitleDirection(SubtitleDirection.ltr);
+          env.flush();
+          expect(env.engine.styledDirection, TextDirection.ltr);
+        }
+      });
+    });
+  });
+
   test('a quality switch ignores the old stream while the new one opens '
       '(its last positions are not where the new one lands)', () {
     fakeAsync((async) {
@@ -1217,6 +1332,146 @@ void main() {
       env.controller.setSubtitleDelay(Duration.zero);
       env.flush();
       expect(env.engine.subtitleDelay, Duration.zero);
+    });
+  });
+
+  test('a missing language is said once, until a video has it again', () {
+    fakeAsync((async) {
+      // Episodes 2, 3 and 5 have no Arabic.
+      var ids = const <String>[];
+      Object? files(ApiRequest r) {
+        final json = {...fixture('subtitles_movie') as Map<String, dynamic>};
+        final id = r.path.split('/').last;
+        if (!const [1, 2, 4].contains(ids.indexOf(id))) return json;
+        json['translations'] = [
+          for (final t in json['translations'] as List)
+            if ((t as Map)['name'] != 'arabic') t,
+        ];
+        return json
+          ..remove('arTranslationFile')
+          ..remove('arTranslationFilePath');
+      }
+
+      final env = start(
+        async,
+        request: const PlaybackRequest(
+          item: MediaItem(id: '4328', kind: VideoKind.series),
+        ),
+        routes: [((r) => r.path.contains('translationFiles/'), files)],
+      );
+      ids = [for (final e in env.state.episodes) e.id];
+      final said = <String?>[];
+      for (final (i, episode) in env.state.episodes.take(5).indexed) {
+        if (i > 0) env.controller.playEpisode(episode);
+        env.flush();
+        said.add(env.state.missingSubtitle);
+        if (said.last != null) env.controller.missingSubtitleSaid();
+      }
+      expect(said, [null, 'ar', null, null, 'ar']);
+    });
+  });
+
+  group('subtitle choices are remembered', () {
+    const series = PlaybackRequest(
+      item: MediaItem(
+        id: '4328',
+        title: LocalizedText(en: 'Friends'),
+        kind: VideoKind.series,
+      ),
+    );
+    const second = Duration(seconds: 1);
+    SubtitleOption of(Env env, String key) =>
+        env.state.subtitles.firstWhere((o) => o.key == key);
+
+    test('the track and direction for the title, the delay for the video', () {
+      fakeAsync((async) {
+        final library = MemoryLibraryRepository();
+        final first = start(async, request: series, library: library);
+        first.controller
+          ..setSubtitleDirection(SubtitleDirection.ltr)
+          ..setSubtitleDelay(-second)
+          ..selectSubtitle(of(first, 'en'))
+          ..setSubtitleDelay(second);
+        first.flush();
+        final next = first.state.episodes[1];
+        first.c.dispose();
+
+        // Another evening: the same episode.
+        final again = start(async, request: series, library: library);
+        expect(again.state.subtitle.key, 'en');
+        expect(again.engine.subtitles.last!.language, 'en');
+        expect(again.state.subtitleDelay, second);
+        expect(again.engine.subtitleDelay, second);
+        // Each track has its own delay and direction.
+        again.controller.selectSubtitle(of(again, 'ar'));
+        again.flush();
+        expect(again.state.subtitleDirection, SubtitleDirection.ltr);
+        expect(again.engine.subtitleDelay, -second);
+
+        // The next episode: the choice stays, the delay was the old file's.
+        again.controller.playEpisode(next);
+        again.flush();
+        expect(again.state.subtitle.key, 'ar');
+        expect(again.state.subtitleDirection, SubtitleDirection.ltr);
+        expect(again.state.subtitleDelay, Duration.zero);
+        expect(again.engine.subtitleDelay, Duration.zero);
+        again.c.dispose();
+
+        // Another title: Settings.
+        final other = start(async, library: library);
+        expect(other.state.subtitle.key, 'ar');
+        expect(other.state.subtitleDirection, SubtitleDirection.auto);
+      });
+    });
+
+    test('Auto, no delay and Off are remembered too', () {
+      fakeAsync((async) {
+        final library = MemoryLibraryRepository();
+        final first = start(async, library: library);
+        first.controller
+          ..setSubtitleDirection(SubtitleDirection.rtl)
+          ..setSubtitleDirection(SubtitleDirection.auto)
+          ..setSubtitleDelay(second)
+          ..setSubtitleDelay(Duration.zero)
+          ..selectSubtitle(const SubtitleOption.off());
+        first
+          ..flush()
+          ..c.dispose();
+        final again = start(async, library: library);
+        expect(again.state.subtitle.isOff, isTrue);
+        again.controller.selectSubtitle(of(again, 'ar'));
+        again.flush();
+        expect(again.state.subtitleDirection, SubtitleDirection.auto);
+        expect(again.state.subtitleDelay, Duration.zero);
+      });
+    });
+
+    test('a track this video lacks leaves it to Settings, and is kept', () {
+      fakeAsync((async) {
+        final library = MemoryLibraryRepository();
+        library.choices['7'] = const SubtitleChoice(track: 'ar/styled');
+        final env = start(async, library: library);
+        expect(env.state.subtitle.key, 'ar');
+        expect(library.choices['7']!.track, 'ar/styled');
+      });
+    });
+
+    test('C without subtitles to choose from is not remembered as Off', () {
+      fakeAsync((async) {
+        final library = MemoryLibraryRepository();
+        final env = start(
+          async,
+          library: library,
+          routes: [
+            F.path('translationFiles/', const <String, Object>{}),
+            F.path('allVideoInfo/', const <String, Object>{}),
+          ],
+        );
+        expect(env.state.subtitles, hasLength(1));
+        env.controller.nextSubtitle();
+        env.flush();
+        expect(library.choices, isEmpty);
+      });
     });
   });
 
@@ -1408,8 +1663,12 @@ void main() {
 
     /// Friends, playing its first episode (the fixture has six, one per
     /// season).
-    Env series(FakeAsync async) {
-      final env = start(async, request: friends);
+    Env series(
+      FakeAsync async, {
+      Map<String, Object> prefs = const {},
+      List<Route> routes = const [],
+    }) {
+      final env = start(async, request: friends, prefs: prefs, routes: routes);
       env.controller.playEpisode(env.state.episodes.first);
       env.flush();
       return env;
@@ -1502,6 +1761,34 @@ void main() {
       });
     });
 
+    test('intros skipped by themselves are no input: it still asks', () {
+      fakeAsync((async) {
+        final env = series(
+          async,
+          prefs: {PreferenceKeys.skipIntros: 1},
+          routes: [
+            F.path('allVideoInfo/', {
+              ...fixture('video_info_movie')! as Map<String, Object?>,
+              'introSkipping': [
+                {'start': '60', 'end': '90', 'control_level': '3'},
+              ],
+            }),
+          ],
+        );
+        for (var i = 1; i <= autoEpisodesBeforeAsking + 1; i++) {
+          env.engine.emitReady(
+            duration: length,
+            at: const Duration(minutes: 1),
+          );
+          env.flush();
+          expect(env.engine.seeks, hasLength(i));
+          env.engine.emitPosition(last5s);
+          env.flush(upNextCountdown);
+        }
+        expect(env.state.upNext, UpNext.stillWatching);
+      });
+    });
+
     test('any input starts the count again', () {
       fakeAsync((async) {
         final env = series(async);
@@ -1533,8 +1820,9 @@ void main() {
   });
   group('Skip intro (PLAYER.md §7.5)', () {
     /// The fixture movie with a cold open (0–12 s) and an intro (230–291 s).
-    Env twoIntros(FakeAsync async) => start(
+    Env twoIntros(FakeAsync async, {bool auto = false}) => start(
       async,
+      prefs: {if (auto) PreferenceKeys.skipIntros: 1},
       routes: [
         F.path('allVideoInfo/', {
           ...fixture('video_info_movie')! as Map<String, Object?>,
@@ -1582,6 +1870,148 @@ void main() {
       });
     });
 
+    test('Skip intro lands exactly, however long the intro', () {
+      fakeAsync((async) {
+        final env = twoIntros(async);
+        env.engine.emitReady(at: const Duration(seconds: 230));
+        env.controller.skipIntro();
+        env.flush();
+        expect(env.engine.seeks.last, const Duration(seconds: 291));
+        expect(env.engine.lastSeekExact, isTrue);
+      });
+    });
+
+    group('by itself (Settings)', () {
+      const coldEnd = Duration(milliseconds: 11900);
+      const introEnd = Duration(seconds: 291);
+
+      test('each range skips once, exactly, and shows no button', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          // The one at the start is never loaded: the file opens after it,
+          // and the engine's first 0:00 isn't the user going back.
+          expect(env.engine.opened.single.start, coldEnd);
+          env.engine
+            ..emitReady(at: Duration.zero)
+            ..emitPosition(coldEnd);
+          expect(env.state.intro, isNull);
+
+          env.engine.emitPosition(const Duration(seconds: 229));
+          env.flush();
+          expect(env.engine.seeks, isEmpty);
+          env.engine.emitPosition(const Duration(seconds: 230));
+          env.flush();
+          expect(env.engine.seeks, [introEnd]);
+          expect(env.engine.lastSeekExact, isTrue);
+          expect(env.state.intro, isNull);
+
+          // The engine still reports the old place, or lands a frame short.
+          for (final ms in [230400, 290980, 291020]) {
+            env.engine.emitPosition(Duration(milliseconds: ms));
+            env.flush();
+          }
+          expect(env.engine.seeks, hasLength(1));
+        });
+      });
+
+      test('going back into it plays it; from before it, it skips again', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(at: const Duration(seconds: 300));
+          env.controller.seek(const Duration(seconds: 240));
+          env.flush();
+          env.engine.emitPosition(const Duration(seconds: 241));
+          env.flush();
+          expect(env.engine.seeks, [const Duration(seconds: 240)]);
+          expect(env.state.intro, isNotNull, reason: 'the button is there');
+
+          env.controller.seek(const Duration(seconds: 200));
+          env.flush();
+          env.engine.emitPosition(const Duration(seconds: 231));
+          env.flush();
+          expect(env.engine.seeks.last, introEnd);
+        });
+      });
+
+      test('a jump forward into it goes straight to its end', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(at: const Duration(seconds: 200));
+          final shown = <SkipRange?>[];
+          env.c.listen(
+            playerControllerProvider(env.request).select((s) => s.intro),
+            (_, intro) => shown.add(intro),
+          );
+          env.controller.seekBy(const Duration(seconds: 40));
+          env.flush();
+          expect(env.engine.seeks, [introEnd]);
+          expect(env.engine.lastSeekExact, isTrue);
+          expect(shown, isEmpty, reason: 'the button never flashes');
+        });
+      });
+
+      test('Start over skips the one at the start', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(at: const Duration(minutes: 10));
+          env.controller.startOver();
+          env.flush();
+          expect(env.engine.seeks, [coldEnd]);
+        });
+      });
+
+      test('trying again after a failure keeps the one being watched', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(at: const Duration(seconds: 300));
+          env.controller.seek(const Duration(seconds: 240));
+          env.flush();
+          env.engine.emitPosition(const Duration(seconds: 241));
+          env.controller.retry();
+          env.flush();
+          expect(env.engine.opened.last.start, const Duration(seconds: 241));
+          env.engine.emitReady();
+          env.flush();
+          expect(env.engine.seeks, [const Duration(seconds: 240)]);
+        });
+      });
+
+      test('a short one at the start is skipped once the file is open', () {
+        fakeAsync((async) {
+          final env = start(
+            async,
+            prefs: {PreferenceKeys.skipIntros: 1},
+            routes: [
+              F.path('allVideoInfo/', {
+                ...fixture('video_info_movie')! as Map<String, Object?>,
+                'introSkipping': [
+                  {'start': '0', 'end': '6', 'control_level': '3'},
+                ],
+              }),
+            ],
+          );
+          expect(env.engine.opened.single.start, Duration.zero);
+          env.engine.emitReady(at: Duration.zero);
+          env.flush();
+          expect(env.engine.seeks, [const Duration(seconds: 6)]);
+          expect(env.state.intro, isNull);
+        });
+      });
+
+      test('one that runs to the end of the file is only offered', () {
+        fakeAsync((async) {
+          final env = twoIntros(async, auto: true);
+          env.engine.emitReady(
+            duration: const Duration(seconds: 293),
+            at: const Duration(seconds: 231),
+          );
+          env.flush();
+          expect(env.engine.seeks, isEmpty);
+          expect(env.state.intro, isNotNull);
+        });
+      });
+    });
+
     test('nothing shows on a title without intro ranges', () {
       fakeAsync((async) {
         final env = start(
@@ -1596,6 +2026,39 @@ void main() {
       });
     });
   });
+  test('jumps are exact up to 60 s and to the very end; longer ones may land '
+      'on a keyframe', () {
+    fakeAsync((async) {
+      final env = start(async);
+      void at(Duration from, void Function() jump, {required bool exact}) {
+        env.engine.emitReady(at: from, duration: const Duration(hours: 2));
+        jump();
+        env.flush();
+        expect(env.engine.lastSeekExact, exact);
+      }
+
+      const middle = Duration(hours: 1);
+      for (final seconds in [10, -10, 30, 60, -60]) {
+        at(
+          middle,
+          () => env.controller.seekBy(Duration(seconds: seconds)),
+          exact: true,
+        );
+      }
+      at(
+        middle,
+        () => env.controller.seek(middle + const Duration(seconds: 61)),
+        exact: false,
+      );
+      at(middle, () => env.controller.seekToTenth(1), exact: false);
+      at(
+        middle,
+        () => env.controller.seek(const Duration(hours: 2)),
+        exact: true,
+      );
+    });
+  });
+
   group('desktop controls (PLAYER.md §9.2)', () {
     test('the volume is saved and comes back next time', () {
       fakeAsync((async) {

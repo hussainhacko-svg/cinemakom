@@ -47,7 +47,7 @@ void main() {
         if (_isPhoneUi(file))
           for (final (i, line) in File(file).readAsLinesSync().indexed)
             if (!line.trimLeft().startsWith('//') &&
-                RegExp(r'\b(isTv|useTvUi|forceTvUi)\b').hasMatch(line))
+                RegExp(r'\bisTv\b').hasMatch(line))
               '$file:${i + 1}',
     ];
     expect(checks, isEmpty, reason: 'Platform behaviour uses isTouchMobile.');
@@ -67,14 +67,19 @@ const _sharedFiles = {
   'lib/app/widgets/bulb_loader.dart',
   'lib/app/widgets/error_view.dart', // errorMessage
   'lib/app/widgets/media_text.dart', // context.joinMeta / context.isolate
+  'lib/app/widgets/row_fill.dart', // a new row's cards, a few a frame
+  'lib/app/widgets/shown_listener.dart',
   'lib/features/home/widgets/hero_title.dart', // the fitting, at TV size
   'lib/features/search/search_history.dart',
   'lib/features/details/episode_view.dart', // seasons, blocks of 50, anchor
   'lib/features/details/play_target.dart', // Play or Resume
   'lib/features/player/player_controller.dart',
   'lib/features/player/player_state.dart',
+  'lib/features/player/player_session.dart', // both screens' life cycle
   'lib/features/player/quality.dart',
   'lib/features/player/subtitles.dart',
+  'lib/features/player/sync_hold.dart', // a held Sync button
+  'lib/features/player/subtitle_direction.dart',
   'lib/features/player/up_next.dart',
   'lib/features/player/player_labels.dart', // clock, speed, fit, subtitles
   'lib/features/player/widgets/seek_preview_frame.dart', // one sprite cell

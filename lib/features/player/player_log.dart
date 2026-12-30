@@ -29,8 +29,17 @@ String? describePlayerChange(PlayerState? before, PlayerState after) {
     parts.add('lowered from ${after.loweredFrom!.label}');
   }
   diff('subtitle', subtitleName(before.subtitle), subtitleName(after.subtitle));
+  diff(
+    'subtitle direction',
+    before.subtitleDirection.name,
+    after.subtitleDirection.name,
+  );
   if (after.subtitleFailed && !before.subtitleFailed) {
     parts.add('subtitle failed');
+  }
+  if (after.missingSubtitle != null &&
+      after.missingSubtitle != before.missingSubtitle) {
+    parts.add('no ${after.missingSubtitle} subtitles');
   }
   diff('speed', before.speed, after.speed);
   diff('fit', before.fit.name, after.fit.name);

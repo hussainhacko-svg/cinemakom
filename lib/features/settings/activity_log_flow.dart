@@ -1,13 +1,13 @@
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart' as files;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../core/diagnostics/event_log.dart';
 import '../../core/diagnostics/log_server.dart';
+import '../../core/platform/device_controls.dart';
+import '../../core/platform/file_dialogs.dart';
 
 // Settings → Help → Activity log, shared by the phone and TV UIs: the
 // flight recorder's entries (lib/core/diagnostics), and getting the file
@@ -63,29 +63,20 @@ class DeviceLogActions implements ActivityLogActions {
   );
 
   @override
-  Future<void> share(File file, {required String subject}) async {
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(file.path, mimeType: 'text/plain')],
-        subject: subject,
-        title: subject,
-      ),
-    );
-  }
+  Future<void> share(File file, {required String subject}) =>
+      shareTextFile(file.path, subject: subject);
 
   @override
   Future<String?> saveCopy(File file, {required String confirm}) async {
-    final name = file.uri.pathSegments.last;
-    final to = await files.getSaveLocation(
-      suggestedName: name,
-      confirmButtonText: confirm,
-      acceptedTypeGroups: const [
-        files.XTypeGroup(label: 'Text', extensions: ['txt']),
-      ],
+    final to = await askWhereToSave(
+      file.uri.pathSegments.last,
+      extension: 'txt',
+      typeLabel: 'Text',
+      confirm: confirm,
     );
     if (to == null) return null;
-    await file.copy(to.path);
-    return to.path;
+    await file.copy(to);
+    return to;
   }
 
   @override

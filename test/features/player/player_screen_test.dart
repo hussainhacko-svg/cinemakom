@@ -6,6 +6,7 @@ import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
+import 'package:cinemakom/data/models/playback_models.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
@@ -15,6 +16,7 @@ import 'package:cinemakom/features/player/player_controller.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:cinemakom/features/player/widgets/chip_menus.dart';
 import 'package:cinemakom/features/player/widgets/controls_overlay.dart';
+import 'package:cinemakom/features/player/widgets/episodes_panel.dart';
 import 'package:cinemakom/features/player/widgets/gesture_layer.dart';
 import 'package:cinemakom/features/player/widgets/seek_bar.dart';
 import 'package:cinemakom/features/player/widgets/seek_preview_frame.dart';
@@ -29,36 +31,50 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../fixture.dart';
 import '../../helpers/app_harness.dart';
+import '../../helpers/made_up_episodes.dart';
 import '../../repositories/fake_api_client.dart';
 import 'fake_engine.dart';
 
 /// Details of the fixture movie, then Play.
-Future<void> openMovie(WidgetTester tester) async {
+Future<void> openMovie(WidgetTester tester, {String play = 'Play'}) async {
   ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
       .read(routerProvider)
       .push('/home/title/3119279');
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Play'));
+  await tester.tap(find.text(play));
   // The player shows a BulbLoader while it opens: no pumpAndSettle.
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
 }
 
+FakeApiClient _withoutArabicSubtitles() {
+  final files = {...fixture('subtitles_movie') as Map<String, dynamic>};
+  files
+    ..remove('arTranslationFile')
+    ..remove('arTranslationFilePath')
+    ..['translations'] = [
+      for (final t in files['translations'] as List)
+        if ((t as Map)['name'] != 'arabic') t,
+    ];
+  return fixtureApi([FakeApiClient.path('translationFiles/', files)]);
+}
+
 /// Friends Season 2 Episode 1 (the fixture has six episodes, one per
 /// season), opened straight in the player.
-Future<void> openEpisode(WidgetTester tester) async {
+Future<void> openEpisode(WidgetTester tester, {String id = '4401'}) async {
   ProviderScope.containerOf(tester.element(find.byType(CinemakomApp)))
       .read(routerProvider)
       .push(
-        '/watch/4401',
-        extra: const PlaybackRequest(
-          item: MediaItem(
+        '/watch/$id',
+        extra: PlaybackRequest(
+          item: const MediaItem(
             id: '4328',
             title: LocalizedText(en: 'Friends'),
             kind: VideoKind.series,
           ),
-          episodeId: '4401',
+          episodeId: id,
         ),
       );
   await tester.pump();
@@ -293,18 +309,85 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Show subtitles later'));
     await tester.pump();
-    expect(find.text('+1.5 s'), findsOneWidget);
-    expect(engine.subtitleDelay, const Duration(milliseconds: 1500));
+    expect(find.text('+0.3 s'), findsOneWidget);
+    expect(engine.subtitleDelay, const Duration(milliseconds: 300));
     await tester.tap(find.byTooltip('Show subtitles earlier'));
     await tester.pump();
-    expect(find.text('+1 s'), findsOneWidget);
+    expect(find.text('+0.2 s'), findsOneWidget);
+    // Held, it repeats, and letting go isn't one more.
+    final held = await tester.startGesture(
+      tester.getCenter(find.byTooltip('Show subtitles later')),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('+0.5 s'), findsOneWidget);
+    await held.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.subtitleDelay, const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('Show subtitles later'));
+    await tester.pump();
+    expect(engine.subtitleDelay, const Duration(milliseconds: 600));
+    // Scrolling the menu from the button doesn't.
+    final scroll = await tester.startGesture(
+      tester.getCenter(find.byTooltip('Show subtitles later')),
+    );
+    await scroll.moveBy(const Offset(0, -30));
+    await tester.pump(const Duration(seconds: 2));
+    await scroll.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.subtitleDelay, const Duration(milliseconds: 600));
+    await tester.ensureVisible(find.byTooltip('Bigger subtitles'));
+    await tester.pump();
 
     // Size is the Settings value, and the Flutter layer follows it.
-    await tester.tap(find.descendant(of: menu, matching: find.text('Large')));
+    expect(find.descendant(of: menu, matching: find.text('Medium')), findsOne);
+    await tester.tap(find.byTooltip('Bigger subtitles'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Bigger subtitles'));
+    await tester.pump();
+    expect(store.values[PreferenceKeys.subtitleSize], 'extraLarge');
+    // The biggest: + does nothing more.
+    await tester.tap(find.byTooltip('Bigger subtitles'));
+    await tester.pump();
+    expect(store.values[PreferenceKeys.subtitleSize], 'extraLarge');
+    await tester.tap(find.byTooltip('Smaller subtitles'));
     await tester.pump();
     expect(store.values[PreferenceKeys.subtitleSize], 'large');
     expect(engine.subtitleScale, 1.2);
     expect(tester.widget<SubtitleLayer>(find.byType(SubtitleLayer)).scale, 1.2);
+
+    // Background and Position are Settings' too, seen at once.
+    for (final choice in ['Box', 'High']) {
+      final pill = find.descendant(of: menu, matching: find.text(choice));
+      await tester.ensureVisible(pill);
+      await tester.pump();
+      await tester.tap(pill);
+      await tester.pump();
+    }
+    expect(store.values[PreferenceKeys.subtitleBackground], 'box');
+    expect(store.values[PreferenceKeys.subtitlePosition], 'high');
+    final layer = tester.widget<SubtitleLayer>(find.byType(SubtitleLayer));
+    expect(layer.background, SubtitleBackground.box);
+    expect(layer.position, SubtitlePosition.high);
+
+    // Direction: every line that way, as the file has it.
+    engine.emitSubtitleText(['.مرحبا']);
+    await tester.pump();
+    TextDirection? shown(String line) =>
+        tester.widget<Text>(find.text(line).first).textDirection;
+    expect(shown('مرحبا.'), TextDirection.rtl);
+    final leftToRight = find.descendant(
+      of: menu,
+      matching: find.text('Left to right'),
+    );
+    await tester.ensureVisible(leftToRight);
+    await tester.pump();
+    await tester.tap(leftToRight);
+    await tester.pump();
+    expect(shown('.مرحبا'), TextDirection.ltr);
+    await tester.ensureVisible(find.text('Reset'));
+    await tester.pump();
 
     // Playback goes on and the controls stay while the menu is open.
     await tester.pump(const Duration(seconds: 5));
@@ -315,13 +398,125 @@ void main() {
     await tester.pump();
     expect(engine.subtitleDelay, Duration.zero);
 
-    await tester.tap(find.descendant(of: menu, matching: find.text('English')));
+    final english = find.descendant(of: menu, matching: find.text('English'));
+    await tester.ensureVisible(english);
+    await tester.pump();
+    await tester.tap(english);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(menu, findsNothing);
     expect(engine.subtitles.last!.language, 'en');
     expect(find.text('English'), findsOneWidget);
   });
+
+  testWidgets('says when the default subtitle language is missing', (
+    tester,
+  ) async {
+    final engine = FakeEngine();
+    await pumpApp(
+      tester,
+      engine: engine,
+      api: _withoutArabicSubtitles(),
+      width: 844,
+      height: 390,
+    );
+    await openMovie(tester);
+    final note = find.text('No Arabic subtitles. Available: English');
+    expect(note, findsNothing, reason: 'not over the loader');
+    engine.emitReady();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(note, findsOneWidget);
+    // Beside Skip intro, which this film has from its first second.
+    final box = find
+        .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
+        .first;
+    final skip = find.widgetWithText(OutlinedButton, 'Skip intro');
+    expect(
+      tester.getRect(box).overlaps(tester.getRect(skip)),
+      isFalse,
+      reason: '${tester.getRect(box)} ${tester.getRect(skip)}',
+    );
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(note, findsNothing);
+  });
+
+  testWidgets('in Arabic, the note is beside Skip intro too', (tester) async {
+    final engine = FakeEngine();
+    await pumpApp(
+      tester,
+      engine: engine,
+      api: _withoutArabicSubtitles(),
+      store: MemoryPreferenceStore({PreferenceKeys.language: 'ar'}),
+      width: 844,
+      height: 390,
+    );
+    await openMovie(tester, play: 'تشغيل');
+    engine.emitReady();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final note = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(SnackBar),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    final skip = tester.getRect(
+      find.widgetWithText(OutlinedButton, 'تخطَّ المقدمة'),
+    );
+    expect(skip.center.dx, lessThan(422), reason: 'at the end side: $skip');
+    expect(note.left, greaterThanOrEqualTo(skip.right), reason: '$note $skip');
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+  });
+
+  // A phone on its side, a taller one with bigger text, a tablet.
+  for (final (width, height, textScale) in [
+    (804.0, 360.0, 1.0),
+    (844.0, 390.0, 1.3),
+    (1280.0, 800.0, 1.0),
+  ]) {
+    testWidgets('with the controls up, subtitles are between the seek bar and '
+        'the play button at $width × $height, text × $textScale', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final engine = FakeEngine();
+      await pumpApp(tester, engine: engine, width: width, height: height);
+      await openMovie(tester);
+      engine
+        ..emitReady()
+        ..emitSubtitleText(['One line', 'and a second']);
+      await tester.pump();
+      final settings = ProviderScope.containerOf(
+        tester.element(find.byType(SubtitleLayer)),
+      ).read(settingsProvider.notifier);
+      await settings.setSubtitleBackground(SubtitleBackground.box);
+      for (final position in SubtitlePosition.values) {
+        for (final size in [SubtitleSize.medium, SubtitleSize.large]) {
+          await settings.setSubtitlePosition(position);
+          await settings.setSubtitleSize(size);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 200));
+          final lines = tester.getRect(
+            find.descendant(
+              of: find.byType(SubtitleLayer),
+              matching: find.byType(DecoratedBox),
+            ),
+          );
+          final play = tester.getRect(find.byTooltip('Pause'));
+          final seek = tester.getRect(find.byType(SeekBar));
+          final reason = '$position $size: $play $lines $seek';
+          expect(lines.top, greaterThanOrEqualTo(play.bottom), reason: reason);
+          expect(lines.bottom, lessThanOrEqualTo(seek.top), reason: reason);
+        }
+      }
+    });
+  }
 
   testWidgets('the fit chip cycles with a short note', (tester) async {
     final engine = FakeEngine();
@@ -661,6 +856,70 @@ void main() {
     await tester.pump();
     expect(find.text('Season 5 · Episode 1'), findsOneWidget);
   });
+
+  testWidgets('the Episodes sheet of a narrow window opens on the episode '
+      'playing', (tester) async {
+    await pumpApp(
+      tester,
+      api: fixtureApi([
+        FakeApiClient.path('videoSeason/', madeUpEpisodes(20, 26)),
+      ]),
+    );
+    showEpisodesPanel(
+      tester.element(find.byType(FloatingTabBar)),
+      seriesId: '4328',
+      current: Episode(id: '15021', season: 15, episode: 21),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('Episode 21').hitTestable(), findsOneWidget);
+  });
+
+  // A phone and a desktop window: a side panel.
+  for (final (width, height) in [(844.0, 390.0), (1280.0, 800.0)]) {
+    testWidgets('the Episodes panel opens on the episode playing '
+        '(${width.toInt()} × ${height.toInt()})', (tester) async {
+      Future<Rect> open(String id) async {
+        final engine = FakeEngine();
+        await tester.pumpWidget(const SizedBox());
+        await pumpApp(
+          tester,
+          engine: engine,
+          api: fixtureApi([
+            FakeApiClient.path('videoSeason/', madeUpEpisodes(20, 26)),
+          ]),
+          width: width,
+          height: height,
+        );
+        await openEpisode(tester, id: id);
+        engine.emitReady(duration: const Duration(minutes: 22));
+        engine.pause();
+        await tester.pump();
+        await tester.tap(find.text('Episodes'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final row = find.byWidgetPredicate((w) => w is EpisodeRow && w.current);
+        expect(row.hitTestable(), findsOneWidget);
+        return tester.getRect(row);
+      }
+
+      final row = await open('15021');
+      expect(find.text('Episode 21').hitTestable(), findsOneWidget);
+      // With episodes on both sides of it.
+      expect(row.top, greaterThan(row.height));
+      expect(row.bottom, lessThan(height - row.height));
+      // Its season is in view among the chips, once they are.
+      Scrollable.of(tester.element(find.byType(EpisodeList))).position
+          .jumpTo(0);
+      await tester.pump();
+      expect(find.text('Season 15').hitTestable(), findsOneWidget);
+
+      // The first is already in view: the season chips stay too.
+      await open('1001');
+      expect(find.text('Season 1').hitTestable(), findsOneWidget);
+    });
+  }
+
   testWidgets('Skip intro: up by itself for 8 s, then with the controls', (
     tester,
   ) async {
@@ -754,9 +1013,18 @@ void main() {
     await drag.up();
   });
   group('phone gestures (PLAYER.md §9.1)', () {
-    Future<FakeEngine> playing(WidgetTester tester) async {
+    Future<FakeEngine> playing(
+      WidgetTester tester, {
+      MemoryPreferenceStore? store,
+    }) async {
       final engine = FakeEngine();
-      await pumpApp(tester, engine: engine, width: 844, height: 390);
+      await pumpApp(
+        tester,
+        store: store,
+        engine: engine,
+        width: 844,
+        height: 390,
+      );
       await openMovie(tester);
       engine.emitReady(
         duration: const Duration(hours: 2),
@@ -798,6 +1066,42 @@ void main() {
       expect(engine.seeks.last, const Duration(minutes: 10, seconds: 10));
     });
 
+    testWidgets('double taps skip as far as Settings says, the buttons 10 s', (
+      tester,
+    ) async {
+      final engine = await playing(
+        tester,
+        store: MemoryPreferenceStore({
+          PreferenceKeys.language: 'en',
+          PreferenceKeys.skipStep: 30,
+        }),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.tapAt(const Offset(760, 150));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(engine.seeks, [
+        const Duration(minutes: 10, seconds: 30),
+        const Duration(minutes: 11),
+      ]);
+      expect(find.text('\u2066+60\u2069 s'), findsOneWidget);
+      await tester.pump(GestureLayer.streakWindow);
+
+      for (var i = 0; i < 2; i++) {
+        await tester.tapAt(const Offset(80, 150));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(engine.seeks.last, const Duration(minutes: 10, seconds: 30));
+      await tester.pump(GestureLayer.streakWindow);
+
+      // The middle shows the controls.
+      await tester.tapAt(const Offset(422, 80));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byIcon(Icons.forward_10));
+      await tester.pump();
+      expect(engine.seeks.last, const Duration(minutes: 10, seconds: 40));
+    });
+
     testWidgets('swipes: up and down set brightness, sideways does nothing', (
       tester,
     ) async {
@@ -830,6 +1134,37 @@ void main() {
         const Offset(0, -150),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a volume swipe starts from the volume of that moment', (
+      tester,
+    ) async {
+      const channel = MethodChannel('io.github.sharon_xa.cinemakom/platform');
+      var volume = 0.0;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        switch (call.method) {
+          case 'mediaVolume':
+            return volume;
+          case 'setMediaVolume':
+            volume = (call.arguments as Map)['level'] as double;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await playing(tester);
+
+      // Headphones with a volume of their own, or the volume keys.
+      volume = 0.5;
+      final g = await tester.startGesture(const Offset(644, 300));
+      await tester.pump();
+      for (var i = 0; i < 4; i++) {
+        await g.moveBy(const Offset(0, -15));
+        await tester.pump();
+      }
+      await g.up();
+      await tester.pump(const Duration(seconds: 1));
+      expect(volume, inExclusiveRange(0.5, 0.8));
     });
 
     testWidgets('a pinch does nothing (no pinch to fill)', (tester) async {
@@ -882,12 +1217,16 @@ void main() {
   });
   group('desktop keys and mouse (PLAYER.md §9.2)', () {
     /// A movie playing at 10:00 of 2 h, on a 1280×720 Linux window.
-    Future<(FakeEngine, FakeFullScreen)> desktop(WidgetTester tester) async {
+    Future<(FakeEngine, FakeFullScreen)> desktop(
+      WidgetTester tester, {
+      MemoryPreferenceStore? store,
+    }) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       final engine = FakeEngine();
       final window = FakeFullScreen();
       await pumpApp(
         tester,
+        store: store,
         engine: engine,
         fullScreen: window,
         width: 1280,
@@ -935,8 +1274,41 @@ void main() {
         await key(tester, LogicalKeyboardKey.bracketLeft);
         expect(engine.rate, 0.75);
 
+        await key(tester, LogicalKeyboardKey.keyH);
+        await key(tester, LogicalKeyboardKey.keyH);
+        expect(engine.subtitleDelay, const Duration(milliseconds: 200));
+        expect(find.text('+0.2 s'), findsOneWidget);
+        for (var i = 0; i < 3; i++) {
+          await key(tester, LogicalKeyboardKey.keyG);
+        }
+        expect(engine.subtitleDelay, const Duration(milliseconds: -100));
+
         await key(tester, LogicalKeyboardKey.digit5);
         expect(engine.seeks.last, const Duration(hours: 1));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('the arrows skip as far as Settings says, Shift 60 s', (
+      tester,
+    ) async {
+      final (engine, _) = await desktop(
+        tester,
+        store: MemoryPreferenceStore({
+          PreferenceKeys.language: 'en',
+          PreferenceKeys.skipStep: 30,
+        }),
+      );
+      try {
+        await key(tester, LogicalKeyboardKey.arrowRight);
+        expect(engine.seeks.last, const Duration(minutes: 10, seconds: 30));
+        await key(tester, LogicalKeyboardKey.arrowLeft);
+        expect(engine.seeks.last, const Duration(minutes: 10));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await key(tester, LogicalKeyboardKey.arrowRight);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        expect(engine.seeks.last, const Duration(minutes: 11));
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -1067,6 +1439,9 @@ void main() {
         // Physical [ -> Arabic ج (U+062C): slower.
         await pressArabic(PhysicalKeyboardKey.bracketLeft, 0x062C);
         expect(engine.rate, 1.0);
+        // Physical H -> Arabic ا (U+0627): subtitles later.
+        await pressArabic(PhysicalKeyboardKey.keyH, 0x0627);
+        expect(engine.subtitleDelay, const Duration(milliseconds: 100));
         // Physical 5 -> Arabic-Indic ٥ (U+0665): jump to 50%.
         await pressArabic(PhysicalKeyboardKey.digit5, 0x0665);
         expect(engine.seeks.last, const Duration(hours: 1));

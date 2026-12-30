@@ -16,6 +16,7 @@ import 'package:cinemakom/data/repositories/library_repository.dart';
 
 import '../fixture.dart';
 import '../helpers/app_harness.dart';
+import '../helpers/made_up_episodes.dart';
 import '../helpers/fake_downloader.dart';
 import '../repositories/fake_api_client.dart';
 import 'reachability.dart';
@@ -26,21 +27,6 @@ import 'tv_driver.dart';
 // episodes made up from the fixture's own episode format.
 
 final _exits = <String>[];
-
-/// [perSeason] episodes in each of [seasons] seasons, numbered from 1.
-List<Object?> _episodes(int seasons, int perSeason) {
-  final model = (fixture('series_episodes')! as List).first as Map;
-  return [
-    for (var s = 1; s <= seasons; s++)
-      for (var n = 1; n <= perSeason; n++)
-        {
-          ...model,
-          'nb': '${s * 1000 + n}',
-          'season': '$s',
-          'episodeNummer': '$n',
-        },
-  ];
-}
 
 /// Lets the downloads' real file work finish, then settles (as the phone's
 /// download tests do).
@@ -60,7 +46,7 @@ final _downloadRoutes = [
   FakeApiClient.path('https://cnth2', '1\n00:00:01,000 --> 00:00:02,000\nHi\n'),
 ];
 
-/// [_episodes]' episode [n] of season [season], 10 of its 22 minutes left;
+/// [madeUpEpisodes]' episode [n] of season [season], 10 of its 22 minutes left;
 /// the later in the season, the later it was watched.
 WatchProgress _watched(int season, int n) => WatchProgress(
   videoId: '${season * 1000 + n}',
@@ -81,6 +67,7 @@ Future<TvDriver> _pumpDetails(
   FakeDownloader? downloader,
   int? freeSpace,
   MemoryLibraryRepository? library,
+  String? trailer,
 }) async {
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform,
@@ -100,6 +87,11 @@ Future<TvDriver> _pumpDetails(
     api: fixtureApi([
       ..._downloadRoutes,
       if (episodes != null) FakeApiClient.path('videoSeason/', episodes),
+      if (trailer != null)
+        FakeApiClient.path('allVideoInfo/', {
+          ...fixture('video_info_movie')! as Map,
+          'trailer': trailer,
+        }),
     ]),
   );
   ProviderScope.containerOf(tester.element(find.byType(TvApp)))
@@ -112,7 +104,7 @@ Future<TvDriver> _pumpDetails(
 void main() {
   testWidgets('Details opens on Play; the split: seasons, episodes, and Down '
       'keeps the download column (§7.4)', (tester) async {
-    final tv = await _pumpDetails(tester, episodes: _episodes(3, 8));
+    final tv = await _pumpDetails(tester, episodes: madeUpEpisodes(3, 8));
     expect(tv.focused, 'Play');
     await tv.down();
     expect(tv.focused, 'Season 1');
@@ -144,7 +136,7 @@ void main() {
     final downloader = FakeDownloader();
     final tv = await _pumpDetails(
       tester,
-      episodes: _episodes(3, 8),
+      episodes: madeUpEpisodes(3, 8),
       downloader: downloader,
     );
     await tv.down();
@@ -197,7 +189,7 @@ void main() {
     final library = MemoryLibraryRepository([_watched(1, 2), _watched(3, 2)]);
     final tv = await _pumpDetails(
       tester,
-      episodes: _episodes(3, 4),
+      episodes: madeUpEpisodes(3, 4),
       library: library,
     );
     // It opens on the season watched last.
@@ -272,13 +264,34 @@ void main() {
     expect(tv.focused, anyOf('Favorite', 'Mark as watched', 'Trailer'));
   });
 
+  testWidgets('Trailer shows for a YouTube link only', (tester) async {
+    // As on Google TV, where a stub claims every link.
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(channel, (call) async => true);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    for (final (link, shown) in [
+      ('https://www.youtube.com/watch?v=abc', true),
+      ('https://youtu.be/abc', true),
+      ('https://www.imdb.com/video/vi1295501081', false),
+    ]) {
+      await _pumpDetails(tester, id: '3119279', trailer: link);
+      expect(
+        find.text('Trailer'),
+        shown ? findsOneWidget : findsNothing,
+        reason: link,
+      );
+    }
+  });
+
   testWidgets('Download season, above the episodes, queues the season picked', (
     tester,
   ) async {
     final downloader = FakeDownloader();
     final tv = await _pumpDetails(
       tester,
-      episodes: _episodes(3, 8),
+      episodes: madeUpEpisodes(3, 8),
       downloader: downloader,
     );
     await tv.down();
@@ -303,7 +316,7 @@ void main() {
     // 2 GB files: with 2.3 GB free, none leaves the 500 MB reserve.
     var tv = await _pumpDetails(
       tester,
-      episodes: _episodes(1, 2),
+      episodes: madeUpEpisodes(1, 2),
       freeSpace: 2300 * 1024 * 1024,
     );
     await tv.down();
@@ -321,7 +334,7 @@ void main() {
     // With 3 GB free they fit.
     tv = await _pumpDetails(
       tester,
-      episodes: _episodes(1, 2),
+      episodes: madeUpEpisodes(1, 2),
       freeSpace: 3 * 1024 * 1024 * 1024,
     );
     await tv.down();
@@ -335,7 +348,7 @@ void main() {
   testWidgets('A long one-season show lists only its blocks of 50', (
     tester,
   ) async {
-    final tv = await _pumpDetails(tester, episodes: _episodes(1, 120));
+    final tv = await _pumpDetails(tester, episodes: madeUpEpisodes(1, 120));
     await tv.down();
     expect(tv.focused, '1–50');
     await tv.down();
@@ -347,10 +360,31 @@ void main() {
     expect(tv.focused, '101–120');
   });
 
+  testWidgets('A season opens on the episode watched last, however far down', (
+    tester,
+  ) async {
+    final tv = await _pumpDetails(
+      tester,
+      episodes: madeUpEpisodes(20, 26),
+      library: MemoryLibraryRepository([_watched(15, 21)]),
+    );
+    await tv.down();
+    expect(tv.focused, 'Season 15');
+    await tv.right();
+    expect(tv.focused, startsWith('Episode 21'));
+    // Each column goes back to where it was.
+    await tv.down();
+    expect(tv.focused, startsWith('Episode 22'));
+    await tv.left();
+    expect(tv.focused, 'Season 15');
+    await tv.right();
+    expect(tv.focused, startsWith('Episode 22'));
+  });
+
   testWidgets('Cast opens the person page; Back comes back to the person', (
     tester,
   ) async {
-    final tv = await _pumpDetails(tester, episodes: _episodes(1, 4));
+    final tv = await _pumpDetails(tester, episodes: madeUpEpisodes(1, 4));
     await tv.down(); // seasons
     await tv.down(); // cast
     final person = tv.focused;
@@ -364,7 +398,7 @@ void main() {
   testWidgets('Watched… marks up to an episode, and Undo takes it back', (
     tester,
   ) async {
-    final tv = await _pumpDetails(tester, episodes: _episodes(2, 4));
+    final tv = await _pumpDetails(tester, episodes: madeUpEpisodes(2, 4));
     final library = ProviderScope.containerOf(
       tester.element(find.byType(TvApp)),
     ).read(libraryRepositoryProvider) as MemoryLibraryRepository;
@@ -393,7 +427,7 @@ void main() {
   testWidgets('Unwatching the season on screen keeps it and the focus', (
     tester,
   ) async {
-    final tv = await _pumpDetails(tester, episodes: _episodes(2, 4));
+    final tv = await _pumpDetails(tester, episodes: madeUpEpisodes(2, 4));
     final library = ProviderScope.containerOf(
       tester.element(find.byType(TvApp)),
     ).read(libraryRepositoryProvider);
@@ -423,7 +457,7 @@ void main() {
   testWidgets('Apple TV, without downloads, has Watched… too', (tester) async {
     debugIsAppleTvOverride = true;
     addTearDown(() => debugIsAppleTvOverride = null);
-    final tv = await _pumpDetails(tester, episodes: _episodes(1, 3));
+    final tv = await _pumpDetails(tester, episodes: madeUpEpisodes(1, 3));
     await tv.down();
     await tv.right();
     expect(tv.focused, startsWith('Episode 1'));
@@ -436,7 +470,7 @@ void main() {
   testWidgets('No traps on a series page', (tester) async {
     final reached = await expectNoTraps(
       tester,
-      pumpScreen: () => _pumpDetails(tester, episodes: _episodes(2, 4)),
+      pumpScreen: () => _pumpDetails(tester, episodes: madeUpEpisodes(2, 4)),
       leftScreen: () => _exits.isNotEmpty,
       backChecks: 10,
     );
@@ -450,7 +484,7 @@ void main() {
       pumpScreen: () => _pumpDetails(
         tester,
         // One season: moving onto another takes the watched rows away.
-        episodes: _episodes(1, 4),
+        episodes: madeUpEpisodes(1, 4),
         library: MemoryLibraryRepository([_watched(1, 1), _watched(1, 3)]),
       ),
       leftScreen: () => _exits.isNotEmpty,

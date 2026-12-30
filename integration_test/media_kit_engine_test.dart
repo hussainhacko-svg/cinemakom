@@ -11,6 +11,7 @@ import 'dart:io';
 
 import 'package:cinemakom/core/player/media_kit_engine.dart';
 import 'package:cinemakom/core/player/player_engine.dart';
+import 'package:flutter/painting.dart' show TextDirection;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart';
@@ -265,6 +266,7 @@ void main() {
               engine.setSubtitle(null),
               engine.setSubtitleDelay(const Duration(seconds: 1)),
               engine.setSubtitleScale(1.2),
+              engine.setStyledSubtitleDirection(TextDirection.rtl),
               engine.open(short),
             ]),
             'the controls',
@@ -318,6 +320,10 @@ void main() {
       'setSubtitleDelay',
     );
     await within(engine.setSubtitleScale(1.2), 'setSubtitleScale');
+    await within(
+      engine.setStyledSubtitleDirection(TextDirection.rtl),
+      'setStyledSubtitleDirection',
+    );
     await within(engine.dispose(), 'dispose');
     expect(engine.currentPosition, Duration.zero);
   });

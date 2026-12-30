@@ -49,7 +49,7 @@ class ControlsOverlay extends StatelessWidget {
   /// Loading or buffering: the play button makes room for the loader.
   final bool busy;
 
-  /// Faded out (or fading): the clocks stand still.
+  /// Faded out (or fading): the clocks and the seek bar stand still.
   final bool hidden;
   final VoidCallback onBack;
   final MenuOpener onSubtitles;
@@ -86,6 +86,27 @@ class ControlsOverlay extends StatelessWidget {
   /// sit above the seek bar and its clocks, which grow with the text size.
   static double noteClearance(BuildContext context) =>
       MarqueeSpace.s + _line(context) + MarqueeSpace.m;
+
+  /// The play button's size.
+  static const _playSize = 76.0;
+
+  /// Where subtitles fit while the controls show, as distances from the
+  /// bottom: from above the seek bar up to the play button, which is
+  /// centred between the two bars.
+  static ({double bottom, double top}) subtitleRoom(BuildContext context) {
+    final safe = MediaQuery.paddingOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    // The title, and an episode's line under it.
+    final titles = scaler.scale(18) * 1.3 + scaler.scale(12) * 1.35;
+    final topBar = MarqueeSpace.m + (titles > 44 ? titles : 44);
+    final bottomBar = MarqueeSpace.s + _line(context);
+    final between =
+        MediaQuery.sizeOf(context).height - safe.vertical - topBar - bottomBar;
+    return (
+      bottom: safe.bottom + noteClearance(context),
+      top: safe.bottom + bottomBar + (between - _playSize) / 2,
+    );
+  }
 
   /// A row of 44 dp buttons, or a line of label text if that's taller.
   static double _line(BuildContext context) {
@@ -187,7 +208,7 @@ class ControlsOverlay extends StatelessWidget {
           ),
           const SizedBox(width: 56),
           SizedBox.square(
-            dimension: 76,
+            dimension: _playSize,
             child: busy
                 ? null
                 : IconButton(
@@ -198,7 +219,7 @@ class ControlsOverlay extends StatelessWidget {
                         backgroundColor: context.palette.bulbFill,
                         foregroundColor: context.palette.onBulb,
                         hoverColor: context.palette.bulbBright,
-                        fixedSize: const Size.square(76),
+                        fixedSize: const Size.square(_playSize),
                       ),
                       PlayerButtonLook.primary,
                       palette: context.palette,
@@ -240,8 +261,14 @@ class ControlsOverlay extends StatelessWidget {
                 const SizedBox(width: MarqueeSpace.m),
                 Expanded(
                   child: SeekBar(
-                    position: controller.position,
-                    buffered: controller.buffered,
+                    // Hidden, it stands still like the clocks: a redraw
+                    // nobody sees still presents the whole window.
+                    position: hidden
+                        ? AlwaysStoppedAnimation(controller.position.value)
+                        : controller.position,
+                    buffered: hidden
+                        ? AlwaysStoppedAnimation(controller.buffered.value)
+                        : controller.buffered,
                     duration: state.duration,
                     onSeek: controller.seek,
                     onScrub: onScrub,
@@ -518,6 +545,40 @@ ButtonStyle withFocusRing(
       (states) => states.contains(WidgetState.focused)
           ? BorderSide(color: focusColor, width: 2)
           : rest?.resolve(states),
+    ),
+  );
+}
+
+/// A round icon button in the top bar, styled like the chips.
+class PlayerChipIcon extends StatelessWidget {
+  const PlayerChipIcon({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(start: MarqueeSpace.s),
+    child: IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20),
+      style: playerButtonStyle(
+        IconButton.styleFrom(
+          backgroundColor: context.palette.booth,
+          foregroundColor: context.palette.cream,
+          side: BorderSide(color: context.palette.velvet),
+          fixedSize: const Size.square(44),
+        ),
+        PlayerButtonLook.chip,
+        palette: context.palette,
+      ),
     ),
   );
 }

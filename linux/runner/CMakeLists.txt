@@ -9,6 +9,8 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "crash_catcher.cc"
+  "window_handle.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -32,5 +34,18 @@ target_link_libraries(${BINARY_NAME} PRIVATE
   "-Wl,--push-state,--no-as-needed" gcc_s "-Wl,--pop-state")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
+
+# Catches crashes (docs/CRASHES.md §6.10, third_party/README.md): Sentry's
+# library, inside the app's process, with no network of its own.
+target_link_libraries(${BINARY_NAME} PRIVATE sentry)
+target_compile_features(${BINARY_NAME} PRIVATE cxx_std_17)
+target_compile_definitions(${BINARY_NAME} PRIVATE
+  "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
+# --dart-define=CRASH_TEST=true, as Flutter hands it over (base64): only then
+# can the app be told to crash (docs/CRASHES.md §7).
+file(READ "${FLUTTER_MANAGED_DIR}/ephemeral/generated_config.cmake" flutter_config)
+if(flutter_config MATCHES "Q1JBU0hfVEVTVD10cnVl")
+  target_compile_definitions(${BINARY_NAME} PRIVATE CRASH_TEST)
+endif()
 
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")

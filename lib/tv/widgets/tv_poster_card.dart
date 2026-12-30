@@ -8,6 +8,7 @@ import '../../data/models/media_item.dart';
 import '../focus/tv_focusable.dart';
 import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
+import 'tv_card_turns.dart';
 import 'tv_focus_look.dart';
 import 'tv_image.dart';
 
@@ -41,6 +42,7 @@ class TvPosterCard extends StatelessWidget {
     this.onFocus,
     this.note,
     this.meta,
+    this.turns,
   });
 
   final int index;
@@ -54,65 +56,85 @@ class TvPosterCard extends StatelessWidget {
   /// Instead of "2023 · Drama".
   final String? meta;
 
+  /// Set in a grid: the picture and texts wait for their turn while the page
+  /// moves. The card can be focused from the start.
+  final TvCardTurns? turns;
+
   @override
   Widget build(BuildContext context) {
     final text = MarqueeTvText.of(context);
     final title = context.titleOf(item);
     final note = this.note;
     final meta = note ?? this.meta ?? context.cardMeta(item);
+    final turns = this.turns;
     return TvFocusable(
       index: index,
       label: note == null ? title : '$title, $note',
       onSelect: onSelect,
       onFocus: onFocus,
-      builder: (context, focused) => SizedBox(
-        width: TvPoster.width,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: TvPoster.width,
-              height: TvPoster.height,
-              child: TvCardFocus(
-                focused: focused,
-                radius: TvPoster.radius,
-                scale: TvFocusStyle.posterScale,
-                child: TvImage(
-                  url: item.posterUrl,
-                  hdUrl: item.hdPosterUrl,
-                  radius: TvPoster.radius,
-                  grows: true,
-                ),
-              ),
+      builder: (context, focused) => turns == null
+          ? _content(context, text, title, meta, focused)
+          : TvInTurn(
+              turns: turns,
+              placeholder: const TvPosterPlaceholder(),
+              builder: (context) =>
+                  _content(context, text, title, meta, focused),
             ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: text.label
-                  .withWeight(FontWeight.w500)
-                  .copyWith(
-                    height: 1.3,
-                    color: focused
-                        ? context.palette.cream
-                        : context.palette.creamSoft,
-                  ),
-            ),
-            if (meta.isNotEmpty)
-              Text(
-                meta,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: note == null
-                    ? text.caption
-                    : text.caption.copyWith(color: context.palette.bulb),
-              ),
-          ],
-        ),
-      ),
     );
   }
+
+  Widget _content(
+    BuildContext context,
+    MarqueeTvText text,
+    String title,
+    String meta,
+    bool focused,
+  ) => SizedBox(
+    width: TvPoster.width,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: TvPoster.width,
+          height: TvPoster.height,
+          child: TvCardFocus(
+            focused: focused,
+            radius: TvPoster.radius,
+            scale: TvFocusStyle.posterScale,
+            child: TvImage(
+              url: item.posterUrl,
+              hdUrl: item.hdPosterUrl,
+              radius: TvPoster.radius,
+              grows: true,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: text.label
+              .withWeight(FontWeight.w500)
+              .copyWith(
+                height: 1.3,
+                color: focused
+                    ? context.palette.cream
+                    : context.palette.creamSoft,
+              ),
+        ),
+        if (meta.isNotEmpty)
+          Text(
+            meta,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: note == null
+                ? text.caption
+                : text.caption.copyWith(color: context.palette.bulb),
+          ),
+      ],
+    ),
+  );
 }
 
 /// The last card of a row: "See all", poster-sized (the Home rows design).

@@ -127,7 +127,7 @@ public class BDPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate
     
     /// Handler for Flutter plugin method channel calls
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-        ParallelDownloader.restore() // Cinemakom (patch AM), once
+        ParallelDownloader.restore() // Cinemakom (patch AN), once
         _Concurrency.Task { @MainActor () -> Void in
             // to allow async/await
             switch call.method {
@@ -975,7 +975,7 @@ public class BDPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate
                 maxConcurrentByHost: args[1] as! Int,
                 maxConcurrentByGroup: args[2] as! Int
             )
-            await hq.calculateState() // Cinemakom (patch AM): what still runs from the last launch
+            await hq.calculateState() // Cinemakom (patch AN): what still runs from the last launch
         }
         result(nil)
     }
@@ -1012,7 +1012,7 @@ public class BDPlugin: NSObject, FlutterPlugin, UNUserNotificationCenterDelegate
         if (identifier == UrlSessionDelegate.sessionIdentifier) {
             os_log("Application asked to handleEventsForBackgroundURLSession", log: log, type: .info)
             UrlSessionDelegate.backgroundCompletionHandler = completionHandler
-            ParallelDownloader.restore() // Cinemakom (patch AM)
+            ParallelDownloader.restore() // Cinemakom (patch AN)
             UrlSessionDelegate.createUrlSession()
             return true
         }

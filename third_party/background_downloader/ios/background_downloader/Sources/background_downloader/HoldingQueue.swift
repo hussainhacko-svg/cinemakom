@@ -62,7 +62,7 @@ actor HoldingQueue {
      * Adjusts the state variables and advances the queue
      */
     func taskFinished(_ task: Task) async {
-        // Cinemakom (patch AM): a range holds no slot, its download does
+        // Cinemakom (patch AN): a range holds no slot, its download does
         if task.group == chunkGroup { return }
         let host = getHost(task)
         concurrent = max(0, concurrent - 1)
@@ -196,7 +196,7 @@ actor HoldingQueue {
             return
         }
         let tasks: [Task] = urlSessionTasks.filter { $0.state != .completed }.compactMap { getTaskFrom(urlSessionTask: $0) }
-            .filter { $0.group != chunkGroup } + ParallelDownloader.allTasks() // Cinemakom (patch AM)
+            .filter { $0.group != chunkGroup } + ParallelDownloader.allTasks() // Cinemakom (patch AN)
         concurrent = tasks.count
         concurrentByHost.removeAll()
         concurrentByGroup.removeAll()

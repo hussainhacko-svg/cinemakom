@@ -33,22 +33,6 @@ List<VideoSource> parseVideoSources(Object? json) {
   return out;
 }
 
-/// The source closest to [preferredHeight]: an exact match, else the best one
-/// below it, else the lowest one above it. `null` for an empty list.
-VideoSource? pickClosestQuality(
-  List<VideoSource> sources,
-  int preferredHeight,
-) {
-  if (sources.isEmpty) return null;
-  final withHeight = sources.where((s) => s.height != null).toList();
-  if (withHeight.isEmpty) return sources.first;
-  final atOrBelow = withHeight.where((s) => s.height! <= preferredHeight);
-  if (atOrBelow.isNotEmpty) {
-    return atOrBelow.reduce((a, b) => a.height! >= b.height! ? a : b);
-  }
-  return withHeight.reduce((a, b) => a.height! <= b.height! ? a : b);
-}
-
 const _imageExtensions = ['.gif', '.png', '.jpg', '.jpeg', '.webp'];
 
 /// `translationFiles` (and the `translations` inside `allVideoInfo`).

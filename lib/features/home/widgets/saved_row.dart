@@ -5,8 +5,9 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/navigation.dart';
 import '../../../app/widgets/media_row.dart';
 import '../../../app/widgets/poster_card.dart';
-import '../../downloads/download_actions.dart';
 import '../../downloads/download_flow.dart';
+import '../../downloads/download_menu.dart';
+import '../../downloads/play_or_say.dart';
 
 /// "On this device": what still plays without Cinemana (docs/OFFLINE.md
 /// §4.5). A movie plays; a series opens its downloaded episodes. See all is
@@ -34,7 +35,7 @@ class SavedRow extends ConsumerWidget {
               : d.quality,
           onTap: () => title.isSeries
               ? openSavedSeries(context, d.titleId)
-              : openPlayer(context, d.request),
+              : playOrSay(context, ref, d.request),
           onLongPress: () => title.isSeries
               ? showSavedSeriesMenu(context, ref, d)
               : showDownloadMenu(context, ref, d),

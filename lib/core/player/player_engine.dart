@@ -104,7 +104,12 @@ abstract interface class PlayerEngine {
 
   Future<void> play();
   Future<void> pause();
-  Future<void> seek(Duration position);
+
+  /// Unless [exact], the engine may land on the keyframe nearest to
+  /// [position] (a few seconds off) where that shows much sooner: an exact
+  /// seek decodes everything from the keyframe before it, 1.5–3.3 s of 4K on
+  /// Android (docs/OPTIMIZATION.md §2.1).
+  Future<void> seek(Duration position, {bool exact = true});
 
   /// 1.0 is normal speed.
   Future<void> setRate(double rate);
@@ -120,6 +125,10 @@ abstract interface class PlayerEngine {
 
   /// Size of styled (libass) subtitles; 1.0 is the file's own size.
   Future<void> setSubtitleScale(double scale);
+
+  /// The direction styled (libass) subtitles are laid out in. `null` is the
+  /// file's own, which for libass is left to right.
+  Future<void> setStyledSubtitleDirection(TextDirection? direction);
 
   /// The video surface, scaled with [fit]. Rebuilds itself if the native
   /// player is recreated.

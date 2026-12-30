@@ -16,7 +16,7 @@ import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/details/details_screen.dart';
 import 'package:cinemakom/features/downloads/background_hint.dart';
 import 'package:cinemakom/features/downloads/download_flow.dart';
-import 'package:cinemakom/features/downloads/downloads_screen.dart';
+import 'package:cinemakom/features/downloads/saved_series_screen.dart';
 import 'package:cinemakom/features/player/player_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +27,7 @@ import 'package:path/path.dart' as p;
 import '../helpers/app_harness.dart';
 import '../helpers/fake_downloader.dart';
 import '../helpers/fake_file_check.dart';
+import '../helpers/fake_no_media_folder.dart';
 import '../repositories/fake_api_client.dart';
 import 'player/fake_engine.dart';
 
@@ -379,6 +380,95 @@ void main() {
     await _io(tester);
     expect(store.rows.keys, isNot(contains('e1')));
     expect(store.rows.keys, isNot(contains('e2')));
+  });
+
+  // docs/DOWNLOADS.md §5.6b
+  group('a movie from before a reinstall', () {
+    late File file;
+    late FakeNoMediaFolder noMedia;
+    setUp(() {
+      file = File(p.join(_dir, '3119279.mp4'))..writeAsBytesSync([0]);
+      noMedia = FakeNoMediaFolder()
+        ..granted = false
+        ..answer = 'cancelled'
+        ..old.add(file.path);
+    });
+    tearDown(() => file.existsSync() ? file.deleteSync() : null);
+
+    testWidgets('streams when its folder is not allowed, and asks once', (
+      tester,
+    ) async {
+      final engine = FakeEngine();
+      await pumpApp(
+        tester,
+        engine: engine,
+        noMedia: noMedia,
+        downloads: MemoryDownloadStore([_row('3119279')]),
+      );
+      await _openDownloads(tester);
+      await tester.tap(find.byTooltip('Play'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Not now'));
+      await tester.pump();
+      await _io(tester);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      expect(engine.opened.last.source.uri, startsWith('http'));
+
+      await tester.binding.handlePopRoute();
+      await _io(tester);
+      await tester.tap(find.byTooltip('Play'));
+      await tester.pump();
+      await _io(tester);
+      expect(find.text('Allow the download folder'), findsNothing);
+      expect(find.byType(PlayerScreen), findsOneWidget);
+    });
+
+    testWidgets('plays from the device once allowed', (tester) async {
+      noMedia.answer = 'granted';
+      final engine = FakeEngine();
+      await pumpApp(
+        tester,
+        engine: engine,
+        noMedia: noMedia,
+        downloads: MemoryDownloadStore([_row('3119279')]),
+      );
+      await _openDownloads(tester);
+      await tester.tap(find.byTooltip('Play'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pump();
+      await _io(tester);
+      expect(engine.opened.last.source.uri, startsWith('content://'));
+    });
+
+    testWidgets('Delete keeps it in the list until the file can go', (
+      tester,
+    ) async {
+      final store = MemoryDownloadStore([_row('3119279')]);
+      await pumpApp(tester, noMedia: noMedia, downloads: store);
+      Future<void> delete(String folder) async {
+        await tester.longPress(find.text('Eve of Destruction'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete download'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(folder));
+        await tester.pump();
+        await _io(tester);
+      }
+
+      await _openDownloads(tester);
+      await delete('Not now');
+      expect(store.rows, hasLength(1));
+      expect(file.existsSync(), isTrue);
+      expect(find.textContaining('Android needs your OK'), findsOneWidget);
+
+      noMedia.answer = 'granted';
+      await delete('Continue');
+      expect(store.rows, isEmpty);
+      expect(file.existsSync(), isFalse);
+    });
   });
 
   testWidgets('a downloaded movie plays from disk, with no stream request', (

@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/l10n/app_localizations.dart';
 import '../../app/widgets/media_text.dart';
+import '../../app/widgets/say.dart';
 import '../../core/network/app_site.dart';
 import '../../core/platform/platform_info.dart';
 
@@ -23,8 +24,6 @@ Future<void> openUpdatePage(BuildContext context) async {
     opened = false;
   }
   if (!opened) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(fallback)));
+    messenger.say(fallback);
   }
 }

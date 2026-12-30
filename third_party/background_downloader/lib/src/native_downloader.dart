@@ -472,7 +472,7 @@ abstract base class NativeDownloader extends BaseDownloader {
     return continueKilled(this, killed, records, partialDir: dir);
   }
 
-  /// Cinemakom (patch AM): on iOS a download in ranges that was running is
+  /// Cinemakom (patch AN): on iOS a download in ranges that was running is
   /// brought back by Swift and never gets here. One that had been resumed
   /// and still waited for its turn (the queue is only in memory) has its
   /// list of ranges as resume data: it goes on from it, not from 0
@@ -523,7 +523,7 @@ abstract base class NativeDownloader extends BaseDownloader {
               taskResumeData.eTag,
             ]) ??
             false;
-        // Cinemakom (patch AM): on iOS Swift resumes the ranges itself
+        // Cinemakom (patch AN): on iOS Swift resumes the ranges itself
         if (enqueueSuccess &&
             task is ParallelDownloadTask &&
             !Platform.isIOS &&

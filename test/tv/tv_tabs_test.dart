@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:qr_flutter/qr_flutter.dart';
 
+import 'package:cinemakom/core/diagnostics/crash_reports.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/core/downloads/downloader.dart';
@@ -24,6 +25,7 @@ import 'package:cinemakom/tv/widgets/tv_shelf.dart';
 import '../helpers/app_harness.dart';
 import '../helpers/fake_downloader.dart';
 import '../helpers/fake_file_check.dart';
+import '../helpers/fake_no_media_folder.dart';
 import 'reachability.dart';
 import 'tv_driver.dart';
 
@@ -98,6 +100,7 @@ Future<TvDriver> _openTab(
   int? freeSpace,
   FakeDownloader? downloader,
   FakeFileChecks? fileChecks,
+  FakeNoMediaFolder? noMedia,
   bool systemKeyboard = false,
 }) async {
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -116,6 +119,7 @@ Future<TvDriver> _openTab(
     downloads: downloads,
     downloader: downloader,
     fileChecks: fileChecks,
+    noMedia: noMedia,
     freeSpace: freeSpace,
     store: MemoryPreferenceStore({
       PreferenceKeys.language: arabic ? 'ar' : 'en',
@@ -266,6 +270,99 @@ void main() {
       // Back to the row that opened the page (R2).
       await tv.back();
       expect(tv.focused, contains('2 episodes'));
+    });
+
+    // docs/DOWNLOADS.md §5.6b: Android refuses the video until its folder
+    // is allowed, which not every TV has a screen for.
+    for (final arabic in [false, true]) {
+      testWidgets('deleting a movie from before a reinstall '
+          '(${arabic ? 'Arabic' : 'English'})', (tester) async {
+        final row = _download('3119279');
+        final file = File(p.join(_dir, row.fileName))..writeAsBytesSync([0]);
+        addTearDown(() => file.existsSync() ? file.deleteSync() : null);
+        // Refused for real, as Android does.
+        Process.runSync('chmod', ['a-w', _dir]);
+        addTearDown(() => Process.runSync('chmod', ['u+w', _dir]));
+        final noMedia = FakeNoMediaFolder()
+          ..granted = false
+          ..answer = 'failed: ActivityNotFoundException'
+          ..old.add(p.join(row.directory, row.fileName));
+        final store = MemoryDownloadStore([row]);
+        final tv = await _openTab(
+          tester,
+          3,
+          arabic: arabic,
+          downloads: store,
+          noMedia: noMedia,
+        );
+        String t(String en, String ar) => arabic ? ar : en;
+        Future<void> io() async {
+          for (var i = 0; i < 30; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            );
+            await tester.pump();
+          }
+          await tester.pumpAndSettle();
+        }
+
+        /// Delete, yes, then Continue to the folder screen.
+        Future<void> delete() async {
+          expect(tv.focused, t('Delete', 'حذف'));
+          await tv.ok();
+          await tv.down();
+          await tv.ok();
+          expect(tv.focused, t('Continue', 'متابعة'));
+          await tv.ok();
+          await io();
+        }
+
+        await (arabic ? tv.left() : tv.right());
+        // The TV can't ask: nothing goes unless the user says so.
+        await delete();
+        expect(noMedia.asked, 1);
+        expect(tv.focused, t('Keep it', 'إبقاؤه'));
+        await tv.ok();
+        await io();
+        expect(store.rows, hasLength(1));
+
+        // Off the list, its video left on the TV, as it said.
+        noMedia.answer = 'cancelled';
+        await delete();
+        await tv.down();
+        expect(tv.focused, t('Remove from the list', 'إزالة من القائمة'));
+        await tv.ok();
+        await io();
+        expect(store.rows, isEmpty);
+        expect(file.existsSync(), isTrue);
+      }, skip: Platform.isWindows); // no chmod
+    }
+
+    testWidgets('a movie from before a reinstall is deleted once its folder '
+        'is allowed', (tester) async {
+      final row = _download('3119279');
+      final file = File(p.join(_dir, row.fileName))..writeAsBytesSync([0]);
+      addTearDown(() => file.existsSync() ? file.deleteSync() : null);
+      final noMedia = FakeNoMediaFolder()
+        ..granted = false
+        ..old.add(p.join(row.directory, row.fileName));
+      final store = MemoryDownloadStore([row]);
+      final tv = await _openTab(tester, 3, downloads: store, noMedia: noMedia);
+      await tv.right();
+      await tv.ok();
+      await tv.down();
+      await tv.ok();
+      await tv.ok();
+      for (var i = 0; i < 30; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(noMedia.asked, 1);
+      expect(store.rows, isEmpty);
+      expect(file.existsSync(), isFalse);
     });
 
     testWidgets('paused and failed rows show saved bytes on TV', (
@@ -650,6 +747,39 @@ void main() {
       expect(tv.focused, startsWith('Default quality'));
     });
 
+    testWidgets('Left and Right skip, intros and Download speed are saved', (
+      tester,
+    ) async {
+      final tv = await _openTab(tester, 4);
+      final store = ProviderScope.containerOf(
+        tester.element(find.byType(TvApp)),
+      ).read(preferenceStoreProvider).requireValue;
+      await tv.focusLabel('Left and Right skip, 10 seconds');
+      await tv.ok();
+      expect(tv.focused, '10 seconds');
+      await tv.down();
+      await tv.ok();
+      expect(tv.focused, 'Left and Right skip, 15 seconds');
+      expect(store.getInt(PreferenceKeys.skipStep), 15);
+
+      // On and off in place, without a panel.
+      await tv.down();
+      expect(tv.focused, 'Skip intros automatically, Off');
+      await tv.ok();
+      expect(tv.focused, 'Skip intros automatically, On');
+      expect(store.getInt(PreferenceKeys.skipIntros), 1);
+
+      await tv.down();
+      expect(tv.focused, 'Download speed, Standard');
+      await tv.ok();
+      expect(tv.focused, 'Standard (4 connections)');
+      await tv.up();
+      await tv.ok();
+      expect(tv.focused, 'Download speed, Light');
+      await tv.down();
+      expect(tv.focused, startsWith('Check for updates'));
+    });
+
     testWidgets(
       'the end shows the name, mark and credit; panels never move the page',
       (tester) async {
@@ -672,24 +802,36 @@ void main() {
         for (var i = 0; i < 6; i++) {
           await tv.up();
         }
-        expect(tv.focused, startsWith('Subtitle size'));
+        expect(tv.focused, startsWith('Download speed'));
         final before = offset();
         final markBefore = tester.getRect(find.text('Cinemakom 1.0.0'));
         await tv.ok();
         await tv.back();
-        expect(tv.focused, startsWith('Subtitle size'));
+        expect(tv.focused, startsWith('Download speed'));
         expect(offset(), before);
         expect(tester.getRect(find.text('Cinemakom 1.0.0')), markBefore);
         // Back up from the end: every row shows as it's focused (the ring
         // check in each press), up to the first.
-        await tv.up();
-        await tv.up();
-        await tv.up();
-        await tv.up();
-        await tv.up();
+        for (var i = 0; i < 10; i++) {
+          await tv.up();
+        }
         expect(tv.focused, startsWith('Language'));
       },
     );
+
+    testWidgets('Send crash reports turns off and on in place', (tester) async {
+      CrashReports.instance = CrashReports(on: true);
+      addTearDown(() => CrashReports.instance = CrashReports(on: false));
+      final tv = await _openTab(tester, 4);
+      await tv.focusLabel('Send crash reports, On');
+      await tv.ok();
+      expect(tv.focused, 'Send crash reports, Off');
+      expect(CrashReports.instance.on, isFalse);
+      await tv.ok();
+      expect(tv.focused, 'Send crash reports, On');
+      await tv.down();
+      expect(tv.focused, 'Report a bug');
+    });
 
     testWidgets('About and licenses lists the packages; Back returns', (
       tester,

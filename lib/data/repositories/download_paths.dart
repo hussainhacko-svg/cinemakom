@@ -187,8 +187,8 @@ DownloadRoot resolvePlatformDownloadRoot({
 
 /// Where new downloads go on this platform (docs/DOWNLOADS.md §5.6):
 /// public `Movies/Cinemakom` on Android (falling back to app external storage
-/// on API 24–28 without storage permission), `Documents/Downloads` on iOS,
-/// and the chosen folder on desktop.
+/// on API 26–28 without storage permission) and the chosen folder on
+/// desktop.
 Future<DownloadRoot> platformDownloadRoot(String? desktopFolder) async {
   if (isDesktop) {
     return resolvePlatformDownloadRoot(

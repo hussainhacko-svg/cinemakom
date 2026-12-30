@@ -7,10 +7,12 @@ it is and what we changed, so it can be compared and updated.
 ## media_kit_video 2.0.1
 
 From pub.dev ([media-kit/media-kit](https://github.com/media-kit/media-kit),
-MIT, `LICENSE`), without its example app (`common/`, `ios/`, and `macos/`
-kept on the `apple` branch for iOS and macOS playback).
+MIT, `LICENSE`), without its example app and its Android plugin (2026-12-27:
+the `android/` folder and `android:` in `pubspec.yaml`. Android plays with
+ExoPlayer and its APK has no mpv, which that plugin needs). `common/`, `ios/`
+and `macos/` are kept on the `apple` branch only.
 
-**Changed: Linux only** (`linux/`). Windows, Android and the Dart code are
+**Changed: Linux only** (`linux/`). Windows and the Dart code are
 upstream's. Nothing else changed:
 
 - **The render waits for a frame's display time only while the video is
@@ -90,7 +92,7 @@ docs/PLAYER.md §14.
 From pub.dev ([781flyingdutchman/background_downloader](https://github.com/781flyingdutchman/background_downloader),
 BSD-3-Clause, `LICENSE`), without its example app, tests, test server,
 `doc/`, and upstream's agent and test notes (`ios/` kept on the `apple` branch,
-changed by patch AM; `main` leaves it out).
+changed by patch AN; `main` leaves it out).
 
 **Not updated to 9.8.0 (2026-12-12):** since 9.7.0 Android keeps its queue,
 retries and resume data in a new native SQLite store, the code many of our
@@ -400,7 +402,12 @@ after its check (H). Everything else is upstream's:
      data goes by its file's length (`_resumableBytes`); a join that fails
      deletes no range and goes on where it stopped (`_joined`,
      `_recheckRanges`). `join_busy_test`, `downloads_full_disk_test`.
-  AM. (iOS, 2026-12-28, docs/DOWNLOADS.md §13.58) Downloads in ranges, run by
+  AM. (Linux, 2026-12-28, docs/CRASHES.md §6.10) Listening for network
+     changes without a system bus (WSL, a container) fails late, past its
+     `try`, and was an error nobody caught at every start: it's only logged
+     now (`_initConnectivity` in `base_downloader.dart`).
+     `tool/linux_crash_test.py`, "stopped".
+  AN. (iOS, 2026-12-28, docs/DOWNLOADS.md §13.58) Downloads in ranges, run by
      Swift: `ParallelDownloader.swift` is rewritten (replace upstream's
      whole). Around it: a range's session events go to it
      (`UrlSessionDelegate.swift`, three `chunkGroup` branches), 6 connections
@@ -413,3 +420,42 @@ after its check (H). Everything else is upstream's:
      but after a kill it resumes a download that waited in the queue with
      its bytes saved (`native_downloader.dart`). `tool/ios_ranges_test.sh`.
   Marked `Cinemakom`.
+
+## video_player_android 2.13.0
+
+From pub.dev ([flutter/packages](https://github.com/flutter/packages), BSD-3,
+`LICENSE`), without its example app and its tests. Android's player
+(ExoPlayer) behind `video_player`.
+
+**Changed** (2026-12-28, docs/OPTIMIZATION.md Z6), marked `Cinemakom`:
+
+- **A seek can land on the nearest keyframe.** The app sends
+  `nextSeekToKeyframe` on the channel `cinemakom/video_player` right before a
+  seek that needn't be exact (`ExoPlayerEngine.seek`), and that one seek uses
+  `SeekParameters.CLOSEST_SYNC`; every other one is exact, as upstream.
+  Files: `VideoPlayer.kt`, `VideoPlayerPlugin.kt`.
+- **No HLS, DASH, RTSP or SmoothStreaming** (docs/OPTIMIZATION.md Z3): their
+  four Media3 libraries are left out, since every Cinemana stream is a plain
+  MP4. Files: `build.gradle.kts`, `VideoPlayerPlugin.kt`, `VideoAsset.kt`, and
+  `RtspVideoAsset.kt` is gone.
+
+**To update:** copy the new version over this one (without `example/`,
+`test/`, `pigeons/` and `android/src/test/`), re-apply the changes, and run the
+memory test's `seeks` on a phone. After moving the package, delete
+`build/video_player_android` once, or Kotlin's old state breaks the build.
+
+## sentry_native 0.17.8
+
+Sentry's library for native crashes, for Linux (docs/CRASHES.md §6.10). From
+the release's `sentry-native.zip`
+([getsentry/sentry-native](https://github.com/getsentry/sentry-native), MIT,
+`LICENSE`; SHA-256
+`3040e052b657edbb69401b00b21b31d381d7fbfce33576bd22f3e32f58d89401`), which has
+libunwind 1.8.3 in `vendor/libunwind` (MIT, `COPYING`). Not a pub package:
+`linux/CMakeLists.txt` builds it into the app's own program, with its `inproc`
+catcher and no network.
+
+**Nothing is changed**, only left out: `external/` (Crashpad and Breakpad,
+which copy the app's memory into a report), the tests, the examples, the
+Android part and the change log. To update it, replace the folder with the
+new release's, leave the same out, and run `tool/linux_crash_test.py`.

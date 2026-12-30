@@ -60,17 +60,6 @@ void main() {
         isTrue,
       );
     });
-
-    test('pickClosestQuality', () {
-      VideoSource s(String r) =>
-          VideoSource(url: 'https://x/$r', resolution: r);
-      final list = [s('1080p'), s('720p'), s('480p')];
-      expect(pickClosestQuality(list, 720)!.height, 720);
-      expect(pickClosestQuality(list, 2160)!.height, 1080);
-      expect(pickClosestQuality(list, 600)!.height, 480);
-      expect(pickClosestQuality(list, 360)!.height, 480);
-      expect(pickClosestQuality(const [], 720), isNull);
-    });
   });
 
   group('subtitles', () {

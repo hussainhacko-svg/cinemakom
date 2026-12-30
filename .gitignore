@@ -58,3 +58,5 @@ app.*.map.json
 
 # graphify knowledge graph (local)
 graphify-out/
+# Wrangler, for the crash reports' relay
+/relay/.wrangler/

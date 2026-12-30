@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -65,7 +66,8 @@ class EpisodeList extends ConsumerStatefulWidget {
   /// The season to open on (the one of the episode the list showed).
   final int? initialSeason;
 
-  /// The episode playing now, marked in `bulb` (the player's panel).
+  /// The episode playing now, marked in `bulb` (the player's panel). The
+  /// list opens scrolled to it.
   final String? currentId;
 
   /// Shown at the end of each row (Details: the download button).
@@ -98,6 +100,27 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
   /// The season shown while only the downloaded episodes were listed: it
   /// stays when the rest comes.
   int? _savedSeason;
+
+  final _current = GlobalKey();
+  bool _revealed = false;
+
+  /// Scrolls to the episode playing, the first time it's listed. One already
+  /// in view stays put, with the seasons above it.
+  void _revealCurrent() {
+    if (_revealed) return;
+    _revealed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _current.currentContext;
+      if (!mounted || row == null) return;
+      final box = row.findRenderObject()!;
+      final position = Scrollable.maybeOf(row)?.position;
+      if (position == null) return;
+      final end = RenderAbstractViewport.of(box).getOffsetToReveal(box, 1);
+      if (end.offset > position.pixels) {
+        position.ensureVisible(box, alignment: 0.5);
+      }
+    });
+  }
 
   /// Keeps the season and block on screen once an episode's menu is open:
   /// they follow the episode watched last, and Clear progress may be on it.
@@ -157,6 +180,7 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
       final block = view.block;
       final shown = view.shown;
       final numeralWidth = episodeNumeralWidth(context, shown);
+      if (shown.any((e) => e.id == widget.currentId)) _revealCurrent();
       String range(int b) {
         final (first, last) = view.range(b);
         return first == last ? '$first' : l10n.episodeRange(first, last);
@@ -200,6 +224,7 @@ class _EpisodeListState extends ConsumerState<EpisodeList> {
           const SizedBox(height: MarqueeSpace.m),
           for (final e in shown)
             EpisodeRow(
+              key: e.id == widget.currentId ? _current : null,
               episode: e,
               progress: watched[e.id],
               current: e.id == widget.currentId,
@@ -259,30 +284,18 @@ class SeasonChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return SizedBox(
-      height: 36,
-      child: DesktopRowScroller(
-        arrowInset: 0,
-        backdrop: context.palette.night,
-        builder: (context, controller) => ListView.separated(
-          controller: controller,
-          scrollDirection: Axis.horizontal,
-          itemCount: seasons.length,
-          separatorBuilder: (_, _) => const SizedBox(width: MarqueeSpace.s),
-          itemBuilder: (_, i) => FilterPill(
-            label: l10n.seasonNumber(seasons[i]),
-            selected: seasons[i] == selected,
-            onTap: () => onSelect(seasons[i]),
-          ),
-        ),
-      ),
+    return BlockChips(
+      count: seasons.length,
+      selected: seasons.indexOf(selected),
+      label: (i) => l10n.seasonNumber(seasons[i]),
+      onSelect: (i) => onSelect(seasons[i]),
     );
   }
 }
 
-/// The range chips of a long season, built at once (a few dozen at most) so
-/// the picked one can be scrolled into view: it can be far along (episode
-/// 1,100 of One Piece).
+/// The range chips of a long season (and [SeasonChips]), built at once (a few
+/// dozen at most) so the picked one can be scrolled into view: it can be far
+/// along (episode 1,100 of One Piece).
 class BlockChips extends StatefulWidget {
   const BlockChips({
     super.key,
@@ -321,8 +334,10 @@ class _BlockChipsState extends State<BlockChips> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final chip = _selected.currentContext;
         if (!mounted || chip == null) return;
-        Scrollable.ensureVisible(
-          chip,
+        // Only the chips' own list: `Scrollable.ensureVisible` would move the
+        // page to them too.
+        Scrollable.maybeOf(chip)?.position.ensureVisible(
+          chip.findRenderObject()!,
           alignment: 0.5,
           duration: animate ? const Duration(milliseconds: 200) : Duration.zero,
         );

@@ -1,4 +1,4 @@
-// Downloads in ranges on iOS and iPadOS (docs/DOWNLOADS.md §13.58, patch AM):
+// Downloads in ranges on iOS and iPadOS (docs/DOWNLOADS.md §13.58, patch AN):
 // the real engine, URLSession's background session, against the local
 // stand-in (tool/cdn_stand_in.py, its 32 MiB file). tool/ios_ranges_test.sh
 // builds this once for a simulator of its own and runs every phase, the

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/l10n/app_localizations.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/theme/marquee_text.dart';
+import '../../app/widgets/media_text.dart';
+import '../../app/widgets/say.dart';
 import '../../app/widgets/sub_page.dart';
 import '../../app/widgets/reading_width.dart';
 import '../../core/diagnostics/event_log.dart';
@@ -44,7 +46,9 @@ class ActivityLogScreen extends ConsumerWidget {
                   children: [
                     Text(
                       l10n.activityLogNote,
-                      style: text.body.copyWith(color: context.palette.creamSoft),
+                      style: text.body.copyWith(
+                        color: context.palette.creamSoft,
+                      ),
                     ),
                     const SizedBox(height: MarqueeSpace.l),
                     Wrap(
@@ -107,7 +111,7 @@ class ActivityLogScreen extends ConsumerWidget {
       await actions.share(file, subject: l10n.settingsActivityLog);
     } on Object catch (e) {
       logEvent('log', 'share failed: $e');
-      if (context.mounted) _say(context, l10n.activityLogFailed);
+      if (context.mounted) say(context, l10n.activityLogFailed);
     }
   }
 
@@ -118,24 +122,19 @@ class ActivityLogScreen extends ConsumerWidget {
       final file = await actions.export();
       final to = await actions.saveCopy(file, confirm: l10n.activityLogSave);
       if (to != null && context.mounted) {
-        _say(context, l10n.activityLogSaved(to));
+        say(context, l10n.activityLogSaved(pathText(to)));
       }
     } on Object catch (e) {
       logEvent('log', 'save failed: $e');
-      if (context.mounted) _say(context, l10n.activityLogFailed);
+      if (context.mounted) say(context, l10n.activityLogFailed);
     }
   }
 
   Future<void> _clear(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
     await ref.read(activityLogActionsProvider).clear();
-    if (context.mounted) _say(context, l10n.activityLogCleared);
+    if (context.mounted) say(context, l10n.activityLogCleared);
   }
-
-  static void _say(BuildContext context, String message) =>
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 /// One entry: its time, its tag and what happened. Technical English, so

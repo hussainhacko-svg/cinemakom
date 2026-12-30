@@ -1,4 +1,3 @@
-import 'package:file_selector/file_selector.dart' show getDirectoryPath;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +14,10 @@ import '../../app/widgets/choice_picker.dart';
 import '../../app/widgets/liquid_glass.dart';
 import '../../app/widgets/media_text.dart';
 import '../../app/widgets/reading_width.dart';
+import '../../app/widgets/say.dart';
 import '../../app/widgets/tab_page.dart';
+import '../../core/diagnostics/crash_reports.dart';
+import '../../core/platform/file_dialogs.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/storage/preferences.dart';
 import '../../data/repositories/downloads_repository.dart'
@@ -29,8 +31,9 @@ import 'widgets/settings_group.dart';
 import '../../app/widgets/page_end.dart';
 
 /// Settings: language, screen rotation (phones and tablets), default
-/// quality, subtitles and subtitle size, downloads (the folder on desktop,
-/// the gallery on Android phones and tablets), help, then the mark, the
+/// quality, subtitles and subtitle size, how far a double tap (phones
+/// and tablets) or an arrow key (desktop) skips, downloads (the folder on
+/// desktop, the gallery on Android phones and tablets), help, then the mark, the
 /// app's name and the credit to Earthlink (DESIGN.md §8).
 /// Changes apply at once and are saved.
 class SettingsScreen extends ConsumerWidget {
@@ -120,6 +123,20 @@ class SettingsScreen extends ConsumerWidget {
     ];
     final themes = [
       for (final t in AppThemeProfile.values) Choice(t, themeLabel(l10n, t)),
+    ];
+    final backgrounds = [
+      for (final b in SubtitleBackground.values)
+        Choice(b, subtitleBackgroundLabel(l10n, b)),
+    ];
+    final positions = [
+      for (final p in SubtitlePosition.values)
+        Choice(p, subtitlePositionLabel(l10n, p)),
+    ];
+    final skipTitle = isDesktop
+        ? l10n.settingsArrowKeysSkip
+        : l10n.settingsDoubleTapSkip;
+    final skips = [
+      for (final s in SkipStep.values) Choice(s, skipStepLabel(l10n, s)),
     ];
 
     return TabPage(
@@ -222,6 +239,48 @@ class SettingsScreen extends ConsumerWidget {
                     notifier.setSubtitleSize,
                   ),
                 ),
+                SettingsRow(
+                  label: l10n.settingsSubtitleBackground,
+                  value: subtitleBackgroundLabel(
+                    l10n,
+                    settings.subtitleBackground,
+                  ),
+                  onTap: () => pick(
+                    l10n.settingsSubtitleBackground,
+                    backgrounds,
+                    settings.subtitleBackground,
+                    notifier.setSubtitleBackground,
+                  ),
+                ),
+                SettingsRow(
+                  label: l10n.settingsSubtitlePosition,
+                  value: subtitlePositionLabel(l10n, settings.subtitlePosition),
+                  onTap: () => pick(
+                    l10n.settingsSubtitlePosition,
+                    positions,
+                    settings.subtitlePosition,
+                    notifier.setSubtitlePosition,
+                  ),
+                ),
+                // One setting, named after what the device has: the double tap
+                // on phones and tablets, the arrow keys on desktop.
+                SettingsRow(
+                  label: skipTitle,
+                  value: skipStepLabel(l10n, settings.skipStep),
+                  onTap: () => pick(
+                    skipTitle,
+                    skips,
+                    settings.skipStep,
+                    notifier.setSkipStep,
+                  ),
+                ),
+                SettingsRow(
+                  label: l10n.settingsSkipIntros,
+                  value: settings.skipIntros
+                      ? l10n.settingsSkipIntrosOn
+                      : l10n.settingsSkipIntrosOff,
+                  onTap: () => notifier.setSkipIntros(!settings.skipIntros),
+                ),
               ],
             ),
             if (isDesktop) ...[
@@ -232,12 +291,13 @@ class SettingsScreen extends ConsumerWidget {
                   speedRow,
                   SettingsRow(
                     label: l10n.settingsDownloadFolder,
-                    value: settings.downloadFolder ?? defaultDesktopFolder(),
+                    value: pathText(
+                      settings.downloadFolder ?? defaultDesktopFolder(),
+                    ),
                     onTap: () async {
-                      final folder = await getDirectoryPath(
-                        initialDirectory:
-                            settings.downloadFolder ?? defaultDesktopFolder(),
-                        confirmButtonText: l10n.settingsDownloadFolder,
+                      final folder = await askForDirectory(
+                        from: settings.downloadFolder ?? defaultDesktopFolder(),
+                        confirm: l10n.settingsDownloadFolder,
                       );
                       if (folder != null) {
                         await notifier.setDownloadFolder(folder);
@@ -323,6 +383,15 @@ class SettingsScreen extends ConsumerWidget {
                   onTap: () =>
                       notifier.setCheckForUpdates(!settings.checkForUpdates),
                 ),
+                if (CrashReports.instance.available)
+                  SettingsRow(
+                    label: l10n.settingsCrashReports,
+                    value: settings.crashReports
+                        ? l10n.settingsCrashReportsOn
+                        : l10n.settingsCrashReportsOff,
+                    onTap: () =>
+                        notifier.setCrashReports(!settings.crashReports),
+                  ),
                 SettingsRow(
                   label: l10n.settingsReportBug,
                   onTap: () => _reportBug(context, ref),
@@ -358,6 +427,14 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            if (CrashReports.instance.available)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  top: MarqueeSpace.s,
+                  start: MarqueeSpace.xs,
+                ),
+                child: Text(l10n.settingsCrashReportsNote, style: text.caption),
+              ),
             if (kDebugMode) ...[
               const SizedBox(height: MarqueeSpace.xxl),
               // Developer tools: debug builds only, so not localized.
@@ -436,8 +513,6 @@ Future<void> _open(BuildContext context, Uri uri) async {
     opened = false;
   }
   if (!opened) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(fallback)));
+    messenger.say(fallback);
   }
 }

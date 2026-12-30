@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'package:dio/dio.dart';
 
 import '../diagnostics/event_log.dart';
+import '../diagnostics/report_notes.dart';
 import 'api_endpoints.dart';
 import 'api_exception.dart';
 import 'cdn.dart';
@@ -151,6 +152,9 @@ class ApiClient {
           '$what failed after ${watch.elapsedMilliseconds} ms: '
               '${_describe(e)}',
         );
+        if (e.statusCode case final status?) {
+          ReportNotes.add(ReportNote.http, number: status);
+        }
       }
       rethrow;
     }

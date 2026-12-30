@@ -54,6 +54,16 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GTK REQUIRED IMPORTED_TARGET gtk+-3.0)
 
+# Sentry's library, for the crash reports (third_party/README.md).
+set(SENTRY_BACKEND "inproc" CACHE STRING "" FORCE)
+set(SENTRY_TRANSPORT "none" CACHE STRING "" FORCE)
+set(SENTRY_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(SENTRY_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(SENTRY_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SENTRY_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory("../third_party/sentry_native" "sentry_native" EXCLUDE_FROM_ALL)
+set_target_properties(sentry PROPERTIES C_STANDARD 11)
+
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 

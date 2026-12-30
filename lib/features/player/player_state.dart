@@ -1,6 +1,7 @@
 import '../../data/models/media_details.dart';
 import '../../data/models/playback_models.dart';
 import '../../data/models/playback_request.dart';
+import 'subtitle_direction.dart';
 import 'subtitles.dart';
 import 'up_next.dart';
 
@@ -39,6 +40,9 @@ enum PlayerFailure implements Exception {
   playback,
 }
 
+/// The speeds the player offers, on every platform.
+const playerSpeeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
 /// How the video fills the screen (PLAYER.md §7.4).
 enum VideoFit { fit, fill, stretch }
 
@@ -58,7 +62,9 @@ class PlayerState {
     this.subtitles = const [SubtitleOption.off()],
     this.subtitle = const SubtitleOption.off(),
     this.subtitleDelay = Duration.zero,
+    this.subtitleDirection = SubtitleDirection.auto,
     this.subtitleFailed = false,
+    this.missingSubtitle,
     this.speed = 1,
     this.fit = VideoFit.fit,
     this.phase = PlayerPhase.loading,
@@ -107,8 +113,16 @@ class PlayerState {
   final SubtitleOption subtitle;
   final Duration subtitleDelay;
 
+  /// How the subtitle's lines are laid out.
+  final SubtitleDirection subtitleDirection;
+
   /// The chosen subtitle file couldn't be loaded (playback goes on).
   final bool subtitleFailed;
+
+  /// The language that was wanted (picked before, or Settings') when this
+  /// video doesn't have it and shows no subtitles instead: the player says
+  /// so once it plays ([PlayerController.missingSubtitleSaid]).
+  final String? missingSubtitle;
   final double speed;
   final VideoFit fit;
   final PlayerPhase phase;
@@ -185,7 +199,10 @@ class PlayerState {
     List<SubtitleOption>? subtitles,
     SubtitleOption? subtitle,
     Duration? subtitleDelay,
+    SubtitleDirection? subtitleDirection,
     bool? subtitleFailed,
+    String? missingSubtitle,
+    bool clearMissingSubtitle = false,
     double? speed,
     VideoFit? fit,
     PlayerPhase? phase,
@@ -222,7 +239,11 @@ class PlayerState {
     subtitles: subtitles ?? this.subtitles,
     subtitle: subtitle ?? this.subtitle,
     subtitleDelay: subtitleDelay ?? this.subtitleDelay,
+    subtitleDirection: subtitleDirection ?? this.subtitleDirection,
     subtitleFailed: subtitleFailed ?? this.subtitleFailed,
+    missingSubtitle: clearMissingSubtitle
+        ? null
+        : (missingSubtitle ?? this.missingSubtitle),
     speed: speed ?? this.speed,
     fit: fit ?? this.fit,
     phase: phase ?? this.phase,

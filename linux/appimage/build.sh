@@ -6,7 +6,8 @@
 #
 # The source is mounted read-only at /src and copied to /work, so nothing
 # the build writes lands in the source folder (the host's own build/ stays
-# valid). The AppImage goes to /out.
+# valid). The AppImage goes to /out, and what makes its crash reports readable
+# to /symbols, if that's there (docs/CRASHES.md §6.10).
 set -euo pipefail
 
 label="$1"
@@ -27,7 +28,9 @@ cd /work/app
 
 step "Flutter release bundle"
 flutter pub get
-flutter build linux --release "$@"
+# The Dart code's function names, beside the build and not in it.
+flutter build linux --release \
+  --extra-gen-snapshot-options=--save-debugging-info=/work/libapp.debug "$@"
 bundle=build/linux/x64/release/bundle
 
 step "AppDir"
@@ -50,9 +53,20 @@ install -m755 linux/appimage/AppRun "$appdir/AppRun"
 mkdir -p "$appdir/usr/share/licenses"
 cp -r /opt/deps/share/licenses/. "$appdir/usr/share/licenses/"
 install -Dm644 LICENSE "$appdir/usr/share/licenses/cinemakom/LICENSE"
+sentry=third_party/sentry_native
+install -Dm644 "$sentry/LICENSE" "$appdir/usr/share/licenses/sentry-native/LICENSE"
+install -Dm644 "$sentry/vendor/libunwind/COPYING" \
+  "$appdir/usr/share/licenses/libunwind/COPYING"
 
 step "Libraries"
 python3 linux/appimage/bundle_libs.py "$appdir/usr/lib/cinemakom"
+
+if [[ -d /symbols ]]; then
+  step "Symbols"
+  python3 tool/crash_symbols.py pack-linux /symbols/linux-symbols.zip \
+    "$appdir/usr/lib/cinemakom" /work/libapp.debug "$bundle" "$bundle/lib" /opt/deps/lib
+  chown "${HOST_UID:-0}:${HOST_GID:-0}" /symbols/linux-symbols.zip
+fi
 
 step "AppImage"
 mksquashfs "$appdir" /work/app.squashfs -root-owned -noappend \

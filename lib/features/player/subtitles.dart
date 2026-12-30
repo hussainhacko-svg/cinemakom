@@ -13,11 +13,12 @@ class SubtitleOption {
   bool get isStyled => track?.isStyled ?? false;
   String? get languageCode => track?.languageCode;
 
-  /// Same kind of choice in another title (an episode switch keeps it).
-  bool sameChoiceAs(SubtitleOption other) =>
-      isOff == other.isOff &&
-      isStyled == other.isStyled &&
-      languageCode == other.languageCode;
+  /// The kind of choice, the same in every episode: `off`, `ar`,
+  /// `ar/styled`… Saved in the library, so never change what it says.
+  String get key => switch (track) {
+    null => 'off',
+    final t => t.isStyled ? '${t.languageCode}/styled' : t.languageCode,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -67,14 +68,40 @@ SubtitleOption pickSubtitle(
   );
 }
 
-/// [previous] carried over to a new title's [options], when it has the same
-/// kind of track.
-SubtitleOption? carryOver(
+/// The language that was wanted when [subtitle], what a video opens with, is
+/// Off only because the video doesn't have it: the kind [picked] before, else
+/// Settings' [preference]. `null` when there's nothing to say.
+///
+/// Arabic is the default, and an Arabic film has no Arabic subtitles for a
+/// good reason: nothing is said there, nor for a video without any subtitles
+/// while it isn't known what is [spoken] in it (`null`).
+String? missingSubtitle(
   List<SubtitleOption> options,
-  SubtitleOption previous,
-) {
-  for (final o in options) {
-    if (o.sameChoiceAs(previous)) return o;
+  SubtitleOption subtitle, {
+  required String? picked,
+  required SubtitlePreference preference,
+  required List<String>? spoken,
+}) {
+  if (!subtitle.isOff) return null;
+  final wanted = switch (picked) {
+    'off' => null,
+    final key? => key.split('/').first,
+    null => switch (preference) {
+      SubtitlePreference.arabic => 'ar',
+      SubtitlePreference.english => 'en',
+      SubtitlePreference.off => null,
+    },
+  };
+  if (wanted == 'ar') {
+    if (spoken == null && options.length < 2) return null;
+    if (spoken?.any((s) => s.toLowerCase().contains('arabic')) ?? false) {
+      return null;
+    }
   }
-  return null;
+  return wanted;
 }
+
+/// The one of [options] that is the kind picked before
+/// ([SubtitleOption.key]), when this video has it.
+SubtitleOption? carryOver(List<SubtitleOption> options, String picked) =>
+    options.where((o) => o.key == picked).firstOrNull;

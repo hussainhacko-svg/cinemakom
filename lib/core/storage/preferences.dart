@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Locale;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../diagnostics/crash_reports.dart';
 import '../diagnostics/event_log.dart';
+import '../diagnostics/start_record.dart';
 
 /// The two UI languages. English is the default.
 enum AppLanguage {
@@ -48,15 +50,73 @@ enum PreferredQuality {
 enum SubtitlePreference { arabic, english, off }
 
 /// How big subtitles are drawn (PLAYER.md §7.2). [scale] sizes the Flutter
-/// layer and libass (`sub-scale`) alike.
+/// layer and libass (`sub-scale`) alike: even steps, each about 1.2 times
+/// the one before.
 enum SubtitleSize {
+  extraSmall(0.7),
   small(0.85),
   medium(1),
-  large(1.2);
+  large(1.2),
+  extraLarge(1.45);
 
   const SubtitleSize(this.scale);
 
   final double scale;
+
+  /// One step bigger or smaller (the player's − and +), or `null` at the end.
+  SubtitleSize? step(int by) {
+    final i = index + by;
+    return i < 0 || i >= values.length ? null : values[i];
+  }
+}
+
+/// What keeps plain subtitles readable over the picture (PLAYER.md §7.2).
+enum SubtitleBackground {
+  /// A dark outline around the letters.
+  outline,
+
+  /// A dark box behind the lines, for bright scenes and over text that is
+  /// part of the picture.
+  box;
+
+  SubtitleBackground get next => values[(index + 1) % values.length];
+}
+
+/// Where plain subtitles sit (`SubtitleLayer.bottomFor`).
+enum SubtitlePosition {
+  /// Close to the bottom edge: in the black bar under a wide film.
+  low,
+  normal,
+
+  /// Above subtitles and signs that are part of the picture.
+  high;
+
+  SubtitlePosition get next => values[(index + 1) % values.length];
+}
+
+/// How far a double tap on a side of the video (phones and tablets,
+/// PLAYER.md §9.1) and the player's ← and → keys (§9.2) skip. The ±10 s
+/// buttons and Shift with an arrow (60 s) don't follow it.
+enum SkipStep {
+  s5(5),
+  s10(10),
+  s15(15),
+  s20(20),
+  s30(30),
+  s60(60);
+
+  const SkipStep(this.seconds);
+
+  final int seconds;
+
+  Duration get duration => Duration(seconds: seconds);
+
+  static SkipStep? fromSeconds(int? seconds) {
+    for (final s in values) {
+      if (s.seconds == seconds) return s;
+    }
+    return null;
+  }
 }
 
 /// Whether the browsing screens on phones and tablets may turn sideways.
@@ -119,12 +179,17 @@ class AppSettings {
     this.defaultQuality = PreferredQuality.p2160,
     this.defaultSubtitle = SubtitlePreference.arabic,
     this.subtitleSize = SubtitleSize.medium,
+    this.subtitleBackground = SubtitleBackground.outline,
+    this.subtitlePosition = SubtitlePosition.normal,
+    this.skipStep = SkipStep.s10,
+    this.skipIntros = false,
     this.screenRotation = ScreenRotation.auto,
     this.downloadFolder,
     this.downloadsInGallery = DownloadsInGallery.show,
     this.downloadConnections = DownloadConnections.standard,
     this.showFrameRate = false,
     this.checkForUpdates = true,
+    this.crashReports = true,
     this.tvKeyboard = TvKeyboardChoice.cinemakom,
   });
 
@@ -133,6 +198,17 @@ class AppSettings {
   final PreferredQuality defaultQuality;
   final SubtitlePreference defaultSubtitle;
   final SubtitleSize subtitleSize;
+  final SubtitleBackground subtitleBackground;
+  final SubtitlePosition subtitlePosition;
+
+  /// How far a double tap (phones and tablets), an arrow key (desktop) or
+  /// the remote's Left and Right (TV, where a held arrow speeds up from it:
+  /// docs/TV.md §8) skips.
+  final SkipStep skipStep;
+
+  /// Skips a title's intro by itself where Skip intro would show
+  /// (docs/PLAYER.md §7.5).
+  final bool skipIntros;
   final ScreenRotation screenRotation;
 
   /// Desktop: the folder downloads go to; `null` means the default
@@ -144,7 +220,7 @@ class AppSettings {
   final DownloadsInGallery downloadsInGallery;
 
   /// For downloads started from now on; the others keep the ranges they
-  /// have. Phones, tablets and desktop: the TV doesn't offer it.
+  /// have.
   final DownloadConnections downloadConnections;
 
   /// The frame rate, frame times and wheel events shown over every page
@@ -154,6 +230,10 @@ class AppSettings {
   /// Asks cinemakom.com once a day whether a newer version is out
   /// (`appUpdateProvider`).
   final bool checkForUpdates;
+
+  /// Sends a report when the app crashes (docs/CRASHES.md §5). Shown only
+  /// where the build can (`CrashReports.available`).
+  final bool crashReports;
 
   /// TV only: which keyboard Search opens.
   final TvKeyboardChoice tvKeyboard;
@@ -169,12 +249,17 @@ class AppSettings {
     PreferredQuality? defaultQuality,
     SubtitlePreference? defaultSubtitle,
     SubtitleSize? subtitleSize,
+    SubtitleBackground? subtitleBackground,
+    SubtitlePosition? subtitlePosition,
+    SkipStep? skipStep,
+    bool? skipIntros,
     ScreenRotation? screenRotation,
     String? downloadFolder,
     DownloadsInGallery? downloadsInGallery,
     DownloadConnections? downloadConnections,
     bool? showFrameRate,
     bool? checkForUpdates,
+    bool? crashReports,
     TvKeyboardChoice? tvKeyboard,
   }) => AppSettings(
     language: language ?? this.language,
@@ -182,12 +267,17 @@ class AppSettings {
     defaultQuality: defaultQuality ?? this.defaultQuality,
     defaultSubtitle: defaultSubtitle ?? this.defaultSubtitle,
     subtitleSize: subtitleSize ?? this.subtitleSize,
+    subtitleBackground: subtitleBackground ?? this.subtitleBackground,
+    subtitlePosition: subtitlePosition ?? this.subtitlePosition,
+    skipStep: skipStep ?? this.skipStep,
+    skipIntros: skipIntros ?? this.skipIntros,
     screenRotation: screenRotation ?? this.screenRotation,
     downloadFolder: downloadFolder ?? this.downloadFolder,
     downloadsInGallery: downloadsInGallery ?? this.downloadsInGallery,
     downloadConnections: downloadConnections ?? this.downloadConnections,
     showFrameRate: showFrameRate ?? this.showFrameRate,
     checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+    crashReports: crashReports ?? this.crashReports,
     tvKeyboard: tvKeyboard ?? this.tvKeyboard,
   );
 
@@ -199,12 +289,17 @@ class AppSettings {
       other.defaultQuality == defaultQuality &&
       other.defaultSubtitle == defaultSubtitle &&
       other.subtitleSize == subtitleSize &&
+      other.subtitleBackground == subtitleBackground &&
+      other.subtitlePosition == subtitlePosition &&
+      other.skipStep == skipStep &&
+      other.skipIntros == skipIntros &&
       other.screenRotation == screenRotation &&
       other.downloadFolder == downloadFolder &&
       other.downloadsInGallery == downloadsInGallery &&
       other.downloadConnections == downloadConnections &&
       other.showFrameRate == showFrameRate &&
       other.checkForUpdates == checkForUpdates &&
+      other.crashReports == crashReports &&
       other.tvKeyboard == tvKeyboard;
 
   @override
@@ -214,12 +309,17 @@ class AppSettings {
     defaultQuality,
     defaultSubtitle,
     subtitleSize,
+    subtitleBackground,
+    subtitlePosition,
+    skipStep,
+    skipIntros,
     screenRotation,
     downloadFolder,
     downloadsInGallery,
     downloadConnections,
     showFrameRate,
     checkForUpdates,
+    crashReports,
     tvKeyboard,
   );
 }
@@ -353,6 +453,14 @@ abstract final class PreferenceKeys {
   static const defaultQuality = 'defaultQuality';
   static const defaultSubtitle = 'defaultSubtitle';
   static const subtitleSize = 'subtitleSize';
+  static const subtitleBackground = 'subtitleBackground';
+  static const subtitlePosition = 'subtitlePosition';
+
+  /// Seconds ([SkipStep]).
+  static const skipStep = 'skipStep';
+
+  /// 1 skips intros by themselves ([AppSettings.skipIntros]).
+  static const skipIntros = 'skipIntros';
   static const screenRotation = 'screenRotation';
 
   /// The player's own volume on desktop, 0–100 (PLAYER.md §9.2). Phones
@@ -392,6 +500,9 @@ abstract final class PreferenceKeys {
   /// ([AppSettings.checkForUpdates]).
   static const checkForUpdates = 'checkForUpdates';
 
+  /// 0 turns the crash reports off ([AppSettings.crashReports]).
+  static const crashReports = 'crashReports';
+
   /// TV: `cinemakom` or `system` ([TvKeyboardChoice]).
   static const tvKeyboard = 'tvKeyboard';
 
@@ -408,6 +519,10 @@ abstract final class PreferenceKeys {
     defaultQuality,
     defaultSubtitle,
     subtitleSize,
+    subtitleBackground,
+    subtitlePosition,
+    skipStep,
+    skipIntros,
     screenRotation,
     playerVolume,
     searchHistory,
@@ -419,6 +534,7 @@ abstract final class PreferenceKeys {
     liquidGlass,
     backgroundHint,
     checkForUpdates,
+    crashReports,
     latestVersion,
     versionCheckedAt,
     hiddenVersion,
@@ -449,6 +565,20 @@ AppSettings readSettings(PreferenceStore store) {
           PreferenceKeys.subtitleSize,
         )] ??
         defaults.subtitleSize,
+    subtitleBackground:
+        SubtitleBackground.values.asNameMap()[store.getString(
+          PreferenceKeys.subtitleBackground,
+        )] ??
+        defaults.subtitleBackground,
+    subtitlePosition:
+        SubtitlePosition.values.asNameMap()[store.getString(
+          PreferenceKeys.subtitlePosition,
+        )] ??
+        defaults.subtitlePosition,
+    skipStep:
+        SkipStep.fromSeconds(store.getInt(PreferenceKeys.skipStep)) ??
+        defaults.skipStep,
+    skipIntros: store.getInt(PreferenceKeys.skipIntros) == 1,
     screenRotation:
         ScreenRotation.values.asNameMap()[store.getString(
           PreferenceKeys.screenRotation,
@@ -470,6 +600,7 @@ AppSettings readSettings(PreferenceStore store) {
         defaults.downloadConnections,
     showFrameRate: store.getInt(PreferenceKeys.showFrameRate) == 1,
     checkForUpdates: store.getInt(PreferenceKeys.checkForUpdates) != 0,
+    crashReports: store.getInt(PreferenceKeys.crashReports) != 0,
     tvKeyboard:
         TvKeyboardChoice.values.asNameMap()[store.getString(
           PreferenceKeys.tvKeyboard,
@@ -480,9 +611,10 @@ AppSettings readSettings(PreferenceStore store) {
 
 /// The settings store, opened once at startup ([appStartupProvider] waits
 /// for it). Tests override it with a [MemoryPreferenceStore].
-final preferenceStoreProvider = FutureProvider<PreferenceStore>(
-  (ref) => SharedPreferencesStore.open(),
-);
+final preferenceStoreProvider = FutureProvider<PreferenceStore>((ref) {
+  StartRecord.instance.step(StartStep.settings);
+  return SharedPreferencesStore.open();
+});
 
 /// Everything the app needs before it can show its first real screen.
 /// While it loads, the app shows the splash screen.
@@ -498,11 +630,21 @@ class SettingsNotifier extends Notifier<AppSettings> {
   PreferenceStore get _store => ref.read(preferenceStoreProvider).requireValue;
 
   @override
-  AppSettings build() =>
-      readSettings(ref.watch(preferenceStoreProvider).requireValue);
+  AppSettings build() {
+    final settings = readSettings(
+      ref.watch(preferenceStoreProvider).requireValue,
+    );
+    // Android has its own copy of these two, for before Flutter: a restored
+    // backup brings the settings without it.
+    CrashReports.instance
+      ..turn(on: settings.crashReports)
+      ..language(settings.effectiveLanguage.code);
+    return settings;
+  }
 
   Future<void> setLanguage(AppLanguage language) async {
     state = state.copyWith(language: language);
+    CrashReports.instance.language(language.code);
     await _store.setString(PreferenceKeys.language, language.code);
   }
 
@@ -519,6 +661,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setCheckForUpdates(bool check) async {
     state = state.copyWith(checkForUpdates: check);
     await _store.setInt(PreferenceKeys.checkForUpdates, check ? 1 : 0);
+  }
+
+  Future<void> setCrashReports(bool on) async {
+    state = state.copyWith(crashReports: on);
+    CrashReports.instance.turn(on: on);
+    await _store.setInt(PreferenceKeys.crashReports, on ? 1 : 0);
   }
 
   Future<void> setTvKeyboard(TvKeyboardChoice keyboard) async {
@@ -539,6 +687,26 @@ class SettingsNotifier extends Notifier<AppSettings> {
   Future<void> setSubtitleSize(SubtitleSize size) async {
     state = state.copyWith(subtitleSize: size);
     await _store.setString(PreferenceKeys.subtitleSize, size.name);
+  }
+
+  Future<void> setSubtitleBackground(SubtitleBackground background) async {
+    state = state.copyWith(subtitleBackground: background);
+    await _store.setString(PreferenceKeys.subtitleBackground, background.name);
+  }
+
+  Future<void> setSubtitlePosition(SubtitlePosition position) async {
+    state = state.copyWith(subtitlePosition: position);
+    await _store.setString(PreferenceKeys.subtitlePosition, position.name);
+  }
+
+  Future<void> setSkipStep(SkipStep skip) async {
+    state = state.copyWith(skipStep: skip);
+    await _store.setInt(PreferenceKeys.skipStep, skip.seconds);
+  }
+
+  Future<void> setSkipIntros(bool skip) async {
+    state = state.copyWith(skipIntros: skip);
+    await _store.setInt(PreferenceKeys.skipIntros, skip ? 1 : 0);
   }
 
   Future<void> setScreenRotation(ScreenRotation rotation) async {

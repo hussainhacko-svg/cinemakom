@@ -17,6 +17,7 @@ void main() {
       expect(d.cache, '/home/me/.cache/io.github.sharon_xa.cinemakom');
       expect(d.state, '/home/me/.local/state/io.github.sharon_xa.cinemakom');
       expect(d.videos, '/home/me/Videos');
+      expect(d.downloads, '/home/me/Downloads');
     });
 
     test('the XDG variables when set (a Flatpak sets them)', () {
@@ -120,6 +121,7 @@ XDG_VIDEOS_DIR="Films"
     final d = windowsAppDirs(
       local: r'C:\Users\me\AppData\Local\io.github.sharon_xa\Cinemakom',
       videos: r'D:\Videos',
+      downloads: r'D:\Downloads',
     );
     expect(d.data, r'C:\Users\me\AppData\Local\io.github.sharon_xa\Cinemakom');
     expect(
@@ -128,6 +130,7 @@ XDG_VIDEOS_DIR="Films"
     );
     expect(d.state, d.data);
     expect(d.videos, r'D:\Videos');
+    expect(d.downloads, r'D:\Downloads');
   });
 
   test('Android and tests have none: the packages keep their defaults', () {

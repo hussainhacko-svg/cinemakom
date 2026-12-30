@@ -2,16 +2,24 @@
 """The slow UI frames of a profile build and what ran in them, from its VM
 service (docs/DESKTOP.md §8.11, §8.13).
 
-  python tool/ui_trace.py ws://127.0.0.1:PORT/TOKEN=/ws SECONDS [MIN_MS]
+  python tool/ui_trace.py ws://127.0.0.1:PORT/TOKEN=/ws SECONDS [MIN_MS [WIDGET...]]
 
 Start the app with `fvm flutter run --profile -d <linux|windows>` and pass
 the VM service address it prints (http:// becomes ws://, with /ws added).
 For SECONDS it records the timeline (widget builds and layouts on) and CPU
 samples while you reproduce the problem, then lists the UI frames of MIN_MS
-or more (default 30) and, for the four slowest, the longest spans inside,
-long spans on other threads, and the functions sampled most. A frame
-missing here while the screen stalled was a pause (nothing asked for a
-frame), not a slow frame. Needs: pip install websocket-client.
+or more (default 30), the raster thread's (drawing) with what took longest in
+them, and, for the four slowest UI frames, the longest spans inside,
+which widget they were in (the tree), long spans on other threads, and the
+functions sampled most. For each WIDGET (a class name) it also counts its
+builds over the whole recording. A frame missing here while the screen
+stalled was a pause (nothing asked for a frame), not a slow frame. Needs: pip install websocket-client.
+
+On Android, install the profile APK and start it with
+`adb shell am start --ez enable-dart-profiling true -n <package>/io.github.sharon_xa.cinemakom.MainActivity`
+(without the extra there are no CPU samples), take the address from logcat
+and `adb forward` its port. `uv run --with websocket-client python` saves
+the install.
 """
 import collections
 import json
@@ -19,6 +27,28 @@ import sys
 import time
 
 import websocket
+
+
+def raster(spans, min_ms, t0):
+    """The raster thread's slow frames: drawing, not building."""
+    draws = [s for s in spans if s[1] == 'GPURasterizer::Draw'] or \
+        [s for s in spans if s[1] == 'Rasterizer::DoDraw']
+    if not draws:
+        return
+    times = sorted(s[3] / 1000 for s in draws)
+    slow = sorted([s for s in draws if s[3] / 1000 >= min_ms],
+                  key=lambda s: -s[3])
+    print(f'{len(draws)} raster frames, median {times[len(times) // 2]:.1f} ms, '
+          f'p90 {times[int(len(times) * .9)]:.1f}; {len(slow)} of {min_ms} ms '
+          'or more:', [round(s[3] / 1000) for s in slow[:20]])
+    for tid, name, ts, dur in slow[:3]:
+        total = collections.Counter()
+        for s in spans:
+            if s[0] == tid and s[2] >= ts and s[2] + s[3] <= ts + dur \
+                    and s[1] != name:
+                total[s[1]] += s[3]
+        print(f'   {dur / 1000:.0f} ms at +{(ts - t0) / 1e6:.2f} s: ' + ', '.join(
+            f'{nm} {d / 1000:.1f}' for nm, d in total.most_common(8)))
 
 
 def main():
@@ -72,6 +102,11 @@ def main():
     slow = sorted([s for s in ui if s[3] / 1000 >= min_ms], key=lambda s: -s[3])
     print(f'{len(ui)} UI frames, {len(slow)} of {min_ms} ms or more:',
           [round(s[3] / 1000) for s in slow[:20]])
+    raster(spans, min_ms, t0)
+    for name in sys.argv[4:]:
+        built = [s[3] / 1000 for s in spans if s[1] == name]
+        print(f'{name}: built {len(built)} times, {sum(built):.0f} ms, '
+              f'longest {max(built, default=0):.1f} ms')
 
     for tid, name, ts, dur in slow[:4]:
         inside = [s for s in spans if s[0] == tid and s[2] >= ts
@@ -83,6 +118,15 @@ def main():
               'longest inside (total ms):')
         for nm, d in total.most_common(25):
             print(f'   {d / 1000:8.1f}  {nm}')
+        print('   the tree, spans of 1.5 ms or more:')
+        within, lines = [], 0
+        for s in sorted(inside, key=lambda s: (s[2], -s[3])):
+            while within and s[2] >= within[-1][2] + within[-1][3]:
+                within.pop()
+            within.append(s)
+            if s[3] >= 1500 and not s[1].startswith('_') and lines < 60:
+                print(f"     {'.' * len(within)} {s[3] / 1000:.1f} {s[1]}")
+                lines += 1
         other = [s for s in spans if s[0] != tid and s[2] < ts + dur
                  and s[2] + s[3] > ts and s[3] > 5000]
         for s in sorted(other, key=lambda s: -s[3])[:5]:

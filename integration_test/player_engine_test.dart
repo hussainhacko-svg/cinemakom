@@ -35,6 +35,16 @@ const attackOnTitan = PlaybackRequest(
   start: Duration(seconds: 95),
 );
 
+/// Its Arabic file is typed for left-to-right players: ".أهلاً يا حبيبي".
+const famiria = PlaybackRequest(
+  item: MediaItem(
+    id: '989663',
+    title: LocalizedText(en: 'Famiria'),
+    kind: VideoKind.movies,
+  ),
+  start: Duration(minutes: 10),
+);
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
@@ -133,5 +143,19 @@ void main() {
     await until(tester, () => c.subtitleLines.value.isNotEmpty, seconds: 15);
     expect(c.subtitleLines.value, isNotEmpty);
     expect(c.state.episodes, isNotEmpty);
+  });
+
+  testWidgets('Arabic typed for left to right is put in reading order', (
+    tester,
+  ) async {
+    final c = await pumpPlayer(tester, famiria);
+    final shown = <String>{};
+    c.subtitleLines.addListener(() => shown.addAll(c.subtitleLines.value));
+    await until(tester, () => shown.length >= 6, seconds: 60);
+    // ignore: avoid_print
+    print(shown.join('\n'));
+    expect(shown.length, greaterThanOrEqualTo(6));
+    expect(shown.where((l) => RegExp('^[.!،]').hasMatch(l)), isEmpty);
+    expect(shown.where((l) => RegExp(r'[.!،]$').hasMatch(l)), isNotEmpty);
   });
 }

@@ -84,15 +84,53 @@ void main() {
       expect(pickSubtitle(styledOnly, SubtitlePreference.arabic).isOff, isTrue);
     });
 
+    test('says which language is missing, but not in a film spoken in it', () {
+      final english = subtitleOptions([t('en', SubtitleFormat.srt)]);
+      const off = SubtitleOption.off();
+      String? missing(
+        List<SubtitleOption> options, {
+        SubtitleOption subtitle = off,
+        String? picked,
+        SubtitlePreference preference = SubtitlePreference.arabic,
+        List<String>? spoken = const ['English'],
+      }) => missingSubtitle(
+        options,
+        subtitle,
+        picked: picked,
+        preference: preference,
+        spoken: spoken,
+      );
+      expect(missing(english), 'ar');
+      expect(missing(english, spoken: null), 'ar');
+      expect(missing(english, spoken: ['Arabic']), isNull);
+      expect(missing(english, subtitle: english.last), isNull);
+      expect(missing(english, preference: SubtitlePreference.off), isNull);
+      // What was picked for the title comes before Settings.
+      expect(missing(english, picked: 'off'), isNull);
+      expect(missing(english, picked: 'ar/styled'), 'ar');
+      final arabic = subtitleOptions([t('ar', SubtitleFormat.srt)]);
+      expect(
+        missing(arabic, picked: 'en', preference: SubtitlePreference.off),
+        'en',
+      );
+      // English subtitles are wanted on English films too.
+      expect(missing(arabic, preference: SubtitlePreference.english), 'en');
+      // No subtitles at all: for Arabic, only when it's known what is spoken.
+      final none = subtitleOptions(const []);
+      expect(missing(none), 'ar');
+      expect(missing(none, spoken: null), isNull);
+      expect(missing(none, spoken: ['Arabic']), isNull);
+    });
+
     test('a choice carries over to the next episode by kind', () {
       final styled = subtitleOptions(tracks).last;
       final next = subtitleOptions([
         t('ar', SubtitleFormat.srt),
         t('ar', SubtitleFormat.ass),
       ]);
-      expect(carryOver(next, styled)!.isStyled, isTrue);
+      expect(carryOver(next, styled.key)!.isStyled, isTrue);
       expect(
-        carryOver(subtitleOptions([t('en', SubtitleFormat.srt)]), styled),
+        carryOver(subtitleOptions([t('en', SubtitleFormat.srt)]), styled.key),
         isNull,
       );
     });

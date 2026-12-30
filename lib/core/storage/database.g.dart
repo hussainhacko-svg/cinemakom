@@ -3591,6 +3591,549 @@ class SeriesChecksCompanion extends UpdateCompanion<SeriesCheckRow> {
   }
 }
 
+class $SubtitleChoicesTable extends SubtitleChoices
+    with TableInfo<$SubtitleChoicesTable, SubtitleChoiceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SubtitleChoicesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _titleIdMeta = const VerificationMeta(
+    'titleId',
+  );
+  @override
+  late final GeneratedColumn<String> titleId = GeneratedColumn<String>(
+    'title_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _trackMeta = const VerificationMeta('track');
+  @override
+  late final GeneratedColumn<String> track = GeneratedColumn<String>(
+    'track',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _directionsMeta = const VerificationMeta(
+    'directions',
+  );
+  @override
+  late final GeneratedColumn<String> directions = GeneratedColumn<String>(
+    'directions',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [titleId, track, directions];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'subtitle_choices';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SubtitleChoiceRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('title_id')) {
+      context.handle(
+        _titleIdMeta,
+        titleId.isAcceptableOrUnknown(data['title_id']!, _titleIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleIdMeta);
+    }
+    if (data.containsKey('track')) {
+      context.handle(
+        _trackMeta,
+        track.isAcceptableOrUnknown(data['track']!, _trackMeta),
+      );
+    }
+    if (data.containsKey('directions')) {
+      context.handle(
+        _directionsMeta,
+        directions.isAcceptableOrUnknown(data['directions']!, _directionsMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {titleId};
+  @override
+  SubtitleChoiceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SubtitleChoiceRow(
+      titleId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title_id'],
+      )!,
+      track: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}track'],
+      ),
+      directions: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}directions'],
+      )!,
+    );
+  }
+
+  @override
+  $SubtitleChoicesTable createAlias(String alias) {
+    return $SubtitleChoicesTable(attachedDatabase, alias);
+  }
+}
+
+class SubtitleChoiceRow extends DataClass
+    implements Insertable<SubtitleChoiceRow> {
+  /// The movie, or the series.
+  final String titleId;
+
+  /// The kind of track (`SubtitleOption.key`); null when only a direction
+  /// was picked.
+  final String? track;
+
+  /// Language code → `rtl` or `ltr`, as JSON.
+  final String directions;
+  const SubtitleChoiceRow({
+    required this.titleId,
+    this.track,
+    required this.directions,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['title_id'] = Variable<String>(titleId);
+    if (!nullToAbsent || track != null) {
+      map['track'] = Variable<String>(track);
+    }
+    map['directions'] = Variable<String>(directions);
+    return map;
+  }
+
+  SubtitleChoicesCompanion toCompanion(bool nullToAbsent) {
+    return SubtitleChoicesCompanion(
+      titleId: Value(titleId),
+      track: track == null && nullToAbsent
+          ? const Value.absent()
+          : Value(track),
+      directions: Value(directions),
+    );
+  }
+
+  factory SubtitleChoiceRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SubtitleChoiceRow(
+      titleId: serializer.fromJson<String>(json['titleId']),
+      track: serializer.fromJson<String?>(json['track']),
+      directions: serializer.fromJson<String>(json['directions']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'titleId': serializer.toJson<String>(titleId),
+      'track': serializer.toJson<String?>(track),
+      'directions': serializer.toJson<String>(directions),
+    };
+  }
+
+  SubtitleChoiceRow copyWith({
+    String? titleId,
+    Value<String?> track = const Value.absent(),
+    String? directions,
+  }) => SubtitleChoiceRow(
+    titleId: titleId ?? this.titleId,
+    track: track.present ? track.value : this.track,
+    directions: directions ?? this.directions,
+  );
+  SubtitleChoiceRow copyWithCompanion(SubtitleChoicesCompanion data) {
+    return SubtitleChoiceRow(
+      titleId: data.titleId.present ? data.titleId.value : this.titleId,
+      track: data.track.present ? data.track.value : this.track,
+      directions: data.directions.present
+          ? data.directions.value
+          : this.directions,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubtitleChoiceRow(')
+          ..write('titleId: $titleId, ')
+          ..write('track: $track, ')
+          ..write('directions: $directions')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(titleId, track, directions);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SubtitleChoiceRow &&
+          other.titleId == this.titleId &&
+          other.track == this.track &&
+          other.directions == this.directions);
+}
+
+class SubtitleChoicesCompanion extends UpdateCompanion<SubtitleChoiceRow> {
+  final Value<String> titleId;
+  final Value<String?> track;
+  final Value<String> directions;
+  final Value<int> rowid;
+  const SubtitleChoicesCompanion({
+    this.titleId = const Value.absent(),
+    this.track = const Value.absent(),
+    this.directions = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SubtitleChoicesCompanion.insert({
+    required String titleId,
+    this.track = const Value.absent(),
+    this.directions = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : titleId = Value(titleId);
+  static Insertable<SubtitleChoiceRow> custom({
+    Expression<String>? titleId,
+    Expression<String>? track,
+    Expression<String>? directions,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (titleId != null) 'title_id': titleId,
+      if (track != null) 'track': track,
+      if (directions != null) 'directions': directions,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SubtitleChoicesCompanion copyWith({
+    Value<String>? titleId,
+    Value<String?>? track,
+    Value<String>? directions,
+    Value<int>? rowid,
+  }) {
+    return SubtitleChoicesCompanion(
+      titleId: titleId ?? this.titleId,
+      track: track ?? this.track,
+      directions: directions ?? this.directions,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (titleId.present) {
+      map['title_id'] = Variable<String>(titleId.value);
+    }
+    if (track.present) {
+      map['track'] = Variable<String>(track.value);
+    }
+    if (directions.present) {
+      map['directions'] = Variable<String>(directions.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubtitleChoicesCompanion(')
+          ..write('titleId: $titleId, ')
+          ..write('track: $track, ')
+          ..write('directions: $directions, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SubtitleDelaysTable extends SubtitleDelays
+    with TableInfo<$SubtitleDelaysTable, SubtitleDelayRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SubtitleDelaysTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _videoIdMeta = const VerificationMeta(
+    'videoId',
+  );
+  @override
+  late final GeneratedColumn<String> videoId = GeneratedColumn<String>(
+    'video_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _trackMeta = const VerificationMeta('track');
+  @override
+  late final GeneratedColumn<String> track = GeneratedColumn<String>(
+    'track',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _delayMsMeta = const VerificationMeta(
+    'delayMs',
+  );
+  @override
+  late final GeneratedColumn<int> delayMs = GeneratedColumn<int>(
+    'delay_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [videoId, track, delayMs];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'subtitle_delays';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SubtitleDelayRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('video_id')) {
+      context.handle(
+        _videoIdMeta,
+        videoId.isAcceptableOrUnknown(data['video_id']!, _videoIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_videoIdMeta);
+    }
+    if (data.containsKey('track')) {
+      context.handle(
+        _trackMeta,
+        track.isAcceptableOrUnknown(data['track']!, _trackMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_trackMeta);
+    }
+    if (data.containsKey('delay_ms')) {
+      context.handle(
+        _delayMsMeta,
+        delayMs.isAcceptableOrUnknown(data['delay_ms']!, _delayMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_delayMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {videoId, track};
+  @override
+  SubtitleDelayRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SubtitleDelayRow(
+      videoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}video_id'],
+      )!,
+      track: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}track'],
+      )!,
+      delayMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}delay_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $SubtitleDelaysTable createAlias(String alias) {
+    return $SubtitleDelaysTable(attachedDatabase, alias);
+  }
+}
+
+class SubtitleDelayRow extends DataClass
+    implements Insertable<SubtitleDelayRow> {
+  /// The movie or episode.
+  final String videoId;
+
+  /// The kind of track (`SubtitleOption.key`).
+  final String track;
+  final int delayMs;
+  const SubtitleDelayRow({
+    required this.videoId,
+    required this.track,
+    required this.delayMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['video_id'] = Variable<String>(videoId);
+    map['track'] = Variable<String>(track);
+    map['delay_ms'] = Variable<int>(delayMs);
+    return map;
+  }
+
+  SubtitleDelaysCompanion toCompanion(bool nullToAbsent) {
+    return SubtitleDelaysCompanion(
+      videoId: Value(videoId),
+      track: Value(track),
+      delayMs: Value(delayMs),
+    );
+  }
+
+  factory SubtitleDelayRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SubtitleDelayRow(
+      videoId: serializer.fromJson<String>(json['videoId']),
+      track: serializer.fromJson<String>(json['track']),
+      delayMs: serializer.fromJson<int>(json['delayMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'videoId': serializer.toJson<String>(videoId),
+      'track': serializer.toJson<String>(track),
+      'delayMs': serializer.toJson<int>(delayMs),
+    };
+  }
+
+  SubtitleDelayRow copyWith({String? videoId, String? track, int? delayMs}) =>
+      SubtitleDelayRow(
+        videoId: videoId ?? this.videoId,
+        track: track ?? this.track,
+        delayMs: delayMs ?? this.delayMs,
+      );
+  SubtitleDelayRow copyWithCompanion(SubtitleDelaysCompanion data) {
+    return SubtitleDelayRow(
+      videoId: data.videoId.present ? data.videoId.value : this.videoId,
+      track: data.track.present ? data.track.value : this.track,
+      delayMs: data.delayMs.present ? data.delayMs.value : this.delayMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubtitleDelayRow(')
+          ..write('videoId: $videoId, ')
+          ..write('track: $track, ')
+          ..write('delayMs: $delayMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(videoId, track, delayMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SubtitleDelayRow &&
+          other.videoId == this.videoId &&
+          other.track == this.track &&
+          other.delayMs == this.delayMs);
+}
+
+class SubtitleDelaysCompanion extends UpdateCompanion<SubtitleDelayRow> {
+  final Value<String> videoId;
+  final Value<String> track;
+  final Value<int> delayMs;
+  final Value<int> rowid;
+  const SubtitleDelaysCompanion({
+    this.videoId = const Value.absent(),
+    this.track = const Value.absent(),
+    this.delayMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SubtitleDelaysCompanion.insert({
+    required String videoId,
+    required String track,
+    required int delayMs,
+    this.rowid = const Value.absent(),
+  }) : videoId = Value(videoId),
+       track = Value(track),
+       delayMs = Value(delayMs);
+  static Insertable<SubtitleDelayRow> custom({
+    Expression<String>? videoId,
+    Expression<String>? track,
+    Expression<int>? delayMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (videoId != null) 'video_id': videoId,
+      if (track != null) 'track': track,
+      if (delayMs != null) 'delay_ms': delayMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SubtitleDelaysCompanion copyWith({
+    Value<String>? videoId,
+    Value<String>? track,
+    Value<int>? delayMs,
+    Value<int>? rowid,
+  }) {
+    return SubtitleDelaysCompanion(
+      videoId: videoId ?? this.videoId,
+      track: track ?? this.track,
+      delayMs: delayMs ?? this.delayMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (videoId.present) {
+      map['video_id'] = Variable<String>(videoId.value);
+    }
+    if (track.present) {
+      map['track'] = Variable<String>(track.value);
+    }
+    if (delayMs.present) {
+      map['delay_ms'] = Variable<int>(delayMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SubtitleDelaysCompanion(')
+          ..write('videoId: $videoId, ')
+          ..write('track: $track, ')
+          ..write('delayMs: $delayMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3599,6 +4142,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ContinueHiddenTable continueHidden = $ContinueHiddenTable(this);
   late final $DownloadsTable downloads = $DownloadsTable(this);
   late final $SeriesChecksTable seriesChecks = $SeriesChecksTable(this);
+  late final $SubtitleChoicesTable subtitleChoices = $SubtitleChoicesTable(
+    this,
+  );
+  late final $SubtitleDelaysTable subtitleDelays = $SubtitleDelaysTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3609,6 +4156,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     continueHidden,
     downloads,
     seriesChecks,
+    subtitleChoices,
+    subtitleDelays,
   ];
 }
 
@@ -5331,6 +5880,362 @@ typedef $$SeriesChecksTableProcessedTableManager =
       SeriesCheckRow,
       PrefetchHooks Function()
     >;
+typedef $$SubtitleChoicesTableCreateCompanionBuilder =
+    SubtitleChoicesCompanion Function({
+      required String titleId,
+      Value<String?> track,
+      Value<String> directions,
+      Value<int> rowid,
+    });
+typedef $$SubtitleChoicesTableUpdateCompanionBuilder =
+    SubtitleChoicesCompanion Function({
+      Value<String> titleId,
+      Value<String?> track,
+      Value<String> directions,
+      Value<int> rowid,
+    });
+
+class $$SubtitleChoicesTableFilterComposer
+    extends Composer<_$AppDatabase, $SubtitleChoicesTable> {
+  $$SubtitleChoicesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get titleId => $composableBuilder(
+    column: $table.titleId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get track => $composableBuilder(
+    column: $table.track,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get directions => $composableBuilder(
+    column: $table.directions,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SubtitleChoicesTableOrderingComposer
+    extends Composer<_$AppDatabase, $SubtitleChoicesTable> {
+  $$SubtitleChoicesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get titleId => $composableBuilder(
+    column: $table.titleId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get track => $composableBuilder(
+    column: $table.track,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get directions => $composableBuilder(
+    column: $table.directions,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SubtitleChoicesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SubtitleChoicesTable> {
+  $$SubtitleChoicesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get titleId =>
+      $composableBuilder(column: $table.titleId, builder: (column) => column);
+
+  GeneratedColumn<String> get track =>
+      $composableBuilder(column: $table.track, builder: (column) => column);
+
+  GeneratedColumn<String> get directions => $composableBuilder(
+    column: $table.directions,
+    builder: (column) => column,
+  );
+}
+
+class $$SubtitleChoicesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SubtitleChoicesTable,
+          SubtitleChoiceRow,
+          $$SubtitleChoicesTableFilterComposer,
+          $$SubtitleChoicesTableOrderingComposer,
+          $$SubtitleChoicesTableAnnotationComposer,
+          $$SubtitleChoicesTableCreateCompanionBuilder,
+          $$SubtitleChoicesTableUpdateCompanionBuilder,
+          (
+            SubtitleChoiceRow,
+            BaseReferences<
+              _$AppDatabase,
+              $SubtitleChoicesTable,
+              SubtitleChoiceRow
+            >,
+          ),
+          SubtitleChoiceRow,
+          PrefetchHooks Function()
+        > {
+  $$SubtitleChoicesTableTableManager(
+    _$AppDatabase db,
+    $SubtitleChoicesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SubtitleChoicesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SubtitleChoicesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SubtitleChoicesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> titleId = const Value.absent(),
+                Value<String?> track = const Value.absent(),
+                Value<String> directions = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SubtitleChoicesCompanion(
+                titleId: titleId,
+                track: track,
+                directions: directions,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String titleId,
+                Value<String?> track = const Value.absent(),
+                Value<String> directions = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SubtitleChoicesCompanion.insert(
+                titleId: titleId,
+                track: track,
+                directions: directions,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SubtitleChoicesTable, SubtitleChoiceRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $SubtitleChoicesTable,
+                    SubtitleChoiceRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SubtitleChoicesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SubtitleChoicesTable,
+      SubtitleChoiceRow,
+      $$SubtitleChoicesTableFilterComposer,
+      $$SubtitleChoicesTableOrderingComposer,
+      $$SubtitleChoicesTableAnnotationComposer,
+      $$SubtitleChoicesTableCreateCompanionBuilder,
+      $$SubtitleChoicesTableUpdateCompanionBuilder,
+      (
+        SubtitleChoiceRow,
+        BaseReferences<_$AppDatabase, $SubtitleChoicesTable, SubtitleChoiceRow>,
+      ),
+      SubtitleChoiceRow,
+      PrefetchHooks Function()
+    >;
+typedef $$SubtitleDelaysTableCreateCompanionBuilder =
+    SubtitleDelaysCompanion Function({
+      required String videoId,
+      required String track,
+      required int delayMs,
+      Value<int> rowid,
+    });
+typedef $$SubtitleDelaysTableUpdateCompanionBuilder =
+    SubtitleDelaysCompanion Function({
+      Value<String> videoId,
+      Value<String> track,
+      Value<int> delayMs,
+      Value<int> rowid,
+    });
+
+class $$SubtitleDelaysTableFilterComposer
+    extends Composer<_$AppDatabase, $SubtitleDelaysTable> {
+  $$SubtitleDelaysTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get videoId => $composableBuilder(
+    column: $table.videoId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get track => $composableBuilder(
+    column: $table.track,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get delayMs => $composableBuilder(
+    column: $table.delayMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SubtitleDelaysTableOrderingComposer
+    extends Composer<_$AppDatabase, $SubtitleDelaysTable> {
+  $$SubtitleDelaysTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get videoId => $composableBuilder(
+    column: $table.videoId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get track => $composableBuilder(
+    column: $table.track,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get delayMs => $composableBuilder(
+    column: $table.delayMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SubtitleDelaysTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SubtitleDelaysTable> {
+  $$SubtitleDelaysTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get videoId =>
+      $composableBuilder(column: $table.videoId, builder: (column) => column);
+
+  GeneratedColumn<String> get track =>
+      $composableBuilder(column: $table.track, builder: (column) => column);
+
+  GeneratedColumn<int> get delayMs =>
+      $composableBuilder(column: $table.delayMs, builder: (column) => column);
+}
+
+class $$SubtitleDelaysTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SubtitleDelaysTable,
+          SubtitleDelayRow,
+          $$SubtitleDelaysTableFilterComposer,
+          $$SubtitleDelaysTableOrderingComposer,
+          $$SubtitleDelaysTableAnnotationComposer,
+          $$SubtitleDelaysTableCreateCompanionBuilder,
+          $$SubtitleDelaysTableUpdateCompanionBuilder,
+          (
+            SubtitleDelayRow,
+            BaseReferences<
+              _$AppDatabase,
+              $SubtitleDelaysTable,
+              SubtitleDelayRow
+            >,
+          ),
+          SubtitleDelayRow,
+          PrefetchHooks Function()
+        > {
+  $$SubtitleDelaysTableTableManager(
+    _$AppDatabase db,
+    $SubtitleDelaysTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SubtitleDelaysTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SubtitleDelaysTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SubtitleDelaysTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> videoId = const Value.absent(),
+                Value<String> track = const Value.absent(),
+                Value<int> delayMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SubtitleDelaysCompanion(
+                videoId: videoId,
+                track: track,
+                delayMs: delayMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String videoId,
+                required String track,
+                required int delayMs,
+                Value<int> rowid = const Value.absent(),
+              }) => SubtitleDelaysCompanion.insert(
+                videoId: videoId,
+                track: track,
+                delayMs: delayMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SubtitleDelaysTable, SubtitleDelayRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $SubtitleDelaysTable,
+                    SubtitleDelayRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SubtitleDelaysTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SubtitleDelaysTable,
+      SubtitleDelayRow,
+      $$SubtitleDelaysTableFilterComposer,
+      $$SubtitleDelaysTableOrderingComposer,
+      $$SubtitleDelaysTableAnnotationComposer,
+      $$SubtitleDelaysTableCreateCompanionBuilder,
+      $$SubtitleDelaysTableUpdateCompanionBuilder,
+      (
+        SubtitleDelayRow,
+        BaseReferences<_$AppDatabase, $SubtitleDelaysTable, SubtitleDelayRow>,
+      ),
+      SubtitleDelayRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -5345,4 +6250,8 @@ class $AppDatabaseManager {
       $$DownloadsTableTableManager(_db, _db.downloads);
   $$SeriesChecksTableTableManager get seriesChecks =>
       $$SeriesChecksTableTableManager(_db, _db.seriesChecks);
+  $$SubtitleChoicesTableTableManager get subtitleChoices =>
+      $$SubtitleChoicesTableTableManager(_db, _db.subtitleChoices);
+  $$SubtitleDelaysTableTableManager get subtitleDelays =>
+      $$SubtitleDelaysTableTableManager(_db, _db.subtitleDelays);
 }

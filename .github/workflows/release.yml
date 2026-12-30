@@ -22,6 +22,9 @@ env:
   # Extract clean semver for --build-name (Apple CFBundleShortVersionString
   # requires digits and dots only) and keep the full tag for artifact names.
   TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version || 'v0.0.0-dev' }}
+  # Where crash reports go, our relay's address (docs/CRASHES.md C6). Empty:
+  # the apps catch and send nothing.
+  CRASH_REPORTS: ''
 
 jobs:
   verify:
@@ -92,10 +95,13 @@ jobs:
             echo "keyPassword=$KEYSTORE_PASSWORD"
           } > android/key.properties
       - run: flutter pub get
-      - run: >-
+      - name: Build APKs
+        shell: bash
+        run: >-
           flutter build apk --release --split-per-abi
           --build-name="${{ steps.ver.outputs.name }}"
           --build-number="${{ steps.ver.outputs.number }}"
+          ${CRASH_REPORTS:+"--dart-define=CRASH_REPORTS=$CRASH_REPORTS"}
       - name: Stage APKs
         shell: bash
         run: |
@@ -106,8 +112,38 @@ jobs:
           done
       - name: Check the version codes
         # The same in every APK and above every older release's, or people
-        # can't update or change APK without uninstalling.
-        run: tool/check_version_codes.sh dist/*.apk
+        # can't update or change APK without uninstalling. The number comes
+        # from this workflow's run count, which a new file name starts again.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tool/check_version_codes.sh --published dist/*.apk
+      - name: Check no crash test is in them
+        # docs/CRASHES.md §7: test builds can crash themselves on purpose.
+        run: tool/check_no_crash_test.sh dist/*.apk
+      - name: Check they hold only what Android uses
+        # docs/OPTIMIZATION.md Z3
+        run: tool/check_contents.py dist/*.apk
+      - name: Keep what makes crash reports readable
+        # docs/CRASHES.md C7. Fails unless it's exactly these APKs'.
+        run: tool/crash_symbols.py pack symbols/android-symbols.zip dist/*.apk
+      - uses: actions/upload-artifact@v4
+        # Not release-*, so never published
+        with:
+          name: android-symbols
+          path: symbols/android-symbols.zip
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+      - name: Upload it to Sentry
+        # A release that sends reports nobody can read must not go out.
+        if: env.CRASH_REPORTS != ''
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: tool/crash_symbols.py upload symbols/android-symbols.zip
+      - name: Test the start record (Kotlin)
+        run: cd android && ./gradlew -q :app:testDebugUnitTest
       - uses: actions/upload-artifact@v4
         with:
           name: release-android
@@ -155,9 +191,33 @@ jobs:
         env:
           IMAGE: cinemakom-appimage
         run: >-
-          tool/build_appimage.sh -o dist --label "$TAG_NAME" --
+          tool/build_appimage.sh -o dist --symbols symbols --label "$TAG_NAME" --
           --build-name="${{ steps.ver.outputs.name }}"
           --build-number="${{ steps.ver.outputs.number }}"
+          ${CRASH_REPORTS:+"--dart-define=CRASH_REPORTS=$CRASH_REPORTS"}
+      - name: Check no crash test is in it
+        # docs/CRASHES.md §7: test builds can crash themselves on purpose.
+        run: tool/check_no_crash_test.sh dist/*.AppImage
+      - name: Check it holds only what Linux uses
+        # docs/OPTIMIZATION.md Z3
+        run: tool/check_contents.py dist/*.AppImage
+      - uses: actions/upload-artifact@v4
+        # What makes its crash reports readable (docs/CRASHES.md C7). Not
+        # release-*, so never published
+        with:
+          name: linux-symbols
+          path: symbols/linux-symbols.zip
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+      - name: Upload it to Sentry
+        # A release that sends reports nobody can read must not go out.
+        if: env.CRASH_REPORTS != ''
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: tool/crash_symbols.py upload symbols/linux-symbols.zip
       - name: Add the install script
         run: cp linux/appimage/install.sh dist/install.sh
       - uses: actions/upload-artifact@v4
@@ -197,6 +257,10 @@ jobs:
               throw "Missing required release file: $release/$file"
             }
           }
+      - name: Check it holds only what Windows uses
+        # docs/OPTIMIZATION.md Z3
+        shell: bash
+        run: python tool/check_contents.py build/windows/x64/runner/Release
       - name: Package portable zip
         shell: pwsh
         run: |

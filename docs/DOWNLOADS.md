@@ -195,7 +195,7 @@ How saved bytes survive trouble:
 |---|---|---|
 | Android 11+ | `Android/data/<pkg>/files/.partial` (markers for downloads in ranges, whose bytes are already beside the destination, §13.24) | `/storage/emulated/0/Movies/Cinemakom/<Title>/…`, written by path (scoped storage lets an app create media files in `Movies/`), then indexed by MediaStore |
 | Android 10 | same | same, with `requestLegacyExternalStorage` |
-| Android 7–9 | same | same, after asking for `WRITE_EXTERNAL_STORAGE` (`Downloader.askForStorage`); refused: the app folder. Untested on a device |
+| Android 8–9 | same | same, after asking for `WRITE_EXTERNAL_STORAGE` (`Downloader.askForStorage`); refused: the app folder. *Both answers checked on an Android 8.0 emulator, 2026-12-28: each film finished in the right place and verified* |
 | Linux, Windows, macOS | `<folder>/.partial` | `~/Videos/Cinemakom` (XDG / Movies on macOS) or the chosen folder |
 | iOS | URLSession's own; a stopped range's bytes beside the destination (§13.58) | `Documents/Downloads`, with `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` (visible in the Files app) |
 
@@ -203,7 +203,7 @@ How saved bytes survive trouble:
 - `UriDownloadTask` (straight into MediaStore) isn't an option: Android can't resume it. The fallback if an OEM refuses writing by path is a MediaStore copy (`moveToSharedStorage`); never needed so far.
 - **Names:** `<Title> (<Year>)/<Title> S01E02 1080p.mp4`, subtitles `….ar.srt` / `….en.srt` beside it. A name already taken, on disk or by another row (its file appears only at the end), gets ` (2)` (`uniqueFileStem`).
 - **Phase 6 downloads** (`Android/data/<pkg>/files/Downloads`): finished ones move to `Movies/Cinemakom` at the first start, unfinished ones start over there.
-- **After an uninstall** the files stay. A reinstall ignores them (no media permission) and writes `… (2).mp4`.
+- **After an uninstall** the files stay, but Android no longer counts them as the app's: §5.6b. A new download of the same video is written as `… (2).mp4`.
 
 ### 5.6a Hidden from the gallery (Android phones and tablets) *(2026-12-08, decisions 13 and 14)*
 
@@ -211,7 +211,7 @@ How saved bytes survive trouble:
 
 **How:** an empty `.nomedia` in `Movies/Cinemakom` makes MediaStore give every file under it `media_type=0`, so galleries and pickers don't list them; a rescan right after (`NoMedia.rescan`) shows the change at once. File managers still list them, and so does a player set to ignore `.nomedia`.
 
-**Who may write it:** Android 7–10: the app, by path. **Android 11+: not the app** (`Operation not permitted`), so it goes through the documents provider with the user's grant for the folder (`ACTION_OPEN_DOCUMENT_TREE`, kept with `takePersistableUriPermission`). A dialog first walks through Android's folder screen in three steps, with Android's own button words.
+**Who may write it:** Android 8–10: the app, by path. **Android 11+: not the app** (`Operation not permitted`), so it goes through the documents provider with the user's grant for the folder (`ACTION_OPEN_DOCUMENT_TREE`, kept with `takePersistableUriPermission`). A dialog first walks through Android's folder screen in three steps, with Android's own button words.
 
 **Rules:**
 - The setting is saved **only once the folder is as asked**. A refusal, another folder or a failure leaves it and says why, with Try again (`GalleryChange`, `gallery_flow.dart`).
@@ -219,7 +219,24 @@ How saved bytes survive trouble:
 - On Android 11+ without the grant, Show asks for the folder too: the app may not see a `.nomedia` it didn't write. This is the reinstall case: Auto Backup brings the setting back (PLAN.md §8, item 6) but not the grant.
 - One change at a time, in the order asked (`_galleryChain`); each is logged (`gallery hide: changed`, `… needs-access`, `… wrong-folder`).
 
-**Checked on the phone** (release APK, Android 15): hide, show, a new download while hidden, play, Open with, the system picker, both languages. Not on a device: Android 7–10, a refused or wrong folder (tests cover both), a tablet.
+**Checked on the phone** (release APK, Android 15): hide, show, a new download while hidden, play, Open with, the system picker, both languages. Not on a device: Android 8–10, a refused or wrong folder (tests cover both), a tablet.
+
+### 5.6b Downloads from before a reinstall (Android 11+) *(2026-12-28)*
+
+**What the owner saw:** every download on the phone said "Reconnecting…" for ever. The app had been uninstalled and installed again on 2026-12-24. The files and their rows were there, but MediaStore had dropped the files' owner (`owner_package_name=NULL`), so opening them failed with `EACCES`, while `File.exists()` still said yes. **Delete** took the refusal for "already gone": the row went and the video stayed.
+
+**The owner's decision:** ask for the folder. Play, Open with and Delete go through `allowSavedFiles` (`folder_access.dart`): the dialog of §5.6a with its own reason, then Android's folder screen. It's the same grant, so whoever hid the downloads since the reinstall is never asked.
+
+**Rules:**
+- `NoMediaFolder.linkTo` says how a file opens: by its path, as a document (`content:`) through the grant, or not at all. `playable` gives the player that link, for the subtitles too, and is `null` for a file Android refuses: it streams, and never retries the file.
+- Not allowed: online it streams, and playing doesn't ask again until the app restarts. Offline it says why and asks each time. Open with and Delete aren't done, and Delete keeps the row.
+- **TV:** Play never asks, it streams. **Delete** asks (`tvDeleteDownloads`): a panel says why, then Android's folder screen. Some TVs have none, so when the folder isn't allowed a second panel says the video can't be deleted from there and offers Keep it or **Remove from the list**, which leaves the video on the TV (`delete(leaveFile: true)`).
+
+**Checked on the phone** (release APK, Android 15): an episode without its owner asked, played from the device once allowed (0.07 MB of network in 8 s) with its subtitles. A downloaded movie whose owner was taken away: Open with offered the players the document's link (none was opened), and Delete removed the video, its subtitles and its folder. *Not on a device yet:* the tablet.
+
+**Checked on the TCL TV** *(2026-12-29, Android 14)*: it has no folder screen, only Google TV's stub that says no app can do this. So after Continue comes the second panel at once, and Remove from the list takes the row away and leaves the video.
+
+**To try it, or to repair a phone, through adb:** `content update --uri content://media/external/file/<id> --bind owner_package_name:n:` takes a file away from the app, and `owner_package_name:s:<package>` gives it back. A subtitle has no row until `content call --uri content://media --method scan_file --arg <path>`.
 
 ### 5.7 Cleanup (`DownloadsJanitor`)
 
@@ -279,7 +296,12 @@ lib/core/network/
   api_client.dart                  # probeStream, contentLength
   cdn.dart                         # node URLs and their order §13.2 rule 14
 lib/data/repositories/
-  downloads_repository.dart        # state rules §5.2, retry §5.5, reconcile §5.4, the check
+  downloads_repository.dart        # what the screens read, start and dispose; the rest is its parts:
+  downloads/core.dart              # what every part shares: the queue, the settings, what this session knows
+    starting, resuming, deleting   # what the user does; resuming is Pause, Resume, Retry and Download again
+    events, reconciling            # what the engine reports §5.2, and every row re-checked §5.4
+    failing, waiting               # the retries §5.5; the network and Cinemana away and back
+    checking, probe, extras, gallery  # the check §13.9; the node and size; subtitles and posters; §5.6a
   downloads_janitor.dart           # cleanup §5.7
   download_store.dart              # the rows §5.3
   download_paths.dart              # folders and names §5.6, moving Phase 6 downloads
@@ -291,7 +313,7 @@ lib/features/downloads/                  # phone and desktop screens; download_f
 lib/features/settings/gallery_flow.dart  # Gallery and video apps §5.6a
 lib/tv/…/tv_downloads*.dart              # the same states on the TV
 android/app/…/NoMedia.kt, MainActivity.kt  # .nomedia, the network callbacks, free space
-third_party/background_downloader/       # the engine; our patches A–AM are listed in third_party/README.md
+third_party/background_downloader/       # the engine; our patches A–AN are listed in third_party/README.md
 ```
 
 ## 7. Logging
@@ -603,7 +625,7 @@ The notification had no Pause (the parent never said it can resume), and its Res
 Light 2, Standard 4, Fast 6 ranges.
 - **Not 1:** another path in the engine (two downloads at a time, not written in place, nothing hashed while downloading).
 - **Not over 6:** each range is an Android job, and Android runs 8 regular jobs an app (`pkg_concurrency_limit_regular=8`).
-- **Not on the TV:** it topped out at 11–12 MB/s with 4 when this was decided (16.8 since, §13.36).
+- **On the TV too since 2026-12-29** (owner). It was left out because it topped out at 11–12 MB/s with 4 (16.8 since, §13.36), so Fast may not help there; Light does what it does anywhere, leaving more of the internet for the rest of the house. *Run on the TCL 2026-12-29, one 97 MB episode each: Light 9.3 MB/s, Fast 16.8, both verified.*
 
 **The number belongs to the download** (`DownloadJob.ranges`), read from the setting as it starts; the engine's own state never changes. A download already there goes on with the ranges it was made with; only one that starts over gets the new number. `CINEMAKOM_DOWNLOAD_RANGES` wins over the setting. The cleanup allows for 6 a download, whatever the setting says.
 
@@ -856,7 +878,7 @@ Also fixed: "… free" is read again when the download folder changes, and "Down
 
 Now a download that stopped in the last 2 minutes and can continue keeps its recent partial files, as a running one does. One that can't continue still gives its space back at once. Tests in `downloads_janitor_test`; `downloads_full_disk_test` on a 300 MB tmpfs, in 4 ranges (3 of 3) and in 1.
 
-### 13.58 iPhone and iPad: 4 ranges, run by Swift (patch AM) *(2026-12-28)*
+### 13.58 iPhone and iPad: 4 ranges, run by Swift (patch AN) *(2026-12-28)*
 
 iOS still downloaded on one connection: it had the library's Swift unchanged, whose ranges can't work on our CDN (`HEAD`, `Accept-Ranges`, ranges holding the queue's slots: §13.6 point 4). A port of the Kotlin patches wasn't enough either. The transfers run in iOS's own process (`nsurlsessiond`) and outlive the app, while the library kept the list of ranges in memory and sent every message about them through Dart: suspended, nothing moved, and killed, the download was lost.
 

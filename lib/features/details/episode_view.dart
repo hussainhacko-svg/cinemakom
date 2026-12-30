@@ -94,15 +94,4 @@ class EpisodeView {
             .last;
     return (first, last);
   }
-
-  /// The block of [season] that [anchor] is in (0 when it's elsewhere).
-  int anchorBlockOf(int season, List<Episode> all) {
-    final a = anchor;
-    if (a == null || a.season != season) return 0;
-    final list = [
-      for (final e in all)
-        if (e.season == season) e,
-    ];
-    return list.indexOf(a) ~/ episodeBlockSize;
-  }
 }

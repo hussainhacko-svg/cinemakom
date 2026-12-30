@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../platform/app_dirs.dart';
 import '../platform/app_info.dart';
+import 'crash_reports.dart';
 import 'event_log.dart';
 import 'memory.dart';
 
@@ -33,11 +34,11 @@ Future<Directory> logDirectory() async {
 }
 
 /// Starts the recorder, once, before `runApp`: the files with a header
-/// saying what app and device this is, every uncaught error, and freezes.
+/// saying what app and device this is, and freezes. (`main` calls
+/// [installErrorCapture] before this, on its first line.)
 /// [ui] names the UI (`phone`, `tv`, `desktop`). Never throws, and never
 /// holds up the start for long.
 Future<void> startDiagnostics({required String ui}) async {
-  installErrorCapture();
   FreezeWatch.instance.start();
   _LifecycleLog.start();
   MemoryLog.start();
@@ -59,16 +60,21 @@ Future<void> startDiagnostics({required String ui}) async {
 }
 
 /// Every uncaught error goes in the log, written at once (the app may be
-/// about to go). (What a widget that fails to build shows is the app's:
+/// about to go), and to the crash reports. (What a widget that fails to build shows is the app's:
 /// `BrokenPart`.)
 void installErrorCapture() {
   final previous = FlutterError.onError;
   FlutterError.onError = (details) {
     logEvent('error', describeFlutterError(details), urgent: true);
+    // Silent: a poster that didn't load, not a bug.
+    if (!details.silent) {
+      CrashReports.instance.send(details.exception, details.stack);
+    }
     previous?.call(details);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
     logEvent('error', 'uncaught: $error\n$stack', urgent: true);
+    CrashReports.instance.send(error, stack);
     // Handled: an error nobody awaited is logged, not a crash.
     return true;
   };
@@ -216,6 +222,7 @@ abstract final class _LifecycleLog {
             state == AppLifecycleState.hidden ||
             state == AppLifecycleState.detached;
         logEvent('app', state.name, urgent: away);
+        CrashReports.note(ReportNote.app, what: state);
       },
     );
   }

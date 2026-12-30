@@ -14,6 +14,7 @@ import '../../data/models/playback_models.dart';
 import '../../data/repositories/downloads_repository.dart';
 import '../../features/downloads/download_flow.dart';
 import '../../features/player/quality.dart';
+import '../../features/settings/gallery_flow.dart' show downloadFolderLabel;
 import '../focus/tv_focusable.dart';
 import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
@@ -331,12 +332,13 @@ Future<void> tvDownloadMenu(
       await repo.delete(d.videoId);
     case _Action.delete:
       if (await tvConfirm(
-        context,
-        l10n.downloadDelete,
-        l10n.tvDeleteQuestion,
-        l10n.keepIt,
-      )) {
-        await repo.delete(d.videoId);
+            context,
+            l10n.downloadDelete,
+            l10n.tvDeleteQuestion,
+            l10n.keepIt,
+          ) &&
+          context.mounted) {
+        await tvDeleteDownloads(context, ref, [d.videoId]);
       }
     case _Action.open:
       context.go('/downloads');
@@ -455,6 +457,66 @@ Future<bool> tvConfirm(
       choices: [TvChoice(false, keep), TvChoice(true, doIt)],
     ) ??
     false;
+
+/// [tvDeleteDownloads] for every episode of [titleId], unfinished ones too.
+Future<bool> tvDeleteTitle(
+  BuildContext context,
+  WidgetRef ref,
+  String titleId,
+) => tvDeleteDownloads(context, ref, [
+  for (final d in ref.read(downloadsProvider).value ?? const <Download>[])
+    if (d.titleId == titleId) d.videoId,
+]);
+
+/// Deletes the downloads [videoIds], after [tvConfirm]. Returns
+/// whether they left the list.
+///
+/// Those from before a reinstall need the user's OK for their folder first
+/// (docs/DOWNLOADS.md §5.6b). Some TVs have no screen to give it on, so
+/// without it the user can still take them off the list, told that the
+/// videos stay.
+Future<bool> tvDeleteDownloads(
+  BuildContext context,
+  WidgetRef ref,
+  Iterable<String> videoIds,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final repo = ref.read(downloadsRepositoryProvider);
+  final ids = videoIds.toList();
+  var leaveFiles = false;
+  if (await repo.anyLocked(ids)) {
+    if (!context.mounted) return false;
+    final folder = context.isolate(downloadFolderLabel);
+    final sure = await showTvChoicePanel<bool>(
+      context,
+      title: l10n.galleryAccessTitle,
+      subtitle: l10n.tvFolderIntro(folder),
+      choices: [
+        TvChoice(true, l10n.continueAction),
+        TvChoice(false, l10n.galleryAccessNotNow),
+      ],
+    );
+    if (sure != true) return false;
+    final change = await repo.allowFolder();
+    if (change != GalleryChange.done) {
+      if (!context.mounted) return false;
+      final remove = await showTvChoicePanel<bool>(
+        context,
+        title: l10n.tvFolderRefusedTitle,
+        subtitle: change == GalleryChange.wrongFolder
+            ? '${l10n.galleryWrongFolder(folder)}\n${l10n.tvFolderRefused}'
+            : l10n.tvFolderRefused,
+        choices: [
+          TvChoice(false, l10n.keepIt),
+          TvChoice(true, l10n.tvRemoveFromList),
+        ],
+      );
+      if (remove != true) return false;
+      leaveFiles = true;
+    }
+  }
+  return await repo.deleteEach(ids, leaveFiles: leaveFiles) == 0;
+}
 
 /// Why a failed download stopped, as the phone's Details shows it: the
 /// reason, the engine's message (shortened) and what's saved, then Try again

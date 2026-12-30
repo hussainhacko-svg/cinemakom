@@ -9,6 +9,9 @@ import '../../app/shell/app_shell.dart';
 import '../../app/theme/marquee_colors.dart';
 import '../../app/widgets/media_row.dart';
 import '../../app/widgets/media_text.dart';
+import '../../app/widgets/shown_listener.dart';
+import '../../core/diagnostics/start_record.dart';
+import '../../core/diagnostics/start_watch.dart';
 import '../../core/network/api_endpoints.dart';
 import '../../data/models/catalog_models.dart';
 import '../../data/paging/media_sources.dart';
@@ -42,23 +45,31 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> with ShownListener {
   /// Cinemana came back while this was the Offline Home: its downloads stay,
   /// in the same order, until Home is left, so they don't go from under a
   /// finger.
   bool _wasOffline = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
+    StartRecord.instance.step(StartStep.home);
+  }
+
+  @override
+  void shownChanged() {
     // Another tab, or a page over this one.
-    if (!TickerMode.valuesOf(context).enabled) _wasOffline = false;
+    if (!shown && _wasOffline) setState(() => _wasOffline = false);
   }
 
   @override
   Widget build(BuildContext context) {
     final offline = ref.watch(offlineHomeProvider);
-    if (offline) _wasOffline = true;
+    if (offline) {
+      _wasOffline = true;
+      homeShowsContent();
+    }
     // Read only for the Offline Home: its rows aren't Home's.
     final saved = _wasOffline
         ? ref.watch(savedTitlesProvider) ?? const <SavedTitle>[]
@@ -82,7 +93,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           onSeeAll: g.hasPagination
               ? () => openList(
                   context,
-                  MediaListArgs(title: g.title, source: GroupSource(g.id)),
+                  MediaListArgs(
+                    title: g.title,
+                    source: GroupSource(g.id, known: g.items),
+                  ),
                 )
               : null,
         ),
@@ -154,8 +168,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 key: const ValueKey('continue'),
                 child: ContinueRow(downloadedFirst: _wasOffline),
               ),
-              if (!offline)
-                const SliverToBoxAdapter(child: NewEpisodesRow()),
+              if (!offline) const SliverToBoxAdapter(child: NewEpisodesRow()),
               if (!offline)
                 SliverList.builder(
                   itemCount: rows.length,

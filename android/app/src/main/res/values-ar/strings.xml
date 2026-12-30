@@ -5,4 +5,13 @@
     <string name="bg_downloader_resume">استئناف</string>
     <string name="bg_downloader_notification_channel_name">التنزيلات</string>
     <string name="bg_downloader_notification_channel_description">تقدّم وحالة التنزيلات</string>
+    <string name="recovery_title">أُغلق سينماكم بشكل غير متوقع</string>
+    <string name="recovery_safe">مكتبتك وتنزيلاتك بأمان.</string>
+    <string name="recovery_send">إرسال تقرير</string>
+    <string name="recovery_try_again">المحاولة مجددًا</string>
+    <string name="recovery_sending">جارٍ الإرسال…</string>
+    <string name="recovery_sent">أُرسل. شكرًا لك.</string>
+    <string name="recovery_later">لا يوجد اتصال. سيُرسل لاحقًا.</string>
+    <string name="recovery_not_sent">لا يوجد اتصال. حاول مجددًا عندما تكون متصلًا.</string>
+    <string name="recovery_newest">أحدث إصدار على cinemakom.com</string>
 </resources>

@@ -9,6 +9,7 @@ import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/models/playback_request.dart';
+import 'package:cinemakom/features/player/widgets/subtitle_layer.dart';
 import 'package:cinemakom/features/player/player_labels.dart';
 import 'package:cinemakom/tv/player/tv_player_screen.dart';
 import 'package:cinemakom/tv/player/tv_seek.dart';
@@ -17,8 +18,10 @@ import 'package:cinemakom/tv/tv_router.dart';
 
 import '../features/player/fake_engine.dart';
 import '../helpers/app_harness.dart';
+import '../helpers/made_up_episodes.dart';
 import '../repositories/fake_api_client.dart';
 import 'reachability.dart';
+import 'ring_check.dart';
 import 'tv_driver.dart';
 
 // The TV player (docs/TV.md §8, TV-4) with a FakeEngine: the controls by
@@ -47,12 +50,16 @@ Future<TvDriver> _open(
   Duration duration = const Duration(hours: 2),
   bool arabic = false,
   bool pause = false,
+  List<Object?>? episodes,
 }) async {
   await tester.pumpWidget(const SizedBox());
   await pumpApp(
     tester,
     tv: true,
     engine: engine,
+    api: fixtureApi([
+      if (episodes != null) FakeApiClient.path('videoSeason/', episodes),
+    ]),
     store: MemoryPreferenceStore({
       PreferenceKeys.language: arabic ? 'ar' : 'en',
     }),
@@ -177,7 +184,8 @@ void main() {
     final scrub = TvScrub(onCommit: (_) {});
     addTearDown(scrub.dispose);
     const total = Duration(hours: 5);
-    void step({bool repeat = true}) => scrub.step(
+    void step({bool repeat = true, int first = 10}) => scrub.step(
+      first: Duration(seconds: first),
       forward: true,
       repeat: repeat,
       position: Duration.zero,
@@ -201,6 +209,32 @@ void main() {
     step(repeat: false);
     expect(scrub.target! - before, const Duration(seconds: 10));
     scrub.cancel();
+
+    // From a first step of 60 s, a held arrow never slows down.
+    step(repeat: false, first: 60);
+    for (var t = 100; t <= 2500; t += 100) {
+      await tester.pump(const Duration(milliseconds: 100));
+      step(first: 60);
+    }
+    final held = scrub.target!;
+    step(first: 60);
+    expect(scrub.target! - held, const Duration(seconds: 60));
+    scrub.cancel();
+  });
+
+  testWidgets('Left and Right skip as far as Settings says', (tester) async {
+    final engine = FakeEngine();
+    final tv = await _open(tester, engine);
+    await ProviderScope.containerOf(tester.element(find.byType(TvPlayerScreen)))
+        .read(settingsProvider.notifier)
+        .setSkipStep(SkipStep.s30);
+    await tester.pump(TvPlayerScreen.hideAfter);
+    await tester.pumpAndSettle();
+    expect(tv.focused, 'Video');
+    await tv.right();
+    expect(find.text('+0:30'), findsOneWidget);
+    await tester.pump(TvScrub.settle);
+    expect(engine.seeks.last, const Duration(minutes: 10, seconds: 30));
   });
 
   testWidgets('the seek bar scrubs; OK plays from there; Up leaves it', (
@@ -286,15 +320,76 @@ void main() {
     await tv.focusLabel('Show subtitles later');
     await tv.ok();
     await tv.ok();
-    expect(engine.subtitleDelay, const Duration(seconds: 1));
-    expect(find.text('+1 s'), findsOneWidget);
+    expect(engine.subtitleDelay, const Duration(milliseconds: 200));
+    expect(find.text('+0.2 s'), findsOneWidget);
+    // OK held repeats, and letting go isn't one more.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('+0.5 s'), findsOneWidget);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await tester.pump(const Duration(seconds: 1));
+    expect(engine.subtitleDelay, const Duration(milliseconds: 500));
+    // An arrow while OK is down stops it.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tv.focused, 'Show subtitles earlier');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
+    await tester.pumpAndSettle();
+    expect(engine.subtitleDelay, const Duration(milliseconds: 500));
+    await tv.right();
     // Reset is reachable now, and puts it back.
     await tv.right();
     expect(tv.focused, 'Reset');
     await tv.ok();
     expect(engine.subtitleDelay, Duration.zero);
 
-    await tv.focusLabel('Off');
+    // Size steps in place too, and stops at the biggest, focus and all.
+    await tv.focusLabel('Bigger subtitles');
+    for (final size in ['Large', 'Extra large', 'Extra large']) {
+      await tv.ok();
+      expect(find.text(size), findsOneWidget);
+      expect(tv.focused, 'Bigger subtitles');
+    }
+    expect(engine.subtitleScale, 1.45);
+    expect(
+      tester.widget<SubtitleLayer>(find.byType(SubtitleLayer)).scale,
+      1.45,
+    );
+    await tv.focusLabel('Smaller subtitles');
+    await tv.ok();
+    expect(engine.subtitleScale, 1.2);
+
+    // Direction steps through its choices in place.
+    await tv.focusLabel('Direction, Auto');
+    await tv.ok();
+    expect(tv.focused, 'Direction, Right to left');
+    await tv.ok();
+    expect(tv.focused, 'Direction, Left to right');
+    await tv.ok();
+    expect(tv.focused, 'Direction, Auto');
+
+    // So do Background and Position, Settings' own values.
+    await tv.down();
+    expect(tv.focused, 'Background, Outline');
+    await tv.ok();
+    expect(tv.focused, 'Background, Box');
+    await tv.down();
+    expect(tv.focused, 'Position, Normal');
+    await tv.ok();
+    expect(tv.focused, 'Position, High');
+    final layer = tester.widget<SubtitleLayer>(find.byType(SubtitleLayer));
+    expect(layer.background, SubtitleBackground.box);
+    expect(layer.position, SubtitlePosition.high);
+
+    // Back up through every row to Off: each shows whole.
+    for (var i = 0; i < 12 && tv.focused != 'Off'; i++) {
+      await tv.up();
+    }
+    expect(tv.focused, 'Off');
     await tv.ok();
     expect(find.text('SUBTITLES'), findsNothing);
     expect(engine.subtitles.last, isNull);
@@ -380,6 +475,53 @@ void main() {
     engine.emitReady();
     await tester.pumpAndSettle();
     expect(find.text('Season 3 · Episode 1'), findsOneWidget);
+  });
+
+  // (season, episode): the first, one in the middle, one far along both
+  // columns, the last of all.
+  for (final (season, n) in [(1, 1), (2, 21), (15, 14), (20, 26)]) {
+    testWidgets('the Episodes panel opens on season $season episode $n', (
+      tester,
+    ) async {
+      final engine = FakeEngine();
+      final tv = await _open(
+        tester,
+        engine,
+        request: PlaybackRequest(
+          item: _episode.item,
+          episodeId: '${season * 1000 + n}',
+        ),
+        episodes: madeUpEpisodes(20, 26),
+        pause: true,
+      );
+      await tv.focusLabel('Episodes');
+      await tv.ok();
+      expect(tv.focused, startsWith('Episode $n,'));
+      expect(tv.focused, contains('Playing'));
+      expectRingVisible(tester);
+      await tv.left();
+      expect(tv.focused, 'Season $season');
+      await tv.right();
+      expect(tv.focused, startsWith('Episode $n,'));
+    });
+  }
+
+  testWidgets('the Episodes panel opens on its block of a long season', (
+    tester,
+  ) async {
+    final engine = FakeEngine();
+    final tv = await _open(
+      tester,
+      engine,
+      request: PlaybackRequest(item: _episode.item, episodeId: '2130'),
+      episodes: madeUpEpisodes(1, 1179),
+      pause: true,
+    );
+    await tv.focusLabel('Episodes');
+    await tv.ok();
+    expect(tv.focused, startsWith('Episode 1130,'));
+    await tv.left();
+    expect(tv.focused, '1101–1150');
   });
 
   testWidgets('Up next waits for the last 10 s, then takes the focus', (

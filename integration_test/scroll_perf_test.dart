@@ -47,12 +47,25 @@ void main() {
       const ProviderScope(retry: noRetry, child: CinemakomApp()),
     );
     // Startup, the first-launch language choice (a fresh install), and
-    // Home's first rows.
-    await wait(3000);
+    // Home's first rows. A slow first start can take longer than it looks.
     final welcome = find.byType(FilledButton);
-    if (welcome.evaluate().isNotEmpty) {
-      await tester.tap(welcome.first);
+    final scrollView = find.byType(CustomScrollView);
+    Future<void> until(bool Function() there, String what) async {
+      for (var i = 0; i < 80 && !there(); i++) {
+        await wait(250);
+      }
+      if (there()) return;
+      final texts = find.byType(Text).evaluate().map((e) => e.widget);
+      fail('no $what; on screen: ${texts.map((t) => (t as Text).data)}');
     }
+
+    await until(
+      () => welcome.evaluate().isNotEmpty || scrollView.evaluate().isNotEmpty,
+      'language question or Home',
+    );
+    await wait(1000);
+    if (scrollView.evaluate().isEmpty) await tester.tap(welcome.first);
+    await until(() => scrollView.evaluate().isNotEmpty, 'Home');
     await wait(5000);
     final router = ProviderScope.containerOf(
       tester.element(find.byType(Router<Object>)),
@@ -94,5 +107,9 @@ void main() {
         await wait(1000);
       }
     }, reportKey: 'title_open_close');
+    // What the screen really runs at: a tablet's system can hold it at 60 Hz
+    // though the app asks for 120.
+    (binding.reportData ??= {})['frame_hz'] = tester.view.display.refreshRate
+        .round();
   });
 }

@@ -14,7 +14,7 @@ const phoneImageCacheBytes = 80 << 20;
 /// Sets the image cache's size for this device. Call once, after
 /// [initPlatformInfo].
 void sizeImageCache() {
-  if (isAndroid && !useTvUi) {
+  if (isAndroid && !isTv) {
     PaintingBinding.instance.imageCache.maximumSizeBytes = phoneImageCacheBytes;
   }
 }

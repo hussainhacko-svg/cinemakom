@@ -207,8 +207,12 @@ void main() {
       LiquidGlassNotifier.debugBendsOverride = true;
       await pumpApp(tester, store: _store(language: 'ar'));
       await tapTab(tester, 'الإعدادات');
-      expect(find.text('الزجاج السائل'), findsOneWidget);
-      expect(find.text('متوقف'), findsOneWidget);
+      final row = find.widgetWithText(SettingsRow, 'الزجاج السائل');
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.text('متوقف')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('no row where it can\'t run', (tester) async {

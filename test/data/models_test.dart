@@ -392,28 +392,6 @@ void main() {
     expect(oneTrackPerLanguage([]), isEmpty);
   });
 
-  group('youtubeVideoId', () {
-    for (final (url, id) in [
-      ('https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'dQw4w9WgXcQ'),
-      ('https://youtube.com/watch?feature=x&v=dQw4w9WgXcQ&t=1', 'dQw4w9WgXcQ'),
-      (
-        'https://www.youtube.com/watch?v=dQw4w9WgXcQ&ab;_channel=X',
-        'dQw4w9WgXcQ',
-      ),
-      ('https://youtu.be/dQw4w9WgXcQ', 'dQw4w9WgXcQ'),
-      ('https://m.youtube.com/embed/dQw4w9WgXcQ', 'dQw4w9WgXcQ'),
-      ('https://www.youtube.com/shorts/dQw4w9WgXcQ', 'dQw4w9WgXcQ'),
-      ('https://vimeo.com/12345678', null),
-      ('https://www.youtube.com/watch?v=', null),
-      ('https://www.youtube.com/watch?v=<script>', null),
-      ('https://evil-youtube.com.example/watch?v=dQw4w9WgXcQ', null),
-      ('', null),
-      (null, null),
-    ]) {
-      test('$url', () => expect(youtubeVideoId(url), id));
-    }
-  });
-
   test('imdbUrlIsImdb only for imdb.com', () {
     MediaDetails d(String? url) => MediaDetails(
       item: const MediaItem(id: '1'),

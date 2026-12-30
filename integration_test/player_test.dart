@@ -27,6 +27,11 @@ import 'package:media_kit/media_kit.dart' show MediaKit;
 
 /// Avengers: Infinity War: several qualities, previews, an intro range.
 const movieId = '191463';
+const movie = MediaItem(
+  id: movieId,
+  title: LocalizedText(en: 'Avengers: Infinity War'),
+  kind: VideoKind.movies,
+);
 
 /// Attack on Titan, a series with many episodes.
 const series = PlaybackRequest(
@@ -88,7 +93,10 @@ void main() {
       state(tester).phase == PlayerPhase.ready &&
       state(tester).playing;
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    Map<String, Object> prefs = const {},
+  }) async {
     tester.view
       ..physicalSize = const Size(1280, 720)
       ..devicePixelRatio = 1;
@@ -98,7 +106,10 @@ void main() {
         retry: noRetry,
         overrides: [
           preferenceStoreProvider.overrideWith(
-            (ref) => MemoryPreferenceStore({PreferenceKeys.language: 'en'}),
+            (ref) => MemoryPreferenceStore({
+              PreferenceKeys.language: 'en',
+              ...prefs,
+            }),
           ),
           libraryRepositoryProvider.overrideWithValue(
             MemoryLibraryRepository(),
@@ -204,6 +215,45 @@ void main() {
     final resumed = controller(tester).position.value;
     expect((resumed - leftAt).abs(), lessThan(const Duration(seconds: 15)));
     // The quality picked in the menu holds for the session.
+    await key(tester, LogicalKeyboardKey.escape);
+    await wait(tester, const Duration(seconds: 1));
+  });
+
+  testWidgets('Settings skips the intro by itself; going back plays it', (
+    tester,
+  ) async {
+    await pumpApp(tester, prefs: {PreferenceKeys.skipIntros: 1});
+    container(tester)
+        .read(routerProvider)
+        .push('/watch/$movieId', extra: const PlaybackRequest(item: movie));
+    await until(tester, 'playback', () => playing(tester), seconds: 45);
+    final c = controller(tester);
+    await until(
+      tester,
+      'the details',
+      () => state(tester).introRanges.isNotEmpty,
+    );
+    final intro = state(tester).introRanges.first;
+    if (c.position.value < intro.start - const Duration(seconds: 3)) {
+      await c.seek(intro.start - const Duration(seconds: 3));
+    }
+    await until(
+      tester,
+      'the end of $intro',
+      () => playing(tester) && c.position.value >= intro.end,
+    );
+    // It plays on from there, and isn't pulled back or skipped again.
+    await until(
+      tester,
+      'playback after the intro',
+      () => c.position.value > intro.end + const Duration(seconds: 2),
+    );
+    expect(c.position.value - intro.end, lessThan(const Duration(seconds: 8)));
+
+    await c.seek(intro.end - const Duration(seconds: 6));
+    await wait(tester, const Duration(seconds: 3));
+    expect(c.position.value, lessThan(intro.end));
+    expect(state(tester).intro, intro);
     await key(tester, LogicalKeyboardKey.escape);
     await wait(tester, const Duration(seconds: 1));
   });

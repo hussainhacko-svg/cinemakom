@@ -11,7 +11,7 @@ These are the targets. Every milestone below is checked against them.
 | Area | Target |
 |---|---|
 | **Start** | The first frame appears within 3 s of tapping Play on 1080p over a normal connection, even though 1080p files aren't fast-start (API.md §3). A `BulbLoader` shows while it loads, never a spinner or a black screen |
-| **Seeking** | A seek inside the buffer is instant. A seek outside it shows the loader and plays within 2 s |
+| **Seeking** | A seek inside the buffer is instant. A seek outside it shows the loader and plays within 2 s. A jump of up to 60 s lands exactly where it was asked; a longer one may land on the nearest keyframe, a few seconds off, where that's much faster (Android, the owner, 2026-12-28) |
 | **Never stuck** | Every failure ends in a clear message with **Try again**. An infinite loader is a bug. Expired URLs (403) and dropped connections recover by themselves at the same position |
 | **Never lose progress** | At most 10 s of progress is lost, whatever happens: app killed, crash, unplugged laptop |
 | **Smooth controls** | The controls run at 60 fps on a mid-range Android phone while 1080p plays. Position updates repaint only the seek bar and the clock |
@@ -41,7 +41,7 @@ These are the targets. Every milestone below is checked against them.
 | Default quality and subtitles | `settingsProvider` (`PreferredQuality.height` = `VideoSource.height`) | |
 | Shared headers | `ApiClient.defaultHeaders` | Passed to `Media(httpHeaders:)`. Never copied |
 | Status page | `StatusRepository.cinemanaHealth()`, `ErrorView` / `errorMessage` | |
-| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_video (desktop, iOS), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness, volume_controller, window_manager 0.7.2 | `MediaKit.ensureInitialized()` already runs in `main.dart` |
+| Packages | media_kit 1.2.6, media_kit_video 2.0.1, media_kit_libs_linux, media_kit_libs_windows_video, media_kit_libs_macos_video and media_kit_libs_ios_video (never `media_kit_libs_video`: it puts mpv in the Android APK too), video_player 2.14 (Android), drift + drift_flutter, wakelock_plus, screen_brightness_android and screen_brightness_ios, window_manager 0.7.2 | `MediaKit.ensureInitialized()` already runs in `main.dart`, on desktop only |
 | Where Play plugs in | `details_screen.dart`, `home_hero.dart`, `episode_list.dart` | Wired in M2 through `openPlayer` |
 
 **media_kit facts this plan relies on** (read from the package source):
@@ -72,23 +72,29 @@ lib/
     repositories/
       library_repository.dart   # watch_history: save, read, latest per series (favorites in Phase 5)
   features/player/
-    player_screen.dart          # route page: Video + overlay layers, lifecycle (orientation, wakelock, fullscreen)
-    player_controller.dart      # PlayerController (Riverpod Notifier): the playback session
+    player_screen.dart          # route page: Video + overlay layers, orientation, full screen, the lock, the menus
+    player_session.dart         # what this screen and the TV's both do: progress saved in the background, audio focus, wakelock, notes
+    player_keys.dart            # the desktop keys (§9.2)
+    player_controller.dart      # PlayerController (Riverpod Notifier): the playback session, what the engine reports, the intents
+    controller/                 # its other parts: core (shared state), loading, recovery, subtitles, up_next (with Skip intro)
+    player_engine_providers.dart # which engine, and reading a subtitle file
     player_state.dart           # immutable PlayerState (source, quality, subtitle, speed, fit, status, error…)
     quality.dart                # pickQuality(): closest to the preference
     subtitles.dart              # subtitle choices and the default pick
+    subtitle_direction.dart     # Arabic lines in reading order, whichever way the file has them
     up_next.dart                # next-episode rules and the countdown
     widgets/
       controls_overlay.dart     # scrim, top bar, centre buttons, bottom bar, auto-hide
       seek_bar.dart             # played / buffered / thumb, LTR, scrub with preview
       seek_preview_frame.dart   # one sprite cell, drawn with drawImageRect
-      chip_menus.dart           # subtitles, quality, speed, fit: sheet below 600 dp, popover from 600 dp
+      chip_menus.dart           # the menus' sheet (below 600 dp) and popover, and the subtitle menu
+      player_menus.dart         # quality, speed, fit, More
+      player_notices.dart       # the loader, Resuming from, short notes, the failure, Unlock
       subtitle_layer.dart       # Flutter-drawn plain subtitles (size setting, lifts above the controls)
       skip_intro_button.dart
       up_next_card.dart
       episodes_panel.dart       # series: pick another episode without leaving the player
       gesture_layer.dart        # mobile: taps, double-tap seek, swipes, lock
-      shortcuts.dart            # desktop: Shortcuts/Actions and mouse handling
 ```
 
 **Rules**
@@ -160,15 +166,29 @@ Every error message goes in the ARB files.
 - The pick in the menu applies to this session (and the next episodes), not to Settings.
 
 ### 7.2 Subtitles
-- **Default from Settings:** Arabic, English or Off. If the language is missing, use Off and show nothing (no silent switch to the other language).
+- **Default from Settings:** Arabic, English or Off. If the language is missing, use Off (never a switch to the other language) and say so once the video plays *(2026-12-29, the owner)*: "No Arabic subtitles. Available: English", or "This video has no subtitles." (`missingSubtitle`, `PlayerState.missingSubtitle`). Nothing is said about Arabic in an Arabic film, or when Off was picked. A series says it once, and again only after an episode that had the language.
 - **Choices:** Off, then one plain track per language (SRT preferred, `oneTrackPerLanguage`), then **"Arabic (styled)"** when an ASS track exists. Plain Arabic stays the default.
 - **Android (ExoPlayer):** "Arabic (styled)" isn't offered (`supportsStyledSubtitles` is false). Plain tracks are downloaded with the shared headers (`ApiClient.fetchText`), parsed in Dart (SRT/VTT) and drawn by the same Flutter layer. The delay is applied in Dart, and the size is the Flutter layer's own.
 - **How they're drawn on mpv (hybrid):**
-  - **Plain tracks:** mpv parses the file, `sub-visibility=no`, and `subtitle_layer.dart` draws the current text from the player's subtitle stream in Flutter. It uses IBM Plex Sans Arabic / IBM Plex Sans (cream text with a dark outline, no box). It lifts above the controls when they're shown, stays on screen in Fill mode, and follows the size setting. Each line gets its own `Directionality` from its script.
+  - **Plain tracks:** mpv parses the file, `sub-visibility=no`, and `subtitle_layer.dart` draws the current text from the player's subtitle stream in Flutter. It uses IBM Plex Sans Arabic / IBM Plex Sans (cream text with a dark outline, or in a box: *Background* below). It lifts above the controls when they're shown, stays on screen in Fill mode, and follows the size setting. Each line gets its own `Directionality` from its script (or the menu's Direction).
   - **Styled ASS track:** `sub-visibility=yes`, so libass renders it into the frame with its own styles. The Flutter layer hides.
   - **Font for libass:** the ASS files name fonts the device won't have ("Bahij Nassim", "GE SS Text"). Bundle **IBM Plex Sans Arabic Regular** as the fallback. *M0: with only the Medium file libass rendered nothing, and the Regular file works.* `subtitle_fonts.dart` copies it from the assets to the app support folder at startup and sets `sub-fonts-dir` / `sub-font`. (*Before decision 7, Android needed `libassAndroidFont` / `libassAndroidFontName`, because media_kit's Android controller sets `sub-font-provider=none`.*)
-- **Size** (new setting, Settings → Playback): Small, Medium (default), Large. It applies to plain tracks, and to ASS through `sub-scale` (0.85 / 1 / 1.2).
-- **Delay:** in the subtitle menu, "Sync" with −0.5 s / +0.5 s steps and a reset, shown as "+1.5 s". On mpv it's `sub-delay` (both renderers); on ExoPlayer the engine shifts the parsed cues. It's kept for the rest of the session (not saved).
+- **Size** (Settings → Playback, and a − / + row in the player's subtitle menu, on TV too): Extra small, Small, Medium (default), Large, Extra large. *Five since 2026-12-28 (the owner); before, Small to Large, which kept their sizes.* Each is about 1.2 times the one before: 0.7 / 0.85 / 1 / 1.2 / 1.45. It applies to plain tracks, and to ASS through `sub-scale`.
+  - **Medium is 5% of the picture's height**, on every screen (`SubtitleLayer.fontSizeFor`): the height of a 16:9 picture that fits the window, so a tall window doesn't get text too big for its picture. At least 16 dp × the size. There is no upper limit *(2026-12-28; it stopped at 44 dp, which was 3% of a 1440p monitor and 2% of an unscaled 4K one)*.
+- **Background** *(2026-12-29, the owner)*: **Outline** (default) or **Box**, a `night` box at 80% behind the lines, without the outline, for bright scenes and over text that is part of the picture. In Settings → Playback and in the player's menu, on TV too. Plain tracks only: styled ones bring their own look, and the menu hides Background and Position for them.
+- **Position** *(2026-12-29, the owner)*: **Low**, **Normal** (default) or **High**, in the same places, plain tracks only (`SubtitleLayer.bottomFor`). Low and Normal are 2% and 6% of the height of a 16:9 picture that fits the window (at least 8 and 32 dp; Normal was 32 dp everywhere, hardly off the edge of a big monitor). High is a fifth of the picture above **the picture's** bottom edge, not the black bar's, which clears two burned-in lines. The controls still lift the lines when they'd cover them. On a phone held sideways they lift only as far as two lines still fit under the play button, High too (`ControlsOverlay.subtitleRoom`): the fixed 120 dp put them against it.
+- **Delay:** in the subtitle menu, "Sync" with −0.1 s / +0.1 s steps *(0.5 s until 2026-12-29)* and a reset, shown as "+1.5 s". Held, − and + repeat, and after 2 s go 0.5 s at a time (`SyncHold`; on TV with OK held). **G** and **H** do the same from the keyboard without the menu or the controls (§9.2). On mpv it's `sub-delay` (both renderers); on ExoPlayer the engine shifts the parsed cues. See *Remembered* for how long it's kept.
+- **Direction** *(2026-12-28; users saw the full stop at the start of Arabic lines)*: in the subtitle menu, **Auto** (default), **Right to left**, **Left to right**. It's kept for each subtitle language apart (what puts an Arabic file right would spoil an English one).
+  - **Why:** about 4 in 10 Arabic files were typed at least partly for players that lay every line out left to right, so a line's full stop comes first in the file (`.في الوقت المناسب`; docs/API.md §3, *Subtitles*). Laid out right to left, it lands at the start of the line.
+  - **Auto** (`subtitle_direction.dart`): `writtenDirection` reads the whole file once and lets every line with a mark on one side vote. `inReadingOrder` then puts each line in reading order by moving what stands around its words to the other side, and the layer lays it out right to left as before. Files are mixed, so a line that ends its sentence right is left alone in any file, and one that starts with a full stop is put right in any file; only `...`, dashes, quotes and brackets need the file's answer. Moving the marks beats laying the line out left to right, which would put a long line's full stop on its first row and swap the parts around a Latin word.
+  - The controller reads the file itself (`subtitleFileProvider`), because mpv only hands over the line on screen. ExoPlayer's engine shares that request.
+  - **The other two** lay every line out that way, exactly as the file has it: the way out when Auto is wrong.
+  - **Styled tracks** have the opposite problem: libass lays every line out left to right unless its style's `Encoding` is -1, and most files (32 of 36) were made for that. The rest get `sub-ass-style-overrides=Encoding=-1` (`setStyledSubtitleDirection`). It works on the whole file, so mixed styled files keep their odd lines.
+  - Not put right: a line with a mark on both sides (`?لقد كنت مخلص جدا.`, about 1% of the lines in those files).
+- **Remembered** *(2026-12-28, the owner)*: what was picked in the menu holds the next time that title plays, over Settings.
+  - **By title** (a movie, or a whole series): the track, Off included, and the Direction of each language (`subtitle_choices`). A video without that kind of track follows Settings, and the choice stays for the ones that have it.
+  - **By video and track:** the delay (`subtitle_delays`), because how far off a file is says nothing about another. So the next episode starts without a delay, and Arabic and English each have their own.
+  - The database has them (`LibraryRepository`, schema 7) and `_recallSubtitles` reads them at every load. `SubtitleOption.key` is how a track is saved: never change what it says. C does nothing while there's nothing to choose from, or Off would be remembered.
 
 ### 7.3 Speed
 0.5×, 0.75×, 1×, 1.25×, 1.5×, 1.75×, 2× with pitch correction (the default on both mpv and ExoPlayer). The chip shows "1×". It's kept for the session, across episodes.
@@ -181,6 +201,12 @@ Every error message goes in the ARB files.
 - The button stays visible even when the controls are hidden, and for 8 s at most per range, then folds into the controls.
 - Desktop: **S** skips. On a two-range title (cold open, then intro) each range gets its own button.
 - *Built (M6):* `PlayerState.intro` (the range under the playhead) and `introPinned` change only when the playhead enters or leaves a range, so the button costs nothing per tick. A range is pinned once per load: seeking back into it shows the button with the controls only. The Up next card wins if both would show.
+- **Skip intros automatically** *(owner, 2026-12-29)*: Settings → Playback, on every platform, off by default (`AppSettings.skipIntros`). Each range is skipped as the playhead enters it, exactly to its `end`, with no button. One where the video would start (at 0:00, or where it resumes) is never loaded: the file opens at its `end`, so it buffers once (`_startPastIntro`; one that ends before 10 s, or a downloaded file's, whose details come after it opens, is skipped once it's open). A jump forward into one goes straight to its `end`: one seek, not two (two took 8 s once on the TCL).
+  - Going back into a range plays it, with the button (`_introsKept`): the user wants to see it. Playing up to it from before its start skips it again, and so do Start over and a replay.
+  - A range that ends within 5 s of the file's end is only offered: skipping it would end the episode.
+  - It isn't the user's jump: it goes through `_seekTo`, not `seek`, which counts as someone being there, and "Still watching?" would never come.
+  - Quick double taps forward that reach an intro go on from its end, so they land further than the taps add up to (seen on the phone, left as it is).
+  - *Checked 2026-12-29 on release builds with Friends and the activity log:* the TCL, the owner's phone (also a downloaded episode: skipped 0.5 s after it opened) and tablet; on Linux by `integration_test/player_test.dart`. *Left:* Windows.
 
 ### 7.6 Resume and history (drift)
 - **A watched video opened again** stays watched until 30 s into the new viewing (WATCHED.md §3).
@@ -202,7 +228,7 @@ Every error message goes in the ARB files.
 - **Next episode** button at the end of the bottom bar (design). Desktop: **N**.
 - **Up next card:** it appears at the "finished" point (less than 2 min left or 95%), in the bottom end corner. It shows the season image, "Up next · Season 2 · Episode 6", **Play now** and **Hide**. In the **last 10 s** a countdown ring fills, then the next episode starts. If the file ends sooner (a short credits roll), the countdown starts at the end.
 - **Still watching?** After 3 automatic episodes in a row with no input, pause and ask "Still watching?" instead of continuing (saves data overnight, especially in 4K).
-- **Episodes panel** (series only): an "Episodes" button next to Next episode opens a side panel (bottom sheet on phones) with the season chips and episode rows from Details. Picking one switches in place and keeps quality, subtitle choice and speed.
+- **Episodes panel** (series only): an "Episodes" button next to Next episode opens a side panel (bottom sheet on phones) with the season chips and episode rows from Details. It opens scrolled to the episode playing, in the middle, unless that one is already in view *(2026-12-29, the owner)*. Picking one switches in place and keeps quality, subtitle choice and speed.
 - *Built (M5):* the rules are in `up_next.dart` and `PlayerController` (`PlayerState.upNext`: none, card, countdown, stillWatching), drawn by `up_next_card.dart`. The controller's 10 s timer starts the next episode; the ring is only a picture. Choices made while building:
   - **Pause** stops the countdown and keeps the card. Playing again in the last 10 s starts a full countdown.
   - **Hide** also cancels autoplay for that episode. Next episode stays available. A seek back before the finished point hides the card, and it comes back when the playhead returns (unless hidden).
@@ -256,9 +282,9 @@ Every error message goes in the ARB files.
 | Gesture | Action |
 |---|---|
 | Tap | Show or hide the controls |
-| Double-tap left / right third | −10 s / +10 s. Repeated taps add up ("+30 s") with a ripple on that side |
-| Vertical drag, left half | Brightness (app-level, through `screen_brightness`, restored on exit) |
-| Vertical drag, right half | Volume (system volume through `volume_controller`, without the system slider) |
+| Double-tap left / right third | Back / forward 10 s, or what Settings → Double-tap to skip says (5, 10, 15, 20, 30 or 60 s; *2026-12-28*). The ±10 s buttons don't follow it. Repeated taps add up ("+30 s") with a ripple on that side |
+| Vertical drag, left half | Brightness (app-level, through `screen_brightness_android`, restored on exit) |
+| Vertical drag, right half | Volume (system volume through `lib/core/platform/device_controls.dart`, without the system slider; read as the finger lands) |
 
   - Drags start 24 dp from the screen edges, so the system back gesture and notification shade still work.
   - The brightness and volume levels show as a slim vertical bar (`bulb` on `velvet`) with an icon.
@@ -267,7 +293,7 @@ Every error message goes in the ARB files.
   - *Built (M7):* `lib/core/player/audio_focus.dart` is the only file that imports it. **audio_session owns audio focus on every platform, and ExoPlayer is told not to take focus itself** (`VideoPlayerOptions(mixWithOthers: true)`): two focus requests from one app take focus from each other (ExoPlayer would pause itself), and audio_session only reports unplugged headphones while it holds focus. A short interruption (a call) resumes afterwards; another app taking the sound for good doesn't; a notification "duck" doesn't pause.
 - **Back:** the system back button or gesture leaves the player (saving progress), or unlocks first when locked, or closes an open menu first.
 - *Built (M7):* `gesture_layer.dart` (the only place that touches brightness and volume). Choices made while building:
-  - A single tap on a side third waits 250 ms for a second tap before toggling the controls; the middle third toggles at once. After a double tap, more taps on that side within 0.7 s keep adding 10 s.
+  - A single tap on a side third waits 250 ms for a second tap before toggling the controls; the middle third toggles at once. After a double tap, more taps on that side within 0.7 s keep adding the same step.
   - **No swipe-to-seek** (*owner's decision, 2026-11-19*): a sideways swipe over the video does nothing; seek with the bar, double taps or ±10 s. Swipes are measured from where the finger came down: a scale gesture only starts past its slop (about 36 dp later), which was too late for the 24 dp edge check.
   - The seek bar still wins its own drags, and the buttons their taps.
   - The lock hides Skip intro, Up next and "Resuming from", and unlocks by itself for errors, the end and "Still watching?".
@@ -284,7 +310,7 @@ Every error message goes in the ARB files.
 | Key | Action |
 |---|---|
 | Space, K | Play / pause |
-| ← / → | −10 s / +10 s |
+| ← / → | −10 s / +10 s, or what Settings → Arrow keys skip says (the double tap's setting, §9.1; *2026-12-28*) |
 | Shift + ← / → | −60 s / +60 s |
 | ↑ / ↓ | Volume ±5 |
 | M | Mute |
@@ -293,6 +319,7 @@ Every error message goes in the ARB files.
 | S | Skip intro |
 | N | Next episode |
 | C | Next subtitle choice |
+| G / H | Subtitles 0.1 s earlier / later, as in VLC; held, they repeat. The controls stay hidden, so the picture can be watched while timing |
 | [ / ] | Slower / faster |
 | 0–9 | Jump to 0–90% |
 
@@ -370,8 +397,15 @@ Measured with the `mpv` 0.42 command line (the same libmpv media_kit uses on Lin
 **CDN:** node `cndw2` accepts expired and forged signatures; `cndw1`, `3`–`6` answer 403. `cdn.shabakaty.com` picks the node, so expiry shows up only sometimes.
 
 **Android emulator:** video never renders, with `vo=gpu` (mpv: "Could not create EGL context for GLES 2.x") or `vo=mediacodec_embed`, with Impeller on or off, even though decoding and the clock run. On the same `Player`, every `open()` after the first also failed to bring the video output back, while a new `Player` per file played. The emulator can't be used for video.
+*(2026-12-29: that was mpv. ExoPlayer does show its picture on the Android 11 emulator, on Skia and on Impeller. It's good for checking that a path works, not for judging smoothness or a real driver.)*
 
-**Real phone with mpv (answered 2026-11-19, then replaced by decision 7):** video rendered, but 4K stuttered (§5 `framedrop`). `MediaKitEngine` still creates a new `Player` per file on Android (`recreatePerFile`), which only matters if Android ever goes back to mpv.
+**Sound and subtitles but no picture on a cheap TV box** *(reported 2026-12-29: X88 Pro 13, Rockchip RK3528, Mali-450, Android 13, 2 GB, Cinemakom 3.1.1 with the TV interface; other video apps are fine there)*. The Mali-400 and 450 stop at OpenGL ES 2.0. Two things in our path can fail on such a driver without an error the player sees:
+- **Impeller.** 3.1.1 drew TVs with it by mistake (TV.md §9). On an emulator that reports ES 2.0 (`-feature -GLESDynamicVersion`) it couldn't link some of its shaders (`GL_MAX_FRAGMENT_UNIFORM_VECTORS`), though video still showed there.
+- **Frames as hardware buffers.** From Android 10 on, Flutter takes video through an `ImageReader` and imports each frame into OpenGL (`FlutterRenderer.createSurfaceProducer`). It already avoids that on old Huaweis.
+
+So a chip that stops at ES 2 (`Graphics.kt`) now gets Skia, also in a box that doesn't say it's a TV, and video through a `SurfaceTexture`. The emulator at ES 2.0 plays a film that way, with no Flutter errors. The activity log names the OpenGL version. **Not proven on the box:** no device here has such a chip, so it waits for the user's word.
+
+**Real phone with mpv (answered 2026-11-19, then replaced by decision 7):** video rendered, but 4K stuttered (§5 `framedrop`). Since 2026-12-27 the Android APK has no mpv at all: it was loaded at every start and never played (CRASHES.md §8). `recreatePerFile`, a new `Player` per file, was for Android; only the tests ask for it now.
 
 **Real-phone checks for ExoPlayer** (owner's device, release APK). Done: 4K is smooth and the controls draw over the video. The list below is from M2–M7:
 1. Airplane mode for a few seconds mid-play: ExoPlayer resumes by itself, or the player shows "Reconnecting…" and comes back at the same position.

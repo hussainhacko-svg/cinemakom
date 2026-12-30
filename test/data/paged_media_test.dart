@@ -1,6 +1,7 @@
 import 'package:cinemakom/core/network/api_providers.dart';
 import 'package:cinemakom/data/paging/media_sources.dart';
 import 'package:cinemakom/data/paging/paged_media.dart';
+import 'package:cinemakom/data/parsers/media_parser.dart';
 import 'package:cinemakom/core/network/api_endpoints.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cinemakom/main.dart' show noRetry;
@@ -150,6 +151,38 @@ void main() {
     await settle(c, source);
     final s = await more(c, source);
     expect(s.items, hasLength(19));
+    expect(s.hasMore, isFalse);
+  });
+
+  test(
+    "a video group Cinemana sends no pages of shows Home's titles",
+    () async {
+      final api = fixtureApi([
+        FakeApiClient.path('videoListPagination/', (ApiRequest _) => []),
+      ]);
+      final c = containerWith(api);
+      final source = GroupSource('9', known: parseMediaItems(rawItems(0, 8)));
+      final s = await settle(c, source);
+      expect(s.items, hasLength(8));
+      expect(s.hasMore, isFalse);
+      expect(api.requests, hasLength(1));
+    },
+  );
+
+  test("a video group's own pages come before Home's titles", () async {
+    final api = fixtureApi([
+      FakeApiClient.path(
+        'videoListPagination/',
+        (ApiRequest r) => requestedPage(r) == 0 ? rawItems(100, 12) : [],
+      ),
+    ]);
+    final c = containerWith(api);
+    final source = GroupSource('9', known: parseMediaItems(rawItems(0, 8)));
+    await settle(c, source);
+    final s = await more(c, source);
+    expect(s.items.map((i) => i.id), [
+      for (final i in parseMediaItems(rawItems(100, 12))) i.id,
+    ]);
     expect(s.hasMore, isFalse);
   });
 

@@ -25,7 +25,7 @@ import 'package:cinemakom/core/network/reachability_providers.dart';
 import 'package:cinemakom/core/storage/preferences.dart';
 import 'package:cinemakom/core/storage/saved_posters.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
-import 'package:cinemakom/features/player/player_controller.dart';
+import 'package:cinemakom/features/player/player_engine_providers.dart';
 import 'package:cinemakom/main.dart' show noRetry;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

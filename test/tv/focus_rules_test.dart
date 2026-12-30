@@ -255,22 +255,34 @@ void main() {
   });
 
   testWidgets('R10: rows scroll the focused card to the keyline; a held '
-      'arrow jumps', (tester) async {
+      'arrow glides', (tester) async {
     final tv = await _pump(tester);
     await tv.focusLabel('Poster 0');
     final row = _scrollOf(tester, 'Poster 0');
     await tv.press(LogicalKeyboardKey.arrowRight, times: 5);
     // The card (10 dp inside its slot) sits at the 48 dp keyline.
     expect(row.pixels, 5 * 130 + 10);
-    // Held: each repeat lands at once, without waiting for an animation.
+    // Held: focus moves at once and the row follows in one motion.
     await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
-    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump();
-    expect(tv.focused, 'Poster 7');
-    expect(row.pixels, 7 * 130 + 10);
+    final steps = <double>[];
+    for (var i = 0; i < 5; i++) {
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+      expect(tv.focused, 'Poster ${7 + i}');
+      for (var f = 0; f < 3; f++) {
+        final before = row.pixels;
+        await tester.pump(const Duration(microseconds: 16667));
+        steps.add(row.pixels - before);
+      }
+    }
+    // It never stands still or leaps a card, and its speed changes little.
+    expect(steps, everyElement(inExclusiveRange(0, 65)));
+    for (var i = 1; i < steps.length; i++) {
+      expect((steps[i] - steps[i - 1]).abs(), lessThan(20));
+    }
     await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
+    expect(row.pixels, 11 * 130 + 10);
     // Near the end the row stops at its end.
     await tv.press(LogicalKeyboardKey.arrowRight, times: 12);
     expect(row.pixels, row.maxScrollExtent);

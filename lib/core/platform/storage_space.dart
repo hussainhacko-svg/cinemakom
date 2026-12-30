@@ -141,7 +141,7 @@ Future<String?> androidPublicMoviesDir() async {
 }
 
 /// Whether the app can write to public `Movies/` on Android (always true on
-/// API 29+, checks `WRITE_EXTERNAL_STORAGE` on API 24–28).
+/// API 29+, checks `WRITE_EXTERNAL_STORAGE` on API 26–28).
 Future<bool> hasLegacyStoragePermission() async {
   if (!isAndroid) return false;
   try {
@@ -162,6 +162,12 @@ Future<void> scanMediaFile(String path) async {
     // Best effort.
   }
 }
+
+/// The bytes of a document the user's folder grant opens (a `content:` link
+/// from [NoMediaFolder.linkTo]).
+Future<Uint8List> readDocument(String uri) async =>
+    await _channel.invokeMethod<Uint8List>('readDocument', {'uri': uri}) ??
+    (throw const FileSystemException('the document could not be read'));
 
 /// The download folder's `.nomedia` file on Android, which keeps the
 /// folder out of the gallery, video apps and media pickers
@@ -203,6 +209,50 @@ class NoMediaFolder {
       });
     } on Object catch (e) {
       return 'failed: ${e.runtimeType}';
+    }
+  }
+
+  /// How the app may open the file at [path]: its own link, a document's
+  /// through the user's grant for the folder, or `null` when Android refuses
+  /// (a download from before a reinstall, docs/DOWNLOADS.md §5.6b).
+  Future<Uri?> linkTo(String path) async {
+    if (!isAndroid) return Uri.file(path);
+    try {
+      final access = await _channel.invokeMethod<String>('fileAccess', {
+        'path': path,
+      });
+      return switch (access) {
+        'denied' => null,
+        final a? when a.startsWith('content:') => Uri.parse(a),
+        _ => Uri.file(path),
+      };
+    } on Object {
+      return Uri.file(path);
+    }
+  }
+
+  /// Opens Android's folder screen for [dir]. Answers `changed` once it's
+  /// allowed, `cancelled`, `wrong-folder` or `failed: …`; `null` off Android.
+  Future<String?> ask(String dir) async {
+    if (!isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<String>('askForFolder', {'path': dir});
+    } on Object catch (e) {
+      return 'failed: ${e.runtimeType}';
+    }
+  }
+
+  /// Deletes the file at [path] through the grant. False when it's still
+  /// there; `null` off Android.
+  Future<bool?> delete(String path) async {
+    if (!isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<String>('deleteFile', {
+            'path': path,
+          }) ==
+          'changed';
+    } on Object {
+      return false;
     }
   }
 }

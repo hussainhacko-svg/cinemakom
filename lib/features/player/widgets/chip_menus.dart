@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,9 +14,12 @@ import '../../../app/widgets/pressable.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/storage/preferences.dart';
 import '../../../data/models/playback_request.dart';
-import '../../settings/settings_labels.dart' show subtitleSizeLabel;
+import '../../settings/settings_labels.dart'
+    show subtitleBackgroundLabel, subtitlePositionLabel, subtitleSizeLabel;
 import '../player_controller.dart';
 import '../player_labels.dart';
+import '../subtitle_direction.dart';
+import '../sync_hold.dart';
 import 'controls_overlay.dart' show PlayerButtonLook, playerButtonStyle;
 
 /// The player's menus (PLAYER.md §8): a bottom sheet below 600 dp, and from
@@ -315,17 +321,17 @@ class ChoiceMenu<T> extends StatelessWidget {
   );
 }
 
-/// The subtitle menu: the tracks, then (with a track on) the size setting
-/// and the Sync stepper. It follows the session live, so the delay and
-/// size change in place; picking a track closes it.
+/// The subtitle menu: the tracks, then (with a track on) the size setting,
+/// the Sync stepper and the Direction, and for plain tracks, which the app
+/// draws itself, the background and position settings. It follows the session live, so
+/// these change in place; picking a track closes it.
 class SubtitleMenu extends ConsumerWidget {
   const SubtitleMenu({super.key, required this.request});
 
   final PlaybackRequest request;
 
-  static const syncStep = Duration(milliseconds: 500);
-
-  /// From this width the size and Sync rows sit beside the tracks.
+  /// From this width the size, Sync and Direction sit beside the tracks, and
+  /// the background and position under them.
   static const twoColumnWidth = 520.0;
 
   /// The popover's width: room for two columns.
@@ -338,7 +344,12 @@ class SubtitleMenu extends ConsumerWidget {
     final provider = playerControllerProvider(request);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
-    final size = ref.watch(settingsProvider.select((s) => s.subtitleSize));
+    final (size, background, position) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.subtitleSize, s.subtitleBackground, s.subtitlePosition),
+      ),
+    );
+    final settingsNotifier = ref.read(settingsProvider.notifier);
     final delay = state.subtitleDelay;
     // The stepper is laid out LTR; its value reads in the UI's direction.
     final direction = Directionality.of(context);
@@ -350,8 +361,28 @@ class SubtitleMenu extends ConsumerWidget {
         MarqueeSpace.xl,
         MarqueeSpace.s,
       ),
-      child: Text(label, style: text.label.copyWith(color: context.palette.dust)),
+      child: Text(
+        label,
+        style: text.label.copyWith(color: context.palette.dust),
+      ),
     );
+
+    Widget pills(List<Widget> children) => Padding(
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: MarqueeSpace.xl,
+      ),
+      child: Wrap(
+        spacing: MarqueeSpace.s,
+        runSpacing: MarqueeSpace.s,
+        children: children,
+      ),
+    );
+
+    /// One size down or up; `null` (a disabled button) at the end.
+    VoidCallback? resize(int by) => switch (size.step(by)) {
+      null => null,
+      final to => () => settingsNotifier.setSubtitleSize(to),
+    };
 
     final tracks = [
       for (final o in state.subtitles)
@@ -371,20 +402,33 @@ class SubtitleMenu extends ConsumerWidget {
             heading(l10n.playerSubtitleSize),
             Padding(
               padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: MarqueeSpace.xl,
+                horizontal: MarqueeSpace.m,
               ),
-              child: Wrap(
-                spacing: MarqueeSpace.s,
-                runSpacing: MarqueeSpace.s,
+              // Smaller on the left in both languages, like Sync below it.
+              child: Row(
+                textDirection: TextDirection.ltr,
+                mainAxisAlignment: direction == TextDirection.ltr
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.end,
                 children: [
-                  for (final s in SubtitleSize.values)
-                    _Pill(
-                      label: subtitleSizeLabel(l10n, s),
-                      selected: s == size,
-                      onTap: () => ref
-                          .read(settingsProvider.notifier)
-                          .setSubtitleSize(s),
+                  _StepButton(
+                    icon: Icons.remove,
+                    tooltip: l10n.playerSizeSmaller,
+                    onPressed: resize(-1),
+                  ),
+                  SizedBox(
+                    width: 112,
+                    child: Text(
+                      subtitleSizeLabel(l10n, size),
+                      textAlign: TextAlign.center,
+                      style: text.label.copyWith(color: context.palette.cream),
                     ),
+                  ),
+                  _StepButton(
+                    icon: Icons.add,
+                    tooltip: l10n.playerSizeBigger,
+                    onPressed: resize(1),
+                  ),
                 ],
               ),
             ),
@@ -402,11 +446,11 @@ class SubtitleMenu extends ConsumerWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _StepButton(
+                        _SyncButton(
                           icon: Icons.remove,
                           tooltip: l10n.playerSyncEarlier,
-                          onPressed: () =>
-                              controller.nudgeSubtitleDelay(-syncStep),
+                          later: false,
+                          onStep: controller.nudgeSubtitleDelay,
                         ),
                         SizedBox(
                           width: 76,
@@ -421,11 +465,11 @@ class SubtitleMenu extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        _StepButton(
+                        _SyncButton(
                           icon: Icons.add,
                           tooltip: l10n.playerSyncLater,
-                          onPressed: () =>
-                              controller.nudgeSubtitleDelay(syncStep),
+                          later: true,
+                          onStep: controller.nudgeSubtitleDelay,
                         ),
                       ],
                     ),
@@ -449,6 +493,38 @@ class SubtitleMenu extends ConsumerWidget {
                 ],
               ),
             ),
+            heading(l10n.playerSubtitleDirection),
+            pills([
+              for (final d in SubtitleDirection.values)
+                _Pill(
+                  label: subtitleDirectionLabel(l10n, d),
+                  selected: d == state.subtitleDirection,
+                  onTap: () => controller.setSubtitleDirection(d),
+                ),
+            ]),
+          ];
+    // Styled tracks bring their own.
+    final look = state.subtitle.isOff || state.subtitle.isStyled
+        ? const <Widget>[]
+        : [
+            heading(l10n.playerSubtitleBackground),
+            pills([
+              for (final b in SubtitleBackground.values)
+                _Pill(
+                  label: subtitleBackgroundLabel(l10n, b),
+                  selected: b == background,
+                  onTap: () => settingsNotifier.setSubtitleBackground(b),
+                ),
+            ]),
+            heading(l10n.playerSubtitlePosition),
+            pills([
+              for (final p in SubtitlePosition.values)
+                _Pill(
+                  label: subtitlePositionLabel(l10n, p),
+                  selected: p == position,
+                  onTap: () => settingsNotifier.setSubtitlePosition(p),
+                ),
+            ]),
           ];
 
     return LayoutBuilder(
@@ -463,7 +539,12 @@ class SubtitleMenu extends ConsumerWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: Column(children: tracks)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [...tracks, ...look],
+                        ),
+                      ),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -473,7 +554,7 @@ class SubtitleMenu extends ConsumerWidget {
                     ],
                   ),
                 ]
-              : [...tracks, ...settings],
+              : [...tracks, ...settings, ...look],
         );
       },
     );
@@ -544,7 +625,9 @@ class _StepButton extends StatelessWidget {
 
   final IconData icon;
   final String tooltip;
-  final VoidCallback onPressed;
+
+  /// `null` when it can't go further.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -556,10 +639,83 @@ class _StepButton extends StatelessWidget {
       IconButton.styleFrom(
         backgroundColor: context.palette.boothRaised,
         foregroundColor: context.palette.cream,
+        disabledForegroundColor: context.palette.dustDim,
         side: BorderSide(color: context.palette.velvet),
         fixedSize: const Size.square(44),
       ),
       PlayerButtonLook.raised,
+    ),
+  );
+}
+
+/// − or + of Sync: a [_StepButton] that repeats while it's held
+/// ([SyncHold]).
+class _SyncButton extends StatefulWidget {
+  const _SyncButton({
+    required this.icon,
+    required this.tooltip,
+    required this.later,
+    required this.onStep,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool later;
+  final void Function(Duration step) onStep;
+
+  @override
+  State<_SyncButton> createState() => _SyncButtonState();
+}
+
+class _SyncButtonState extends State<_SyncButton> {
+  late final _hold = SyncHold((step) => widget.onStep(step));
+  Offset? _downAt;
+
+  /// Letting go of a held button isn't a press too.
+  bool _held = false;
+
+  void _release() {
+    _downAt = null;
+    _held = _hold.stop();
+    // The press, if there is one, comes in this same event.
+    scheduleMicrotask(() => _held = false);
+  }
+
+  @override
+  void dispose() {
+    _hold.stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (event) {
+      if (event.buttons != kPrimaryButton) return;
+      _downAt = event.position;
+      _hold.start(later: widget.later);
+    },
+    onPointerMove: (event) {
+      // The menu is being scrolled.
+      if (_downAt case final from?
+          when (event.position - from).distance > kTouchSlop) {
+        _downAt = null;
+        _hold.stop();
+      }
+    },
+    onPointerUp: (_) => _release(),
+    onPointerCancel: (_) => _release(),
+    // A long press repeats here; the tooltip is for the mouse.
+    child: TooltipTheme(
+      data: TooltipTheme.of(context)
+          .copyWith(triggerMode: TooltipTriggerMode.manual),
+      child: _StepButton(
+        icon: widget.icon,
+        tooltip: widget.tooltip,
+        onPressed: () {
+          if (_held) return;
+          widget.onStep(widget.later ? SyncHold.step : -SyncHold.step);
+        },
+      ),
     ),
   );
 }

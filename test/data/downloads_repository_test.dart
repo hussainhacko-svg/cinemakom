@@ -34,7 +34,15 @@ import '../helpers/fake_downloader.dart';
 import '../helpers/fake_file_check.dart';
 import '../helpers/fake_no_media_folder.dart';
 import '../helpers/fake_reachability.dart';
+import '../helpers/fake_time.dart';
 import '../repositories/fake_api_client.dart';
+
+/// Every test here runs in fake time, its setUp too: the waits below are
+/// exact and take none.
+void test(Object description, FutureOr<void> Function() body, {Object? skip}) =>
+    testInFakeTime(description, body, skip: skip);
+
+void setUp(void Function() body) => setUpInFakeTime(body);
 
 const movie = MediaItem(
   id: '3119279',
@@ -107,7 +115,7 @@ class Env {
       connectivity: connectivity,
       styledSubtitles: false,
       clock: clock ?? () => DateTime(2026, 11, 19, 12, tick++),
-      elapsed: elapsed,
+      elapsed: elapsed ?? fakeElapsed,
       userPauseGrace: userPauseGrace,
       quietLimit: quietLimit,
       quietOnReturn: quietOnReturn,
@@ -160,7 +168,7 @@ class Env {
     ),
   );
 
-  /// Lets queued event handling run.
+  /// Lets everything already under way finish.
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 20));
 
@@ -401,7 +409,6 @@ void main() {
       expect(local.quality, '240p');
       expect(local.subtitles.map((s) => s.languageCode), ['ar', 'en']);
       expect(local.subtitles.first.url, startsWith('file://'));
-      expect(await env.repo.usedBytes(), 1234);
       await sub.cancel();
     },
   );
@@ -616,6 +623,43 @@ void main() {
     expect(await env.repo.playable(movie.id), isNull);
   });
 
+  // The owner's phone, 2026-12-28 (docs/DOWNLOADS.md §5.6b): the app was
+  // installed again, and every download said "Reconnecting…" for ever.
+  test('a file from before a reinstall: not playable, nor lost, until its '
+      'folder is allowed', () async {
+    await env.start();
+    await env.repo.download(movie, source: await env.source('240p'));
+    final job = env.downloader.enqueued.single;
+    await env.downloader.finish(job);
+    await env.settle();
+    final path = p.join(job.spot.directory, job.spot.fileName);
+    final subtitles = [
+      for (final s in (await env.store.get(movie.id))!.subtitles)
+        p.join(job.spot.directory, s.fileName),
+    ];
+    expect(await env.repo.isLocked(movie.id), isFalse);
+
+    env.noMedia
+      ..granted = false
+      ..old.addAll([path, ...subtitles]);
+    expect(await env.repo.isLocked(movie.id), isTrue);
+    expect(await env.repo.playable(movie.id), isNull);
+    // Still there: not "removed from the device".
+    expect(await env.repo.watchMissing().first, isEmpty);
+
+    env.noMedia.answer = 'cancelled';
+    expect(await env.repo.allowFolder(), GalleryChange.cancelled);
+    expect(await env.repo.isLocked(movie.id), isTrue);
+
+    env.noMedia.answer = 'granted';
+    expect(await env.repo.allowFolder(), GalleryChange.done);
+    expect(await env.repo.isLocked(movie.id), isFalse);
+    final local = (await env.repo.playable(movie.id))!;
+    expect(local.link.scheme, 'content');
+    expect(local.subtitles, hasLength(2));
+    expect(local.subtitles.first.url, startsWith('content://'));
+  });
+
   test('a season: queues what is missing, in the closest quality', () async {
     await env.start();
     await env.repo.download(
@@ -767,7 +811,6 @@ void main() {
         );
       }
       expect(seen, isNot(contains(0.0)));
-      expect(await env.repo.usedBytes(), 400);
 
       // Real progress counts again, lower too (the engine started over).
       env.downloader.send(
@@ -2625,7 +2668,7 @@ void main() {
       expect(env.downloader.enqueued, hasLength(2));
     });
 
-    test('Android 7-9: a download asks for shared storage first', () async {
+    test('Android 8-9: a download asks for shared storage first', () async {
       await env.start();
       await env.repo.download(movie, source: v720);
       expect(env.downloader.storageAsks, 1);

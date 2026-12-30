@@ -50,16 +50,20 @@ Future<void> initPlatformInfo() async {
     _isTv = false;
     return;
   }
+  // Side by side: the app's start waits for both.
+  final (tv, lowRam) = await (
+    _askPlatform('isTv'),
+    _askPlatform('isLowRamDevice'),
+  ).wait;
+  _isTv = tv;
+  _isLowRamDevice = lowRam;
+}
+
+Future<bool> _askPlatform(String method) async {
   try {
-    _isTv = (await _platformChannel.invokeMethod<bool>('isTv')) ?? false;
+    return (await _platformChannel.invokeMethod<bool>(method)) ?? false;
   } on Object {
-    _isTv = false;
-  }
-  try {
-    _isLowRamDevice =
-        (await _platformChannel.invokeMethod<bool>('isLowRamDevice')) ?? false;
-  } on Object {
-    _isLowRamDevice = false;
+    return false;
   }
 }
 
@@ -82,32 +86,34 @@ bool get isLowRamDevice =>
 /// Platform checks used across the app. Use these instead of `dart:io`
 /// `Platform` so the logic stays testable via [debugDefaultTargetPlatformOverride]
 /// and [debugIsTvOverride].
-bool get isDesktop =>
-    switch (defaultTargetPlatform) {
-      TargetPlatform.linux ||
-      TargetPlatform.windows ||
-      TargetPlatform.macOS => true,
-      _ => false,
-    } &&
-    !kIsWeb;
+///
+/// The pragma makes them constants in release and profile builds, so code
+/// behind `if (isDesktop)` isn't in the APK, nor Android's in the desktop
+/// apps (docs/OPTIMIZATION.md Z3). Such a getter may only use constants and
+/// others like it.
+@pragma('vm:platform-const-if', !kDebugMode)
+bool get isDesktop => isLinux || isWindows || isMacOs;
 
+@pragma('vm:platform-const-if', !kDebugMode)
 bool get isLinux => defaultTargetPlatform == TargetPlatform.linux && !kIsWeb;
 
+@pragma('vm:platform-const-if', !kDebugMode)
 bool get isWindows =>
     defaultTargetPlatform == TargetPlatform.windows && !kIsWeb;
 
+@pragma('vm:platform-const-if', !kDebugMode)
 bool get isMacOs => defaultTargetPlatform == TargetPlatform.macOS && !kIsWeb;
 
-bool get isMobile =>
-    switch (defaultTargetPlatform) {
-      TargetPlatform.android || TargetPlatform.iOS => true,
-      _ => false,
-    } &&
-    !kIsWeb;
+/// Phones, tablets and TVs: Android, iOS and iPadOS (and tvOS, which says
+/// it's iOS).
+@pragma('vm:platform-const-if', !kDebugMode)
+bool get isMobile => isAndroid || isIos;
 
+@pragma('vm:platform-const-if', !kDebugMode)
 bool get isAndroid =>
     defaultTargetPlatform == TargetPlatform.android && !kIsWeb;
 
+@pragma('vm:platform-const-if', !kDebugMode)
 bool get isIos => defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb;
 
 /// Whether the system draws Liquid Glass (iOS 26 and later): the phone's tab
@@ -115,23 +121,20 @@ bool get isIos => defaultTargetPlatform == TargetPlatform.iOS && !kIsWeb;
 bool get hasLiquidGlass =>
     isIos && (debugHasLiquidGlassOverride ?? _hasLiquidGlass);
 
-/// True when running on Apple TV (tvOS).
-bool get isAppleTv => (debugIsAppleTvOverride ?? _isAppleTv) && !kIsWeb;
+/// True when running on Apple TV (tvOS). Always false in the other release
+/// builds, as [isTv] is on desktop.
+bool get isAppleTv => kDebugMode && debugIsAppleTvOverride != null
+    ? debugIsAppleTvOverride!
+    : isIos && _isAppleTv;
 
-/// True when running on Android TV / Google TV or Apple TV.
-bool get isTv => (debugIsTvOverride ?? (_isTv || isAppleTv)) && !kIsWeb;
+/// True when running on Android TV / Google TV (`main` then starts the TV UI,
+/// `lib/tv`) or on Apple TV (`main_tvos.dart`). Always false on desktop, so
+/// that UI isn't in those builds. The phone UI never checks it.
+bool get isTv => isAppleTv || isAndroid && (debugIsTvOverride ?? _isTv);
 
 /// Whether offline downloads are supported on this platform. Disabled on
 /// Apple TV because tvOS does not guarantee permanent bulk local storage.
 bool get supportsDownloads => !isAppleTv;
-
-/// `--dart-define=CINEMAKOM_TV=true` shows the TV UI on any platform, so it
-/// can be built and tested on Linux (docs/TV.md §4.1).
-const forceTvUi = bool.fromEnvironment('CINEMAKOM_TV');
-
-/// Whether `main` starts the TV UI (`lib/tv`) instead of the phone and
-/// desktop one. Only `main` reads it: the phone UI never checks for TV.
-bool get useTvUi => isTv || forceTvUi;
 
 /// True on touch phones and tablets (Android/iOS excluding Android TV).
 bool get isTouchMobile => isMobile && !isTv;

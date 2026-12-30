@@ -12,6 +12,7 @@ import 'package:cinemakom/core/network/api_endpoints.dart' show VideoKind;
 import 'package:cinemakom/core/storage/database.dart';
 import 'package:cinemakom/data/models/download.dart';
 import 'package:cinemakom/data/models/media_item.dart';
+import 'package:cinemakom/data/models/subtitle_choice.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:drift/native.dart';
@@ -85,17 +86,28 @@ final _downloadsV4Columns = _downloadsV4.substring(
 final _downloadsV5 =
     '$_downloadsV4Columns, "etag" TEXT NULL, PRIMARY KEY ("video_id"))';
 
-/// Schema 6's downloads table on main (DOWNLOADS.md §13, F2).
+/// Schema 6's downloads table on main (DOWNLOADS.md §13, F2), the same in 7
+/// on both.
 final _downloadsV6 =
     '$_downloadsV4Columns, "etag" TEXT NULL, "md5_checksum" TEXT NULL, '
     '"checked" TEXT NULL, PRIMARY KEY ("video_id"))';
 
-/// Schema 5's new-episode checks table on apple (WATCHED.md §4).
+/// The new-episode checks table (WATCHED.md §4): apple's schemas 5 and 7.
 const _seriesChecks =
     'CREATE TABLE "series_checks" ("series_id" TEXT NOT NULL, '
     '"known" TEXT NOT NULL, "fresh" TEXT NOT NULL, '
     '"checked_at" INTEGER NOT NULL, "found_at" INTEGER NULL, '
     'PRIMARY KEY ("series_id"))';
+
+/// The subtitle choices and delays (PLAYER.md §7.2): main's schema 7.
+const _subtitleChoices =
+    'CREATE TABLE "subtitle_choices" ("title_id" TEXT NOT NULL, '
+    '"track" TEXT NULL, "directions" TEXT NOT NULL DEFAULT \'{}\', '
+    'PRIMARY KEY ("title_id"))';
+const _subtitleDelays =
+    'CREATE TABLE "subtitle_delays" ("video_id" TEXT NOT NULL, '
+    '"track" TEXT NOT NULL, "delay_ms" INTEGER NOT NULL, '
+    'PRIMARY KEY ("video_id", "track"))';
 
 /// 2026-11-19 12:00 UTC, in drift's format (seconds since the epoch).
 const _t = 1795089600;
@@ -143,19 +155,21 @@ void main() {
     await db.close();
   });
 
-  test('a fresh install has the five tables at schema 7', () async {
+  test('a fresh install has every table at schema 8', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, 7);
+    expect(db.schemaVersion, 8);
     expect(fresh.keys, [
       'continue_hidden',
       'downloads',
       'favorites',
       'series_checks',
+      'subtitle_choices',
+      'subtitle_delays',
       'watch_history',
     ]);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
   });
 
   for (final (label, version, statements) in [
@@ -178,13 +192,30 @@ void main() {
       6,
       [_watchHistory, _favorites, _continueHidden, _downloadsV6],
     ),
+    (
+      'schema 7 (apple)',
+      7,
+      [_watchHistory, _favorites, _continueHidden, _downloadsV6, _seriesChecks],
+    ),
+    (
+      'schema 7 (main)',
+      7,
+      [
+        _watchHistory,
+        _favorites,
+        _continueHidden,
+        _downloadsV6,
+        _subtitleChoices,
+        _subtitleDelays,
+      ],
+    ),
   ]) {
     test('$label upgrades to exactly what a fresh install has', () async {
       final db = _installed(version, statements);
       addTearDown(db.close);
       expect(await _shape(db), fresh);
       final v = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(v.read<int>('user_version'), 7);
+      expect(v.read<int>('user_version'), 8);
     });
   }
 
@@ -336,7 +367,7 @@ void main() {
 
   // install.sh --version, or an older installer: the old app marks the newer
   // database with its own version and leaves the newer columns in place.
-  for (final older in [1, 2, 3, 4, 5, 6]) {
+  for (final older in [1, 2, 3, 4, 5, 6, 7]) {
     test('back to schema $older and updated again: the library opens, '
         'with its rows', () async {
       final dir = Directory.systemTemp.createTempSync('db');
@@ -344,6 +375,8 @@ void main() {
       final file = File(p.join(dir.path, 'cinemakom.sqlite'));
       final first = AppDatabase(NativeDatabase(file));
       await DriftLibraryRepository(first).addFavorite(const MediaItem(id: 'f'));
+      await DriftLibraryRepository(first)
+          .saveSubtitleChoice('f', const SubtitleChoice(track: 'en'));
       await first.customStatement(
         'INSERT INTO downloads (video_id, title_id, quality, base_directory, '
         'directory, file_name, downloaded_bytes, status, added_at, etag, '
@@ -357,8 +390,10 @@ void main() {
       addTearDown(again.close);
       expect(await _shape(again), fresh);
       final v = await again.customSelect('PRAGMA user_version').getSingle();
-      expect(v.read<int>('user_version'), 7);
+      expect(v.read<int>('user_version'), 8);
       expect(await DriftLibraryRepository(again).titleIds(), {'f'});
+      final choice = await DriftLibraryRepository(again).subtitleChoice('f');
+      expect(choice!.track, 'en');
       final m2 = (await DriftDownloadStore(again).get('m2'))!;
       expect(
         (m2.downloadedBytes, m2.etag, m2.checked),

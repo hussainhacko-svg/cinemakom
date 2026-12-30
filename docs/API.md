@@ -148,7 +148,7 @@ Lists and details share one record shape. The useful fields:
 | `imgObjUrl`, `imgMediumThumbObjUrl`, `imgThumbObjUrl` | Images, see Images |
 | `categories` | `[{en_title, ar_title}]` |
 | `imdbUrlRef` | IMDb link (in several URL forms), **or a MyAnimeList link for 8% (anime)**, or `""` (12%). `MediaDetails.imdbUrlIsImdb` |
-| `trailer` | YouTube watch URL (71%), sometimes with HTML-escaped junk (`&ab;_channel=`), once an IMDb video. `MediaDetails.trailerYoutubeId` |
+| `trailer` | YouTube watch URL (71%), sometimes with HTML-escaped junk (`&ab;_channel=`), once an IMDb video. `MediaDetails.trailerUrl` |
 | `itemDate`, `videoUploadDate`, `publishDate`, `updateDateTime` | Upload dates (`YYYY-MM-DD hh:mm:ss`) and a Unix timestamp |
 | `hasIntroSkipping`, `introSkipping` | Intro ranges, see Intro skipping |
 | `videoLanguages` | **Always an object** `{en_title, ar_title}`: the audio language (the list form was never seen) |
@@ -306,6 +306,9 @@ From 210 live streams (181 at `2160p`) of 833 recent and popular titles. **Cinem
   - `parseSubtitles` makes it an `ar` track with `SubtitleFormat.ass` (`isStyled`), and `oneTrackPerLanguage` offers it separately from the plain Arabic track.
   - The website plays only the `vtt` tracks from `allVideoInfo`, with Arabic as the default, and renders the ASS track with SubtitlesOctopus.
 - **SRT** files are UTF-8 **without** a BOM and mix `\n` and `\r\n` within one file. **VTT** files use `\n` only. The `Content-Type` is `text/plain` or `application/octet-stream`.
+- **Arabic text comes in two orders, and nothing says which** (2026-12-28, 358 `srt` files): most have a line as it is read (`مع السلامة.`), but many were typed for left-to-right players, with the end of the line first (`.مع السلامة`, `أجل -`, `كيلسي) هنا)`). By most of their lines (those with invisible marks left out), 149 of the 358 are of the second kind, and many files mix both. About 1,900 lines carry a mark on both sides. 4 in 10 files also have invisible direction marks (`U+202B`, `U+202C`, `U+200F`).
+  - Of 36 **ASS** files, 32 are typed for left to right (libass's default) and 4 as they are read.
+  - How the player puts them right: PLAYER.md §7.2, *Direction*.
 - Only accept real `http(s)` subtitle files. One title had a `.txt` Arabic path.
 - **Downloading a subtitle file** (Friends S1E1, checked 2026-12-07):
   - `cnth2.shabakaty.com` serves it directly: `200`, no redirect, `server: ATS/9.2.3`, `cache-control: max-age=86400`.
@@ -345,7 +348,7 @@ From 210 live streams (181 at `2160p`) of 833 recent and popular titles. **Cinem
 |---|---|---|---|---|
 | `banner/level/0` | W C A | ✅ `banners()` | 85 items; level 2 gives 33, level 3 gives 13. All distinct: the site's promotion history, a few picked titles first, then recent promotions newest first. The hero shows the first 10 (`heroBannerCap`) | Media records, plus `link`: `https://cinemana.shabakaty.{com,cc}/video/{lang}/{id}?showInfo=…` or `?lastEpisodeVideoID={episode}`, the episode to open (`MediaItem.linkedEpisodeId`) |
 | `videoGroups/lang/{lang}/level/0` | W C A | ✅ `videoGroups()` | Unknown `lang` means English | `{groups: [{groupsID, title, content: [12 media], hasPagination: 1, analytics: {eventID, eventInt}}]}`. **The ID key is `groupsID`.** `analytics` is telemetry: ignore it |
-| `videoListPagination/groupID/{id}/level/0/itemsPerPage/{n}/page/{p}` | W C A | ✅ `videoGroupPage()` | `n` up to 100; page 0 equals the group's `content`. A query form also works | Media list |
+| `videoListPagination/groupID/{id}/level/0/itemsPerPage/{n}/page/{p}` | W C A | ✅ `videoGroupPage()` | `n` up to 100; page 0 equals the group's `content`. Not always: on 2026-12-28 group 9 (4K Harry Potter, 8 films) said `hasPagination: 1` and every page was `[]`: See all shows the group's `content` then (`GroupSource.known`). A query form also works | Media list |
 | `featuredMovies/level/0/itemsPerPage/{n}/page/{p}` | W C A | ✅ `featured()` | Movies only, `n` uncapped. The website only loads page 0 | Media list |
 | `latestMovies/level/0/itemsPerPage/{n}/page/{p}/` | W C | ✅ `latestMovies()` | `n` uncapped (1000 works); the trailing slash is optional | Movies |
 | `latestSeries/level/0/itemsPerPage/{n}/page/{p}/` | W C | ✅ `latestSeries()` | Same | S1E1 items |

@@ -261,8 +261,10 @@ class AvPlayerEngine implements PlayerEngine {
     await _safeInvoke('pause', {'playerId': id});
   }
 
+  /// [exact] changes nothing: iOS always lands up to 2 s off, on a keyframe
+  /// (`AppleHdrPlayer.swift`), and tvOS always exactly there.
   @override
-  Future<void> seek(Duration position) async {
+  Future<void> seek(Duration position, {bool exact = true}) async {
     final id = _playerId.value;
     if (id == null || _disposed) return;
     await _safeInvoke('seek', {
@@ -343,6 +345,10 @@ class AvPlayerEngine implements PlayerEngine {
 
   @override
   Future<void> setSubtitleScale(double scale) async {}
+
+  /// Styled subtitles aren't offered here.
+  @override
+  Future<void> setStyledSubtitleDirection(TextDirection? direction) async {}
 
   @override
   Widget buildVideo({BoxFit fit = BoxFit.contain}) {

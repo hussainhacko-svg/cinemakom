@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'helpers/app_harness.dart';
 import 'helpers/fake_no_media_folder.dart';
+import 'helpers/path_order.dart';
 
 void main() {
   test('Arabic and English are both supported', () {
@@ -153,11 +154,10 @@ void main() {
 
       await tester.tap(find.text('Default subtitles'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Off'));
+      await tester.tap(find.text('Off').last);
       await tester.pumpAndSettle();
 
       expect(find.text('1080p'), findsOneWidget);
-      expect(find.text('Off'), findsOneWidget);
       expect(store.values[PreferenceKeys.defaultQuality], 1080);
       expect(store.values[PreferenceKeys.defaultSubtitle], 'off');
 
@@ -167,6 +167,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Large'), findsOneWidget);
       expect(store.values[PreferenceKeys.subtitleSize], 'large');
+
+      await tester.scrollUntilVisible(find.text('Subtitle position'), 100);
+      await tester.tap(find.text('Subtitle background'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Box'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Subtitle position'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Low'));
+      await tester.pumpAndSettle();
+      expect(store.values[PreferenceKeys.subtitleBackground], 'box');
+      expect(store.values[PreferenceKeys.subtitlePosition], 'low');
     });
 
     // docs/DOWNLOADS.md §13.31.
@@ -177,6 +189,12 @@ void main() {
       await pumpApp(tester, store: store);
       await openSettings(tester);
       await tester.scrollUntilVisible(find.text('Download speed'), 200);
+      // Clear of the tab bar floating over the page's end.
+      await Scrollable.ensureVisible(
+        tester.element(find.text('Download speed')),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Standard'), findsOneWidget);
 
       await tester.tap(find.text('Download speed'));
@@ -186,6 +204,60 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Fast'), findsOneWidget);
       expect(store.values[PreferenceKeys.downloadConnections], 'fast');
+    });
+
+    testWidgets('the double-tap skip: 10 seconds until another is picked', (
+      tester,
+    ) async {
+      final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
+      await pumpApp(tester, store: store);
+      await openSettings(tester);
+      await tester.scrollUntilVisible(find.text('Double-tap to skip'), 200);
+      expect(find.text('10 seconds'), findsOneWidget);
+
+      await tester.tap(find.text('Double-tap to skip'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('30 seconds'));
+      await tester.pumpAndSettle();
+      expect(find.text('30 seconds'), findsOneWidget);
+      expect(store.values[PreferenceKeys.skipStep], 30);
+    });
+
+    testWidgets('intros skip by themselves only once turned on', (
+      tester,
+    ) async {
+      final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
+      await pumpApp(tester, store: store);
+      await openSettings(tester);
+      final row = find.text('Skip intros automatically');
+      await tester.scrollUntilVisible(row, 200);
+      expect(store.values, isNot(contains(PreferenceKeys.skipIntros)));
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(store.values[PreferenceKeys.skipIntros], 1);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(store.values[PreferenceKeys.skipIntros], 0);
+    });
+
+    testWidgets('on computers the same setting is for the arrow keys', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final store = MemoryPreferenceStore({PreferenceKeys.language: 'en'});
+      await pumpApp(tester, store: store, width: 1280, height: 800);
+      await openSettings(tester);
+      expect(find.text('Double-tap to skip'), findsNothing);
+
+      await tester.tap(find.text('Arrow keys skip'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('15 seconds'));
+      await tester.pumpAndSettle();
+      expect(find.text('15 seconds'), findsOneWidget);
+      expect(store.values[PreferenceKeys.skipStep], 15);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('screen rotation follows the device until locked to portrait', (
@@ -236,6 +308,7 @@ void main() {
         await pumpApp(tester, store: store, noMedia: noMedia);
         await openSettings(tester);
         await tester.scrollUntilVisible(find.text('Show downloads'), 200);
+        await tester.pumpAndSettle();
         return (store, noMedia);
       }
 
@@ -330,6 +403,7 @@ void main() {
       await pumpApp(tester, store: store, noMedia: noMedia);
       await openSettings(tester);
       await tester.scrollUntilVisible(find.text('Hide downloads'), 200);
+      await tester.pumpAndSettle();
 
       noMedia.answer = 'cancelled';
       await tester.tap(find.text('Gallery and video apps'));
@@ -381,6 +455,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(noMedia.asked, 1);
       expect(store.values[PreferenceKeys.downloadsInGallery], 'hide');
+    });
+
+    testWidgets('the download folder reads left to right in Arabic', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      const folder = '/home/user/Videos';
+      final store = MemoryPreferenceStore({
+        PreferenceKeys.language: 'ar',
+        PreferenceKeys.downloadFolder: folder,
+      });
+      await pumpApp(tester, store: store, width: 1280, height: 800);
+      await tester.tap(find.byIcon(Icons.settings_outlined).first);
+      await tester.pumpAndSettle();
+      expectPathInOrder(tester, folder);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('computers have no gallery setting', (tester) async {

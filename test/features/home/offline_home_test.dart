@@ -13,6 +13,7 @@ import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/download_store.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/downloads/downloads_screen.dart';
+import 'package:cinemakom/features/downloads/saved_series_screen.dart';
 import 'package:cinemakom/features/home/widgets/home_hero.dart';
 import 'package:cinemakom/features/home/widgets/offline_notice.dart';
 import 'package:cinemakom/features/home/widgets/saved_row.dart';
@@ -25,6 +26,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../helpers/app_harness.dart';
+import '../../helpers/fake_no_media_folder.dart';
 import '../../helpers/fake_reachability.dart';
 import '../../repositories/fake_api_client.dart';
 
@@ -103,6 +105,7 @@ void main() {
     double width = 390,
     double height = 844,
     double? ratio,
+    FakeNoMediaFolder? noMedia,
   }) async {
     final r = reach ?? FakeReachability(answers: false, online: false);
     await pumpApp(
@@ -110,6 +113,7 @@ void main() {
       reach: r,
       api: gated(api ?? fixtureApi(), r),
       downloads: downloads,
+      noMedia: noMedia,
       library: library,
       store: MemoryPreferenceStore({PreferenceKeys.language: language}),
       width: width,
@@ -176,6 +180,36 @@ void main() {
     await tester.tap(find.text('New movie'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PlayerScreen), findsOneWidget);
+  });
+
+  // docs/DOWNLOADS.md §5.6b: offline there's nothing to stream instead.
+  testWidgets('a download from before a reinstall asks for its folder, and '
+      "plays once it's allowed", (tester) async {
+    final noMedia = FakeNoMediaFolder()
+      ..granted = false
+      ..answer = 'cancelled';
+    await pump(tester, downloads: _downloads(), noMedia: noMedia);
+    final movie = _downloads().rows['2']!;
+    noMedia.old.add(p.join(movie.directory, movie.fileName));
+
+    await tester.tap(find.text('New movie'));
+    await tester.pumpAndSettle();
+    expect(find.text('Allow the download folder'), findsOneWidget);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(noMedia.asked, 0);
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(find.textContaining('Android needs your OK'), findsOneWidget);
+
+    // Asked again each time, for there's no other way to play it.
+    noMedia.answer = 'granted';
+    await tester.tap(find.text('New movie'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(noMedia.asked, 1);
     expect(find.byType(PlayerScreen), findsOneWidget);
   });
 

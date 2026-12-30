@@ -2,7 +2,7 @@
 //  ParallelDownloader.swift
 //  background_downloader
 //
-//  Cinemakom (patch AM, docs/DOWNLOADS.md §13.58): rewritten. Upstream kept
+//  Cinemakom (patch AN, docs/DOWNLOADS.md §13.58): rewritten. Upstream kept
 //  a download's ranges in memory and sent every message about them through
 //  Dart and back, so nothing moved while the app was suspended, and an app
 //  iOS had stopped lost the whole download. Here:

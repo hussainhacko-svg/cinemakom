@@ -3,12 +3,15 @@
 // uses. If they ever behave differently, the widget tests stop telling the
 // truth about the app.
 
+import 'dart:ui' show TextDirection;
+
 import 'package:cinemakom/core/network/api_endpoints.dart' show VideoKind;
 import 'package:cinemakom/core/storage/database.dart';
 import 'package:cinemakom/data/models/localized_text.dart';
 import 'package:cinemakom/data/models/media_item.dart';
 import 'package:cinemakom/data/models/playback_models.dart';
 import 'package:cinemakom/data/models/series_check.dart';
+import 'package:cinemakom/data/models/subtitle_choice.dart';
 import 'package:cinemakom/data/models/watch_progress.dart';
 import 'package:cinemakom/data/repositories/library_repository.dart';
 import 'package:cinemakom/features/details/play_target.dart';
@@ -63,6 +66,32 @@ void _contract(String name, LibraryRepository Function() make) {
   group(name, () {
     late LibraryRepository repo;
     setUp(() => repo = make());
+
+    test('a subtitle choice is kept by title, the last one', () async {
+      expect(await repo.subtitleChoice('s1'), isNull);
+      await repo.saveSubtitleChoice('s1', const SubtitleChoice(track: 'en'));
+      await repo.saveSubtitleChoice(
+        's1',
+        const SubtitleChoice(directions: {'ar': TextDirection.ltr}),
+      );
+      final choice = (await repo.subtitleChoice('s1'))!;
+      expect(choice.track, isNull);
+      expect(choice.directions, {'ar': TextDirection.ltr});
+      expect(await repo.subtitleChoice('s2'), isNull);
+    });
+
+    test('a subtitle delay is kept by video and track; 0 forgets it', () async {
+      const late = Duration(milliseconds: 1500);
+      expect(await repo.subtitleDelays('e1'), isEmpty);
+      await repo.saveSubtitleDelay('e1', 'ar', late);
+      await repo.saveSubtitleDelay('e1', 'en', -late);
+      await repo.saveSubtitleDelay('e2', 'ar', _min);
+      await repo.saveSubtitleDelay('e1', 'ar', late * 2);
+      expect(await repo.subtitleDelays('e1'), {'ar': late * 2, 'en': -late});
+      await repo.saveSubtitleDelay('e1', 'ar', Duration.zero);
+      expect(await repo.subtitleDelays('e1'), {'en': -late});
+      expect(await repo.subtitleDelays('e2'), {'ar': _min});
+    });
 
     test('a saved row reads back field for field', () async {
       final e = _episode('e3', 's1', season: 2, episode: 3, minute: 7);

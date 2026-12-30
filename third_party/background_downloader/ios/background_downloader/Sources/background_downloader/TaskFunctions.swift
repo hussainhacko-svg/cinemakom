@@ -683,7 +683,7 @@ func processResumeData(task: Task, resumeData: Data) -> Bool {
     return processResumeData(task: task, resumeDataString: resumeData.base64EncodedString())
 }
 
-/// Cinemakom (patch AM): the same for data that is a string already (a
+/// Cinemakom (patch AN): the same for data that is a string already (a
 /// download's list of ranges)
 func processResumeData(task: Task, resumeDataString resumeDataAsBase64String: String) -> Bool {
     BDPlugin.propertyLock.withLock {

@@ -123,7 +123,7 @@ public class UrlSessionDelegate : NSObject, URLSessionDelegate, URLSessionDownlo
             os_log("Could not find task related to urlSessionTask %d", log: log, type: .error, task.taskIdentifier)
             return
         }
-        // Cinemakom (patch AM): a range's; one that ended well was handled
+        // Cinemakom (patch AN): a range's; one that ended well was handled
         // in didFinishDownloadingTo
         if bgdTask.group == chunkGroup {
             if let error = error {
@@ -245,7 +245,7 @@ public class UrlSessionDelegate : NSObject, URLSessionDelegate, URLSessionDownlo
     public func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         // task is var because the filename can be changed on the first 'didWriteData' call
         guard var task = getTaskFrom(urlSessionTask: downloadTask) else { return }
-        if task.group == chunkGroup { // Cinemakom (patch AM)
+        if task.group == chunkGroup { // Cinemakom (patch AN)
             ParallelDownloader.transferProgress(
                 task: task, statusCode: (downloadTask.response as? HTTPURLResponse)?.statusCode, bytes: totalBytesWritten)
             return
@@ -385,7 +385,7 @@ public class UrlSessionDelegate : NSObject, URLSessionDelegate, URLSessionDownlo
         else {
             os_log("Could not find task associated urlSessionTask %d, or did not get HttpResponse", log: log,  type: .info, downloadTask.taskIdentifier)
             return}
-        if task.group == chunkGroup { // Cinemakom (patch AM)
+        if task.group == chunkGroup { // Cinemakom (patch AN)
             ParallelDownloader.transferFinished(task: task, response: response, location: location)
             return
         }
@@ -600,7 +600,7 @@ public class UrlSessionDelegate : NSObject, URLSessionDelegate, URLSessionDownlo
                 return
             }
             UrlSessionDelegate.backgroundCompletionHandler = nil
-            // Cinemakom (patch AM): not before a join under way has ended
+            // Cinemakom (patch AN): not before a join under way has ended
             ParallelDownloader.whenSettled(handler)
         }
     }
@@ -680,7 +680,7 @@ public class UrlSessionDelegate : NSObject, URLSessionDelegate, URLSessionDownlo
         }
         let config = URLSessionConfiguration.background(withIdentifier: UrlSessionDelegate.sessionIdentifier)
         applyConfiguredSessionSettings(to: config, logSettings: true)
-        // Cinemakom (patch AM): iOS's default is 4; a download has up to 6 ranges
+        // Cinemakom (patch AN): iOS's default is 4; a download has up to 6 ranges
         config.httpMaximumConnectionsPerHost = 6
         UrlSessionDelegate.urlSession = URLSession(configuration: config, delegate: UrlSessionDelegate.instance, delegateQueue: nil)
     }

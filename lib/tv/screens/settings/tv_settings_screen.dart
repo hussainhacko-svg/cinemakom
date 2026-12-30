@@ -9,6 +9,7 @@ import '../../../app/l10n/app_localizations.dart';
 import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/bulb_loader.dart';
+import '../../../core/diagnostics/crash_reports.dart';
 import '../../../core/storage/preferences.dart';
 import '../../../features/settings/report_flow.dart';
 import '../../../features/settings/settings_labels.dart';
@@ -27,13 +28,15 @@ import '../../widgets/tv_shelf.dart';
 import '../../widgets/tv_update.dart';
 
 /// Settings on TV (docs/TV.md §7.8, the TV Settings design): one column of
-/// rows in groups (App: Language, Search keyboard; Playback: Default quality, Default
-/// subtitles, Subtitle size; Help: Report a bug and GitHub, which show QR
+/// rows in groups (App: Language, Search keyboard; Playback: Default quality,
+/// Default subtitles, their size, background and position, how far Left and
+/// Right skip, skipping intros; Downloads: speed; Help: Report a bug and GitHub, which show QR
 /// codes to scan with a phone, then Licenses), zone 0, then the mark, the
 /// app's name and the credit to Earthlink. OK opens a panel on
 /// the current value. Changing the language turns the app RTL or LTR in
-/// place, focus staying on the Language row. Screen rotation isn't here:
-/// TVs don't rotate.
+/// place, focus staying on the Language row. Not here (the owner,
+/// 2026-12-29): screen rotation, hiding downloads from the gallery, and the
+/// frame rate on screen.
 class TvSettingsScreen extends ConsumerWidget {
   const TvSettingsScreen({super.key});
 
@@ -190,6 +193,74 @@ class TvSettingsScreen extends ConsumerWidget {
                         notifier.setSubtitleSize,
                       ),
                     ),
+                    settingsRow(
+                      l10n.settingsSubtitleBackground,
+                      subtitleBackgroundLabel(
+                        l10n,
+                        settings.subtitleBackground,
+                      ),
+                      () => pick(
+                        l10n.settingsSubtitleBackground,
+                        [
+                          for (final b in SubtitleBackground.values)
+                            TvChoice(b, subtitleBackgroundLabel(l10n, b)),
+                        ],
+                        settings.subtitleBackground,
+                        notifier.setSubtitleBackground,
+                      ),
+                    ),
+                    settingsRow(
+                      l10n.settingsSubtitlePosition,
+                      subtitlePositionLabel(l10n, settings.subtitlePosition),
+                      () => pick(
+                        l10n.settingsSubtitlePosition,
+                        [
+                          for (final p in SubtitlePosition.values)
+                            TvChoice(p, subtitlePositionLabel(l10n, p)),
+                        ],
+                        settings.subtitlePosition,
+                        notifier.setSubtitlePosition,
+                      ),
+                    ),
+                    settingsRow(
+                      l10n.settingsRemoteSkip,
+                      skipStepLabel(l10n, settings.skipStep),
+                      () => pick(
+                        l10n.settingsRemoteSkip,
+                        [
+                          for (final s in SkipStep.values)
+                            TvChoice(s, skipStepLabel(l10n, s)),
+                        ],
+                        settings.skipStep,
+                        notifier.setSkipStep,
+                      ),
+                    ),
+                    settingsRow(
+                      l10n.settingsSkipIntros,
+                      settings.skipIntros
+                          ? l10n.settingsSkipIntrosOn
+                          : l10n.settingsSkipIntrosOff,
+                      () => notifier.setSkipIntros(!settings.skipIntros),
+                    ),
+                    const SizedBox(height: 16),
+                    _Heading(l10n.settingsDownloads),
+                    settingsRow(
+                      l10n.settingsDownloadSpeed,
+                      connectionsName(l10n, settings.downloadConnections),
+                      () => pick(
+                        l10n.settingsDownloadSpeed,
+                        [
+                          for (final c in DownloadConnections.values)
+                            TvChoice(c, connectionsLabel(l10n, c)),
+                        ],
+                        settings.downloadConnections,
+                        notifier.setDownloadConnections,
+                      ),
+                    ),
+                    Text(
+                      l10n.settingsDownloadSpeedNote,
+                      style: MarqueeTvText.of(context).caption,
+                    ),
                     const SizedBox(height: 16),
                     _Heading(l10n.settingsHelp),
                     // One row, so the focus stays on it when a check finds
@@ -213,6 +284,14 @@ class TvSettingsScreen extends ConsumerWidget {
                         !settings.checkForUpdates,
                       ),
                     ),
+                    if (CrashReports.instance.available)
+                      settingsRow(
+                        l10n.settingsCrashReports,
+                        settings.crashReports
+                            ? l10n.settingsCrashReportsOn
+                            : l10n.settingsCrashReportsOff,
+                        () => notifier.setCrashReports(!settings.crashReports),
+                      ),
                     settingsRow(l10n.settingsReportBug, null, () async {
                       final info = await ref.read(bugReportInfoProvider.future);
                       if (!context.mounted) return;

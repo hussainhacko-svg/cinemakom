@@ -141,11 +141,8 @@ abstract final class ApiEndpoints {
   static ApiRequest newlyAdded() =>
       const ApiRequest('newlyVideosItems/level/$level/offset/12/');
 
-  /// Most items the main catalog returns per page.
-  static const int maxCatalogPageSize = 99;
-
   /// Main catalog by kind and sort. [page] is 0-based. The server caps
-  /// [itemsPerPage] at [maxCatalogPageSize]. [sort] must be one the catalog
+  /// [itemsPerPage] at 99. [sort] must be one the catalog
   /// honours ([SortOrder.worksOnCatalog]); title sorts are silently ignored.
   static ApiRequest catalog({
     required VideoKind kind,
@@ -236,10 +233,6 @@ abstract final class ApiEndpoints {
   /// ("c++" becomes "c  ") and `%xx`; this encoding keeps every character.
   static String encodeTitleQuery(String query) =>
       base64.encode(utf8.encode(Uri.encodeComponent(query.trim())));
-
-  /// Results per `AdvancedSearch` page. Pages are sometimes one short in the
-  /// middle of a list, so stop paging on an empty page.
-  static const int advancedSearchPageSize = 12;
 
   /// Earliest year of the `AdvancedSearch` year range.
   static const int firstYear = 1900;

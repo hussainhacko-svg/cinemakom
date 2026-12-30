@@ -12,6 +12,7 @@ import '../focus/tv_zone.dart';
 import '../theme/tv_space.dart';
 import '../theme/tv_text.dart';
 import 'tv_button.dart';
+import 'tv_card_turns.dart';
 import 'tv_poster_card.dart';
 
 /// Posters per row in a TV grid (the Genre design: 6 at 960 dp).
@@ -22,7 +23,12 @@ const tvGridColumns = 6;
 /// page loads when focus gets within 2 rows of the end (R10). While a page
 /// loads a row of `booth` blocks shows (not focusable, R5); a failed page
 /// shows Try again in place of the next row, as its own zone ([order] + 1).
-class TvPagedGrid extends ConsumerWidget {
+///
+/// A page that starts loading or arrives changes the grid, not the cards
+/// already in it: each card's widget is kept, so Flutter skips them. New ones
+/// get their picture and texts in turns ([TvCardTurns]). Without both, a page
+/// made two frames of 28–40 ms on the TCL.
+class TvPagedGrid extends ConsumerStatefulWidget {
   const TvPagedGrid({
     super.key,
     required this.order,
@@ -48,15 +54,47 @@ class TvPagedGrid extends ConsumerWidget {
   static const double _rowGap = 22;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TvPagedGrid> createState() => _TvPagedGridState();
+}
+
+class _TvPagedGridState extends ConsumerState<TvPagedGrid> {
+  final _cards = <int, (MediaItem, Widget)>{};
+  final _turns = TvCardTurns();
+  int _count = 0;
+
+  Widget _card(int i, MediaItem item) {
+    final kept = _cards[i];
+    if (kept != null && identical(kept.$1, item)) return kept.$2;
+    final card = Align(
+      alignment: AlignmentDirectional.topStart,
+      child: TvPosterCard(
+        index: i,
+        item: item,
+        turns: _turns,
+        onSelect: () => widget.onOpen(item),
+        onFocus: () {
+          if (i >= _count - 2 * tvGridColumns) {
+            ref.read(pagedMediaProvider(widget.source).notifier).loadMore();
+          }
+        },
+      ),
+    );
+    _cards[i] = (item, card);
+    return card;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final TvPagedGrid(:order, :source, :initial, :filter, :emptyMessage) =
+        widget;
     final l10n = AppLocalizations.of(context);
     final text = MarqueeTvText.of(context);
     final paged = ref.watch(pagedMediaProvider(source));
     final notifier = ref.read(pagedMediaProvider(source).notifier);
-    final filter = this.filter;
     final items = filter == null
         ? paged.items
         : paged.items.where(filter).toList();
+    _count = items.length;
     // A filter can leave too few to scroll to the end, where loading more
     // starts: load on until there are two rows (or no more pages).
     final starved =
@@ -149,24 +187,12 @@ class TvPagedGrid extends ConsumerWidget {
             child: SliverGrid.builder(
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: tvGridColumns,
-                mainAxisSpacing: _rowGap,
+                mainAxisSpacing: TvPagedGrid._rowGap,
                 crossAxisSpacing: 28,
                 mainAxisExtent: TvPoster.cardHeight,
               ),
               itemCount: items.length,
-              itemBuilder: (context, i) => Align(
-                alignment: AlignmentDirectional.topStart,
-                child: TvPosterCard(
-                  index: i,
-                  item: items[i],
-                  onSelect: () => onOpen(items[i]),
-                  onFocus: () {
-                    if (i >= items.length - 2 * tvGridColumns) {
-                      notifier.loadMore();
-                    }
-                  },
-                ),
-              ),
+              itemBuilder: (context, i) => _card(i, items[i]),
             ),
           ),
         ),

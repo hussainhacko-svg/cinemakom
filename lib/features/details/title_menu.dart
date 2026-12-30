@@ -5,6 +5,7 @@ import '../../app/l10n/app_localizations.dart';
 import '../../app/navigation.dart';
 import '../../app/widgets/context_menu.dart';
 import '../../app/widgets/error_view.dart';
+import '../../app/widgets/say.dart';
 import '../../core/diagnostics/event_log.dart';
 import '../../core/network/api_exception.dart';
 import '../../data/models/media_item.dart';
@@ -16,7 +17,9 @@ import '../../data/repositories/library_repository.dart';
 import '../../data/repositories/media_repository.dart';
 import '../downloads/download_actions.dart';
 import '../downloads/download_flow.dart';
+import '../downloads/download_menu.dart';
 import '../downloads/play_or_say.dart';
+import '../downloads/widgets/download_buttons.dart';
 import '../library/clear_progress.dart';
 import '../library/watched_flow.dart';
 import '../library/widgets/watched_button.dart';
@@ -126,17 +129,12 @@ Future<void> playTitle(
   } on Object catch (e) {
     if (context.mounted) {
       final l10n = AppLocalizations.of(context);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException && e.isNoRecord
-                  ? l10n.seriesGone
-                  : errorMessage(l10n, e),
-            ),
-          ),
-        );
+      say(
+        context,
+        e is ApiException && e.isNoRecord
+            ? l10n.seriesGone
+            : errorMessage(l10n, e),
+      );
     }
     return;
   }
