@@ -63,6 +63,26 @@ void main() {
     },
   );
 
+  for (final apple in [true, false]) {
+    testWidgets('Settings ${apple ? 'has no' : 'has'} Download speed '
+        'on ${apple ? 'Apple' : 'Android'} TV', (tester) async {
+      debugIsAppleTvOverride = apple;
+      await pumpApp(tester, tv: true);
+      final tv = TvDriver(tester);
+      await tv.back();
+      await tv.focusLabel('Settings');
+      await tv.ok();
+      expect(
+        find.textContaining('Skip intros', skipOffstage: false),
+        findsWidgets,
+      );
+      expect(
+        find.text('Download speed', skipOffstage: false),
+        apple ? findsNothing : findsOneWidget,
+      );
+    });
+  }
+
   testWidgets(
     'Apple TV Menu/Back at Home root yields to tvOS instead of popping',
     (tester) async {

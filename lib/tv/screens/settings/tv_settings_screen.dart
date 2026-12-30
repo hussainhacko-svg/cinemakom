@@ -10,6 +10,7 @@ import '../../../app/theme/marquee_colors.dart';
 import '../../../app/theme/marquee_text.dart';
 import '../../../app/widgets/bulb_loader.dart';
 import '../../../core/diagnostics/crash_reports.dart';
+import '../../../core/platform/platform_info.dart';
 import '../../../core/storage/preferences.dart';
 import '../../../features/settings/report_flow.dart';
 import '../../../features/settings/settings_labels.dart';
@@ -242,25 +243,27 @@ class TvSettingsScreen extends ConsumerWidget {
                           : l10n.settingsSkipIntrosOff,
                       () => notifier.setSkipIntros(!settings.skipIntros),
                     ),
-                    const SizedBox(height: 16),
-                    _Heading(l10n.settingsDownloads),
-                    settingsRow(
-                      l10n.settingsDownloadSpeed,
-                      connectionsName(l10n, settings.downloadConnections),
-                      () => pick(
+                    if (supportsDownloads) ...[
+                      const SizedBox(height: 16),
+                      _Heading(l10n.settingsDownloads),
+                      settingsRow(
                         l10n.settingsDownloadSpeed,
-                        [
-                          for (final c in DownloadConnections.values)
-                            TvChoice(c, connectionsLabel(l10n, c)),
-                        ],
-                        settings.downloadConnections,
-                        notifier.setDownloadConnections,
+                        connectionsName(l10n, settings.downloadConnections),
+                        () => pick(
+                          l10n.settingsDownloadSpeed,
+                          [
+                            for (final c in DownloadConnections.values)
+                              TvChoice(c, connectionsLabel(l10n, c)),
+                          ],
+                          settings.downloadConnections,
+                          notifier.setDownloadConnections,
+                        ),
                       ),
-                    ),
-                    Text(
-                      l10n.settingsDownloadSpeedNote,
-                      style: MarqueeTvText.of(context).caption,
-                    ),
+                      Text(
+                        l10n.settingsDownloadSpeedNote,
+                        style: MarqueeTvText.of(context).caption,
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     _Heading(l10n.settingsHelp),
                     // One row, so the focus stays on it when a check finds
