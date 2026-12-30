@@ -8,17 +8,18 @@ import 'package:video_player/video_player.dart'
 
 import 'player_engine.dart';
 
-/// [PlayerEngine] on Apple TV's native HDR `AVPlayer` + `AVPlayerLayer`
-/// (hosted in `tvos/Runner/AppleTvHdrPlayer.swift`).
+/// [PlayerEngine] on iOS, iPadOS and Apple TV: the native HDR `AVPlayer` +
+/// `AVPlayerLayer` (hosted in `ios/Runner/AppleHdrPlayer.swift`, which the
+/// tvOS runner compiles too).
 ///
 /// Unlike `video_player`'s texture mode (which forces an 8-bit `32BGRA`
 /// `AVPlayerItemVideoOutput` into a Flutter texture), this engine embeds a
 /// native `AVPlayerLayer` via `UiKitView` with **no** `AVPlayerItemVideoOutput`
-/// attached and drives `UIWindow.avDisplayManager.preferredDisplayCriteria`
-/// from the playing `AVAsset`. That preserves 10-bit/12-bit hardware decoding
-/// and engages Apple TV's Match Dynamic Range (HDR10, HLG, Dolby Vision) and
-/// Match Frame Rate while Flutter composites `SubtitleLayer` and player
-/// controls above the video.
+/// attached. That preserves 10-bit/12-bit hardware decoding while Flutter
+/// composites `SubtitleLayer` and player controls above the video. On Apple TV
+/// it also drives `UIWindow.avDisplayManager.preferredDisplayCriteria` from the
+/// playing `AVAsset`, for Match Dynamic Range (HDR10, HLG, Dolby Vision) and
+/// Match Frame Rate.
 ///
 /// Plain SRT/VTT subtitles are downloaded with [loadText] (carrying Cinemana's
 /// shared headers), parsed in Dart, and drawn by the Flutter `SubtitleLayer`
@@ -137,7 +138,7 @@ class AvPlayerEngine implements PlayerEngine {
 
     final id = await _channel.invokeMethod<int>('create');
     if (id == null) {
-      throw StateError('Apple TV HDR player failed to create a native session');
+      throw StateError('Apple HDR player failed to create a native session');
     }
     if (_disposed) {
       unawaited(_safeInvoke('dispose', {'playerId': id}));

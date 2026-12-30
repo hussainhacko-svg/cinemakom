@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
-		97C146FB1CF9000082B4168D /* AppleTvHdrPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000082B4168D /* AppleTvHdrPlayer.swift */; };
+		97C146FB1CF9000082B4168D /* AppleHdrPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000082B4168D /* AppleHdrPlayer.swift */; };
 		92DA2D2780E2FC8D39E137ED /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0279E5ABA79BE8811C0646D7 /* Pods_Runner.framework */; };
 		97C146FB1CF9000082B4168C /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000082B4168C /* AppDelegate.swift */; };
 		97C1470A1CF9000082B4168D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000082B4168D /* Main.storyboard */; };
@@ -29,7 +29,7 @@
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		97C146EE1CF9000082B41680 /* Runner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		97C146FA1CF9000082B4168C /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		97C146FA1CF9000082B4168D /* AppleTvHdrPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleTvHdrPlayer.swift; sourceTree = "<group>"; };
+		97C146FA1CF9000082B4168D /* AppleHdrPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleHdrPlayer.swift; path = ../ios/Runner/AppleHdrPlayer.swift; sourceTree = SOURCE_ROOT; };
 		97C146FD1CF9000082B4168C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C146FE1CF9000082B4168C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		97C146FF1CF9000082B4168D /* Main.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Main.storyboard; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
@@ -76,7 +76,7 @@
 			isa = PBXGroup;
 			children = (
 				97C146FA1CF9000082B4168C /* AppDelegate.swift */,
-				97C146FA1CF9000082B4168D /* AppleTvHdrPlayer.swift */,
+				97C146FA1CF9000082B4168D /* AppleHdrPlayer.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				AAA000000000000000000003 /* Runner-Bridging-Header.h */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -312,7 +312,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				97C146FB1CF9000082B4168C /* AppDelegate.swift in Sources */,
-				97C146FB1CF9000082B4168D /* AppleTvHdrPlayer.swift in Sources */,
+				97C146FB1CF9000082B4168D /* AppleHdrPlayer.swift in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);

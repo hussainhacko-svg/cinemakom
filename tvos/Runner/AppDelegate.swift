@@ -3,7 +3,7 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
-  private var hdrPlayerPlugin: AppleTvHdrPlayerPlugin?
+  private var hdrPlayerPlugin: AppleHdrPlayerPlugin?
 
   override func application(
     _ application: UIApplication,
@@ -14,8 +14,8 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppleTvHdrPlayerPlugin") {
-      hdrPlayerPlugin = AppleTvHdrPlayerPlugin.register(with: registrar)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppleHdrPlayerPlugin") {
+      hdrPlayerPlugin = AppleHdrPlayerPlugin.register(with: registrar)
     }
 
     let channel = FlutterMethodChannel(

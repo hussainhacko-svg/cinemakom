@@ -5,12 +5,18 @@ import Flutter
 import UIKit
 
 /// Native Apple (iOS / iPadOS / tvOS) HDR video player host for Cinemakom.
+/// Both runners compile this one file (`tvos/Runner.xcodeproj` points here).
 ///
 /// Renders directly through an `AVPlayerLayer` embedded via `FlutterPlatformView`
 /// with **no** `AVPlayerItemVideoOutput` attached — keeping the hardware
 /// 10-bit/12-bit VideoToolbox → CoreMedia pipeline intact for HDR10, HLG,
 /// and Dolby Vision while Flutter composites subtitles and controls above it,
 /// and using Apple's native `URLSession` HTTP buffering stack.
+///
+/// On Apple TV it also drives `UIWindow.avDisplayManager.preferredDisplayCriteria`
+/// from the active `AVAsset`, so Match Dynamic Range (HDR10/HLG/Dolby Vision)
+/// and Match Frame Rate engage during playback and reset to SDR when leaving
+/// the player.
 final class AppleHdrPlayerPlugin: NSObject {
   static let methodChannelName = "io.github.sharon_xa.cinemakom/apple_tv_player"
   static let eventChannelPrefix = "io.github.sharon_xa.cinemakom/apple_tv_player/events/"
@@ -600,6 +606,7 @@ private final class AppleHdrPlayerSession: NSObject, FlutterStreamHandler {
     }
 
     if let extensions = CMFormatDescriptionGetExtensions(description) as? [String: Any] {
+      // Dolby Vision configuration box (dvcC / dvvC) on HEVC/AV1 tracks
       if let atoms = extensions[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms as String]
         as? [String: Any],
         atoms["dvcC"] != nil || atoms["dvvC"] != nil
@@ -841,12 +848,17 @@ private final class AppleHdrPlayerSession: NSObject, FlutterStreamHandler {
     let durationMs = Self.durationMillis(for: item)
     let clampedMs = durationMs.map { min(positionMs, $0) } ?? positionMs
     let target = CMTime(value: clampedMs, timescale: 1000)
+    #if os(tvOS)
+    let seekTolerance = CMTime.zero
+    #else
     // Allow up to 2 s keyframe tolerance so seeks on progressive 4K MP4s
     // land quickly instead of decoding every frame from the prior keyframe.
+    let seekTolerance = CMTime(value: 2000, timescale: 1000)
+    #endif
+    // Add 1 ms tolerance at exact duration to avoid AVPlayer seekToTime hanging
+    // at end-of-file (Apple radar / Flutter #124475).
     let atEnd = durationMs != nil && clampedMs >= durationMs!
-    let tolerance = atEnd
-      ? CMTime(value: 1, timescale: 1000)
-      : CMTime(value: 2000, timescale: 1000)
+    let tolerance = atEnd ? CMTime(value: 1, timescale: 1000) : seekTolerance
 
     player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance) {
       [weak self] _ in

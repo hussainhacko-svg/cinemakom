@@ -34,7 +34,7 @@ import 'tv/tv_app.dart';
 ///   implementation so `connectivity_plus` / `background_downloader` channels
 ///   are never invoked.
 /// - Stores the Drift SQLite database under `Library/Caches` (safe on tvOS).
-/// - Uses [AvPlayerEngine] (`tvos/Runner/AppleTvHdrPlayer.swift`) for native
+/// - Uses [AvPlayerEngine] (`ios/Runner/AppleHdrPlayer.swift`) for native
 ///   4K HDR (`AVPlayerLayer` + `AVDisplayManager`) hardware video playback.
 Future<void> main() async {
   markAppleTv();
