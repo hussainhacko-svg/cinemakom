@@ -47,6 +47,10 @@ class TvContinueRow extends ConsumerWidget {
   static const double gap = 20;
   static const double topRoom = TvPoster.growRoom - 8;
 
+  /// Under the cards: at the top of Home the next row's title stays below
+  /// the screen, not cut by its edge.
+  static const double bottomRoom = 38;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entries =
@@ -69,7 +73,7 @@ class TvContinueRow extends ConsumerWidget {
         children: [
           TvSectionTitle(l10n.rowContinueWatching),
           SizedBox(
-            height: topRoom + cardHeight + gap,
+            height: topRoom + cardHeight + bottomRoom,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsetsDirectional.fromSTEB(

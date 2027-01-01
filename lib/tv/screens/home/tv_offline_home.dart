@@ -123,6 +123,7 @@ class TvSavedRow extends StatelessWidget {
         return TvPosterCard(
           index: i,
           item: d.item,
+          size: TvPosterSize.row,
           meta: title.isSeries
               ? l10n.downloadEpisodeCount(title.downloads.length)
               : d.quality,

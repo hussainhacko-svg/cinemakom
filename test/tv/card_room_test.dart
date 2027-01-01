@@ -21,6 +21,15 @@ void main() {
 
   test('a focused poster fits its row', () {
     final reach = TvCardFocus.reach(
+      Size(TvPosterSize.row.width, TvPosterSize.row.height),
+      TvFocusStyle.posterScale,
+    );
+    expect(reach.side, lessThan(TvPoster.gap));
+    expect(reach.top, lessThanOrEqualTo(TvPosterSize.rowGrowRoom));
+  });
+
+  test('a focused poster fits its grid', () {
+    final reach = TvCardFocus.reach(
       const Size(TvPoster.width, TvPoster.height),
       TvFocusStyle.cardScale,
     );

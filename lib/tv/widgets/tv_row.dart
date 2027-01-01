@@ -39,7 +39,8 @@ class TvSectionTitle extends StatelessWidget {
 /// header (not focusable), the cards, and "See all" as the last card when
 /// [onSeeAll] is set. Loading shows `booth` blocks (not focusable, R5); a
 /// failed load shows the error with Try again in place of the cards; an
-/// empty row shows nothing.
+/// empty row shows nothing. It's [TvSpace.rowExtent] tall with the gap under
+/// it, so rows follow each other with no space between.
 ///
 /// A row that comes in while the page moves gets its cards over a few frames
 /// ([RowFill]): whole, it took 24 ms on the TCL. The first two are there at
@@ -69,7 +70,8 @@ class TvPosterRow extends StatefulWidget {
   final Object? error;
   final VoidCallback? onRetry;
 
-  /// Builds the card at an index instead of a [TvPosterCard].
+  /// Builds the card at an index (at [TvPosterSize.row]) instead of a plain
+  /// [TvPosterCard].
   final Widget Function(int index)? card;
 
   /// See [TvZone.initial] and [TvZone.withTop].
@@ -77,9 +79,6 @@ class TvPosterRow extends StatefulWidget {
   final bool withTop;
 
   static void _nothing(MediaItem _) {}
-
-  static const double height =
-      TvPoster.growRoom + TvPoster.cardHeight + TvSpace.safeV / 3;
 
   @override
   State<TvPosterRow> createState() => _TvPosterRowState();
@@ -138,9 +137,9 @@ class _TvPosterRowState extends State<TvPosterRow> {
       body = Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(
           TvSpace.safeH,
-          TvPoster.growRoom,
+          TvPosterSize.rowGrowRoom,
           TvSpace.safeH,
-          0,
+          20,
         ),
         child: Row(
           children: [
@@ -160,26 +159,26 @@ class _TvPosterRowState extends State<TvPosterRow> {
       );
     } else {
       final count = loading && items.isEmpty
-          ? 7
+          ? 8
           : items.length + (onSeeAll != null ? 1 : 0);
-      body = SizedBox(
-        height: TvPosterRow.height,
+      const placeholder = TvPosterPlaceholder(size: TvPosterSize.row);
+      body = Expanded(
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsetsDirectional.fromSTEB(
             TvSpace.safeH,
-            TvPoster.growRoom,
+            TvPosterSize.rowGrowRoom,
             TvSpace.safeH,
             0,
           ),
-          itemExtent: TvPoster.width + TvPoster.gap,
+          itemExtent: TvPosterSize.row.width + TvPoster.gap,
           itemCount: count,
           itemBuilder: (context, i) {
-            if (items.isEmpty) return const TvPosterPlaceholder();
+            if (items.isEmpty) return placeholder;
             return RowFillCard(
               fill: _fill,
               index: i,
-              placeholder: const TvPosterPlaceholder(),
+              placeholder: placeholder,
               builder: (context) => Align(
                 alignment: AlignmentDirectional.topStart,
                 child: i < items.length
@@ -187,6 +186,7 @@ class _TvPosterRowState extends State<TvPosterRow> {
                           TvPosterCard(
                             index: i,
                             item: items[i],
+                            size: TvPosterSize.row,
                             onSelect: () => onOpen(items[i]),
                           )
                     : TvSeeAllCard(index: i, onSelect: onSeeAll!),
@@ -202,9 +202,12 @@ class _TvPosterRowState extends State<TvPosterRow> {
         order: order,
         initial: initial,
         withTop: withTop,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [TvSectionTitle(title), body],
+        child: SizedBox(
+          height: TvSpace.rowExtent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [TvSectionTitle(title), body],
+          ),
         ),
       );
     }

@@ -5,13 +5,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cinemakom/app/navigation_args.dart';
 import 'package:cinemakom/app/catalog_providers.dart';
 import 'package:cinemakom/data/paging/media_sources.dart';
+import 'package:cinemakom/data/models/localized_text.dart';
+import 'package:cinemakom/data/models/watch_progress.dart';
+import 'package:cinemakom/data/repositories/library_repository.dart';
+import 'package:cinemakom/tv/widgets/tv_continue_row.dart';
 import 'package:cinemakom/tv/tv_app.dart';
 import 'package:cinemakom/tv/tv_router.dart';
 import 'package:cinemakom/tv/widgets/tv_paged_grid.dart';
+import 'package:cinemakom/tv/theme/tv_space.dart';
 import 'package:cinemakom/tv/widgets/tv_poster_card.dart';
+import 'package:cinemakom/tv/widgets/tv_row.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:cinemakom/core/network/api_endpoints.dart';
+
+import 'package:cinemakom/core/storage/preferences.dart';
 
 import '../fixture.dart';
 import '../helpers/app_harness.dart';
@@ -60,6 +68,73 @@ void main() {
     await tv.down();
     expect(tv.focused, 'Play');
   });
+
+  for (final arabic in [false, true]) {
+    testWidgets('A poster row in focus: two whole rows on screen, nothing of '
+        'a third (${arabic ? 'Arabic' : 'English'})', (tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(
+        tester,
+        tv: true,
+        store: MemoryPreferenceStore({
+          PreferenceKeys.language: arabic ? 'ar' : 'en',
+        }),
+      );
+      final tv = TvDriver(tester);
+      for (var i = 0; i < 3; i++) {
+        await tv.down();
+        final rows = [
+          for (final e in find.byType(TvPosterRow).evaluate())
+            (e.renderObject! as RenderBox).localToGlobal(Offset.zero) &
+                (e.renderObject! as RenderBox).size,
+        ].where((r) => r.top < 540 && r.bottom > TvSpace.homeRowKeyline);
+        expect(rows, hasLength(2));
+        expect(rows.first.top, TvSpace.homeRowKeyline);
+        expect(rows.last.bottom, 540);
+        // The texts under the lower row's posters too, and none of the row
+        // above.
+        final texts = find.descendant(
+          of: find.byType(TvPosterCard),
+          matching: find.byType(Text),
+        );
+        for (final e in texts.evaluate()) {
+          final box = e.renderObject! as RenderBox;
+          final bottom = box.localToGlobal(box.size.bottomLeft(Offset.zero)).dy;
+          // 3: Arabic tails reach below their line.
+          if (bottom < rows.first.top) expect(bottom, lessThanOrEqualTo(-3));
+          if (bottom > rows.last.top && bottom < rows.last.bottom + 60) {
+            expect(bottom, lessThan(530));
+          }
+        }
+      }
+    });
+
+    testWidgets('The top of Home with Continue watching: the next row starts '
+        'below the screen (${arabic ? 'Arabic' : 'English'})', (tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(
+        tester,
+        tv: true,
+        store: MemoryPreferenceStore({
+          PreferenceKeys.language: arabic ? 'ar' : 'en',
+        }),
+        library: MemoryLibraryRepository([
+          WatchProgress(
+            videoId: '1',
+            position: const Duration(minutes: 10),
+            duration: const Duration(minutes: 90),
+            updatedAt: DateTime(2026, 12),
+            title: const LocalizedText(en: 'A movie'),
+            kind: VideoKind.movies,
+          ),
+        ]),
+      );
+      final row = find.byType(TvPosterRow, skipOffstage: false).first;
+      expect(find.byType(TvContinueRow), findsOneWidget);
+      expect(tester.getTopLeft(row).dy, greaterThanOrEqualTo(540));
+      expect(tester.getTopLeft(find.text('A movie')).dy, lessThan(540));
+    });
+  }
 
   testWidgets('The Back ladder: content → its tab → Home → exit (R4)', (
     tester,
