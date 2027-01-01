@@ -247,8 +247,19 @@ Moves only, in small commits. The same tests pass before and after each, and not
 - The section numbers in DOWNLOADS.md stay: the code cites them.
 
 ### Z8: The proof
-- [ ] Analyze, every test, and Z1's measurements again, as before and after in one table here.
-- [ ] `tool/update_test.py` and `tool/android_smoke.py`: an update from 3.1.1 keeps the library, settings and downloads.
+- [ ] Analyze, every test, and Z1's measurements again, as before and after in one table here. *The laptop, the phone and the tablet: done 2027-01-01 on `7af4e73`, all tests passed, nothing slower. Left: the TV and Windows.*
+
+  | | Phone | Tablet | Laptop |
+  |---|---|---|---|
+  | Home shows content, 14 cold starts, ms (before: Z5's "after") | 334 → 326 | 428 → 416 | 424 → 420 (sway) |
+  | Home scrolled, UI frames over 8.3 ms | 1.0% → 0.1–0.5% (3 runs) | 3.1.1: 10.5–11.9% → 0.4–1.6% (in turns) | none over 16.7 ms |
+  | 4K start, then +5 min, ms (the film on the device) | 949 → 942, 2,887 → 312 | 1,027 → 888, 3,302 → 311 | not run |
+  | Highest memory in that test | 635 → 635 MB | 490 → 453 MB | not run |
+  | 4 videos opened and closed (release build, 4K) | not run | not run | T1 −2 MB, T2 +3 MB |
+
+  - **The tablet's long grid sometimes waits for the graphics chip.** In 5 of 14 runs of this build (0 of 12 of 3.1.1, in turns) the raster time went from ~5 to ~8–11 ms for a few seconds. A system trace of one shows the same work as 3.1.1 (~5.5 ms of CPU, ~10 ms of GPU a frame, at the GPU's lowest clock, 259 MHz) and 5 ms asleep in each frame, and still 60 frames every second. Why only this build does it isn't known. Not checked with a finger, where the tablet runs at 90 Hz.
+  - The phone's 4K player had one run of three with 26% of its raster frames over 8.3 ms while playing with the controls up. Its median raster time over a minute of 4K is what it was (7.4 → 7.5 ms), and two runs each of 3.1.1 and this build in turns gave 0.8–3.6% and 0–0.4%.
+- [ ] `tool/update_test.py` and `tool/android_smoke.py`: an update from 3.1.1 keeps the library, settings and downloads. *2027-01-01: passed on Linux and on Android 8 and 14 emulators; the smoke test on the phone, the tablet and both emulators. Left: the TV, and Windows (the release workflow runs it).*
 - [ ] The checks that were already waiting for the next release: the TV ones on the TCL, Windows crash reports (CRASHES.md C10), and a trial of the release workflow.
 - [ ] The owner's check on the phone, the TV, the desktop PC, the laptop and Windows.
 - [ ] The release notes say, at the top:
