@@ -353,8 +353,8 @@ void main() {
     expect(tv.focused, 'abc');
     expect(tester.getTopLeft(find.text('1')).dy, top);
     expect(tester.getTopLeft(find.byIcon(Icons.space_bar)).dy, space);
-    await tv.up();
-    expect(tvKeyboardNumbers[1], contains(tv.focused));
+    await tv.up(); // the same column: under 1, not the row's last key
+    expect(tv.focused, tvKeyboardNumbers[1][0]);
     await tv.down();
     expect(tv.focused, 'Space');
   });
