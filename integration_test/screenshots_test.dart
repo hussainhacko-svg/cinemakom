@@ -21,6 +21,7 @@ import 'package:cinemakom/app/widgets/row_scroller.dart';
 import 'package:cinemakom/app/widgets/pressable.dart';
 import 'package:cinemakom/features/details/widgets/poster_viewer.dart';
 import 'package:cinemakom/features/library/widgets/favorite_button.dart';
+import 'package:cinemakom/features/settings/settings_screen.dart';
 import 'package:cinemakom/features/settings/widgets/settings_group.dart';
 import 'package:cinemakom/features/staff/widgets/person_photo.dart';
 import 'package:cinemakom/features/updates/update_providers.dart';
@@ -363,6 +364,21 @@ Future<void> _desktopRows(WidgetTester tester, String language) async {
   await mouse.removePointer();
 }
 
+/// Scrolls the page to [item], which a long list hasn't built yet.
+Future<void> _scrollTo(WidgetTester tester, Finder item) async {
+  await tester.scrollUntilVisible(
+    item,
+    200,
+    scrollable: find
+        .descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.ensureVisible(item);
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
@@ -432,7 +448,8 @@ void main() {
         await _shot(tester, 'update-$name-home-$lang', wait: 5000);
         await tester.tap(_tab(lang == 'en' ? 'Settings' : 'الإعدادات'));
         await _wait(tester, 500);
-        await tester.ensureVisible(
+        await _scrollTo(
+          tester,
           find.text(lang == 'en' ? 'Check every day' : 'التحقق كل يوم'),
         );
         await _shot(tester, 'update-$name-settings-$lang', wait: 1000);
@@ -449,7 +466,7 @@ void main() {
         final check = find.text(
           lang == 'en' ? 'Check for updates' : 'التحقق من التحديثات',
         );
-        await tester.ensureVisible(check);
+        await _scrollTo(tester, check);
         await _shot(tester, 'version-$name-settings-$lang', wait: 1000);
         await tester.tap(check);
         await _shot(tester, 'version-$name-checked-$lang', wait: 1000);
@@ -741,8 +758,9 @@ void main() {
     await tester.tap(_tab('Downloads'));
     await _shot(tester, '70-phone-downloads', wait: 4000);
     // A menu, then a question: the title never looks like a row.
-    // TODO: fails since 2026-12-12: the floating tab bar covers this row, so
-    // the press misses it and no menu opens. Scroll it up first.
+    // Above the floating tab bar first, or the press lands on the bar.
+    await tester.drag(_pageScroll, const Offset(0, -250));
+    await _wait(tester, 500);
     await tester.longPress(find.text('Friends'));
     await _shot(tester, '75-phone-downloads-menu', wait: 800);
     await tester.tap(find.text('Delete all episodes'));
