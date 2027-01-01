@@ -247,7 +247,7 @@ Moves only, in small commits. The same tests pass before and after each, and not
 - The section numbers in DOWNLOADS.md stay: the code cites them.
 
 ### Z8: The proof
-- [ ] Analyze, every test, and Z1's measurements again, as before and after in one table here. *The laptop, the phone and the tablet: done 2027-01-01 on `7af4e73`, all tests passed, nothing slower. Left: the TV and Windows.*
+- [ ] Analyze, every test, and Z1's measurements again, as before and after in one table here. *The laptop, the phone and the tablet: done 2027-01-01 on `7af4e73`, all tests passed, nothing slower. The TV: done the same day, below. Left: Windows.*
 
   | | Phone | Tablet | Laptop |
   |---|---|---|---|
@@ -259,7 +259,10 @@ Moves only, in small commits. The same tests pass before and after each, and not
 
   - **The tablet's long grid sometimes waits for the graphics chip.** In 5 of 14 runs of this build (0 of 12 of 3.1.1, in turns) the raster time went from ~5 to ~8–11 ms for a few seconds. A system trace of one shows the same work as 3.1.1 (~5.5 ms of CPU, ~10 ms of GPU a frame, at the GPU's lowest clock, 259 MHz) and 5 ms asleep in each frame, and still 60 frames every second. Why only this build does it isn't known. With real swipes through Comedy on the release build, where the tablet runs at 90 Hz, it never happened: 2 × 30 s, about 2,530 frames each, no waiting, and 30 and 34 frames late (1.2–1.3%; 3.1.1 wasn't measured this way).
   - The phone's 4K player had one run of three with 26% of its raster frames over 8.3 ms while playing with the controls up. Its median raster time over a minute of 4K is what it was (7.4 → 7.5 ms), and two runs each of 3.1.1 and this build in turns gave 0.8–3.6% and 0–0.4%.
-- [ ] `tool/update_test.py` and `tool/android_smoke.py`: an update from 3.1.1 keeps the library, settings and downloads. *2027-01-01: passed on Linux and on Android 8 and 14 emulators; the smoke test on the phone, the tablet and both emulators. Left: the TV, and Windows (the release workflow runs it).*
+  - **The TCL, release build, 2027-01-01.** Home shows content in 778 ms (14 cold starts; 3.1.1: 1,039). Home with its two whole rows: six presses of Down left 1 of 133 frames standing still, a held Down 8 of 145; a held Down in a genre 7 of 158. Jumps of 4–6 minutes in the 4K stream land in 1.0–1.4 s.
+  - **4K on the TCL holds about a dozen frames a minute, and did on 2026-12-29 too.** Ten minutes of Focker-In-Law: 122 of 13,473 frames held too long (4× or more), 0.9%, with no buffering. The same minute of it from a fresh install, in turns, 12 readings of 4 s: 1ad06e5 8 and 24, this build 9 and 9. So that day's "none in 10 of 12" was an easier scene, not a better build. With the subtitles off 9, and with them Large in a box 15 (one run each).
+  - **A quality the CDN refuses is slow to give up** (Friends S7E7, whose 4K answers `403` from every network tried): the probe knew after 0.5 s, and the player went to 1080p after 28 s. Not new in 3.2.0.
+- [ ] `tool/update_test.py` and `tool/android_smoke.py`: an update from 3.1.1 keeps the library, settings and downloads. *2027-01-01: passed on Linux and on Android 8 and 14 emulators; the smoke test on the phone, the tablet and both emulators. The TV: from the public 3.1.1, by hand, 2027-01-01, with a 2.2 GB download running: it went on from its bytes and verified. Left: Windows (the release workflow runs it).*
 - [ ] The checks that were already waiting for the next release: the TV ones on the TCL, Windows crash reports (CRASHES.md C10), and a trial of the release workflow.
 - [ ] The owner's check on the phone, the TV, the desktop PC, the laptop and Windows.
 - [ ] The release notes say, at the top:
