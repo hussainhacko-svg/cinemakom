@@ -19,7 +19,7 @@ Start a movie from Details (Play), and an episode from a series.
 - [x] −10 and +10 jump back and forward 10 s.
 - [x] The controls **hide after 5 s** without a key while playing, and stay while paused.
 - [x] **Back** with the controls up hides them; a second Back leaves the player. Back in Details shows Resume at the right time.
-- [ ] **Back twice to leave** (new, 2027-01-01): with the controls hidden, Back says "Press Back again to leave" and the film plays on; Back again within 4 s leaves. Right, wait a second, Back, Right, Back: still in the film. *Passed through adb 2027-01-01, English and Arabic. Left: the real remote.*
+- [x] **Back twice to leave** (new, 2027-01-01): with the controls hidden, Back says "Press Back again to leave" and the film plays on; Back again within 4 s leaves. Right, wait a second, Back, Right, Back: still in the film. *Passed through adb 2027-01-01, English and Arabic.* *The owner, with the real remote, 2027-01-01: works.*
 - [x] **(AR)** The chips and the Episodes/Next buttons swap sides; the seek bar, the times and −10 · ▶ · +10 keep their places (Right is always forward). *2027-01-01.*
 
 ## 2. Player: seeking
@@ -110,7 +110,7 @@ Start a movie from Details (Play), and an episode from a series.
 
 - [x] No focus trap anywhere: every button can be reached, and Back always does something (panel → page → tab bar → Home → exit).
 - [x] Focus is never lost (nothing focused after a load, a delete or a removal).
-- [ ] Holding an arrow along a row and down Home stays smooth. *Measured 2027-01-01 with `tool/tv_motion.py`: 94–99% of frames on time down Home and 96–98% down a genre. Left: how it feels with the real remote.*
+- [x] Holding an arrow along a row and down Home stays smooth. *Measured 2027-01-01 with `tool/tv_motion.py`: 94–99% of frames on time down Home and 96–98% down a genre.* *The owner, with the real remote, 2027-01-01: works.*
 - [x] **Focus rings are never cut** (fixed 2026-11-22; the tests now check every ring): on a genre page, open Sort, Kind and Audio and move through every row; the ring shows whole on all four sides. Same in the other panels (player quality, speed, fit, subtitles with Sync and Reset; Settings; downloads) and on every screen.
 
 ## 13. TV-6, with the TV connected to this machine
