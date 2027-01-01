@@ -1350,6 +1350,26 @@ void main() {
       }
     });
 
+    testWidgets('Esc closes a menu first, in a window too', (tester) async {
+      final (_, window) = await desktop(tester);
+      try {
+        for (final full in [false, true]) {
+          if (full) await key(tester, LogicalKeyboardKey.keyF);
+          expect(window.isOn, full);
+          await tester.tap(find.text(speedLabel(1)));
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(find.text(speedLabel(1.5)), findsOneWidget);
+          await key(tester, LogicalKeyboardKey.escape);
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(find.text(speedLabel(1.5)), findsNothing);
+          expect(find.byType(PlayerScreen), findsOneWidget);
+          expect(window.isOn, full);
+        }
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
     testWidgets('the scroll wheel sets the volume', (tester) async {
       final (engine, _) = await desktop(tester);
       try {

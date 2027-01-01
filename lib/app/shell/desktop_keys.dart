@@ -185,6 +185,18 @@ class _DesktopKeysState extends State<DesktopKeys> {
 
   void _leavePage() => DesktopKeys._leave(_page);
 
+  /// Changes tab once the tooltip under the mouse, if any, has faded out.
+  /// Hidden with its tab, its fade would never end, and Flutter gives Esc
+  /// to an open tooltip before anything else: Esc would do nothing from
+  /// then on.
+  void _afterTooltips(VoidCallback go) {
+    if (!Tooltip.dismissAllToolTips()) return go();
+    _tooltips?.cancel();
+    _tooltips = Timer(const Duration(milliseconds: 120), go);
+  }
+
+  Timer? _tooltips;
+
   /// Nothing in the page to stop on but the page itself.
   bool get _pageEmpty =>
       _page.traversalDescendants.every((n) => n is FocusScopeNode);
@@ -214,6 +226,7 @@ class _DesktopKeysState extends State<DesktopKeys> {
 
   @override
   void dispose() {
+    _tooltips?.cancel();
     _bar.dispose();
     _page.dispose();
     _anchor.dispose();
@@ -291,13 +304,15 @@ class _DesktopKeysState extends State<DesktopKeys> {
             }
           }),
           OpenSearchIntent: _Action<OpenSearchIntent>(
-            (_) => onSearch(),
+            (_) => _afterTooltips(onSearch),
             enabled: (intent) => !(intent.slash && typing),
           ),
-          OpenTabIntent: _Action<OpenTabIntent>((intent) {
-            _leavePage();
-            onTab(intent.index);
-          }),
+          OpenTabIntent: _Action<OpenTabIntent>(
+            (intent) => _afterTooltips(() {
+              _leavePage();
+              onTab(intent.index);
+            }),
+          ),
           _TabIntent: _Action<_TabIntent>(
             (intent) => _tabTarget(intent.forward)?.requestFocus(),
             enabled: (intent) => _tabTarget(intent.forward) != null,

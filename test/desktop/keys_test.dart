@@ -172,6 +172,46 @@ void main() {
       expect(_inSearchField(), isTrue);
     }, variant: _desktop);
 
+    group('Esc still works after a tooltip was showing', () {
+      Future<void> tooltip(WidgetTester tester) async {
+        await _app(tester, height: 1400);
+        await _push(tester, '/home/title/4328');
+        final button = find.byTooltip('Download episode').hitTestable().first;
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(tester.getCenter(button));
+        await tester.pump();
+        await tester.pumpAndSettle(const Duration(seconds: 1));
+        expect(find.text('Download episode'), findsOneWidget);
+      }
+
+      testWidgets('in a tab left with Ctrl+F', (tester) async {
+        await tooltip(tester);
+        await _ctrl(tester, LogicalKeyboardKey.keyF);
+        expect(_location(tester), '/search');
+        expect(_inSearchField(), isTrue);
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(_inSearchField(), isFalse);
+      }, variant: _desktop);
+
+      testWidgets('in a tab left with Ctrl+2', (tester) async {
+        await tooltip(tester);
+        await _ctrl(tester, LogicalKeyboardKey.digit2);
+        expect(_location(tester), '/search');
+        await _push(tester, '/search/title/3119279');
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(_location(tester), '/search');
+      }, variant: _desktop);
+
+      testWidgets('on a page another one opened over', (tester) async {
+        await tooltip(tester);
+        await _push(tester, '/home/title/3119279');
+        await _key(tester, LogicalKeyboardKey.escape);
+        expect(_location(tester), '/home/title/4328');
+      }, variant: _desktop);
+    });
+
     testWidgets('while typing, / and Ctrl+R are left to the field, and Esc '
         'leaves the field before it goes back', (tester) async {
       await _app(tester);
