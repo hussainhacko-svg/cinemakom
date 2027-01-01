@@ -19,6 +19,7 @@ Start a movie from Details (Play), and an episode from a series.
 - [x] −10 and +10 jump back and forward 10 s.
 - [x] The controls **hide after 5 s** without a key while playing, and stay while paused.
 - [x] **Back** with the controls up hides them; a second Back leaves the player. Back in Details shows Resume at the right time.
+- [ ] **Back twice to leave** (new, 2027-01-01): with the controls hidden, Back says "Press Back again to leave" and the film plays on; Back again within 4 s leaves. Right, wait a second, Back, Right, Back: still in the film.
 - [ ] **(AR)** The chips and the Episodes/Next buttons swap sides; the seek bar, the times and −10 · ▶ · +10 keep their places (Right is always forward).
 
 ## 2. Player: seeking

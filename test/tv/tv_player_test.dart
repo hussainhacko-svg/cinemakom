@@ -172,10 +172,101 @@ void main() {
     expect(engine.seeks, hasLength(1));
     expect(_player, findsOneWidget);
 
-    // Back again leaves the player.
+    // The seek took that Back: leaving still takes two.
+    await tv.back();
+    expect(_player, findsOneWidget);
     await tv.back();
     expect(_player, findsNothing);
     expect(engine.disposed, isTrue);
+  });
+
+  group('Back over the video', () {
+    final again = find.text('Press Back again to leave');
+
+    Future<TvDriver> watching(WidgetTester tester, FakeEngine engine) async {
+      final tv = await _open(tester, engine);
+      await tester.pump(TvPlayerScreen.hideAfter);
+      await tester.pumpAndSettle();
+      expect(tv.focused, 'Video');
+      return tv;
+    }
+
+    testWidgets('says to press again, and the second leaves', (tester) async {
+      final engine = FakeEngine();
+      final tv = await watching(tester, engine);
+      await tv.back();
+      expect(again, findsOneWidget);
+      expect(tv.focused, 'Video');
+      expect(engine.isPlaying, isTrue);
+      await tv.back();
+      expect(_player, findsNothing);
+    });
+
+    testWidgets("the remote's Back (Android's system Back) too", (
+      tester,
+    ) async {
+      await watching(tester, FakeEngine());
+      // Android sends the key as well.
+      Future<void> remoteBack() async {
+        await tester.sendKeyEvent(
+          LogicalKeyboardKey.goBack,
+          // Only to have one: the simulator knows none for Back.
+          physicalKey: PhysicalKeyboardKey.escape,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await remoteBack();
+      expect(again, findsOneWidget);
+      await remoteBack();
+      expect(_player, findsNothing);
+    });
+
+    testWidgets('once the note goes, Back is the first again', (tester) async {
+      final tv = await watching(tester, FakeEngine());
+      await tv.back();
+      await tester.pump(const Duration(seconds: 4));
+      expect(again, findsNothing);
+      await tv.back();
+      expect(_player, findsOneWidget);
+      expect(again, findsOneWidget);
+    });
+
+    testWidgets('pressed by mistake between seeks, it never leaves', (
+      tester,
+    ) async {
+      final engine = FakeEngine();
+      final tv = await watching(tester, engine);
+      for (var i = 0; i < 3; i++) {
+        await tv.right();
+        await tester.pump(TvScrub.settle);
+        await tv.back();
+        expect(again, findsOneWidget);
+        await tv.right();
+        expect(again, findsNothing);
+        await tester.pump(TvScrub.settle);
+        await tv.back();
+        expect(_player, findsOneWidget);
+      }
+      expect(engine.seeks, hasLength(6));
+    });
+  });
+
+  testWidgets('ended, the controls hidden: one Back leaves', (tester) async {
+    final engine = FakeEngine();
+    final tv = await _open(
+      tester,
+      engine,
+      at: const Duration(hours: 1, minutes: 59, seconds: 58),
+    );
+    engine.emitCompleted();
+    await tester.pumpAndSettle();
+    await tv.back();
+    expect(_player, findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tv.back();
+    expect(_player, findsNothing);
   });
 
   testWidgets('a held arrow speeds up: 10 s, then 30 s, then 60 s steps', (

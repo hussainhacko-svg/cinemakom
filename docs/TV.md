@@ -303,7 +303,7 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
 | OK | Pause and show the controls with Play/Pause focused. When **Skip intro** or **Up next** is showing, it has the focus and OK activates it (§2) |
 | Left / Right | Seek back / forward by Settings → Left and Right skip (5–60 s, 10 by default; *2026-12-29*). Held: that step, then 30 s after 2 s, then 60 s after 5 s, never less than the first. Shows the seek bar with the preview frame and the target time; it plays from there 600 ms after the last key |
 | Up / Down | Show the controls (Play/Pause focused) |
-| Back | Save the position and leave the player |
+| Back | "Press Back again to leave" for 4 s; a second Back in that time saves the position and leaves (*2027-01-01*, a user: pressed by mistake between seeks, it closed the film) |
 | Play/pause, Play, Pause, Rewind, Fast forward, Next | Always work, controls shown or not |
 
 ### 8.2 Controls shown
@@ -315,7 +315,8 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
 - Zones: chips ⟵⟶ (top) · seek bar · buttons ⟵⟶ (bottom). Initial focus: Play/Pause.
 - **Seek bar:** focusable. Left/Right scrub with the preview frame and the same speed-up; OK or 600 ms without a key plays from there; Up/Down leave it without seeking.
 - **Chips** open `TvChoicePanel`s (quality, subtitles with "Arabic (styled)" where the engine supports it, speed, fit) with the current choice focused. **Episodes** opens a side panel with season chips and the episode list (the block logic from Details).
-- The controls hide after 5 s without a key. Back hides them first; a second Back leaves.
+- The controls hide after 5 s without a key. Back hides them first; a second Back within 4 s leaves, later it's the first of two again (§8.1).
+- **Leaving takes two Backs in a row:** any other key between them starts over (`_stay`), and a Back that cancels a seek doesn't count. Hiding the controls counts as the first, with no note over the picture. A video that ended or can't play leaves at once.
 - Errors, "Still watching?", Up next and the end screen show focused buttons (Try again, Back, Play next). Focus is never left on a hidden control (R5).
 
 *Built (TV-4, code 2026-11-20; not yet checked on the TV):* `lib/tv/player` (`tv_player_screen.dart`, `tv_player_overlay.dart`, `tv_player_cards.dart`, `tv_player_controls.dart`, `tv_seek.dart`, `tv_player_panels.dart`), from the Controls, Watching and Subtitles artboards. How it works:

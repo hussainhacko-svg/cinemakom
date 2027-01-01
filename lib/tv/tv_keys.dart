@@ -34,6 +34,15 @@ final tvSelectKeys = <LogicalKeyboardKey>{
   LogicalKeyboardKey.gameButtonA,
 };
 
+/// The keys that mean Back: the remote's (which acts as the system Back, see
+/// [tvShortcuts]) and a keyboard's.
+final tvBackKeys = <LogicalKeyboardKey>{
+  LogicalKeyboardKey.goBack,
+  LogicalKeyboardKey.escape,
+  LogicalKeyboardKey.backspace,
+  LogicalKeyboardKey.gameButtonB,
+};
+
 /// The character a real keyboard (USB, Bluetooth) typed with [event], or null:
 /// for a release, a shortcut, and keys that type nothing.
 String? tvTypedCharacter(KeyEvent event) {

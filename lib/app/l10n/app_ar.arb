@@ -319,6 +319,7 @@
   "playerQualityFailed": "تعذّر تحميل {from}، فتم التبديل إلى {to}.",
   "tvPressOkToType": "اضغط OK للكتابة",
   "tvBackCloses": "زر الرجوع يغلق",
+  "tvBackAgainLeaves": "اضغط زر الرجوع مرة أخرى للخروج",
   "tvBack": "رجوع",
   "tvFilterKind": "النوع",
   "tvFilterAudio": "الصوت",
