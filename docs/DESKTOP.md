@@ -475,7 +475,7 @@ A borrowed PC, driven over SSH with real mouse and key events on its screen: Win
 - See all, search, right-click menus, the window opened as it was left.
 - **A first start** asks for the language. **No internet** (a firewall rule on the app alone): Home says it can't reach Cinemana within 4 s, and comes back by itself once the rule is gone.
 
-**Not run** (the PC was needed back): memory over ten 4K videos (the run was stopped before its result), `killed_download_test.sh`, `downloads_ranges_test` and `downloads_verify_test`. To look at once more: after the internet came back, one shot of Home had the banner's picture still blank while the posters were there. Failed pictures do load again (`MediaImage`), so it was probably still loading; not proven.
+**Not run** (the PC was needed back; the owner, the same day: enough for 3.2.0): memory over ten 4K videos (the run was stopped before its result), `killed_download_test.sh`, `downloads_ranges_test` and `downloads_verify_test`. To look at once more: after the internet came back, one shot of Home had the banner's picture still blank while the posters were there. Failed pictures do load again (`MediaImage`), so it was probably still loading; not proven.
 
 **Found and fixed:**
 - **Esc stopped working for good** (`0c0871b`; Linux too). Ctrl+F or Ctrl+1–5 pressed while a tooltip was showing hid its tab before it had faded out. In a hidden tab the fade never ends, and Flutter gives Esc to an open tooltip before anything else, so menus, panels and pages no longer closed. `DesktopKeys` now changes the tab once the tooltip is gone. Tests: `keys_test.dart`, "Esc still works after a tooltip was showing".
