@@ -11,7 +11,7 @@
 
 *That release (C9, the owner's yes):*
 - [ ] `CRASH_REPORTS` in `release.yml` gets the relay's address *(done 2027-01-01)*, and the commit that does it goes through the workflow with the upload to Sentry, which has never run there.
-- [ ] The approved texts (§6.8) in the README, the release notes and AGENTS.md *(done 2027-01-01; the notes add "Not on Windows yet")*, and on the website (its own repo), when 3.2.0 is out.
+- [ ] The approved texts (§6.8) in the README, the release notes and AGENTS.md *(done 2027-01-01; the notes add "Not on Windows yet")*, and on the website (its own repo): 3.2.0 came out 2027-01-01, the website's text is written and waits for a push.
 - [ ] After it's out: look in Sentry for the first real reports, and whether they can be read.
 
 *Later, holding nothing up:*
