@@ -139,7 +139,7 @@ The widgets on top (`lib/tv/widgets`): `TvCardFocus` (the card look), `tvFocusRi
 
 **Choices made while building (TV-1):**
 - **OK fires when the key comes back up**, as Android TV's own buttons do. Held for 0.5 s it fires `onLongSelect` instead, and a key that comes up on another item (after the first opened something) does nothing.
-- **Scrolling (R10):** a horizontal scroll view puts the focused item's edge at its zone's `keyline` (48 dp by default), until the row's end. The page puts the zone's top at 27 dp for a row (a Home row's zone includes its title, and Home uses 16 dp (`TvSpace.homeRowKeyline`), so the title, not the cards, sits there; 2026-11-21) (and for a grid's first row, so its header shows), scrolls only as far as needed further down a grid or column, and goes back to the top for the first zone. A zone with `withTop` (the Offline Home's downloads) scrolls only as far as shows it whole, so what's above it stays on screen. A column that scrolls by itself (the seasons) scrolls only as far as needed. All of them move through `TvGlide.to` (`lib/tv/focus/tv_glide.dart`), which jumps only when Android's animations are off.
+- **Scrolling (R10):** a horizontal scroll view puts the focused item's edge at its zone's `keyline` (48 dp by default), until the row's end. The page puts the zone's top at 27 dp for a row (a Home row's zone includes its title, and Home uses 14 dp (`TvSpace.homeRowKeyline`), so the title, not the cards, sits there; 2026-11-21) (and for a grid's first row, so its header shows), scrolls only as far as needed further down a grid or column, and goes back to the top for the first zone. A zone with `withTop` (the Offline Home's downloads) scrolls only as far as shows it whole, so what's above it stays on screen. A column that scrolls by itself (the seasons) scrolls only as far as needed. All of them move through `TvGlide.to` (`lib/tv/focus/tv_glide.dart`), which jumps only when Android's animations are off.
 - **Focus memory across pages (R2)** is the screen's: its root group remembers its last zone, and the screen takes focus back when its route is current again and focus is on nothing.
 
 The remote keys are bound once, in `TvApp`'s `Shortcuts`: `select`, `enter`, `numpadEnter` and `gameButtonA` → activate (outside a `TvFocusable`, which reads OK itself); `escape` (and Backspace, gamepad B) → back. *Found on the TCL (TV-2):* Android delivers the remote's Back twice, as a `goBack` key and as the system Back (`popRoute`), so from See all one press popped the page and then left the app. The remote's Back now comes in once, as the system Back: `TvApp` is a `WidgetsBindingObserver` ahead of the router's, its `didPopRoute` runs the ladder, and the app always tells Android it handles Back itself (`setFrameworkHandlesBack(true)`), so Android never closes it on its own. Tested with `binding.handlePopRoute()`. The arrows are not bound at all, so Flutter never guesses. Media keys go to the player. *Checked in TV-0:* Flutter 3.47.9 already maps `select` to activate on Android, but `TvApp` passes its own complete map (`tvShortcuts` in `lib/tv/tv_keys.dart`), so nothing depends on Flutter's defaults. Space and the media keys (play/pause, play, pause, rewind, fast forward, next) map to `TvMediaIntent`, which `TvApp` hands to `TvMedia.handler`: the open player's, so they work over its panels too (TV-4). Backspace and gamepad B also mean Back.
@@ -167,6 +167,7 @@ A new screen isn't done until its reachability test passes.
 - Android TV draws apps at **960 × 540 dp** (1080p at 2×), also on 4K panels. Design and test at that size.
 - **Safe area** (overscan): 48 dp at the start and end, 27 dp at the top and bottom (Google's 5%). Nothing focusable goes outside it. Rows may scroll under the edge.
 - One screen = one or two zones of real content, plus a peek of the next. Rows are kept short (no 30-item header bars).
+- **Poster rows: two whole rows on a screen, nothing of a third** (owner, 2027-01-01: the second was cropped). A row with its title and the gap under it is `TvSpace.rowExtent`, 263 dp: half of what's under Home's 14 dp keyline. So posters in rows are 100 × 150 (`TvPosterSize.row`), and in grids 120 × 180 (`TvPosterSize.grid`); the texts are the same size. A taller title, text or poster must still fit the extent, in Arabic too (33.6 dp titles). The gap under a row stays over the keyline, or the row above shows at the top edge. `test/tv/tv_home_test.dart` checks all of it.
 
 ### 6.2 Type and size (`MarqueeTvText`)
 The phone sizes are too small at 3 m. Starting values, to tune on the TV in TV-2:
@@ -302,7 +303,7 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
 | OK | Pause and show the controls with Play/Pause focused. When **Skip intro** or **Up next** is showing, it has the focus and OK activates it (§2) |
 | Left / Right | Seek back / forward by Settings → Left and Right skip (5–60 s, 10 by default; *2026-12-29*). Held: that step, then 30 s after 2 s, then 60 s after 5 s, never less than the first. Shows the seek bar with the preview frame and the target time; it plays from there 600 ms after the last key |
 | Up / Down | Show the controls (Play/Pause focused) |
-| Back | Save the position and leave the player |
+| Back | "Press Back again to leave" for 4 s; a second Back in that time saves the position and leaves (*2027-01-01*, a user: pressed by mistake between seeks, it closed the film) |
 | Play/pause, Play, Pause, Rewind, Fast forward, Next | Always work, controls shown or not |
 
 ### 8.2 Controls shown
@@ -314,7 +315,8 @@ Each screen lists its zones from top to bottom. ⟵⟶ is a row, ↕ a column, �
 - Zones: chips ⟵⟶ (top) · seek bar · buttons ⟵⟶ (bottom). Initial focus: Play/Pause.
 - **Seek bar:** focusable. Left/Right scrub with the preview frame and the same speed-up; OK or 600 ms without a key plays from there; Up/Down leave it without seeking.
 - **Chips** open `TvChoicePanel`s (quality, subtitles with "Arabic (styled)" where the engine supports it, speed, fit) with the current choice focused. **Episodes** opens a side panel with season chips and the episode list (the block logic from Details).
-- The controls hide after 5 s without a key. Back hides them first; a second Back leaves.
+- The controls hide after 5 s without a key. Back hides them first; a second Back within 4 s leaves, later it's the first of two again (§8.1).
+- **Leaving takes two Backs in a row:** any other key between them starts over (`_stay`), and a Back that cancels a seek doesn't count. Hiding the controls counts as the first, with no note over the picture. A video that ended or can't play leaves at once.
 - Errors, "Still watching?", Up next and the end screen show focused buttons (Try again, Back, Play next). Focus is never left on a hidden control (R5).
 
 *Built (TV-4, code 2026-11-20; not yet checked on the TV):* `lib/tv/player` (`tv_player_screen.dart`, `tv_player_overlay.dart`, `tv_player_cards.dart`, `tv_player_controls.dart`, `tv_seek.dart`, `tv_player_panels.dart`), from the Controls, Watching and Subtitles artboards. How it works:

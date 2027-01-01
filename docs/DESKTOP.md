@@ -449,6 +449,40 @@ keyboard option `shift:both_capslock_cancel` puts Caps Lock on Shift's second
 level, so a Shift release arrives as a Caps Lock release with no press before
 it. Shift still works. Nothing to change in the app.
 
+### 8.15 Windows before 3.2.0: the test record (2027-01-01)
+
+A borrowed PC, driven over SSH with real mouse and key events on its screen: Windows 11 Pro 25H2, Core i5-14400F, GeForce RTX 5060, 16 GB, one 1920 × 1080 screen at 180 Hz. 3.2.0 built there with Flutter 3.50.2, installer and zip included.
+
+| Check | Result |
+|---|---|
+| Analyze, the whole suite | clean; 2,131 passed, 2 skipped, 1 failed: the test's own helper (below); with the fixes (`988c38e`) all 2,140 pass |
+| `tool/check_contents.py` on the release folder (its first run on Windows) | nothing that isn't used |
+| `tool/update_test.py` from the public 3.1.1 and from 2.0.0 | passed: library, settings and downloads kept, no errors in the log |
+| `player_engine_test`, `player_test`, `media_kit_engine_test` (offline) | 4, 3 and 104 passed |
+| `quality_fallback_test` | 4 passed |
+| `downloads_test`, `downloads_recovery_test` | passed |
+| `screenshots_test` | 19 passed; 2 failed on Linux too, in the test itself (a row below the fold, the floating bar over a row), fixed `988c38e` |
+| 14 cold starts of the release build | Home shows content in 501 ms, its first picture in 544 (medians; the slowest 629 and 689) |
+| `downloads_cdn_test` (the CDN's failures) | 11 passed, 1 skipped |
+| Frame times under a real mouse (`desktop_perf_test`, profile) | nothing over budget; UI p99 at most 2.2 ms (slowest 3.8), raster p99 at most 2.6 (slowest 3.7), so within a 180 Hz refresh (5.6 ms) too |
+**By hand (the release build, English and Arabic):**
+- **A real 2.0.0 updated by the installer:** history, search history and settings kept. Uninstalling leaves no program file or shortcut.
+- **The player:** 4K and 1080p play on the graphics card (`d3d11va`) **without `zlib.dll`**; full screen, pause, the preview on the timeline, a 14-minute jump in 4K in about a second.
+- **Skip intros automatically** (never tried on Windows before): off, the button shows and skips; on, a movie and an episode open past the intro; going back into it stays there and shows the button.
+- **Arrow keys skip 30 s**, subtitle size, Background, Position and Sync, all kept for the next title. The Episodes panel opens on the episode playing and switches.
+- **Downloads:** pause, resume, the app closed midway (it went on from 574 MB of 1.6 GB), verified while a 4K episode played, played from disk, deleted with its folder.
+- **Dialogs:** the download folder's and the activity log's Save.
+- See all, search, right-click menus, the window opened as it was left.
+- **A first start** asks for the language. **No internet** (a firewall rule on the app alone): Home says it can't reach Cinemana within 4 s, and comes back by itself once the rule is gone.
+
+**Not run** (the PC was needed back; the owner, the same day: enough for 3.2.0): memory over ten 4K videos (the run was stopped before its result), `killed_download_test.sh`, `downloads_ranges_test` and `downloads_verify_test`. To look at once more: after the internet came back, one shot of Home had the banner's picture still blank while the posters were there. Failed pictures do load again (`MediaImage`), so it was probably still loading; not proven.
+
+**Found and fixed:**
+- **Esc stopped working for good** (`0c0871b`; Linux too). Ctrl+F or Ctrl+1–5 pressed while a tooltip was showing hid its tab before it had faded out. In a hidden tab the fade never ends, and Flutter gives Esc to an open tooltip before anything else, so menus, panels and pages no longer closed. `DesktopKeys` now changes the tab once the tooltip is gone. Tests: `keys_test.dart`, "Esc still works after a tooltip was showing".
+- **Windows 11 was called Windows 10** in the activity log and bug reports (`8a71b4e`), since `device_info_plus` went: the registry's name never changed. Builds from 22000 are 11.
+- **An update left five old libraries behind** (`8a71b4e`): `zlib.dll` and four plugins gone since. The installer deletes them.
+- The test of a download open in another program runs on Windows only, and the instant files of the downloads tests had no `openSync` for it (`8a71b4e`).
+
 ## 9. Risks
 
 - **Wayland cursors.** Settled (§8.1): the app never asked for the hand, and GTK draws it on Hyprland when asked.

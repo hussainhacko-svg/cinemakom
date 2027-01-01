@@ -34,8 +34,9 @@ import 'tv_seek.dart';
 /// **Controls hidden** (watching): OK pauses (or plays) and shows them;
 /// Left and Right seek (held: 10 s steps, then 30 s, then 60 s) with the
 /// frame and the time over the bar, playing from there 600 ms after the last
-/// key; Up and Down show the controls; Back leaves. Skip intro and Up next
-/// take the focus when they appear, so OK acts on them (owner's choice).
+/// key; Up and Down show the controls; Back, pressed twice, leaves. Skip
+/// intro and Up next take the focus when they appear, so OK acts on them
+/// (owner's choice).
 ///
 /// **Controls shown**: the chips at the top (each opens a panel), then the
 /// row above the bar (Start over, Skip intro or Up next), the seek bar
@@ -72,6 +73,9 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen>
   Timer? _hideTimer;
   Timer? _noteTimer;
 
+  /// Runs while another Back leaves ([_back]).
+  Timer? _leaveTimer;
+
   late final TvScrub _scrub = TvScrub(
     onCommit: (to) {
       unawaited(controller.seek(to));
@@ -95,6 +99,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen>
     HardwareKeyboard.instance.removeHandler(_anyKey);
     _hideTimer?.cancel();
     _noteTimer?.cancel();
+    _leaveTimer?.cancel();
     _scrub.dispose();
     super.dispose();
   }
@@ -107,6 +112,7 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen>
   bool _anyKey(KeyEvent event) {
     if (event is KeyDownEvent && mounted) {
       controller.noteActivity();
+      if (!tvBackKeys.contains(event.logicalKey)) _stay();
       if (_visible) _scheduleHide();
     }
     return false;
@@ -138,18 +144,44 @@ class _TvPlayerScreenState extends ConsumerState<TvPlayerScreen>
   }
 
   /// Back, before it leaves the player: a seek in progress stays where the
-  /// video is, then shown controls hide (docs/TV.md §8.2).
+  /// video is, then shown controls hide, and only a second Back in a row
+  /// leaves, so one pressed by mistake between seeks doesn't (docs/TV.md
+  /// §8.1). A video that ended or can't play has nothing to lose: it leaves.
   bool _back() {
     if (_scrub.active) {
       _scrub.cancel();
       _scheduleHide();
       return true;
     }
-    if (_visible && playerState.phase != PlayerPhase.failed) {
+    final phase = playerState.phase;
+    if (phase == PlayerPhase.failed) return false;
+    if (_visible) {
+      // The first of the two, with no note over the video just uncovered.
       _hide();
+      _nextBackLeaves();
       return true;
     }
-    return false;
+    if (phase == PlayerPhase.ended || (_leaveTimer?.isActive ?? false)) {
+      return false;
+    }
+    _nextBackLeaves();
+    showNote(AppLocalizations.of(context).tvBackAgainLeaves);
+    return true;
+  }
+
+  void _nextBackLeaves() {
+    _leaveTimer?.cancel();
+    _leaveTimer = Timer(_noteFor, () {});
+  }
+
+  /// Another key: they stay, and the next Back is the first again.
+  void _stay() {
+    if (!(_leaveTimer?.isActive ?? false)) return;
+    _leaveTimer?.cancel();
+    if (_note == AppLocalizations.of(context).tvBackAgainLeaves) {
+      _noteTimer?.cancel();
+      setState(() => _note = null);
+    }
   }
 
   void _leave() => Navigator.of(context).maybePop();

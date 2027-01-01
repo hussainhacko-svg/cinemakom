@@ -49,6 +49,13 @@ String? linuxName(String osRelease) => RegExp(
   multiLine: true,
 ).firstMatch(osRelease)?[2];
 
-/// Dart says `"Windows 11 Pro" 10.0 (Build 26100)`.
+/// Dart says `"Windows 10 Pro" 10.0 (Build 26200)`, on Windows 11 too: the
+/// name it reads in the registry never changed. Builds from 22000 are 11.
 @visibleForTesting
-String windowsName(String version) => version.replaceAll('"', '');
+String windowsName(String version) {
+  final name = version.replaceAll('"', '');
+  final build = RegExp(r'Build (\d+)').firstMatch(name)?[1];
+  return build != null && int.parse(build) >= 22000
+      ? name.replaceFirst('Windows 10', 'Windows 11')
+      : name;
+}

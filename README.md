@@ -181,7 +181,7 @@ These work in the player on Windows and Linux. You can also click the video to p
 
 - **It's unofficial.** Cinemakom is an independent app, not affiliated with or endorsed by Shabakaty or Cinemana. It has no server of its own: everything comes straight from Cinemana.
 - **Your library stays on your device.** There's no login, so your history and favorites don't sync with the Cinemana website or between devices.
-- **No tracking.** It never contacts Cinemana's tracking or ad servers. If Cinemana stops answering, it checks the public status page to tell you why. Once a day it asks cinemakom.com whether a newer version is out, sending nothing about you; you can turn that off in Settings → Help.
+- **No tracking.** It never contacts Cinemana's tracking or ad servers. If Cinemana stops answering, it checks the public status page to tell you why. Once a day it asks cinemakom.com whether a newer version is out, sending nothing about you; you can turn that off in Settings → Help. If the app crashes, it sends its developer a report: where it stopped, and on what device and version. Never what you watch, search for or download, and nothing that identifies you. You can turn that off in Settings → Help too.
 - **No ratings.** You won't see scores, age ratings, likes or "Top rated" lists.
 - **No censorship.** Nothing is hidden, blurred or skipped, and there are no parental controls.
 

@@ -99,6 +99,19 @@ class Reports(Device):
         self.only = only
         self.limited = False
 
+    def front(self):
+        """Whether the app is what's on screen (`mResumedActivity` before
+        Android 10, `topResumedActivity` since)."""
+        # A TCL TV keeps a second, old `mCurrentFocus`.
+        return PKG in self.sh("dumpsys activity activities | grep ResumedActivity")
+
+    def sh(self, command):
+        """A key goes to our app or nowhere: after a crash the launcher is in
+        front, and on someone's TV it would open what's under the focus."""
+        if command.startswith("input keyevent KEYCODE_DPAD") and not self.front():
+            return ""
+        return super().sh(command)
+
     def online(self, on=True):
         self.adb("reverse", *(["tcp:8900", f"tcp:{self.port}"] if on
                               else ["--remove", "tcp:8900"]))
@@ -199,7 +212,7 @@ class Reports(Device):
                        ["keyevent", key] if int(self.api) >= 30
                        else ["tap", "8", "700"]]
             for i in range(10):
-                for press in presses if i < 4 else []:
+                for press in presses if i < 4 and self.front() else []:
                     subprocess.Popen(["adb", "-s", self.serial, "shell", "input", *press],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 time.sleep(1.5)

@@ -73,6 +73,15 @@ arabic.RemoveUserData=هل تريد أيضًا حذف مكتبة سينماكم 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+; Libraries of older versions (up to 3.1.1) that nothing loads any more: an
+; update only adds and replaces files.
+Type: files; Name: "{app}\dartjni.dll"
+Type: files; Name: "{app}\screen_brightness_windows_plugin.dll"
+Type: files; Name: "{app}\share_plus_plugin.dll"
+Type: files; Name: "{app}\volume_controller_plugin.dll"
+Type: files; Name: "{app}\zlib.dll"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

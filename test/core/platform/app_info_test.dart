@@ -23,6 +23,17 @@ void main() {
     );
   });
 
+  test('Windows 11 is called that, though its registry says 10', () {
+    expect(
+      windowsName('"Windows 10 Pro" 10.0 (Build 26200)'),
+      'Windows 11 Pro 10.0 (Build 26200)',
+    );
+    expect(
+      windowsName('"Windows 10 Home" 10.0 (Build 19045)'),
+      'Windows 10 Home 10.0 (Build 19045)',
+    );
+  });
+
   test('this computer has more of a name than its platform', () async {
     final info = await readAppInfo();
     expect(info.device, isNotEmpty);

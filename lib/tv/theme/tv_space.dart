@@ -11,8 +11,14 @@ abstract final class TvSpace {
   static const double pageKeyline = safeV;
 
   /// Where Home scrolls a row's top, its title (owner's call, 2026-11-21:
-  /// 27 put the title too low). The cards under it stay in the safe area.
-  static const double homeRowKeyline = 16;
+  /// 27 put the title too low). Less than the gap under a row, or the
+  /// captions of the row above show at the top edge (Arabic, at 16).
+  static const double homeRowKeyline = 14;
+
+  /// A poster row with its title and the gap under it: half of what's below
+  /// [homeRowKeyline] on the 540 dp screen, so Home shows two whole rows and
+  /// nothing of a third (owner, 2027-01-01).
+  static const double rowExtent = (540 - homeRowKeyline) / 2;
 
   /// The gap kept between a focused item and a scroll edge when the page
   /// or a column only scrolls as far as needed.

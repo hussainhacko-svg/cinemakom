@@ -158,12 +158,9 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen>
           const SliverToBoxAdapter(child: SizedBox(height: 26)),
           const SliverToBoxAdapter(child: TvUpdateNotice(order: 1)),
           if (saved != null && saved.isNotEmpty)
-            SliverPadding(
+            SliverToBoxAdapter(
               key: const ValueKey('saved'),
-              padding: const EdgeInsets.only(bottom: 18),
-              sliver: SliverToBoxAdapter(
-                child: TvSavedRow(order: 2, titles: saved, initial: offline),
-              ),
+              child: TvSavedRow(order: 2, titles: saved, initial: offline),
             ),
           SliverToBoxAdapter(
             key: const ValueKey('continue'),
@@ -173,10 +170,7 @@ class _TvHomeScreenState extends ConsumerState<TvHomeScreen>
           if (!offline)
             SliverList.builder(
               itemCount: rows.length,
-              itemBuilder: (_, i) => Padding(
-                padding: const EdgeInsets.only(top: 18),
-                child: rows[i](4 + i),
-              ),
+              itemBuilder: (_, i) => rows[i](4 + i),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: TvSpace.safeV)),
         ],
@@ -199,15 +193,12 @@ class _NewEpisodes extends ConsumerWidget {
     if (items.isEmpty) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final fresh = ref.watch(newEpisodesProvider);
-    return Padding(
-      padding: const EdgeInsets.only(top: 18),
-      child: TvPosterRow(
-        order: order,
-        title: l10n.rowNewEpisodes,
-        items: items,
-        noteOf: (item) => newEpisodesNote(l10n, fresh, item.id),
-        onOpen: (item) => tvOpenTitle(context, item),
-      ),
+    return TvPosterRow(
+      order: order,
+      title: l10n.rowNewEpisodes,
+      items: items,
+      noteOf: (item) => newEpisodesNote(l10n, fresh, item.id),
+      onOpen: (item) => tvOpenTitle(context, item),
     );
   }
 }

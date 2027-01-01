@@ -220,7 +220,6 @@ class _SubtitlePanel extends ConsumerWidget {
                             later: true,
                             onStep: controller.nudgeSubtitleDelay,
                           ),
-                          const SizedBox(width: 8),
                           Flexible(
                             child: Align(
                               alignment: Alignment.centerRight,
@@ -419,7 +418,7 @@ class _TextButton extends StatelessWidget {
       gap: TvFocusStyle.buttonGap,
       child: Container(
         height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: focused ? context.palette.boothRaised : null,

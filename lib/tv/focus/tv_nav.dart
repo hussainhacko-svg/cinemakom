@@ -291,6 +291,13 @@ class TvNavZone extends TvNavNode {
     final keys = _items.keys;
     final lo = keys.reduce((a, b) => a < b ? a : b);
     final hi = keys.reduce((a, b) => a > b ? a : b);
+    // A row that's gone (the keyboard's 123 page has fewer): the same column
+    // in the last one that's left, not that row's last item.
+    if (columns case final cols? when index > hi) {
+      for (var i = index - cols; i >= lo; i -= cols) {
+        if (_enabledAt(i)) return i;
+      }
+    }
     for (var d = 1; index - d >= lo || index + d <= hi; d++) {
       if (_enabledAt(index + d)) return index + d;
       if (_enabledAt(index - d)) return index - d;

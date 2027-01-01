@@ -414,8 +414,8 @@ On this machine (NVIDIA) `nvdec`.
   GNOME's, KDE's, Omarchy's Folio. The picker belongs to the app's window
   (`linux/runner/window_handle.cc`). A desktop without a portal, or one that
   doesn't answer within 10 s, gets GTK's dialog as before. Saving starts in
-  the Downloads folder, on Windows too (`AppDirs.downloads`; not yet seen
-  there). Not `GTK_USE_PORTAL`: GTK would also ask the portal for its
+  the Downloads folder, on Windows too (`AppDirs.downloads`; seen
+  there 2027-01-01). Not `GTK_USE_PORTAL`: GTK would also ask the portal for its
   settings at every start. *Checked: both dialogs on Omarchy (opened and
   cancelled), and answered with Enter on the PC's Plasma 6.8 (Arch), GNOME (Ubuntu 24.04), KDE (Fedora)
   and GNOME without a portal, with an AppImage in the containers of

@@ -19,7 +19,8 @@ Start a movie from Details (Play), and an episode from a series.
 - [x] −10 and +10 jump back and forward 10 s.
 - [x] The controls **hide after 5 s** without a key while playing, and stay while paused.
 - [x] **Back** with the controls up hides them; a second Back leaves the player. Back in Details shows Resume at the right time.
-- [ ] **(AR)** The chips and the Episodes/Next buttons swap sides; the seek bar, the times and −10 · ▶ · +10 keep their places (Right is always forward).
+- [x] **Back twice to leave** (new, 2027-01-01): with the controls hidden, Back says "Press Back again to leave" and the film plays on; Back again within 4 s leaves. Right, wait a second, Back, Right, Back: still in the film. *Passed through adb 2027-01-01, English and Arabic.* *The owner, with the real remote, 2027-01-01: works.*
+- [x] **(AR)** The chips and the Episodes/Next buttons swap sides; the seek bar, the times and −10 · ▶ · +10 keep their places (Right is always forward). *2027-01-01.*
 
 ## 2. Player: seeking
 
@@ -42,7 +43,7 @@ Start a movie from Details (Play), and an episode from a series.
 - [x] With a track on: **Sync** −, the value, +, Reset. Each press moves 0.1 s (0.5 s when this was checked) and the panel stays open; Reset is skipped at 0. Picking a track closes the panel.
 - [x] **Quality**, **Speed**, **Fit** panels open on the current choice; picking one applies it (quality keeps the position) and focus returns to that chip, which shows the new value.
 - [x] **Back** closes any panel, focus back on its chip.
-- [ ] **(AR)** The panels come from the left, and the text reads right to left.
+- [x] **(AR)** The panels come from the left, and the text reads right to left. *2027-01-01; Reset was cut short in Arabic, fixed.*
 
 ## 5. Player: series
 
@@ -57,7 +58,7 @@ Start a movie from Details (Play), and an episode from a series.
 - [x] An episode with an intro: **Skip intro** appears above the bar; with the controls hidden it **takes the focus**, so OK skips. Left/Right still seek from it. After 8 s it shows only with the controls.
 - [x] Resuming a title watched before: "Resuming from 14:32" for 5 s, with **Start over** in the row above the bar when the controls are up.
 - [x] **No network** (unplug or Wi-Fi off) mid-play: "Reconnecting…", then it plays on, or the error with **Try again focused** and Back.
-- [ ] A downloaded episode plays **offline**.
+- [ ] A downloaded episode plays **offline**. *2027-01-01: a downloaded film plays from the TV's storage, with the network on. Left: with Wi-Fi off.*
 
 ## 7. Player: picture and performance
 
@@ -101,7 +102,7 @@ Start a movie from Details (Play), and an episode from a series.
 - [x] **Language → العربية**: the app flips to RTL at once and focus stays on the Language row. Then do the **(AR)** checks above, and switch back.
 - [x] **Report a bug** (new): a panel with two QR codes, By email and On GitHub, OK focused. Scan each with your phone: the email opens addressed to support@cinemakom.com (me@sharon-xa.com before 3.0.2) with the questions and the TV's model filled in; GitHub opens the bug form with the version and device filled in. **Cinemakom on GitHub**: one code, the project page. Back returns to the row, and the rows below stay on screen.
 - [x] **About and licenses**: a list of packages; OK shows a licence, Up/Down scroll it, Back closes.
-- [ ] **Left and Right skip** (new, 2026-12-29): pick 30 seconds, then in a film Right jumps 30 s and a held Right speeds up. The −10 and +10 buttons stay 10 s. *Checked through adb 2026-12-29: 30 s each press. Left: a held Right.*
+- [x] **Left and Right skip** (new, 2026-12-29): pick 30 seconds, then in a film Right jumps 30 s and a held Right speeds up. The −10 and +10 buttons stay 10 s. *Checked through adb 2026-12-29: 30 s each press. A held Right speeds up: 2.5 s of it went 16 minutes (2027-01-01).*
 - [x] **Skip intros automatically** (new, 2026-12-29; checked through adb and the activity log, Friends S1E1–E3 and E21): On, then an episode with an intro: it's skipped with no button. Left back into it plays it, with the button. Off: the button as before.
 - [x] **Download speed** (new, 2026-12-29; checked: 97 MB in 10.5 s on Light, 5.8 s on Fast): with Light, then with Fast, a new download runs and finishes.
 
@@ -109,7 +110,7 @@ Start a movie from Details (Play), and an episode from a series.
 
 - [x] No focus trap anywhere: every button can be reached, and Back always does something (panel → page → tab bar → Home → exit).
 - [x] Focus is never lost (nothing focused after a load, a delete or a removal).
-- [ ] Holding an arrow along a row and down Home stays smooth.
+- [x] Holding an arrow along a row and down Home stays smooth. *Measured 2027-01-01 with `tool/tv_motion.py`: 94–99% of frames on time down Home and 96–98% down a genre.* *The owner, with the real remote, 2027-01-01: works.*
 - [x] **Focus rings are never cut** (fixed 2026-11-22; the tests now check every ring): on a genre page, open Sort, Kind and Audio and move through every row; the ring shows whole on all four sides. Same in the other panels (player quality, speed, fit, subtitles with Sync and Reset; Settings; downloads) and on every screen.
 
 ## 13. TV-6, with the TV connected to this machine

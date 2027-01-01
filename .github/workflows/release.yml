@@ -22,9 +22,10 @@ env:
   # Extract clean semver for --build-name (Apple CFBundleShortVersionString
   # requires digits and dots only) and keep the full tag for artifact names.
   TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version || 'v0.0.0-dev' }}
-  # Where crash reports go, our relay's address (docs/CRASHES.md C6). Empty:
-  # the apps catch and send nothing.
-  CRASH_REPORTS: ''
+  # Where crash reports go, our relay's address (docs/CRASHES.md C6; the key
+  # is relay/wrangler.toml's public one, not a secret). Empty: the apps catch
+  # and send nothing.
+  CRASH_REPORTS: 'https://2e4c3ed539ba2aeb0218c3c5bfabae03@reports.cinemakom.com/1'
 
 jobs:
   verify:
@@ -300,7 +301,7 @@ jobs:
         # at the first that fails, PowerShell wouldn't.
         shell: bash
         run: |
-          for from in v3.1.0 v3.0.2 v3.0.1 v3.0.0 v2.0.0; do
+          for from in v3.1.1 v3.1.0 v3.0.2 v3.0.1 v3.0.0 v2.0.0; do
             python tool/update_test.py --from "$from" \
               --to "dist/cinemakom-$TAG_NAME-windows-x64-setup.exe" \
               --expect "${{ steps.ver.outputs.name }}" --shots "update-test/$from"

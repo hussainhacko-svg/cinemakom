@@ -1,17 +1,17 @@
 # Crash reports
 
-**Status (2026-12-28):** built and proved on Android phones, tablets and Linux; the relay and Sentry are online. **No release sends anything yet:** `CRASH_REPORTS` in the release workflow is empty.
+**Status (2027-01-01):** built and proved on Android phones, tablets, a TV and Linux; the relay and Sentry are online. **3.2.0 is the first release that sends** (the owner, 2027-01-01): `CRASH_REPORTS` in the release workflow has the relay's address. It isn't out yet.
 
 **What's left**, in order. The steps' details are in §6.
 
 *Before the release that turns reports on:*
-- [ ] **Push `main`** (the owner's yes).
+- [x] **Push `main`** (the owner, 2027-01-01).
 - [ ] **A trial run of the release workflow on GitHub** (the owner's yes; started by hand, it publishes nothing): the symbols of the APKs and the AppImage packed there, and no crash test in them (C7, C10).
 - [x] **A real TV** (the owner's TCL, C11): done 2026-12-29 (§6). It also finishes C1. *The TV keyboard's checks (docs/TV.md §7.6), which the same release waits for, are still open.*
 
 *That release (C9, the owner's yes):*
-- [ ] `CRASH_REPORTS` in `release.yml` gets the relay's address, and the commit that does it goes through the workflow with the upload to Sentry, which has never run there.
-- [ ] The approved texts (§6.8) in the README, the release notes and AGENTS.md, and on the website (its own repo).
+- [ ] `CRASH_REPORTS` in `release.yml` gets the relay's address *(done 2027-01-01)*, and the commit that does it goes through the workflow with the upload to Sentry, which has never run there.
+- [ ] The approved texts (§6.8) in the README, the release notes and AGENTS.md *(done 2027-01-01; the notes add "Not on Windows yet")*, and on the website (its own repo): 3.2.0 came out 2027-01-01, the website's text is written and waits for a push.
 - [ ] After it's out: look in Sentry for the first real reports, and whether they can be read.
 
 *Later, holding nothing up:*

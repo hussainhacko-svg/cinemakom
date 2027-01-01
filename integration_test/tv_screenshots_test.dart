@@ -322,7 +322,7 @@ void main() {
       await _key(tester, _back); // hide the controls
       await _seek(tester, '$l-13-player-watching-seek', 2);
       await _wait(tester, 1000); // the seek settles
-      await _key(tester, _back); // leave
+      await _key(tester, _back, times: 2); // leave
       await _wait(tester, 1000);
     });
 

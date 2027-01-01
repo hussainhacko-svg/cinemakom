@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 3.1.1+11
+version: 3.2.0+12
 
 environment:
   sdk: ^3.14.0
@@ -205,6 +205,9 @@ hooks:
     cnativeapi:
       skip_platforms: [android]
       include_modules: [application, window_manager, display_manager]
+      # Also by name: on Windows a part we keep calls it unless told it's out,
+      # and the build fails (found 2027-01-01).
+      exclude_modules: [canvas_view]
 
 # media_kit_video with Cinemakom's Linux render change, background_downloader
 # with its Android resume fix, video_player_android with seeks to a keyframe

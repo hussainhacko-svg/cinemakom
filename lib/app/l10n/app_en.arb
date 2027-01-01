@@ -1471,6 +1471,10 @@
   "@tvBackCloses": {
     "description": "TV: at the bottom of a side panel, says the remote's Back button closes it"
   },
+  "tvBackAgainLeaves": "Press Back again to leave",
+  "@tvBackAgainLeaves": {
+    "description": "TV player: shown for a few seconds after the first press of the remote's Back; a second press closes the video"
+  },
   "tvBack": "Back",
   "@tvBack": {
     "description": "TV: a button that goes back to the previous page"

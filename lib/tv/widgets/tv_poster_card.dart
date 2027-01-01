@@ -12,7 +12,7 @@ import 'tv_card_turns.dart';
 import 'tv_focus_look.dart';
 import 'tv_image.dart';
 
-/// Poster card sizes on TV (the Home rows and Genre designs).
+/// Poster card sizes on TV: a grid's (the Genre design), and what rows share.
 abstract final class TvPoster {
   static const double width = 120;
   static const double height = 180;
@@ -24,10 +24,32 @@ abstract final class TvPoster {
   /// The card with its title and meta.
   static const double cardHeight = 230;
 
-  /// Room above a row for a focused card's grow and ring: enough for up to
+  /// Room above a grid for a focused card's grow and ring: enough for up to
   /// 8% (180 × 0.08, plus the 3 px ring 3 px out), so tuning
-  /// [TvFocusStyle.posterScale] doesn't move the rows.
+  /// [TvFocusStyle.posterScale] doesn't move the posters.
   static const double growRoom = 22;
+}
+
+/// How big a poster card is. In a row it's smaller, so two rows fit on the
+/// screen ([TvSpace.rowExtent]).
+enum TvPosterSize {
+  grid(width: TvPoster.width, height: TvPoster.height, textGap: 10),
+  row(width: 100, height: 150, textGap: 6);
+
+  const TvPosterSize({
+    required this.width,
+    required this.height,
+    required this.textGap,
+  });
+
+  final double width;
+  final double height;
+
+  /// Between the poster and its title.
+  final double textGap;
+
+  /// Room above a row for a focused card's grow and ring.
+  static const double rowGrowRoom = 16;
 }
 
 /// A poster with its title and "2023 · Drama" under it, item [index] of its
@@ -43,6 +65,7 @@ class TvPosterCard extends StatelessWidget {
     this.note,
     this.meta,
     this.turns,
+    this.size = TvPosterSize.grid,
   });
 
   final int index;
@@ -60,6 +83,8 @@ class TvPosterCard extends StatelessWidget {
   /// moves. The card can be focused from the start.
   final TvCardTurns? turns;
 
+  final TvPosterSize size;
+
   @override
   Widget build(BuildContext context) {
     final text = MarqueeTvText.of(context);
@@ -76,7 +101,7 @@ class TvPosterCard extends StatelessWidget {
           ? _content(context, text, title, meta, focused)
           : TvInTurn(
               turns: turns,
-              placeholder: const TvPosterPlaceholder(),
+              placeholder: TvPosterPlaceholder(size: size),
               builder: (context) =>
                   _content(context, text, title, meta, focused),
             ),
@@ -90,13 +115,13 @@ class TvPosterCard extends StatelessWidget {
     String meta,
     bool focused,
   ) => SizedBox(
-    width: TvPoster.width,
+    width: size.width,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: TvPoster.width,
-          height: TvPoster.height,
+          width: size.width,
+          height: size.height,
           child: TvCardFocus(
             focused: focused,
             radius: TvPoster.radius,
@@ -109,7 +134,7 @@ class TvPosterCard extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: size.textGap),
         Text(
           title,
           maxLines: 1,
@@ -155,8 +180,8 @@ class TvSeeAllCard extends StatelessWidget {
       builder: (context, focused) => Align(
         alignment: AlignmentDirectional.topStart,
         child: SizedBox(
-          width: TvPoster.width,
-          height: TvPoster.height,
+          width: TvPosterSize.row.width,
+          height: TvPosterSize.row.height,
           child: TvCardFocus(
             focused: focused,
             radius: TvPoster.radius,
@@ -195,14 +220,16 @@ class TvSeeAllCard extends StatelessWidget {
 /// A poster-sized `booth` block for a row or grid that's still loading. Not
 /// focusable (R5).
 class TvPosterPlaceholder extends StatelessWidget {
-  const TvPosterPlaceholder({super.key});
+  const TvPosterPlaceholder({super.key, this.size = TvPosterSize.grid});
+
+  final TvPosterSize size;
 
   @override
   Widget build(BuildContext context) => Align(
     alignment: AlignmentDirectional.topStart,
     child: Container(
-      width: TvPoster.width,
-      height: TvPoster.height,
+      width: size.width,
+      height: size.height,
       decoration: BoxDecoration(
         color: context.palette.booth,
         borderRadius: BorderRadius.circular(TvPoster.radius),
