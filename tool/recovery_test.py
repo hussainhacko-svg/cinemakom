@@ -117,10 +117,7 @@ class Recovery(Reports):
 
         self.sh("input keyevent KEYCODE_BACK")
         time.sleep(1.5)
-        # A TCL TV keeps a second, old `mCurrentFocus`.
-        left = PKG not in self.sh(
-            "dumpsys activity activities | grep topResumedActivity" if self.tv
-            else "dumpsys window | grep mCurrentFocus")
+        left = not self.front()
         self.start()
         self.check("Back leaves, and it's there next time", left and self.shown(), f"left {left}")
 
