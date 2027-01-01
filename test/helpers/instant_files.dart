@@ -110,6 +110,10 @@ class _File extends _Entity<File> implements File {
   File copySync(String newPath) => _File(real.copySync(newPath));
 
   @override
+  RandomAccessFile openSync({FileMode mode = FileMode.read}) =>
+      real.openSync(mode: mode);
+
+  @override
   Future<int> length() async => real.lengthSync();
 
   @override
