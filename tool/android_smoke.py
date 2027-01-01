@@ -96,11 +96,16 @@ class Smoke:
         self.sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
 
     def allow_permission(self):
-        """Answers Android's own permission dialog (notifications) if up."""
+        """Answers Android's own dialogs (notifications, full screen) if up."""
         for n in self.nodes():
             if n.get("resource-id", "").endswith("permission_allow_button"):
                 self.tap(n)
                 self.notes.append("answered a permission dialog (Allow)")
+                time.sleep(1)
+                return
+            # Android 8's own hint, over the first full-screen page
+            if self.label(n).strip().upper() == "GOT IT":
+                self.tap(n)
                 time.sleep(1)
                 return
 
@@ -218,12 +223,14 @@ def main():
             before = os.path.getsize(os.path.join(a.out, "logcat.txt"))
             s.tap(play)
             time.sleep(12)
+            s.allow_permission()
             s.shot(f"04-player-{attempt + 1}")
             log.flush()
             with open(os.path.join(a.out, "logcat.txt"), errors="replace") as f:
                 f.seek(before)
                 txt = f.read()
-            decoder = re.search(r"(c2\.[\w.]+\.(?:avc|hevc|av1|vp9)\.decoder)", txt)
+            decoder = re.search(
+                r"((?:c2|OMX)\.[\w.]+\.(?:avc|hevc|h264|h265|av1|vp9)\.decoder)", txt)
             refused = re.search(r"Response code: (\d+)", txt)
             if decoder and s.alive():
                 played = (title, decoder.group(1))

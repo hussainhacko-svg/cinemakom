@@ -106,11 +106,13 @@ class ClipServer {
   Future<void> stop() async {
     await _server.close(force: true);
     for (final f in [..._open]) {
+      // Out of the set first, or a response ending now closes it again.
+      _open.remove(f);
       try {
         await f.close();
-        _open.remove(f);
       } on Object {
         // A read still pending: the response closes it when that ends.
+        _open.add(f);
       }
     }
   }
