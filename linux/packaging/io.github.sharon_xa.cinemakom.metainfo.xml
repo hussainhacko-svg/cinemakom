@@ -83,6 +83,17 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="3.2.0" date="2027-01-01">
+      <description>
+        <p>Better subtitles, automatic intro skipping and a faster start.</p>
+        <ul>
+          <li>Arabic subtitles read in the right order, your subtitle choices are remembered, and there are more sizes, a dark box and a position to choose.</li>
+          <li>Intros can be skipped automatically, and you choose how far the arrow keys skip.</li>
+          <li>Save and folder choices open your desktop's own file picker.</li>
+          <li>If the app crashes, it reports where it stopped. Settings, under Help, turns that off.</li>
+        </ul>
+      </description>
+    </release>
     <release version="3.1.1" date="2026-12-20">
       <description>
         <p>Check for updates yourself: Settings, under Help, shows the version you have and checks when you press it.</p>
